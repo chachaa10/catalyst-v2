@@ -10,10 +10,7 @@ export type IdentityValidationReason =
   | "role_scope_invalid"
   | "sign_in_again_to_manage_your_sessions"
   | "the_reason_is_needed_use_10_characters_or_more"
-  | "the_save_would_lock_out_every_admin"
   | "this_scope_needs_a_scope_id"
-  | "unknown_action"
-  | "unknown_resource"
   | "use_sign_out_to_end_the_current_session_this_session_cannot_be_signed_out_here"
   | "you_cannot_change_your_own_account";
 

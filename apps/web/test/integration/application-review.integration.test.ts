@@ -542,6 +542,8 @@ describe("application review, resolution and scoped history", () => {
       assert.equal(opened.outcome, "submitted");
       assert.notEqual(opened.readAt, null);
       assert.equal(opened.accessRevoked, false);
+      assert.equal("studentId" in opened.applicant, false);
+      assert.equal(JSON.stringify(opened.applicant).includes("2026150"), false);
 
       const firstRow = await db.application.findUniqueOrThrow({
         where: { slug: first.applicationId },
@@ -714,6 +716,10 @@ describe("application review, resolution and scoped history", () => {
       assert.deepEqual(compared[1]?.applicant.matchedRequiredSkills, ["React"]);
       assert.deepEqual(compared[1]?.applicant.matchedPreferredSkills, []);
       assert.deepEqual(compared[2]?.applicant.skills, []);
+      assert.equal(
+        compared.some((item) => "studentId" in item.applicant),
+        false
+      );
       assert.equal(compared[0]?.documents.length, 2);
       assert.equal(
         compared.every((item) => item.readAt === null),
@@ -1072,6 +1078,7 @@ describe("application review, resolution and scoped history", () => {
       assert.equal(summary.outcome, "withdrawn");
       assert.equal(summary.applicant.email, null);
       assert.equal(summary.applicant.phone, null);
+      assert.equal("studentId" in summary.applicant, false);
       assert.deepEqual(summary.applicant.skills, []);
       assert.equal(summary.coverNote, null);
       assert.deepEqual(summary.documents, []);

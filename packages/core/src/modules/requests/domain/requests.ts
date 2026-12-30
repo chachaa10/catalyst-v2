@@ -4,7 +4,6 @@ import type { Schema } from "effect";
 export const requestKinds = [
   "placement_change",
   "account_correction",
-  "privacy",
   "concern",
 ] as const;
 
@@ -108,7 +107,6 @@ export const requestKindLabels: Record<RequestKind, string> = {
   account_correction: "Account correction",
   concern: "Confidential concern",
   placement_change: "Placement change",
-  privacy: "Privacy request",
 };
 
 export const placementChangeTypeLabels: Record<PlacementChangeType, string> = {
@@ -155,14 +153,6 @@ const correctionStatusLabels = {
   under_review: "Under review",
 };
 
-const privacyStatusLabels = {
-  approved: "Approved",
-  fulfilled: "Fulfilled",
-  pending: "Pending",
-  rejected: "Rejected",
-  under_review: "Under review",
-};
-
 const complaintStatusLabels = {
   dismissed: "Dismissed",
   resolved: "Resolved",
@@ -178,23 +168,8 @@ const correctionStatusLabelByKey = new Map(
   Object.entries(correctionStatusLabels)
 );
 
-const privacyStatusLabelByKey = new Map(Object.entries(privacyStatusLabels));
-
 const complaintStatusLabelByKey = new Map(
   Object.entries(complaintStatusLabels)
-);
-
-export const privacyRequestTypeLabels = {
-  access: "Access",
-  consent_withdrawal: "Consent withdrawal",
-  correction: "Correction",
-  erasure_blocking: "Erasure or blocking",
-  objection: "Objection",
-  portability: "Portability",
-};
-
-const privacyRequestTypeLabelByKey = new Map(
-  Object.entries(privacyRequestTypeLabels)
 );
 
 export const isPlacementChangeType = (
@@ -237,9 +212,6 @@ export const replacementReadinessLabelOf = (value: string | null) => {
     : value;
 };
 
-export const privacyRequestTypeLabelOf = (value: string) =>
-  privacyRequestTypeLabelByKey.get(value) ?? "Privacy request";
-
 export const correctionFieldLabelOf = (value: string) =>
   correctionFieldLabelByKey.get(value) ?? value;
 
@@ -250,10 +222,6 @@ export const requestStatusLabelOf = (kind: RequestKind, status: string) => {
 
   if (kind === "account_correction") {
     return correctionStatusLabelByKey.get(status) ?? status;
-  }
-
-  if (kind === "privacy") {
-    return privacyStatusLabelByKey.get(status) ?? status;
   }
 
   return complaintStatusLabelByKey.get(status) ?? status;
@@ -437,7 +405,6 @@ export type RequestDetail = PlacementRequestDetail | AccountCorrectionDetail;
 
 export type RequestDetailResolution =
   | { readonly kind: "detail"; readonly value: RequestDetail }
-  | { readonly kind: "privacy"; readonly slug: string }
   | { readonly kind: "concern"; readonly slug: string };
 
 export interface ConcernUrgentContact {

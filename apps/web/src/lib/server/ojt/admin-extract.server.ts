@@ -6,13 +6,7 @@ import {
   reassignAdvisers,
   updateCourseHours,
 } from "@catalyst-v2/core/academics";
-import {
-  permissionActions,
-  permissionResources,
-  roles,
-  savePermissionGroup,
-} from "@catalyst-v2/core/identity";
-import type { Actor, PermissionGrantRow } from "@catalyst-v2/core/identity";
+import type { Actor } from "@catalyst-v2/core/identity";
 import {
   exportOjtAggregate,
   placementStatuses,
@@ -21,17 +15,8 @@ import type { OjtAggregateFilter } from "@catalyst-v2/core/reporting";
 import { createStudentAccounts } from "@catalyst-v2/core/students";
 import { Schema } from "effect";
 
-import { feedback } from "#lib/feedback/register.ts";
-import { appErrorMessage } from "@/lib/server/admin.server.js";
 import { runServerEffect } from "@/lib/server/effect-result.server.js";
 import { diagnose } from "@/lib/server/error-message.server.js";
-
-export { feedback } from "#lib/feedback/register.ts";
-
-const isOneOf = <T extends string>(
-  values: readonly T[],
-  value: string | undefined
-): value is T => value !== undefined && values.some((item) => item === value);
 
 export const csvCell = (value: string) =>
   /[",\n]/u.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
@@ -124,61 +109,6 @@ export const exportOjtAggregateCsv = async (
     filename: result.value.filename,
     ok: true,
   } satisfies ExportOjtAggregateCsvResult;
-};
-
-export type BuildPermissionRowsResult =
-  | { ok: true; rows: PermissionGrantRow[] }
-  | { message: string; ok: false };
-
-export const buildPermissionRows = (
-  groupKeys: readonly string[],
-  cells: readonly string[]
-) => {
-  const keys = new Set(groupKeys);
-
-  if (cells.some((key) => !keys.has(key))) {
-    return {
-      message: "A submitted cell sits outside the selected group.",
-      ok: false,
-    } satisfies BuildPermissionRowsResult;
-  }
-
-  const allowed = new Set(cells);
-  const rows: PermissionGrantRow[] = [];
-
-  for (const key of keys) {
-    const [role, resource, action] = key.split(":");
-
-    if (
-      isOneOf(roles, role) &&
-      isOneOf(permissionResources, resource) &&
-      isOneOf(permissionActions, action)
-    ) {
-      rows.push({ action, allowed: allowed.has(key), resource, role });
-    }
-  }
-
-  return { ok: true, rows } satisfies BuildPermissionRowsResult;
-};
-
-export const savePermissionGroupRows = async (
-  actor: Actor,
-  rows: PermissionGrantRow[]
-) => {
-  const result = await runServerEffect(savePermissionGroup({ actor, rows }));
-
-  if (result.ok) {
-    return result;
-  }
-
-  const reason = appErrorMessage(result.error);
-
-  return {
-    ...result,
-    message: reason.toLowerCase().includes("lock out")
-      ? feedback.saveMatrix.failure
-      : reason,
-  };
 };
 
 const accountBatchSchema = Schema.Struct({

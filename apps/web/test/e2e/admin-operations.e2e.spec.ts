@@ -332,5 +332,39 @@ test.describe("admin operations", () => {
     await expect(auditRow).toBeVisible();
     await expect(auditRow).toContainText("Done");
     await expect(auditRow).toContainText("Ops e2e seeded verification.");
+
+    const representativeSection = page.getByRole("region", {
+      name: "Representative access",
+    });
+
+    await expect(representativeSection).toContainText("Ops Representative");
+    await expect(representativeSection).toContainText("Company Auditor");
+    await expect(
+      representativeSection.getByRole("button", {
+        name: "Deactivate representative",
+      })
+    ).toHaveCount(0);
+
+    const { origin } = new URL(page.url());
+
+    const denied = await page.request.post(
+      `${origin}/admin/companies/${OPS_COMPANY_SLUG}?/deactivateRepresentative`,
+      {
+        form: {
+          reason: "Ops e2e direct representative deactivation probe.",
+          userId: "1",
+        },
+        headers: { origin },
+      }
+    );
+
+    expect(denied.status()).toBe(403);
+
+    await gotoSettled(page, `/admin/companies/${OPS_COMPANY_SLUG}`);
+    await expect(
+      page
+        .getByRole("region", { name: "Representative access" })
+        .getByText("Ops Representative", { exact: false })
+    ).toBeVisible();
   });
 });

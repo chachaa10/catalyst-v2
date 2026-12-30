@@ -2513,18 +2513,51 @@ const readAdviserScope = async (db: DatabaseClient, adviserId: string) => {
   const rows = await db.adviserAssignment.findMany({
     select: {
       program: { select: { slug: true } },
-      section: { select: { program: { select: { slug: true } } } },
+      section: {
+        select: {
+          program: { select: { slug: true } },
+          slug: true,
+        },
+      },
+      sectionId: true,
       term: { select: { slug: true } },
     },
-    where: { adviserId: id, status: "active" },
+    where: { adviserId: id, revokedAt: null, status: "active" },
   });
 
   return rows
     .map((row) => ({
       programCode: row.program?.slug ?? row.section?.program.slug ?? "",
+      sectionId: row.sectionId === null ? null : (row.section?.slug ?? null),
       termCode: row.term.slug,
     }))
     .filter((row) => row.programCode !== "" && row.termCode !== "");
+};
+
+const readStudentAcademicScope = async (
+  db: DatabaseClient,
+  studentId: string
+) => {
+  const id = toBigIntId(studentId);
+
+  if (id === null) {
+    return [];
+  }
+
+  const rows = await db.enrollment.findMany({
+    select: {
+      program: { select: { slug: true } },
+      section: { select: { slug: true } },
+      term: { select: { slug: true } },
+    },
+    where: { studentId: id },
+  });
+
+  return rows.map((row) => ({
+    programCode: row.program.slug,
+    sectionId: row.section?.slug ?? null,
+    termCode: row.term.slug,
+  }));
 };
 
 const setProgramHoursTargetInTransaction = async (
@@ -2548,18 +2581,8 @@ const setProgramHoursTargetInTransaction = async (
 
   const program = programResult.success;
 
-  const actorId = toBigIntId(input.actorId) ?? -1n;
-
-  const assigned = await tx.adviserAssignment.findFirst({
-    where: {
-      adviserId: actorId,
-      OR: [{ programId: program.id }, { section: { programId: program.id } }],
-      status: "active",
-    },
-  });
-
-  if (assigned === null) {
-    throw academicsForbiddenError("program_target_adviser_only");
+  if (input.actorRole !== "admin") {
+    throw academicsForbiddenError("action_not_allowed");
   }
 
   const updatedRow = await tx.program.update({
@@ -2791,6 +2814,11 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
     adviserScopeFor: (adviserId) =>
       dbResultCall("read_adviser_scope", async () =>
         Result.succeed(await readAdviserScope(db, adviserId))
+      ),
+
+    studentAcademicScopeFor: (studentId) =>
+      dbResultCall("authorize", async () =>
+        Result.succeed(await readStudentAcademicScope(db, studentId))
       ),
 
     operationalRows: (term, kind) =>
@@ -3360,6 +3388,8 @@ export const createPrismaAcademicsRepository = () => {
       runOnRepository((repo) => repo.assignSectionCourse(input)),
     adviserScopeFor: (adviserId) =>
       runOnRepository((repo) => repo.adviserScopeFor(adviserId)),
+    studentAcademicScopeFor: (studentId) =>
+      runOnRepository((repo) => repo.studentAcademicScopeFor(studentId)),
     auditFor: (targetType, targetId) =>
       runOnRepository((repo) => repo.auditFor(targetType, targetId)),
     createSection: (input) =>

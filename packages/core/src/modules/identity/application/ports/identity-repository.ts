@@ -1,7 +1,6 @@
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { IdentityError } from "@core/modules/identity/application/identity-errors";
 import type { DeploymentAdminRecord } from "@core/modules/identity/domain/deployment-admin";
-import type { PermissionGrantRow } from "@core/modules/identity/domain/permissions";
 import type {
   GrantKey,
   NewRoleAssignment,
@@ -98,34 +97,6 @@ export interface IdentityRepositoryContract {
   readonly createAssignment: (
     input: NewRoleAssignment
   ) => Effect.Effect<RoleAssignmentOutcome, IdentityError>;
-
-  readonly grantsForRole: (
-    role: Role
-  ) => Effect.Effect<PermissionGrantRow[], IdentityError>;
-
-  readonly listGrants: Effect.Effect<PermissionGrantRow[], IdentityError>;
-
-  readonly saveGrants: (input: {
-    actorId: string;
-    actorRole: string;
-    rows: PermissionGrantRow[];
-  }) => Effect.Effect<
-    { rows: PermissionGrantRow[] } & AuditEvents,
-    IdentityError
-  >;
-
-  readonly publishGrants: (input: {
-    actorId: string;
-    actorRole: string;
-    rows: PermissionGrantRow[];
-  }) => Effect.Effect<
-    {
-      auditEvents: readonly AuditInput[];
-      rows: PermissionGrantRow[];
-      status: "changed" | "unchanged" | "lockout";
-    },
-    IdentityError
-  >;
 
   readonly listStaff: (
     role: StaffRole | null

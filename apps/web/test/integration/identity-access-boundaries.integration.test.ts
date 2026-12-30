@@ -434,14 +434,19 @@ const handlerStatus = async (call: () => Response | Promise<Response>) => {
   return outcome.status;
 };
 
-const tokenFor = (userId: string, role: string, expiresInSeconds = 60) =>
+const tokenFor = (
+  userId: string,
+  role: string,
+  expiresInSeconds = 60,
+  key = "test/private.pdf"
+) =>
   signFileDownloadGrant(
     {
       contentType: "application/pdf",
       expiresInSeconds,
       fileName: "private.pdf",
       inline: false,
-      key: "test/private.pdf",
+      key,
       role,
       userId,
     },
@@ -662,6 +667,161 @@ describe("identity and access boundaries", () => {
         slug: "download-student",
       });
 
+      const storageKeys = {
+        admin: "files/2026/12/download-admin",
+        adviser: "files/2026/12/download-adviser",
+        auditor: "files/2026/12/download-auditor",
+        company_representative: "files/2026/12/download-representative",
+        student: "files/2026/12/download-student",
+      } as const;
+
+      const createRoleFile = async (key: string, uploadedById: bigint) =>
+        await db.file.create({
+          data: {
+            mimeType: "application/pdf",
+            originalFilename: `${key}.pdf`,
+            scanStatus: "clean",
+            sizeBytes: 1024n,
+            slug: key.replaceAll("/", "-"),
+            storageKey: key,
+            uploadedById,
+          },
+        });
+
+      await createRoleFile(storageKeys.admin, BigInt(adminActor.userId));
+      await createRoleFile(storageKeys.auditor, auditor.id);
+      await createRoleFile(storageKeys.student, student.id);
+      const adviserFile = await createRoleFile(storageKeys.adviser, adviser.id);
+
+      const representativeFile = await createRoleFile(
+        storageKeys.company_representative,
+        representative.id
+      );
+
+      const term = await db.academicTerm.create({
+        data: {
+          academicYear: "2026-2027",
+          code: "download-term",
+          endDate: new Date("2026-12-18T00:00:00.000Z"),
+          institutionId: BigInt(institutionId),
+          name: "Download term",
+          semester: "first",
+          slug: "download-term",
+          startDate: new Date("2026-08-16T00:00:00.000Z"),
+          status: "active",
+        },
+      });
+
+      const program = await db.program.create({
+        data: {
+          abbreviation: "BSDL",
+          institutionId: BigInt(institutionId),
+          name: "Download Program",
+          ojtStartYear: 3,
+          requiredHoursDefault: 300,
+          slug: "download-program",
+          totalYearLevels: 4,
+        },
+      });
+
+      const section = await db.section.create({
+        data: {
+          generatedName: "BSDL 3-A",
+          programId: program.id,
+          sectionIdentifier: "A",
+          slug: "download-section",
+          termId: term.id,
+          yearLevel: 3,
+        },
+      });
+
+      await db.studentProfile.create({
+        data: { studentId: "20269999", userId: student.id },
+      });
+
+      await db.enrollment.create({
+        data: {
+          programId: program.id,
+          sectionId: section.id,
+          slug: "download-enrollment",
+          status: "enrolled",
+          studentId: student.id,
+          termId: term.id,
+          yearLevel: 3,
+        },
+      });
+
+      await db.adviserAssignment.create({
+        data: {
+          adviserId: adviser.id,
+          assignedById: BigInt(adminActor.userId),
+          programId: program.id,
+          slug: "download-adviser-assignment",
+          status: "active",
+          termId: term.id,
+        },
+      });
+
+      const requirement = await db.requirement.create({
+        data: {
+          createdById: BigInt(adminActor.userId),
+          name: "Download requirement",
+          scopeProgramId: program.id,
+          scopeTermId: term.id,
+          scopeYearLevel: 3,
+          slug: "download-requirement",
+          stage: "pre_deployment",
+        },
+      });
+
+      await db.requirementTemplate.create({
+        data: {
+          fileId: adviserFile.id,
+          requirementId: requirement.id,
+          slug: "download-template",
+          uploadedById: adviser.id,
+          versionNo: 1,
+        },
+      });
+
+      const company = await db.company.create({
+        data: {
+          address: "Download address",
+          contactEmail: representative.email,
+          contactPhone: "123",
+          employerUserId: representative.id,
+          industry: "Technology",
+          institutionId: BigInt(institutionId),
+          registeredName: "Download Company",
+          slug: "download-company",
+          source: "employer_registered",
+          status: "verified",
+        },
+      });
+
+      await db.companyRepresentative.create({
+        data: {
+          companyId: company.id,
+          email: representative.email,
+          fullName: representative.name,
+          isAuthorizedRepresentative: true,
+          jobTitle: "Representative",
+          slug: "download-representative-member",
+          status: "active",
+          userId: representative.id,
+        },
+      });
+
+      await db.companyDocument.create({
+        data: {
+          companyId: company.id,
+          documentType: "registration",
+          fileId: representativeFile.id,
+          slug: "download-company-document",
+          versionNo: 1,
+        },
+      });
+
       const roleUsers = [
         {
           role: "admin",
@@ -678,7 +838,8 @@ describe("identity and access boundaries", () => {
 
       const roleOutcomes = await Promise.all(
         roleUsers.map(async (entry) => {
-          const token = tokenFor(entry.userId, entry.role);
+          const key = storageKeys[entry.role];
+          const token = tokenFor(entry.userId, entry.role, 60, key);
 
           const outcome = await outcomeOfHandler(
             async () =>
@@ -691,12 +852,23 @@ describe("identity and access boundaries", () => {
         })
       );
 
-      expect(roleOutcomes).toStrictEqual(
-        roleUsers.map((entry) => ({ role: entry.role, status: 200 }))
-      );
+      expect(roleOutcomes).toStrictEqual([
+        { role: "admin", status: 404 },
+        { role: "adviser", status: 200 },
+        { role: "auditor", status: 404 },
+        { role: "company_representative", status: 200 },
+        { role: "student", status: 200 },
+      ]);
 
       const studentId = String(student.id);
-      const studentToken = tokenFor(studentId, "student");
+
+      const studentToken = tokenFor(
+        studentId,
+        "student",
+        60,
+        storageKeys.student
+      );
+
       const validStudentSession = routeSession(studentId);
 
       const rejectedStatuses = await Promise.all([
@@ -728,7 +900,7 @@ describe("identity and access boundaries", () => {
           async () =>
             await filesRoute.GET(
               filesEvent(
-                tokenFor(studentId, "student", -1),
+                tokenFor(studentId, "student", -1, storageKeys.student),
                 validStudentSession
               )
             )
@@ -757,9 +929,9 @@ describe("identity and access boundaries", () => {
         cacheControl: publicResponse.headers?.get("Cache-Control"),
         status: publicResponse.status,
       }).toStrictEqual({
-        body: "stored:test/public.pdf",
-        cacheControl: "private, no-store",
-        status: 200,
+        body: "",
+        cacheControl: undefined,
+        status: 404,
       });
 
       await db.user.update({
@@ -974,7 +1146,7 @@ describe("identity and access boundaries", () => {
     });
   });
 
-  it("saves display names and loads account settings for all five roles", async () => {
+  it("protects the Admin display name while saving it for the other four roles", async () => {
     await withHarness(async ({ db }) => {
       const { actor: adminActor, institutionId } = await seedAdmin(db);
 
@@ -1201,8 +1373,66 @@ describe("identity and access boundaries", () => {
         }
       };
 
+      const [adminCase, ...otherCases] = cases;
+
+      const adminBefore = await db.user.findUniqueOrThrow({
+        where: { id: BigInt(adminCase.userId) },
+      });
+
+      const adminForm = new FormData();
+
+      adminForm.set("name", "Updated admin");
+
+      const adminHeaders = new Headers({ "x-test-user-id": adminCase.userId });
+
+      const adminUrl = new URL(`http://localhost${adminCase.expectedUrl}`);
+
+      const adminRequest = new Request(adminUrl, {
+        body: adminForm,
+        headers: adminHeaders,
+        method: "POST",
+      });
+
+      const adminResult = await runProfileAction(adminCase, {
+        request: adminRequest,
+        session: routeSession(adminCase.userId),
+        url: adminUrl,
+      });
+
+      const adminUpdated = await db.user.findUniqueOrThrow({
+        where: { id: BigInt(adminCase.userId) },
+      });
+
+      expect(adminResult).toMatchObject({
+        data: {
+          error:
+            "Admin name changes require the school-authorized recovery or correction process.",
+          fieldErrors: {},
+        },
+        status: 403,
+      });
+      expect(adminUpdated.name).toBe(adminBefore.name);
+
+      const adminLoaded = await runProfileLoad(adminCase, {
+        email: adminUpdated.email,
+        name: adminUpdated.name,
+        session: routeSession(adminCase.userId, true, {
+          email: adminUpdated.email,
+          name: adminUpdated.name,
+        }),
+        url: adminUrl,
+      });
+
+      expect(adminLoaded).toStrictEqual({
+        account: {
+          email: adminUpdated.email,
+          name: adminUpdated.name,
+          role: "admin",
+        },
+      });
+
       await Promise.all(
-        cases.map(async (entry) => {
+        otherCases.map(async (entry) => {
           const before = await db.user.findUniqueOrThrow({
             where: { id: BigInt(entry.userId) },
           });
@@ -1314,7 +1544,6 @@ describe("identity and access boundaries", () => {
       "offer",
       "requirement",
       "document_submission",
-      "privacy_request",
       "placement_request",
       "time_record",
     ] as const;
@@ -1336,6 +1565,10 @@ describe("identity and access boundaries", () => {
         subjectType,
       }))
     );
+
+    expect(
+      studentNoticeRecordPath("privacy_request", "sample-slug")
+    ).toBeNull();
 
     expect(
       Object.values(adminNoticeTemplates).map((template) => ({
@@ -1384,7 +1617,7 @@ describe("identity and access boundaries", () => {
     });
   });
 
-  it("retires admin placement, reports and privacy intake routes and permissions", async () => {
+  it("retires admin placement, reports, permissions and privacy intake routes and permissions", async () => {
     const adminRoot = path.resolve(
       import.meta.dirname,
       "../../src/routes/(admin)/admin"
@@ -1392,13 +1625,26 @@ describe("identity and access boundaries", () => {
 
     expect({
       dataRequests: existsSync(path.join(adminRoot, "data-requests")),
+      memberships: existsSync(path.join(adminRoot, "memberships")),
+      permissions: existsSync(path.join(adminRoot, "permissions")),
       placements: existsSync(path.join(adminRoot, "placements")),
       reports: existsSync(path.join(adminRoot, "reports")),
     }).toStrictEqual({
       dataRequests: false,
+      memberships: false,
+      permissions: false,
       placements: false,
       reports: false,
     });
+
+    const studentRoot = path.resolve(
+      import.meta.dirname,
+      "../../src/routes/(student)/student"
+    );
+
+    expect({
+      dataRequests: existsSync(path.join(studentRoot, "data-requests")),
+    }).toStrictEqual({ dataRequests: false });
 
     const routeRoot = path.resolve(import.meta.dirname, "../../src/routes");
     const authRoot = path.join(routeRoot, "(auth)/sign-up");
@@ -1416,6 +1662,12 @@ describe("identity and access boundaries", () => {
     });
 
     await withHarness(async ({ db, run }) => {
+      const permissionTables = await db.$queryRawUnsafe<
+        { table_name: string | null }[]
+      >("SELECT to_regclass('public.permission_grants')::text AS table_name");
+
+      expect(permissionTables).toStrictEqual([{ table_name: null }]);
+
       const { actor } = await seedAdmin(db);
 
       const outcome = await run(

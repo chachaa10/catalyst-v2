@@ -313,16 +313,3 @@ model File {
   @@index([uploadedById, createdAt], map: "files_uploaded_by_id_created_at_idx")
   @@map("files")
 }
-
-model PermissionGrant {
-  id        BigInt   @id @default(autoincrement()) @map("id")
-  role      UserRole @map("role")
-  resource  String   @map("resource") @db.VarChar(40)
-  action    String   @map("action") @db.VarChar(30)
-  allowed   Boolean  @map("allowed")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  @@unique([role, resource, action], map: "uq_permission_grant_role_resource_action")
-  @@map("permission_grants")
-}

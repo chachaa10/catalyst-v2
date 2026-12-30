@@ -10,20 +10,10 @@ import type {
   VerificationNoticeEvent,
   WorkflowResult,
 } from "@core/modules/verification/application/ports/verification-workflow-repository";
+import { verificationForbiddenError } from "@core/modules/verification/application/verification-errors";
 import { toBigIntId } from "@core/shared/keys";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Option, Result, Schema } from "effect";
-
-const emptyOutcome = {
-  auditEvents: [],
-  noticeEvents: [],
-  value: {
-    cancelledInterviews: 0,
-    notifiedStudents: 0,
-    remindersCancelled: 0,
-    vacated: false,
-  },
-} satisfies WorkflowResult<RepresentativeVacancyOutcome>;
 
 const activeApplicationStatuses = new Set([
   "offered",
@@ -37,6 +27,7 @@ const cancelCompanyInterviews = async (
   db: DatabaseClient,
   input: {
     actorId: bigint | null;
+    actorRole: string;
     companyId: bigint;
     companyName: string;
     now: Date;
@@ -56,7 +47,7 @@ const cancelCompanyInterviews = async (
 
   const cancelledResult = await cancelFutureInterviewsWithClient(db, {
     actorId: input.actorId === null ? null : String(input.actorId),
-    actorRole: input.actorId === null ? "system" : "admin",
+    actorRole: input.actorId === null ? "system" : input.actorRole,
     companyId: input.companyId,
     kind: "vacancy",
     now: input.now,
@@ -232,6 +223,7 @@ const withdrawPendingReplacements = async (
   db: DatabaseClient,
   input: {
     actorId: bigint | null;
+    actorRole: string;
     now: Date;
     pending: readonly {
       id: bigint;
@@ -285,7 +277,7 @@ const withdrawPendingReplacements = async (
       ({
         action: "verification.replacement.withdraw",
         actorId: input.actorId === null ? null : String(input.actorId),
-        actorRole: input.actorId === null ? "system" : "admin",
+        actorRole: input.actorId === null ? "system" : input.actorRole,
         metadata: { reference: row.reference, status: "withdrawn" },
         outcome: "done",
         previousValues: {
@@ -299,12 +291,39 @@ const withdrawPendingReplacements = async (
   );
 };
 
-const vacate = async (
+const companyRefWhereFor = (companyId: string | null) => {
+  if (companyId === null) {
+    return {};
+  }
+
+  const numeric = toBigIntId(companyId);
+
+  if (numeric === null) {
+    return { slug: companyId };
+  }
+
+  return { OR: [{ id: numeric }, { slug: companyId }] };
+};
+
+const institutionWhereFor = (institutionIdInput: string | null) => {
+  if (institutionIdInput === null) {
+    return {};
+  }
+
+  const numeric = toBigIntId(institutionIdInput);
+
+  if (numeric === null) {
+    return { institution: { slug: institutionIdInput } };
+  }
+
+  return { institutionId: numeric };
+};
+
+const candidateCompanyFor = async (
   db: DatabaseClient,
   input: {
-    actorId: bigint | null;
-    now: Date;
-    reason: string;
+    companyId: string | null;
+    institutionId: string | null;
     userId: bigint;
   }
 ) => {
@@ -312,39 +331,50 @@ const vacate = async (
     orderBy: { id: "asc" },
     select: { id: true },
     where: {
-      archivedAt: null,
-      mergedIntoId: null,
-      OR: [
-        { employerUserId: input.userId },
+      AND: [
+        { archivedAt: null, mergedIntoId: null, status: { not: "draft" } },
+        companyRefWhereFor(input.companyId),
+        institutionWhereFor(input.institutionId),
         {
-          companyRepresentatives: {
-            some: {
-              isAuthorizedRepresentative: true,
-              status: "active",
-              userId: input.userId,
+          OR: [
+            { employerUserId: input.userId },
+            {
+              companyRepresentatives: {
+                some: { userId: input.userId },
+              },
             },
-          },
+          ],
         },
       ],
-      status: { not: "draft" },
     },
   });
 
   if (candidate === null) {
-    return emptyOutcome;
+    throw verificationForbiddenError("representative_vacant");
   }
 
-  const pendingReplacements = await lockPendingReplacements(db, candidate.id);
-  await db.$queryRaw`SELECT id FROM companies WHERE id = ${candidate.id} FOR UPDATE`;
+  return candidate;
+};
 
+const currentRepresentativeFor = async (
+  db: DatabaseClient,
+  companyId: bigint,
+  userId: bigint
+) => {
   const company = await db.company.findUnique({
     select: {
       companyRepresentatives: {
-        select: { id: true },
-        where: {
+        select: {
+          id: true,
           isAuthorizedRepresentative: true,
-          status: "active",
-          userId: input.userId,
+          status: true,
+          userId: true,
+        },
+        where: {
+          OR: [
+            { userId },
+            { isAuthorizedRepresentative: true, status: "active" },
+          ],
         },
       },
       employerUserId: true,
@@ -354,19 +384,92 @@ const vacate = async (
       status: true,
       vacantAt: true,
     },
-    where: { id: candidate.id },
+    where: { id: companyId },
   });
 
   if (company === null) {
-    return emptyOutcome;
+    throw verificationForbiddenError("representative_vacant");
   }
+
+  return company;
+};
+
+const hasSuccessorRepresentative = (
+  company: {
+    companyRepresentatives: readonly {
+      isAuthorizedRepresentative: boolean;
+      status: string;
+      userId: bigint | null;
+    }[];
+    employerUserId: bigint | null;
+  },
+  userId: bigint
+) => {
+  if (company.employerUserId !== null && company.employerUserId !== userId) {
+    return true;
+  }
+
+  return company.companyRepresentatives.some(
+    (row) =>
+      row.userId !== userId &&
+      row.isAuthorizedRepresentative &&
+      row.status === "active"
+  );
+};
+
+const replacementRevocationOutcome = {
+  auditEvents: [],
+  noticeEvents: [],
+  value: {
+    cancelledInterviews: 0,
+    notifiedStudents: 0,
+    remindersCancelled: 0,
+    vacated: false,
+  },
+} satisfies WorkflowResult<RepresentativeVacancyOutcome>;
+
+const vacate = async (
+  db: DatabaseClient,
+  input: {
+    actorId: bigint | null;
+    actorRole: string;
+    companyId: string | null;
+    institutionId: string | null;
+    now: Date;
+    reason: string;
+    userId: bigint;
+  }
+) => {
+  const candidate = await candidateCompanyFor(db, input);
+  const pendingReplacements = await lockPendingReplacements(db, candidate.id);
+
+  await db.$queryRaw`SELECT id FROM companies WHERE id = ${candidate.id} FOR UPDATE`;
+
+  const company = await currentRepresentativeFor(
+    db,
+    candidate.id,
+    input.userId
+  );
+
+  const targetRows = company.companyRepresentatives.filter(
+    (row) => row.userId === input.userId
+  );
 
   const isCurrentRepresentative =
     company.employerUserId === input.userId ||
-    company.companyRepresentatives.length > 0;
+    targetRows.some(
+      (row) => row.isAuthorizedRepresentative && row.status === "active"
+    );
 
   if (!isCurrentRepresentative) {
-    return emptyOutcome;
+    if (
+      targetRows.length > 0 &&
+      hasSuccessorRepresentative(company, input.userId)
+    ) {
+      return replacementRevocationOutcome;
+    }
+
+    throw verificationForbiddenError("representative_vacant");
   }
 
   if (
@@ -374,7 +477,7 @@ const vacate = async (
     company.employerUserId === null &&
     company.companyRepresentatives.length === 0
   ) {
-    return emptyOutcome;
+    throw verificationForbiddenError("representative_vacant");
   }
 
   const reason = input.reason.trim().slice(0, 500);
@@ -391,6 +494,7 @@ const vacate = async (
 
   const replacementAudits = await withdrawPendingReplacements(db, {
     actorId: input.actorId,
+    actorRole: input.actorRole,
     now: input.now,
     pending: pendingReplacements,
   });
@@ -419,7 +523,7 @@ const vacate = async (
   const vacancyAudit: AuditInput = {
     action: "company.representative_vacancy",
     actorId: input.actorId === null ? null : String(input.actorId),
-    actorRole: input.actorId === null ? "system" : "admin",
+    actorRole: input.actorId === null ? "system" : input.actorRole,
     metadata: {
       employerUserId: null,
       recruitment: "disabled",
@@ -440,6 +544,7 @@ const vacate = async (
 
   const interviews = await cancelCompanyInterviews(db, {
     actorId: input.actorId,
+    actorRole: input.actorRole,
     companyId: company.id,
     companyName: company.registeredName,
     now: input.now,
@@ -467,6 +572,9 @@ export const vacateRepresentativeWith = async (
   db: DatabaseClient,
   input: {
     actorId: string;
+    actorRole: string;
+    companyId: string | null;
+    institutionId: string | null;
     now?: Date;
     reason: string;
     userId: string;
@@ -475,11 +583,14 @@ export const vacateRepresentativeWith = async (
   const userId = toBigIntId(input.userId);
 
   if (userId === null) {
-    return emptyOutcome;
+    throw verificationForbiddenError("representative_vacant");
   }
 
   return await vacate(db, {
     actorId: toBigIntId(input.actorId),
+    actorRole: input.actorRole,
+    companyId: input.companyId,
+    institutionId: input.institutionId,
     now: input.now ?? new Date(),
     reason: input.reason,
     userId,

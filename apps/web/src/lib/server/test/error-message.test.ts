@@ -579,7 +579,7 @@ describe("module failure presentation copy", () => {
 
   it("maps identity validation reasons to plain copy without raw literals", () => {
     const failure = diagnose(
-      identityValidationError("unknown_resource", {
+      identityValidationError("enter_a_valid_email", {
         detail: "secret-internal-resource",
       })
     );
@@ -587,7 +587,7 @@ describe("module failure presentation copy", () => {
     expect(failure).toStrictEqual({
       case: "fail",
       code: "VALIDATION",
-      message: "Unknown resource.",
+      message: "Enter a valid email.",
       status: 400,
     });
     expect(failure.message).not.toContain("secret");

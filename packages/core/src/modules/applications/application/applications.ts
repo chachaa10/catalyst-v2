@@ -1733,13 +1733,6 @@ export const runOfferDeadlineJobs = Effect.fn(
 
 export const expireOffers = Effect.fn("applications.expireOffers")(
   function* expireOffers(input: { actor: Actor; now?: string | null }) {
-    yield* authorizeApplication({
-      action: "read",
-      actor: input.actor,
-      resource: "offer",
-      targetType: "offer",
-    });
-
     if (input.actor.role !== "admin") {
       return yield* applicationForbiddenError("admin_sweep_only");
     }

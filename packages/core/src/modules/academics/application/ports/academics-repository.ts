@@ -43,6 +43,13 @@ export interface ProgramAdviserAssignment {
 
 export interface AdviserScopeKey {
   readonly programCode: string;
+  readonly sectionId?: string | null | undefined;
+  readonly termCode: string;
+}
+
+export interface StudentAcademicScopeKey {
+  readonly programCode: string;
+  readonly sectionId: string | null;
   readonly termCode: string;
 }
 
@@ -127,6 +134,9 @@ export interface AcademicsRepositoryContract {
   readonly adviserScopeFor: (
     adviserId: string
   ) => RepositoryEffect<AdviserScopeKey[]>;
+  readonly studentAcademicScopeFor: (
+    studentId: string
+  ) => RepositoryEffect<StudentAcademicScopeKey[]>;
   readonly assignSectionCourse: (input: {
     actorId: string;
     profileId: string;

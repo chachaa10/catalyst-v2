@@ -60,7 +60,7 @@ describe("Audit exports", () => {
       const filter = {
         from: "2026-06-03",
         to: "2026-06-03",
-        action: "synthetic.read",
+        action: "term.restored",
       };
 
       const reason = "Review June access";
@@ -80,9 +80,9 @@ describe("Audit exports", () => {
       ).resolves.toMatchObject([{ newValues: { outcome: "denied" } }]);
       await db.auditLog.createMany({
         data: EffectArray.range(0, 101).map((index) => ({
-          entityType: "synthetic",
+          entityType: "academic_term",
           entitySlug: index === 0 ? "=1+1" : `row-${String(index)}`,
-          action: "synthetic.read",
+          action: "term.restored",
           createdAt: new Date(
             index === 101 ? "2026-06-04T00:00:00Z" : "2026-06-03T23:59:59Z"
           ),
@@ -98,7 +98,7 @@ describe("Audit exports", () => {
   it("rejects blank reasons and exports only matching safe columns", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
-      const filter = { action: "file.read", outcome: "done" };
+      const filter = { action: "account.created", outcome: "done" };
 
       const denied = await run(
         outcomeOf(exportAudit({ actor, filter, reason: "  " }))
@@ -107,9 +107,9 @@ describe("Audit exports", () => {
       expect(denied.code).not.toBe("ok");
       await db.auditLog.createMany({
         data: ["done", "denied"].map((outcome) => ({
-          entityType: "file",
+          entityType: "user",
           entitySlug: "synthetic",
-          action: "file.read",
+          action: "account.created",
           reason: "private explanation",
           newValues: { outcome, path: "private evidence" },
         })),
@@ -120,7 +120,7 @@ describe("Audit exports", () => {
       );
 
       expect(csv.trim().split("\r\n")).toHaveLength(2);
-      expect(csv).toContain("file.read");
+      expect(csv).toContain("account.created");
       expect(csv).not.toContain("private");
       await expect(
         db.auditLog.findMany({

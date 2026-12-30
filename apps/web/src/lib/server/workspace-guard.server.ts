@@ -23,7 +23,6 @@ const graduateReads = new Set([
   "security",
   "requests",
   "concerns",
-  "data-requests",
   "notifications",
   "inbox",
   "applications",
@@ -31,12 +30,7 @@ const graduateReads = new Set([
   "authority",
 ]);
 
-const graduateActions = new Set([
-  "security",
-  "data-requests",
-  "concerns",
-  "notifications",
-]);
+const graduateActions = new Set(["security", "concerns", "notifications"]);
 
 const graduateRoute = (route: string, method: string, url: URL) => {
   const area = route.split("/")[2] ?? "";

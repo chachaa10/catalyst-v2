@@ -28,7 +28,9 @@ import type {
   LedgerDepartmentPeriod,
   LedgerPlacementFacts,
   MoaCoverageRow,
+  MoaCoverageStatusRow,
   MoaProposalRow,
+  MoaProposalStatusRow,
   OvertimeAuthorizationRow,
   PlacementCreditFactRow,
   PlacementHoldRow,
@@ -394,6 +396,18 @@ export const confirmMoaCoverage = Effect.fn("ojt-records.confirmMoaCoverage")(
   }
 );
 
+const moaCoverageStatusOf = (row: MoaCoverageRow) =>
+  ({
+    agreementReference: row.agreementReference,
+    coveredFrom: row.coveredFrom,
+    coveredProgramId: row.coveredProgramId,
+    coveredUntil: row.coveredUntil,
+    coveredWorkplace: row.coveredWorkplace,
+    isActive: row.isActive,
+    notarized: row.notarized,
+    slug: row.slug,
+  }) satisfies MoaCoverageStatusRow;
+
 export const listMoaCoverages = Effect.fn("ojt-records.listMoaCoverages")(
   function* listMoaCoverages(input: { actor: Actor; placementId: string }) {
     yield* authorize({
@@ -403,6 +417,15 @@ export const listMoaCoverages = Effect.fn("ojt-records.listMoaCoverages")(
       targetId: input.placementId,
       targetType: "placement",
     });
+
+    if (
+      input.actor.role !== "student" &&
+      input.actor.role !== "adviser" &&
+      input.actor.role !== "auditor"
+    ) {
+      return yield* ojtRecordsForbiddenError("action_not_allowed");
+    }
+
     const repository = yield* WorkRecordsRepository;
     const placement = yield* loadWorkPlacement(repository, input.placementId);
 
@@ -410,13 +433,15 @@ export const listMoaCoverages = Effect.fn("ojt-records.listMoaCoverages")(
       yield* requireStudentPlacement(placement, input.actor);
     } else if (input.actor.role === "adviser") {
       yield* requireAdviserPlacement(repository, placement, input.actor);
-    } else if (input.actor.role !== "auditor") {
-      return yield* ojtRecordsForbiddenError("action_not_allowed");
     }
 
-    return (yield* repository.listMoaCoverages(
-      placement.placementId
-    )) satisfies MoaCoverageRow[];
+    const rows = yield* repository.listMoaCoverages(placement.placementId);
+
+    if (input.actor.role === "auditor") {
+      return rows.map(moaCoverageStatusOf);
+    }
+
+    return rows;
   }
 );
 
@@ -454,18 +479,14 @@ export const listSharedMoaCoverages = Effect.fn(
     targetType: "moa",
   });
 
-  if (
-    input.actor.role !== "adviser" &&
-    input.actor.role !== "auditor" &&
-    input.actor.role !== "admin"
-  ) {
+  if (input.actor.role !== "adviser") {
     return yield* ojtRecordsForbiddenError("action_not_allowed");
   }
 
   const repository = yield* WorkRecordsRepository;
 
   return (yield* repository.listSharedMoaCoverages({
-    adviserId: input.actor.role === "adviser" ? input.actor.userId : null,
+    adviserId: input.actor.userId,
     agreementReference: nullableText(input.agreementReference),
     ...workPage(input),
   })) satisfies SharedMoaCoverageRow[];
@@ -555,6 +576,17 @@ export const submitMoaProposal = Effect.fn("ojt-records.submitMoaProposal")(
   }
 );
 
+const moaProposalStatusOf = (row: MoaProposalRow) =>
+  ({
+    agreementReference: row.agreementReference,
+    createdAt: row.createdAt,
+    id: row.id,
+    kind: row.kind,
+    reviewedAt: row.reviewedAt,
+    slug: row.slug,
+    status: row.status,
+  }) satisfies MoaProposalStatusRow;
+
 export const listMoaProposals = Effect.fn("ojt-records.listMoaProposals")(
   function* listMoaProposals(input: { actor: Actor; placementId: string }) {
     yield* authorize({
@@ -564,6 +596,15 @@ export const listMoaProposals = Effect.fn("ojt-records.listMoaProposals")(
       targetId: input.placementId,
       targetType: "placement",
     });
+
+    if (
+      input.actor.role !== "student" &&
+      input.actor.role !== "adviser" &&
+      input.actor.role !== "auditor"
+    ) {
+      return yield* ojtRecordsForbiddenError("action_not_allowed");
+    }
+
     const repository = yield* WorkRecordsRepository;
     const placement = yield* loadWorkPlacement(repository, input.placementId);
 
@@ -571,13 +612,15 @@ export const listMoaProposals = Effect.fn("ojt-records.listMoaProposals")(
       yield* requireStudentPlacement(placement, input.actor);
     } else if (input.actor.role === "adviser") {
       yield* requireAdviserPlacement(repository, placement, input.actor);
-    } else if (input.actor.role !== "auditor") {
-      return yield* ojtRecordsForbiddenError("action_not_allowed");
     }
 
-    return (yield* repository.listMoaProposals(
-      placement.placementId
-    )) satisfies MoaProposalRow[];
+    const rows = yield* repository.listMoaProposals(placement.placementId);
+
+    if (input.actor.role === "auditor") {
+      return rows.map(moaProposalStatusOf);
+    }
+
+    return rows;
   }
 );
 

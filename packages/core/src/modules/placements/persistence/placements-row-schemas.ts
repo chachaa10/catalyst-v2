@@ -310,8 +310,23 @@ export const announcementSectionSchema = Schema.Struct({
 
 export const ownedAnnouncementRowSchema = Schema.Struct({
   authorId: Schema.BigInt,
+  programId: Schema.NullOr(Schema.BigInt),
+  sectionId: Schema.NullOr(Schema.BigInt),
   slug: Schema.String,
   status: announcementStatusSchema,
+  termId: Schema.NullOr(Schema.BigInt),
+});
+
+export const placementAdviserScopeAssignmentSchema = Schema.Struct({
+  programId: Schema.NullOr(Schema.BigInt),
+  section: Schema.NullOr(
+    Schema.Struct({
+      programId: Schema.BigInt,
+      termId: Schema.BigInt,
+    })
+  ),
+  sectionId: Schema.NullOr(Schema.BigInt),
+  termId: Schema.BigInt,
 });
 
 export const studentEnrollmentEmailRowSchema = Schema.Struct({
@@ -656,6 +671,7 @@ export const placementCoreRecordSchema = Schema.Struct({
     Schema.Struct({
       generatedName: Schema.String,
       id: Schema.BigInt,
+      termId: Schema.BigInt,
     })
   ),
   sectionId: Schema.NullOr(Schema.BigInt),

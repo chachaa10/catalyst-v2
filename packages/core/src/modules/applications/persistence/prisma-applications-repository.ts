@@ -306,6 +306,20 @@ const membershipActive = async (
     return false;
   }
 
+  const representative = await client.companyRepresentative.findFirst({
+    select: { id: true },
+    where: {
+      companyId: company.id,
+      isAuthorizedRepresentative: true,
+      status: "active",
+      userId: actorId,
+    },
+  });
+
+  if (representative === null) {
+    return false;
+  }
+
   if (company.employerUserId === actorId) {
     return true;
   }
@@ -315,16 +329,7 @@ const membershipActive = async (
     where: { claimantId: actorId, companyId: company.id, status: "approved" },
   });
 
-  if (claim !== null) {
-    return true;
-  }
-
-  const representative = await client.companyRepresentative.findFirst({
-    select: { id: true },
-    where: { companyId: company.id, status: "active", userId: actorId },
-  });
-
-  return representative !== null;
+  return claim !== null;
 };
 
 const resolvePosting = async (client: TransactionClient, ref: string) => {
@@ -2339,6 +2344,7 @@ const getOfferCompanyPdfImpl = async (
       application: {
         select: {
           posting: { select: { companyId: true } },
+          status: true,
           studentId: true,
         },
       },
@@ -2351,6 +2357,7 @@ const getOfferCompanyPdfImpl = async (
           storageKey: true,
         },
       },
+      reissuedOffers: { select: { id: true }, take: 1 },
     },
     where: slugOrIdWhere(input.offerId),
   });
@@ -2370,7 +2377,9 @@ const getOfferCompanyPdfImpl = async (
 
     if (
       row.application.posting.companyId !== company.id ||
-      !(await membershipActive(tx, company, input.actor.userId))
+      !(await membershipActive(tx, company, input.actor.userId)) ||
+      employerAccessRevoked(applicationOutcomeOf(row.application.status)) ||
+      row.reissuedOffers.length > 0
     ) {
       throw applicationNotFoundError("offer");
     }

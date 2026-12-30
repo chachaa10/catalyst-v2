@@ -52,6 +52,15 @@ export const broadcastOptions = Effect.fn("placements.broadcastOptions")(
 
 export const setBroadcastEmail = Effect.fn("placements.setBroadcastEmail")(
   function* setBroadcastEmail(actor: Actor, enabled: boolean) {
+    if (
+      actor.role !== "student" &&
+      actor.role !== "adviser" &&
+      actor.role !== "auditor" &&
+      actor.role !== "admin"
+    ) {
+      return yield* placementForbiddenError("section_course_other_adviser");
+    }
+
     const repo = yield* AnnouncementRepository;
 
     return yield* repo.setBroadcastEmail({ actorId: actor.userId, enabled });

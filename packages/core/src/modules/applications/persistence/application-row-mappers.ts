@@ -382,7 +382,6 @@ const employerApplicantFor = (record: ApplicationRecord) => {
     requiredHours: record.enrollment?.program.requiredHoursDefault ?? null,
     sectionName: record.enrollment?.section?.generatedName ?? null,
     skills,
-    studentId: record.student.studentProfile?.studentId ?? null,
     yearLevel: record.enrollment?.yearLevel ?? 0,
   } satisfies EmployerApplicationApplicant;
 };

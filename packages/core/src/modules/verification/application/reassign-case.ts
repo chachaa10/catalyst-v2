@@ -9,6 +9,7 @@ import {
 } from "./transaction";
 import {
   verificationErrorFromIdentity,
+  verificationForbiddenError,
   verificationValidationError,
 } from "./verification-errors";
 
@@ -26,6 +27,13 @@ export const reassignCase = Effect.fn("verification.reassignCase")(
       targetId: input.caseId,
       targetType: "case",
     });
+
+    if (input.actor.role !== "admin") {
+      return yield* verificationForbiddenError(
+        "only_an_admin_can_assign_a_request"
+      );
+    }
+
     const reason = input.reason.trim();
 
     if (reason.length === 0) {

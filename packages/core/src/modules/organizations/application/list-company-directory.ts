@@ -22,7 +22,7 @@ export const listCompanyDirectory = Effect.fn(
     targetType: "company",
   });
 
-  if (input.actor.role !== "auditor" && input.actor.role !== "admin") {
+  if (input.actor.role !== "auditor") {
     return [];
   }
 

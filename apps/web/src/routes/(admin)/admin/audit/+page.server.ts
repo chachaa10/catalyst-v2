@@ -1,4 +1,4 @@
-import { auditTargetTypes, listAudit } from "@catalyst-v2/core/audit";
+import { adminAuditTargetTypes, listAudit } from "@catalyst-v2/core/audit";
 import type { AuditRow } from "@catalyst-v2/core/audit";
 
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
@@ -71,7 +71,7 @@ export const load = (async ({ parent, url }) => {
     pageCount,
     targetId,
     targetType,
-    targetTypes: [...auditTargetTypes],
+    targetTypes: [...adminAuditTargetTypes],
     to,
     total,
   };

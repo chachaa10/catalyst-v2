@@ -17,6 +17,7 @@ import {
   findMatchingCompany,
   getCompanyLifecycle,
   getRepresentativeCompanyProfile,
+  listCompanies,
   listCompanyDirectory,
   restoreCompany,
   updateCompanyProfile,
@@ -74,7 +75,7 @@ const actorOf = (
   }) satisfies Actor;
 
 const seedWorld = async (db: Database, slug: string) => {
-  const { institutionId } = await seedAdmin(db);
+  const { actor: adminActor, institutionId } = await seedAdmin(db);
   const institution = BigInt(institutionId);
   const now = new Date();
 
@@ -182,6 +183,7 @@ const seedWorld = async (db: Database, slug: string) => {
   });
 
   return {
+    adminActor,
     auditor,
     auditorActor: actorOf(auditor, "auditor", institutionId, "institution"),
     company,
@@ -1331,6 +1333,45 @@ describe("company archive and restoration", () => {
       );
 
       assert.equal(denied.code, "FORBIDDEN");
+    });
+  });
+
+  it("denies Admin access to company lifecycle history and directory", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db, "admin-lifecycle");
+
+      const lifecycle = await run(
+        outcomeOf(
+          getCompanyLifecycle({
+            actor: world.adminActor,
+            companyId: world.company.slug,
+          })
+        )
+      );
+
+      const directory = await run(
+        listCompanyDirectory({ actor: world.adminActor, search: "" })
+      );
+
+      assert.equal(lifecycle.code, "NOT_FOUND");
+      assert.deepEqual(directory, []);
+
+      const studentCompanies = await run(
+        listCompanies({ actor: world.studentActor, search: "" })
+      );
+
+      const adminCompanies = await run(
+        listCompanies({ actor: world.adminActor, search: "" })
+      );
+
+      assert.deepEqual(
+        studentCompanies.map((row) => row.id),
+        []
+      );
+      assert.deepEqual(
+        adminCompanies.map((row) => row.id),
+        [world.company.slug]
+      );
     });
   });
 

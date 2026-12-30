@@ -38,6 +38,7 @@ export const listCompanies = Effect.fn("organizations.listCompanies")(
 
     const query: Parameters<typeof repository.listCompanies>[0] = {
       search: input.search,
+      viewer: { role: input.actor.role, userId: input.actor.userId },
     };
 
     if (companyId !== undefined) {

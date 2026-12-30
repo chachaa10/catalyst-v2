@@ -59,6 +59,19 @@ export interface MoaCoverageRow extends MoaCoverageFact {
   readonly verifiedByName: string | null;
 }
 
+export interface MoaCoverageStatusRow {
+  readonly agreementReference: string | null;
+  readonly coveredFrom: string;
+  readonly coveredProgramId: string | null;
+  readonly coveredUntil: string | null;
+  readonly coveredWorkplace: string | null;
+  readonly isActive: boolean;
+  readonly notarized: boolean;
+  readonly slug: string;
+}
+
+export type MoaCoverageListRow = MoaCoverageRow | MoaCoverageStatusRow;
+
 export interface SharedMoaCoverageRow {
   readonly agreementReference: string;
   readonly companyId: string;
@@ -171,6 +184,18 @@ export interface MoaProposalRow {
   readonly studentId: string;
   readonly terms: string;
 }
+
+export interface MoaProposalStatusRow {
+  readonly agreementReference: string | null;
+  readonly createdAt: string;
+  readonly id: string;
+  readonly kind: "revision" | "company_terms";
+  readonly reviewedAt: string | null;
+  readonly slug: string;
+  readonly status: "submitted" | "approved" | "rejected";
+}
+
+export type MoaProposalListRow = MoaProposalRow | MoaProposalStatusRow;
 
 export interface CreateMoaCoverageInput {
   readonly agreementReference: string | null;

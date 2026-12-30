@@ -8,6 +8,7 @@ import {
   getSectionCourse,
   listAdvisers,
   listCourses,
+  listProgramAdvisers,
   listPrograms,
   listSectionCourses,
   listSections,
@@ -615,6 +616,470 @@ describe("sections, section courses, and course and program settings through the
         courses: ["bsba"],
         next: "BSBA3B",
         oldSection: "BSBA4A",
+      });
+    });
+  });
+
+  it("scopes academic section, course and adviser reads for Admin, assigned Advisers and own Students", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+      const term = await makeFirstTerm(run, actor);
+      const secondTerm = await makeSecondTerm(run, actor);
+
+      const termRow = await db.academicTerm.findUniqueOrThrow({
+        where: { slug: term.id },
+      });
+
+      const secondTermRow = await db.academicTerm.findUniqueOrThrow({
+        where: { slug: secondTerm.id },
+      });
+
+      const bsceSection = await makeBsceSection(run, actor, term.code);
+
+      const otherBscSection = await run(
+        createSection({
+          actor,
+          programCode: "bsce",
+          sectionLetter: "b",
+          termCode: term.code,
+        })
+      );
+
+      const bsbaSection = await run(
+        createSection({
+          actor,
+          programCode: "bsba",
+          sectionLetter: "a",
+          termCode: term.code,
+        })
+      );
+
+      const secondTermSection = await makeBsceSection(
+        run,
+        actor,
+        secondTerm.code
+      );
+
+      const bsceRow = await db.program.findUniqueOrThrow({
+        where: { slug: "bsce" },
+      });
+
+      const bsbaRow = await db.program.findUniqueOrThrow({
+        where: { slug: "bsba" },
+      });
+
+      const bsceSectionRow = await db.section.findUniqueOrThrow({
+        where: { slug: bsceSection.id },
+      });
+
+      const bsceAdviser = await seedAdviser(
+        db,
+        institutionId,
+        "scope-bsce-adviser",
+        "Bea Bsce"
+      );
+
+      const bsbaAdviser = await seedAdviser(
+        db,
+        institutionId,
+        "scope-bsba-adviser",
+        "Ben Bsba"
+      );
+
+      await db.adviserAssignment.createMany({
+        data: [
+          {
+            adviserId: bsceAdviser.id,
+            assignedById: BigInt(actor.userId),
+            programId: bsceRow.id,
+            slug: "scope-bsce-owner",
+            status: "active",
+            termId: termRow.id,
+          },
+          {
+            adviserId: bsbaAdviser.id,
+            assignedById: BigInt(actor.userId),
+            programId: bsbaRow.id,
+            slug: "scope-bsba-owner",
+            status: "active",
+            termId: termRow.id,
+          },
+        ],
+      });
+
+      const bsceCourse = await run(
+        createSectionCourse({
+          actor,
+          adviserId: String(bsceAdviser.id),
+          courseCode: "OJT",
+          sectionId: bsceSection.id,
+        })
+      );
+
+      const bsbaCourse = await run(
+        createSectionCourse({
+          actor,
+          adviserId: String(bsbaAdviser.id),
+          courseCode: "OJT",
+          sectionId: bsbaSection.id,
+        })
+      );
+
+      const secondTermCourse = await db.adviserAssignment.create({
+        data: {
+          adviserId: bsbaAdviser.id,
+          assignedById: BigInt(actor.userId),
+          programId: bsceRow.id,
+          slug: "scope-second-term-course",
+          status: "active",
+          termId: secondTermRow.id,
+        },
+      });
+
+      const seedStudent = async (input: {
+        name: string;
+        slug: string;
+        studentCode: string;
+      }) => {
+        const user = await db.user.create({
+          data: {
+            email: `${input.slug}@test.local`,
+            givenName: input.name,
+            institutionId: BigInt(institutionId),
+            name: input.name,
+            role: "student",
+            slug: input.slug,
+            status: "active",
+            surname: "Student",
+          },
+        });
+
+        await db.studentProfile.create({
+          data: { studentId: input.studentCode, userId: user.id },
+        });
+
+        return user;
+      };
+
+      const ownStudent = await seedStudent({
+        name: "Owen Own",
+        slug: "scope-own-student",
+        studentCode: "20270001",
+      });
+
+      const otherStudent = await seedStudent({
+        name: "Ollie Other",
+        slug: "scope-other-student",
+        studentCode: "20270002",
+      });
+
+      await db.enrollment.createMany({
+        data: [
+          {
+            programId: bsceRow.id,
+            sectionId: bsceSectionRow.id,
+            slug: "scope-own-enrollment",
+            status: "enrolled",
+            studentId: ownStudent.id,
+            termId: termRow.id,
+            yearLevel: 3,
+          },
+          {
+            programId: bsceRow.id,
+            sectionId: bsceSectionRow.id,
+            slug: "scope-other-enrollment",
+            status: "enrolled",
+            studentId: otherStudent.id,
+            termId: termRow.id,
+            yearLevel: 3,
+          },
+        ],
+      });
+
+      const makeActor = (
+        user: { id: bigint; slug: string },
+        role: Actor["role"]
+      ) =>
+        ({
+          assignmentId: user.slug,
+          role,
+          scopeId: institutionId,
+          scopeType: "institution",
+          userId: String(user.id),
+        }) satisfies Actor;
+
+      const bsceAdviserActor = makeActor(bsceAdviser, "adviser");
+      const ownStudentActor = makeActor(ownStudent, "student");
+
+      const representative = await db.user.create({
+        data: {
+          email: "scope-representative@test.local",
+          givenName: "Ria",
+          institutionId: BigInt(institutionId),
+          name: "Ria Representative",
+          role: "company_representative",
+          slug: "scope-representative",
+          status: "active",
+          surname: "Rep",
+        },
+      });
+
+      const auditor = await db.user.create({
+        data: {
+          email: "scope-auditor@test.local",
+          givenName: "Ari",
+          institutionId: BigInt(institutionId),
+          name: "Ari Auditor",
+          role: "auditor",
+          slug: "scope-auditor",
+          status: "active",
+          surname: "Audit",
+        },
+      });
+
+      const representativeActor = makeActor(
+        representative,
+        "company_representative"
+      );
+
+      const auditorActor = makeActor(auditor, "auditor");
+
+      const adminSection = await run(getSection({ actor, id: bsceSection.id }));
+
+      const adminSections = await run(
+        listSections({
+          actor,
+          archive: "all",
+          programCode: "",
+          search: "",
+          termCode: "",
+        })
+      );
+
+      const adminCourses = await run(listSectionCourses({ actor, search: "" }));
+      const adminAdvisers = await run(listAdvisers({ actor }));
+      const adminProgramAdvisers = await run(listProgramAdvisers({ actor }));
+
+      const adviserOwnSection = await run(
+        getSection({ actor: bsceAdviserActor, id: bsceSection.id })
+      );
+
+      const adviserOtherProgramSection = await run(
+        outcomeOf(getSection({ actor: bsceAdviserActor, id: bsbaSection.id }))
+      );
+
+      const adviserOtherTermSection = await run(
+        outcomeOf(
+          getSection({
+            actor: bsceAdviserActor,
+            id: secondTermSection.id,
+          })
+        )
+      );
+
+      const adviserOwnCourse = await run(
+        getSectionCourse({ actor: bsceAdviserActor, id: bsceCourse.id })
+      );
+
+      const adviserOtherProgramCourse = await run(
+        outcomeOf(
+          getSectionCourse({ actor: bsceAdviserActor, id: bsbaCourse.id })
+        )
+      );
+
+      const adviserOtherTermCourse = await run(
+        outcomeOf(
+          getSectionCourse({
+            actor: bsceAdviserActor,
+            id: secondTermCourse.slug,
+          })
+        )
+      );
+
+      const adviserSections = await run(
+        listSections({
+          actor: bsceAdviserActor,
+          archive: "all",
+          programCode: "",
+          search: "",
+          termCode: "",
+        })
+      );
+
+      const adviserCourses = await run(
+        listSectionCourses({ actor: bsceAdviserActor, search: "" })
+      );
+
+      const adviserAdvisers = await run(
+        listAdvisers({ actor: bsceAdviserActor })
+      );
+
+      const adviserProgramAdvisers = await run(
+        listProgramAdvisers({ actor: bsceAdviserActor })
+      );
+
+      const studentOwnSection = await run(
+        getSection({ actor: ownStudentActor, id: bsceSection.id })
+      );
+
+      const studentOtherSection = await run(
+        outcomeOf(
+          getSection({ actor: ownStudentActor, id: otherBscSection.id })
+        )
+      );
+
+      const studentOtherProgramSection = await run(
+        outcomeOf(getSection({ actor: ownStudentActor, id: bsbaSection.id }))
+      );
+
+      const studentOwnCourse = await run(
+        getSectionCourse({ actor: ownStudentActor, id: bsceCourse.id })
+      );
+
+      const studentOtherCourse = await run(
+        outcomeOf(
+          getSectionCourse({ actor: ownStudentActor, id: bsbaCourse.id })
+        )
+      );
+
+      const studentSections = await run(
+        listSections({
+          actor: ownStudentActor,
+          archive: "all",
+          programCode: "",
+          search: "",
+          termCode: "",
+        })
+      );
+
+      const studentCourses = await run(
+        listSectionCourses({ actor: ownStudentActor, search: "" })
+      );
+
+      const studentAdvisers = await run(
+        outcomeOf(listAdvisers({ actor: ownStudentActor }))
+      );
+
+      const studentProgramAdvisers = await run(
+        outcomeOf(listProgramAdvisers({ actor: ownStudentActor }))
+      );
+
+      const representativeSection = await run(
+        outcomeOf(
+          getSection({ actor: representativeActor, id: bsceSection.id })
+        )
+      );
+
+      const auditorSections = await run(
+        outcomeOf(
+          listSections({
+            actor: auditorActor,
+            archive: "all",
+            programCode: "",
+            search: "",
+            termCode: "",
+          })
+        )
+      );
+
+      const forbidden = {
+        code: "FORBIDDEN",
+        message: "You do not have permission for this action.",
+      };
+
+      const adviserForbidden = {
+        code: "FORBIDDEN",
+        message:
+          "Your adviser access covers only your assigned program and term.",
+      };
+
+      expect({
+        adminAdviserIds: adminAdvisers.map((row) => row.id).toSorted(),
+        adminCourseIds: adminCourses.map((row) => row.id).toSorted(),
+        adminProgramAdviserIds: adminProgramAdvisers
+          .map((row) => row.id)
+          .toSorted(),
+        adminRosterIds: adminSection?.students
+          .map((row) => row.studentId)
+          .toSorted(),
+        adminSectionIds: adminSections.map((row) => row.id).toSorted(),
+        adviserAdviserIds: adviserAdvisers.map((row) => row.id),
+        adviserCourseIds: adviserCourses.map((row) => row.id),
+        adviserOwnCourse:
+          adviserOwnCourse === null
+            ? null
+            : {
+                id: adviserOwnCourse.id,
+                programCode: adviserOwnCourse.programCode,
+                termCode: adviserOwnCourse.termCode,
+              },
+        adviserOtherProgramCourse,
+        adviserOtherProgramSection,
+        adviserOtherTermCourse,
+        adviserOtherTermSection,
+        adviserOwnSectionRosterIds: adviserOwnSection?.students
+          .map((row) => row.studentId)
+          .toSorted(),
+        adviserProgramAdviserIds: adviserProgramAdvisers.map((row) => row.id),
+        adviserSectionIds: adviserSections.map((row) => row.id).toSorted(),
+        auditorSections,
+        representativeSection,
+        studentAdvisers,
+        studentCourses: studentCourses.map((row) => row.id),
+        studentOtherCourse,
+        studentOtherProgramSection,
+        studentOtherSection,
+        studentOwnCourseRoster: studentOwnCourse?.students,
+        studentOwnSectionRoster: studentOwnSection?.students,
+        studentProgramAdvisers,
+        studentSectionIds: studentSections.map((row) => row.id),
+      }).toStrictEqual({
+        adminAdviserIds: [
+          String(bsceAdviser.id),
+          String(bsbaAdviser.id),
+        ].toSorted(),
+        adminCourseIds: [
+          bsceCourse.id,
+          bsbaCourse.id,
+          secondTermCourse.slug,
+        ].toSorted(),
+        adminProgramAdviserIds: [
+          "scope-bsce-owner",
+          "scope-bsba-owner",
+          "scope-second-term-course",
+        ].toSorted(),
+        adminRosterIds: ["20270001", "20270002"],
+        adminSectionIds: [
+          bsceSection.id,
+          otherBscSection.id,
+          bsbaSection.id,
+          secondTermSection.id,
+        ].toSorted(),
+        adviserAdviserIds: [String(bsceAdviser.id)],
+        adviserCourseIds: [bsceCourse.id],
+        adviserOwnCourse: {
+          id: bsceCourse.id,
+          programCode: "bsce",
+          termCode: term.code,
+        },
+        adviserOtherProgramCourse: adviserForbidden,
+        adviserOtherProgramSection: adviserForbidden,
+        adviserOtherTermCourse: adviserForbidden,
+        adviserOtherTermSection: adviserForbidden,
+        adviserOwnSectionRosterIds: ["20270001", "20270002"],
+        adviserProgramAdviserIds: ["scope-bsce-owner"],
+        adviserSectionIds: [bsceSection.id, otherBscSection.id].toSorted(),
+        auditorSections: forbidden,
+        representativeSection: forbidden,
+        studentAdvisers: forbidden,
+        studentCourses: [bsceCourse.id],
+        studentOtherCourse: forbidden,
+        studentOtherProgramSection: forbidden,
+        studentOtherSection: forbidden,
+        studentOwnCourseRoster: [],
+        studentOwnSectionRoster: [],
+        studentProgramAdvisers: forbidden,
+        studentSectionIds: [bsceSection.id],
       });
     });
   });

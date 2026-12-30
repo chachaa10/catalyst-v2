@@ -1,9 +1,16 @@
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
-import { academicsValidationError } from "./academics-errors";
+import {
+  academicsForbiddenError,
+  academicsValidationError,
+} from "./academics-errors";
 import type { AcademicsError } from "./academics-errors";
-import { assertAdviserScope, authorizeAcademics } from "./authorize";
+import {
+  assertAdviserScope,
+  assertStudentSectionScope,
+  authorizeAcademics,
+} from "./authorize";
 import { AcademicsRepository } from "./ports/academics-repository";
 import { inAcademicsTransaction } from "./transaction";
 
@@ -17,9 +24,56 @@ export const listAdvisers = Effect.fn("academics.listAdvisers")(
       resource: "section_course",
       targetType: "section_course",
     });
-    const repository = yield* AcademicsRepository;
 
-    return yield* repository.listAdvisers;
+    if (input.actor.role !== "admin" && input.actor.role !== "adviser") {
+      return yield* academicsForbiddenError("action_not_allowed");
+    }
+
+    const repository = yield* AcademicsRepository;
+    const rows = yield* repository.listAdvisers;
+
+    if (input.actor.role === "admin") {
+      return rows;
+    }
+
+    const ownScope = yield* repository.adviserScopeFor(input.actor.userId);
+
+    if (ownScope.length === 0) {
+      return [];
+    }
+
+    const visibleRows = yield* Effect.forEach(
+      rows,
+      (row) =>
+        Effect.gen(function* rowVisible() {
+          const rowScope = yield* repository.adviserScopeFor(row.id);
+
+          const visible = rowScope.some((candidate) =>
+            ownScope.some((own) => {
+              if (
+                candidate.programCode !== own.programCode ||
+                candidate.termCode !== own.termCode
+              ) {
+                return false;
+              }
+
+              const ownSection = own.sectionId ?? null;
+              const candidateSection = candidate.sectionId ?? null;
+
+              return (
+                ownSection === null ||
+                candidateSection === null ||
+                ownSection === candidateSection
+              );
+            })
+          );
+
+          return { row, visible };
+        }),
+      { concurrency: 4 }
+    );
+
+    return visibleRows.flatMap((entry) => (entry.visible ? [entry.row] : []));
   }
 );
 
@@ -31,22 +85,32 @@ export const listAssignedCohorts = Effect.fn("academics.listAssignedCohorts")(
       resource: "program_hours_target",
       targetType: "program",
     });
+
+    if (input.actor.role !== "adviser") {
+      return yield* academicsForbiddenError("action_not_allowed");
+    }
+
     const repository = yield* AcademicsRepository;
     const scope = yield* repository.adviserScopeFor(input.actor.userId);
 
     const seen = new Set<string>();
 
-    return scope.filter((key) => {
-      const identity = `${key.programCode}::${key.termCode}`;
+    return scope
+      .filter((key) => {
+        const identity = `${key.programCode}::${key.termCode}`;
 
-      if (seen.has(identity)) {
-        return false;
-      }
+        if (seen.has(identity)) {
+          return false;
+        }
 
-      seen.add(identity);
+        seen.add(identity);
 
-      return true;
-    });
+        return true;
+      })
+      .map((key) => ({
+        programCode: key.programCode,
+        termCode: key.termCode,
+      }));
   }
 );
 
@@ -58,22 +122,54 @@ export const listSectionCourses = Effect.fn("academics.listSectionCourses")(
       resource: "section_course",
       targetType: "section_course",
     });
-    const repository = yield* AcademicsRepository;
 
+    if (
+      input.actor.role !== "admin" &&
+      input.actor.role !== "adviser" &&
+      input.actor.role !== "student"
+    ) {
+      return yield* academicsForbiddenError("action_not_allowed");
+    }
+
+    const repository = yield* AcademicsRepository;
     const rows = yield* repository.listSectionCourses({ search: input.search });
 
-    if (input.actor.role !== "adviser") {
+    if (input.actor.role === "admin") {
       return rows;
     }
 
-    const scope = yield* repository.adviserScopeFor(input.actor.userId);
+    if (input.actor.role === "adviser") {
+      const scope = yield* repository.adviserScopeFor(input.actor.userId);
 
-    const allowed = new Set(
-      scope.map((key) => `${key.programCode}::${key.termCode}`)
-    );
+      return rows.filter((row) =>
+        scope.some((key) => {
+          if (
+            key.programCode !== row.programCode ||
+            key.termCode !== row.termCode
+          ) {
+            return false;
+          }
+
+          const sectionId = key.sectionId ?? null;
+
+          return (
+            sectionId === null ||
+            row.sectionId === "" ||
+            row.sectionId === sectionId
+          );
+        })
+      );
+    }
+
+    const scope = yield* repository.studentAcademicScopeFor(input.actor.userId);
 
     return rows.filter((row) =>
-      allowed.has(`${row.programCode}::${row.termCode}`)
+      scope.some(
+        (key) =>
+          key.programCode === row.programCode &&
+          key.termCode === row.termCode &&
+          (row.sectionId === "" || key.sectionId === row.sectionId)
+      )
     );
   }
 );
@@ -87,19 +183,45 @@ export const getSectionCourse = Effect.fn("academics.getSectionCourse")(
       targetId: input.id,
       targetType: "section_course",
     });
-    const repository = yield* AcademicsRepository;
 
+    if (
+      input.actor.role !== "admin" &&
+      input.actor.role !== "adviser" &&
+      input.actor.role !== "student"
+    ) {
+      return yield* academicsForbiddenError("action_not_allowed");
+    }
+
+    const repository = yield* AcademicsRepository;
     const course = yield* repository.getSectionCourse(input.id);
 
-    if (course !== null) {
+    if (course === null) {
+      return course;
+    }
+
+    if (input.actor.role === "admin") {
+      return course;
+    }
+
+    if (input.actor.role === "adviser") {
       yield* assertAdviserScope({
         actor: input.actor,
         programCode: course.programCode,
+        sectionId: course.sectionId === "" ? undefined : course.sectionId,
         termCode: course.termCode,
       });
+
+      return course;
     }
 
-    return course;
+    yield* assertStudentSectionScope({
+      actor: input.actor,
+      programCode: course.programCode,
+      sectionId: course.sectionId === "" ? undefined : course.sectionId,
+      termCode: course.termCode,
+    });
+
+    return { ...course, students: [] };
   }
 );
 
@@ -165,10 +287,15 @@ export const listProgramAdvisers = Effect.fn("academics.listProgramAdvisers")(
       resource: "section_course",
       targetType: "section_course",
     });
+
+    if (input.actor.role !== "admin" && input.actor.role !== "adviser") {
+      return yield* academicsForbiddenError("action_not_allowed");
+    }
+
     const repository = yield* AcademicsRepository;
     const rows = yield* repository.listProgramAdvisers;
 
-    if (input.actor.role !== "adviser") {
+    if (input.actor.role === "admin") {
       return rows;
     }
 

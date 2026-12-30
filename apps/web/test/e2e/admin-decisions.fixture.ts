@@ -3,8 +3,6 @@ import { createPrismaClient, deriveDisplayName } from "@catalyst-v2/db";
 import { guardE2eDatabase } from "./env";
 
 export const DEC_STUDENT_NAME = "Dec Student";
-export const DEC_DATA_APPROVE_DETAILS = "Dec approve data request details";
-export const DEC_DATA_REJECT_DETAILS = "Dec reject data request details";
 export const DEC_COMPANY_APPROVE_NAME = "Dec Approve Company";
 export const DEC_COMPANY_REJECT_NAME = "Dec Reject Company";
 export const DEC_COMPANY_REVOKE_NAME = "Dec Revoke Company";
@@ -190,43 +188,6 @@ export const seedAdminDecisionsFixture = async (databaseUrl: string) => {
         uploadedById: admin.id,
       },
     });
-
-    const pendingRequest = (input: {
-      description: string;
-      requestType: "access" | "correction";
-      slug: string;
-    }) => ({
-      decidedAt: null,
-      decisionReason: null,
-      description: input.description,
-      handlerId: null,
-      requestType: input.requestType,
-      requesterId: student.id,
-      slug: input.slug,
-      status: "pending" as const,
-    });
-
-    await Promise.all(
-      [
-        pendingRequest({
-          description: DEC_DATA_APPROVE_DETAILS,
-          requestType: "access",
-          slug: "dec-data-approve",
-        }),
-        pendingRequest({
-          description: DEC_DATA_REJECT_DETAILS,
-          requestType: "correction",
-          slug: "dec-data-reject",
-        }),
-      ].map(
-        async (request) =>
-          await db.privacyRequest.upsert({
-            where: { slug: request.slug },
-            create: request,
-            update: request,
-          })
-      )
-    );
 
     const companyFor = async (input: {
       employerUserId: bigint | null;

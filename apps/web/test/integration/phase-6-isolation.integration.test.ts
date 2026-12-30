@@ -331,6 +331,11 @@ describe("Phase 6 deployment work isolation and authorization", () => {
     await withTestDatabase(async ({ db, run }) => {
       const base = await seedBase(db);
 
+      const forbidden = {
+        code: "FORBIDDEN",
+        message: "You do not have permission for this action.",
+      };
+
       const secondCompany = await db.company.create({
         data: {
           address: "Manila",
@@ -570,11 +575,13 @@ describe("Phase 6 deployment work isolation and authorization", () => {
       );
 
       const claimProgress = await run(
-        readReport({
-          actor: repOneActor,
-          filter: {},
-          slug: "student-progress",
-        })
+        outcomeOf(
+          readReport({
+            actor: repOneActor,
+            filter: {},
+            slug: "student-progress",
+          })
+        )
       );
 
       const claimEngagement = await run(
@@ -765,11 +772,13 @@ describe("Phase 6 deployment work isolation and authorization", () => {
       );
 
       const newProgress = await run(
-        readReport({
-          actor: repTwoActor,
-          filter: {},
-          slug: "student-progress",
-        })
+        outcomeOf(
+          readReport({
+            actor: repTwoActor,
+            filter: {},
+            slug: "student-progress",
+          })
+        )
       );
 
       const newEngagement = await run(
@@ -865,7 +874,7 @@ describe("Phase 6 deployment work isolation and authorization", () => {
           searchInternal: claimSearchInternal.map((row) => row.id),
           summaryExternalCode: claimSummaryExternal.code,
           summarySlugs: claimSummaries.map((row) => row.slug),
-          progressRows: claimProgress.rowCount,
+          progress: claimProgress,
           engagementPlacements:
             claimEngagement.kind === "table"
               ? claimEngagement.rows.map((row) =>
@@ -917,7 +926,7 @@ describe("Phase 6 deployment work isolation and authorization", () => {
             JSON.stringify(newSummaries).includes("studentEmail"),
           newSummaryHasInternalId:
             JSON.stringify(newSummaries).includes("studentId"),
-          newProgressRows: newProgress.rowCount,
+          newProgress,
           newEngagementPlacements:
             newEngagement.kind === "table"
               ? newEngagement.rows.map((row) =>
@@ -960,9 +969,9 @@ describe("Phase 6 deployment work isolation and authorization", () => {
           searchInternal: ["internal-isolation-placement"],
           summaryExternalCode: "NOT_FOUND",
           summarySlugs: ["internal-isolation-placement"],
-          progressRows: 1,
+          progress: forbidden,
           engagementPlacements: ["1"],
-          reportSummaries: ["company-engagement", "student-progress"],
+          reportSummaries: ["company-engagement"],
           proofAccess: false,
           proofFileCode: "FORBIDDEN",
           proofGrant: "not_found",
@@ -1001,9 +1010,9 @@ describe("Phase 6 deployment work isolation and authorization", () => {
           ],
           newSummaryHasEmail: false,
           newSummaryHasInternalId: false,
-          newProgressRows: 1,
+          newProgress: forbidden,
           newEngagementPlacements: ["1"],
-          newReportSummaries: ["company-engagement", "student-progress"],
+          newReportSummaries: ["company-engagement"],
           newExport: "FORBIDDEN",
           newProofFile: "FORBIDDEN",
           newProofGrant: "not_found",
@@ -1604,6 +1613,748 @@ describe("Phase 6 deployment work isolation and authorization", () => {
           newAdviserOfficialMinutes: 0,
           oldAdviser: "NOT_FOUND",
         },
+      });
+    });
+  });
+
+  it("scopes adviser file access to active assignments matching placement program, term and section", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+
+      const otherProgram = await db.program.create({
+        data: {
+          abbreviation: "BSCS",
+          institutionId: base.institutionId,
+          name: "BS Computer Science",
+          ojtStartYear: 4,
+          requiredHoursDefault: 486,
+          slug: "file-bscs",
+          totalYearLevels: 4,
+        },
+      });
+
+      const otherSection = await db.section.create({
+        data: {
+          generatedName: "BSCS 4-A",
+          programId: otherProgram.id,
+          sectionIdentifier: "A",
+          slug: "file-bscs-4a",
+          termId: base.termId,
+          yearLevel: 4,
+        },
+      });
+
+      const otherTerm = await db.academicTerm.create({
+        data: {
+          academicYear: "2026-2027",
+          code: "2026-2-file",
+          endDate: new Date("2027-06-18"),
+          institutionId: base.institutionId,
+          name: "2026-2027 Second Semester",
+          semester: "second",
+          slug: "2026-2-file",
+          startDate: new Date("2027-01-16"),
+          status: "upcoming",
+        },
+      });
+
+      const makePlacementWithFile = async (input: {
+        adviserId: bigint;
+        enrollmentId: bigint;
+        n: number;
+        programId: bigint;
+        sectionId: bigint;
+        slug: string;
+        student: Awaited<ReturnType<typeof makeStudent>>;
+      }) => {
+        const placement = await db.placement.create({
+          data: {
+            adviserId: input.adviserId,
+            companyId: base.companyId,
+            confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
+            enrollmentId: input.enrollmentId,
+            officialStartDate: new Date("2026-11-02T00:00:00.000Z"),
+            positionTitle: `Intern ${input.n}`,
+            programId: input.programId,
+            requiredHoursSnapshot: 486,
+            sectionId: input.sectionId,
+            slug: input.slug,
+            source: "internal",
+            status: "active",
+            studentId: input.student.id,
+          },
+        });
+
+        const file = await makeFile(db, {
+          fileName: `${input.slug}.pdf`,
+          slug: `${input.slug}-file`,
+          uploaderId: input.student.id,
+        });
+
+        await db.timeRecord.create({
+          data: {
+            breakMinutes: 0,
+            placementId: placement.id,
+            renderedMinutes: 60,
+            slug: `time-${input.slug}`,
+            status: "approved",
+            studentId: input.student.id,
+            supportingEvidenceFileId: file.id,
+            timeIn: new Date("2026-11-02T09:00:00.000Z"),
+            timeOut: new Date("2026-11-02T10:00:00.000Z"),
+            workDate: new Date("2026-11-02"),
+          },
+        });
+
+        return { file, placement };
+      };
+
+      const scopedStudent = await makeStudent(db, base, {
+        name: "Scoped File Student",
+        n: 8,
+        studentCode: "20261008",
+      });
+
+      const wrongProgramStudent = await makeStudent(db, base, {
+        name: "Wrong Program File Student",
+        n: 9,
+        studentCode: "20261009",
+      });
+
+      const wrongSectionStudent = await makeStudent(db, base, {
+        name: "Wrong Section File Student",
+        n: 10,
+        studentCode: "20261010",
+      });
+
+      const wrongTermStudent = await makeStudent(db, base, {
+        name: "Wrong Term File Student",
+        n: 11,
+        studentCode: "20261011",
+      });
+
+      const wrongTermEnrollment = await db.enrollment.create({
+        data: {
+          programId: base.programId,
+          sectionId: base.sectionId,
+          slug: "file-wrong-term-enrollment",
+          studentId: wrongTermStudent.id,
+          termId: otherTerm.id,
+          yearLevel: 4,
+        },
+      });
+
+      const scoped = await makePlacementWithFile({
+        adviserId: base.adviserId,
+        enrollmentId: scopedStudent.enrollmentId,
+        n: 8,
+        programId: base.programId,
+        sectionId: base.sectionId,
+        slug: "file-scoped-placement",
+        student: scopedStudent,
+      });
+
+      const wrongProgram = await makePlacementWithFile({
+        adviserId: base.adviserId,
+        enrollmentId: wrongProgramStudent.enrollmentId,
+        n: 9,
+        programId: otherProgram.id,
+        sectionId: otherSection.id,
+        slug: "file-wrong-program-placement",
+        student: wrongProgramStudent,
+      });
+
+      const wrongSection = await makePlacementWithFile({
+        adviserId: base.adviserId,
+        enrollmentId: wrongSectionStudent.enrollmentId,
+        n: 10,
+        programId: base.programId,
+        sectionId: otherSection.id,
+        slug: "file-wrong-section-placement",
+        student: wrongSectionStudent,
+      });
+
+      const wrongTerm = await makePlacementWithFile({
+        adviserId: base.adviserId,
+        enrollmentId: wrongTermEnrollment.id,
+        n: 11,
+        programId: base.programId,
+        sectionId: base.sectionId,
+        slug: "file-wrong-term-placement",
+        student: wrongTermStudent,
+      });
+
+      const otherProgramAdviser = await makeUser(db, base, {
+        email: "file-other-program-adviser@isolation.test",
+        name: "Owen File",
+        role: "adviser",
+        slug: "file-other-program-adviser",
+      });
+
+      await db.adviserAssignment.create({
+        data: {
+          adviserId: otherProgramAdviser.id,
+          assignedById: BigInt(base.admin.userId),
+          programId: otherProgram.id,
+          sectionId: otherSection.id,
+          slug: "assignment-file-other-program",
+          termId: base.termId,
+        },
+      });
+
+      const otherProgramActor: Actor = {
+        assignmentId: otherProgramAdviser.slug,
+        role: "adviser",
+        scopeId: base.institutionSlugId,
+        scopeType: "institution",
+        userId: String(otherProgramAdviser.id),
+      };
+
+      const secondAdviser = await makeUser(db, base, {
+        email: "file-second-adviser@isolation.test",
+        name: "Bea File",
+        role: "adviser",
+        slug: "file-second-adviser",
+      });
+
+      await db.adviserAssignment.create({
+        data: {
+          adviserId: secondAdviser.id,
+          assignedById: BigInt(base.admin.userId),
+          programId: base.programId,
+          sectionId: base.sectionId,
+          slug: "assignment-file-second",
+          termId: base.termId,
+        },
+      });
+
+      const secondAdviserActor: Actor = {
+        assignmentId: secondAdviser.slug,
+        role: "adviser",
+        scopeId: base.institutionSlugId,
+        scopeType: "institution",
+        userId: String(secondAdviser.id),
+      };
+
+      const accessFor = async (
+        actor: Actor,
+        file: { slug: string; storageKey: string }
+      ) => {
+        const openOutcome = await run(
+          outcomeOf(openPrivateFile({ actor, documentId: file.slug }))
+        );
+
+        return {
+          check: await run(
+            checkStoredFileAccess({ actor, storageKey: file.storageKey })
+          ),
+          download: await run(
+            authorizeStoredFileDownload({
+              actor,
+              grantRole: actor.role,
+              grantUserId: actor.userId,
+              storageKey: file.storageKey,
+            })
+          ),
+          open: openOutcome.code,
+        };
+      };
+
+      const baseScoped = await accessFor(base.adviser, scoped.file);
+      const baseWrongProgram = await accessFor(base.adviser, wrongProgram.file);
+      const baseWrongSection = await accessFor(base.adviser, wrongSection.file);
+      const baseWrongTerm = await accessFor(base.adviser, wrongTerm.file);
+
+      const otherProgramBefore = await accessFor(
+        otherProgramActor,
+        wrongProgram.file
+      );
+
+      await db.placement.update({
+        data: { adviserId: otherProgramAdviser.id },
+        where: { id: wrongProgram.placement.id },
+      });
+
+      const otherProgramAfter = await accessFor(
+        otherProgramActor,
+        wrongProgram.file
+      );
+
+      await db.adviserAssignment.update({
+        data: { revokedAt: new Date(), status: "revoked" },
+        where: { slug: "assignment-isolation" },
+      });
+
+      const revokedScoped = await accessFor(base.adviser, scoped.file);
+
+      await db.placement.update({
+        data: { adviserId: secondAdviser.id },
+        where: { id: scoped.placement.id },
+      });
+
+      const secondScoped = await accessFor(secondAdviserActor, scoped.file);
+      const oldAfterReassign = await accessFor(base.adviser, scoped.file);
+
+      expect({
+        baseScoped,
+        baseWrongProgram,
+        baseWrongSection,
+        baseWrongTerm,
+        oldAfterReassign,
+        otherProgramAfter,
+        otherProgramBefore,
+        revokedScoped,
+        secondScoped,
+      }).toStrictEqual({
+        baseScoped: { check: true, download: "allow", open: "ok" },
+        baseWrongProgram: {
+          check: false,
+          download: "not_found",
+          open: "FORBIDDEN",
+        },
+        baseWrongSection: {
+          check: false,
+          download: "not_found",
+          open: "FORBIDDEN",
+        },
+        baseWrongTerm: {
+          check: false,
+          download: "not_found",
+          open: "FORBIDDEN",
+        },
+        oldAfterReassign: {
+          check: false,
+          download: "not_found",
+          open: "FORBIDDEN",
+        },
+        otherProgramAfter: { check: true, download: "allow", open: "ok" },
+        otherProgramBefore: {
+          check: false,
+          download: "not_found",
+          open: "FORBIDDEN",
+        },
+        revokedScoped: {
+          check: false,
+          download: "not_found",
+          open: "FORBIDDEN",
+        },
+        secondScoped: { check: true, download: "allow", open: "ok" },
+      });
+    });
+  });
+
+  it("allows assigned students and advisers to open shared templates and denies other programs", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+
+      const otherProgram = await db.program.create({
+        data: {
+          abbreviation: "BSCS",
+          institutionId: base.institutionId,
+          name: "BS Computer Science",
+          ojtStartYear: 4,
+          requiredHoursDefault: 486,
+          slug: "template-bscs",
+          totalYearLevels: 4,
+        },
+      });
+
+      const otherSection = await db.section.create({
+        data: {
+          generatedName: "BSCS 4-A",
+          programId: otherProgram.id,
+          sectionIdentifier: "A",
+          slug: "template-bscs-4a",
+          termId: base.termId,
+          yearLevel: 4,
+        },
+      });
+
+      const assignedStudent = await makeStudent(db, base, {
+        name: "Assigned Template Student",
+        n: 12,
+        studentCode: "20261012",
+      });
+
+      const otherStudent = await makeUser(db, base, {
+        email: "template-other-student@isolation.test",
+        name: "Other Template Student",
+        role: "student",
+        slug: "template-other-student",
+      });
+
+      await db.enrollment.create({
+        data: {
+          programId: otherProgram.id,
+          sectionId: otherSection.id,
+          slug: "template-other-enrollment",
+          studentId: otherStudent.id,
+          termId: base.termId,
+          yearLevel: 4,
+        },
+      });
+
+      const otherProgramAdviser = await makeUser(db, base, {
+        email: "template-other-adviser@isolation.test",
+        name: "Owen Template",
+        role: "adviser",
+        slug: "template-other-adviser",
+      });
+
+      await db.adviserAssignment.create({
+        data: {
+          adviserId: otherProgramAdviser.id,
+          assignedById: BigInt(base.admin.userId),
+          programId: otherProgram.id,
+          sectionId: otherSection.id,
+          slug: "assignment-template-other-program",
+          termId: base.termId,
+        },
+      });
+
+      const requirement = await db.requirement.create({
+        data: {
+          createdById: BigInt(base.admin.userId),
+          name: "Shared Training Template",
+          scopeProgramId: base.programId,
+          scopeSectionId: base.sectionId,
+          scopeTermId: base.termId,
+          scopeYearLevel: 4,
+          slug: "shared-training-template",
+          stage: "pre_deployment",
+        },
+      });
+
+      const templateFile = await makeFile(db, {
+        fileName: "shared-training-template.pdf",
+        slug: "shared-training-template-file",
+        uploaderId: BigInt(base.admin.userId),
+      });
+
+      await db.requirementTemplate.create({
+        data: {
+          fileId: templateFile.id,
+          requirementId: requirement.id,
+          slug: "shared-training-template-v1",
+          uploadedById: BigInt(base.admin.userId),
+          versionNo: 1,
+        },
+      });
+
+      const otherProgramActor: Actor = {
+        assignmentId: otherProgramAdviser.slug,
+        role: "adviser",
+        scopeId: base.institutionSlugId,
+        scopeType: "institution",
+        userId: String(otherProgramAdviser.id),
+      };
+
+      const otherStudentActor: Actor = {
+        assignmentId: otherStudent.slug,
+        role: "student",
+        scopeId: base.institutionSlugId,
+        scopeType: "institution",
+        userId: String(otherStudent.id),
+      };
+
+      const accessFor = async (actor: Actor) => {
+        const openOutcome = await run(
+          outcomeOf(openPrivateFile({ actor, documentId: templateFile.slug }))
+        );
+
+        return {
+          check: await run(
+            checkStoredFileAccess({
+              actor,
+              storageKey: templateFile.storageKey,
+            })
+          ),
+          download: await run(
+            authorizeStoredFileDownload({
+              actor,
+              grantRole: actor.role,
+              grantUserId: actor.userId,
+              storageKey: templateFile.storageKey,
+            })
+          ),
+          open: openOutcome.code,
+        };
+      };
+
+      const assignedStudentAccess = await accessFor(assignedStudent.actor);
+      const otherStudentAccess = await accessFor(otherStudentActor);
+      const assignedAdviserAccess = await accessFor(base.adviser);
+      const otherAdviserAccess = await accessFor(otherProgramActor);
+
+      expect({
+        assignedAdviserAccess,
+        assignedStudentAccess,
+        otherAdviserAccess,
+        otherStudentAccess,
+      }).toStrictEqual({
+        assignedAdviserAccess: { check: true, download: "allow", open: "ok" },
+        assignedStudentAccess: { check: true, download: "allow", open: "ok" },
+        otherAdviserAccess: {
+          check: false,
+          download: "not_found",
+          open: "FORBIDDEN",
+        },
+        otherStudentAccess: {
+          check: false,
+          download: "not_found",
+          open: "FORBIDDEN",
+        },
+      });
+    });
+  });
+
+  it("denies stale non-application thread attachments after placement reassignment", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+
+      const student = await makeStudent(db, base, {
+        name: "Thread Student",
+        n: 13,
+        studentCode: "20261013",
+      });
+
+      const placement = await db.placement.create({
+        data: {
+          adviserId: base.adviserId,
+          companyId: base.companyId,
+          confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
+          enrollmentId: student.enrollmentId,
+          officialStartDate: new Date("2026-11-02T00:00:00.000Z"),
+          positionTitle: "Thread Intern",
+          programId: base.programId,
+          requiredHoursSnapshot: 486,
+          sectionId: base.sectionId,
+          slug: "thread-stale-placement",
+          source: "internal",
+          status: "active",
+          studentId: student.id,
+        },
+      });
+
+      const nextAdviser = await makeUser(db, base, {
+        email: "thread-next-adviser@isolation.test",
+        name: "Bea Thread",
+        role: "adviser",
+        slug: "thread-next-adviser",
+      });
+
+      await db.adviserAssignment.create({
+        data: {
+          adviserId: nextAdviser.id,
+          assignedById: BigInt(base.admin.userId),
+          programId: base.programId,
+          sectionId: base.sectionId,
+          slug: "assignment-thread-next",
+          termId: base.termId,
+        },
+      });
+
+      const weeklyReport = await db.weeklyReport.create({
+        data: {
+          placementId: placement.id,
+          slug: "thread-weekly-report",
+          studentId: student.id,
+          summary: "Weekly summary",
+          weekEndDate: new Date("2026-11-08"),
+          weekStartDate: new Date("2026-11-02"),
+        },
+      });
+
+      const requirement = await db.requirement.create({
+        data: {
+          createdById: BigInt(base.admin.userId),
+          name: "Thread requirement",
+          slug: "thread-requirement",
+          stage: "during",
+        },
+      });
+
+      const submission = await db.documentSubmission.create({
+        data: {
+          placementId: placement.id,
+          requirementId: requirement.id,
+          slug: "thread-document-submission",
+          studentId: student.id,
+        },
+      });
+
+      const weeklyFile = await makeFile(db, {
+        fileName: "thread-weekly.pdf",
+        slug: "thread-weekly-attachment",
+        uploaderId: student.id,
+      });
+
+      const submissionFile = await makeFile(db, {
+        fileName: "thread-submission.pdf",
+        slug: "thread-submission-attachment",
+        uploaderId: student.id,
+      });
+
+      const attachToThread = async (input: {
+        fileId: bigint;
+        slug: string;
+        subjectId: bigint;
+        subjectSlug: string;
+        subjectType: "document_submission" | "weekly_report";
+      }) => {
+        const thread = await db.communicationThread.create({
+          data: {
+            createdById: student.id,
+            slug: input.slug,
+            subjectId: input.subjectId,
+            subjectSlug: input.subjectSlug,
+            subjectType: input.subjectType,
+            threadParticipants: {
+              create: [{ userId: student.id }, { userId: base.adviserId }],
+            },
+          },
+        });
+
+        const message = await db.threadMessage.create({
+          data: {
+            body: "Attachment message",
+            senderId: student.id,
+            slug: `${input.slug}-message`,
+            threadId: thread.id,
+          },
+        });
+
+        await db.threadMessageFile.create({
+          data: { fileId: input.fileId, messageId: message.id },
+        });
+      };
+
+      await attachToThread({
+        fileId: weeklyFile.id,
+        slug: "thread-weekly-stale",
+        subjectId: weeklyReport.id,
+        subjectSlug: weeklyReport.slug,
+        subjectType: "weekly_report",
+      });
+      await attachToThread({
+        fileId: submissionFile.id,
+        slug: "thread-submission-stale",
+        subjectId: submission.id,
+        subjectSlug: submission.slug,
+        subjectType: "document_submission",
+      });
+
+      const nextAdviserActor: Actor = {
+        assignmentId: nextAdviser.slug,
+        role: "adviser",
+        scopeId: base.institutionSlugId,
+        scopeType: "institution",
+        userId: String(nextAdviser.id),
+      };
+
+      const accessFor = async (
+        actor: Actor,
+        file: { slug: string; storageKey: string }
+      ) => {
+        const openOutcome = await run(
+          outcomeOf(openPrivateFile({ actor, documentId: file.slug }))
+        );
+
+        return {
+          check: await run(
+            checkStoredFileAccess({ actor, storageKey: file.storageKey })
+          ),
+          download: await run(
+            authorizeStoredFileDownload({
+              actor,
+              grantRole: actor.role,
+              grantUserId: actor.userId,
+              storageKey: file.storageKey,
+            })
+          ),
+          open: openOutcome.code,
+        };
+      };
+
+      const studentBefore = await accessFor(student.actor, weeklyFile);
+      const adviserABefore = await accessFor(base.adviser, weeklyFile);
+      const adviserBBefore = await accessFor(nextAdviserActor, weeklyFile);
+
+      await db.placement.update({
+        data: { adviserId: nextAdviser.id },
+        where: { id: placement.id },
+      });
+      await db.adviserAssignment.update({
+        data: { revokedAt: new Date(), status: "revoked" },
+        where: { slug: "assignment-isolation" },
+      });
+
+      const studentWeekly = await accessFor(student.actor, weeklyFile);
+      const studentSubmission = await accessFor(student.actor, submissionFile);
+      const formerAdviserWeekly = await accessFor(base.adviser, weeklyFile);
+
+      const formerAdviserSubmission = await accessFor(
+        base.adviser,
+        submissionFile
+      );
+
+      const currentAdviserWeekly = await accessFor(
+        nextAdviserActor,
+        weeklyFile
+      );
+
+      const currentAdviserSubmission = await accessFor(
+        nextAdviserActor,
+        submissionFile
+      );
+
+      const formerGrant = await run(
+        authorizeStoredFileDownload({
+          actor: base.adviser,
+          grantRole: base.adviser.role,
+          grantUserId: base.adviser.userId,
+          storageKey: weeklyFile.storageKey,
+        })
+      );
+
+      expect({
+        adviserABefore,
+        adviserBBefore,
+        currentAdviserSubmission,
+        currentAdviserWeekly,
+        formerAdviserSubmission,
+        formerAdviserWeekly,
+        formerGrant,
+        studentBefore,
+        studentSubmission,
+        studentWeekly,
+      }).toStrictEqual({
+        adviserABefore: { check: true, download: "allow", open: "ok" },
+        adviserBBefore: {
+          check: false,
+          download: "not_found",
+          open: "FORBIDDEN",
+        },
+        currentAdviserSubmission: {
+          check: true,
+          download: "allow",
+          open: "ok",
+        },
+        currentAdviserWeekly: { check: true, download: "allow", open: "ok" },
+        formerAdviserSubmission: {
+          check: false,
+          download: "not_found",
+          open: "FORBIDDEN",
+        },
+        formerAdviserWeekly: {
+          check: false,
+          download: "not_found",
+          open: "FORBIDDEN",
+        },
+        formerGrant: "not_found",
+        studentBefore: { check: true, download: "allow", open: "ok" },
+        studentSubmission: { check: true, download: "allow", open: "ok" },
+        studentWeekly: { check: true, download: "allow", open: "ok" },
       });
     });
   });

@@ -238,12 +238,6 @@ export const withdrawRequest = Effect.fn("requests.withdrawRequest")(
     }
 
     if (result.kind === "not_withdrawable") {
-      if (result.requestKind === "privacy") {
-        return yield* requestConflictError(
-          "privacy_requests_cannot_be_withdrawn_here_contact_the_data_protection_office"
-        );
-      }
-
       if (result.requestKind === "concern") {
         return yield* requestConflictError(
           "concerns_cannot_be_withdrawn_in_this_portal_yet_contact_the_ojt_office_or_your_a"

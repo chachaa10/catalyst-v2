@@ -184,36 +184,29 @@ test("companies search shows the empty result for an unknown company", async ({
   ).toBeVisible();
 });
 
-test("settings profile saves a new display name and restores it", async ({
+test("admin profile keeps the protected name read-only and rejects direct updates", async ({
   page,
 }) => {
   await signInAsAdmin(page);
   await gotoSettled(page, "/admin/settings/profile");
   await page.waitForLoadState("networkidle");
 
-  const displayName = page.getByLabel("Display name");
-  const originalName = await displayName.inputValue();
+  const profile = page.getByRole("region", { name: "Protected profile" });
 
-  await expect(displayName).toBeVisible();
-  await displayName.fill("E2E Admin Probe");
-  await page.getByRole("button", { name: "Save name" }).click();
-  await expect(displayName).toHaveValue("E2E Admin Probe");
-  await expect(
-    page.getByText(/Display name changed from .* to E2E Admin Probe\./u)
-  ).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  await expect(profile).toBeVisible();
+  await expect(profile).toContainText("E2E Admin");
+  await expect(page.getByLabel("Display name")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save name" })).toHaveCount(0);
 
-  await displayName.fill(originalName);
-  await page.getByRole("button", { name: "Save name" }).click();
-  await expect(displayName).toHaveValue(originalName);
+  const denied = await page.request.post("/admin/settings/profile", {
+    form: { name: "E2E Admin Probe" },
+    headers: { origin: new URL(page.url()).origin },
+  });
+
+  expect(denied.status()).toBe(403);
+
+  await gotoSettled(page, "/admin/settings/profile");
   await expect(
-    page.getByText(
-      new RegExp(
-        `Display name changed from E2E Admin Probe to ${originalName}\\.`,
-        "u"
-      )
-    )
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save name" })).toBeEnabled();
-  await page.waitForLoadState("networkidle");
+    page.getByRole("region", { name: "Protected profile" })
+  ).toContainText("E2E Admin");
 });

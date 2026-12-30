@@ -4,7 +4,6 @@ import { Prisma } from "@catalyst-v2/db/generated";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
   CreateAccountCorrectionInput,
-  CreateDataRequestInput,
   RemoveProfilePhotoResult,
   SaveProfilePhotoInput,
   SaveProfilePhotoResult,
@@ -24,6 +23,7 @@ import {
   studentValidationError,
 } from "@core/modules/students/application/student-errors";
 import type { StudentDatabaseReason } from "@core/modules/students/application/student-errors";
+import { studentEmailChangeVerificationPrefix } from "@core/modules/students/domain/correction-email";
 import type {
   ProfileChange,
   ProfileSkillOption,
@@ -36,8 +36,6 @@ import {
 } from "@core/modules/students/domain/profile";
 import type {
   AccountState,
-  DataRequestRow,
-  DataRequestType,
   EnrollmentStatus,
   ImportCommitRow,
   ImportSaveRow,
@@ -46,6 +44,7 @@ import type {
   SaveStudentRecord,
   StudentAccountCandidate,
   StudentDetail,
+  StudentIdentityCorrection,
   StudentOptions,
   StudentRow,
 } from "@core/modules/students/domain/students";
@@ -70,7 +69,6 @@ import {
   personalUserRowSchema,
   sectionForTermRowSchema,
   termRefRowSchema,
-  privacyRecordSchema,
   profilePhotoFileRowSchema,
   profileSnapshotRowSchema,
   programOptionRowSchema,
@@ -234,43 +232,53 @@ const toDetail = (rowInput: StudentRecord) =>
     })
   );
 
-const studentScopeFor: (viewer: StudentViewer) => Prisma.UserWhereInput = (
-  viewer
-) => {
+const studentScopeFor = async (db: DatabaseClient, viewer: StudentViewer) => {
   const userId = toBigIntId(viewer.userId) ?? -1n;
 
   if (viewer.role === "adviser") {
+    const assignments = await db.adviserAssignment.findMany({
+      select: {
+        programId: true,
+        section: { select: { programId: true } },
+        sectionId: true,
+        termId: true,
+      },
+      where: { adviserId: userId, revokedAt: null, status: "active" },
+    });
+
+    const enrollmentScopes = assignments.flatMap((assignment) => {
+      const programId = assignment.programId ?? assignment.section?.programId;
+
+      if (programId === null || programId === undefined) {
+        return [];
+      }
+
+      const base = { programId, termId: assignment.termId };
+
+      return [
+        assignment.sectionId === null
+          ? base
+          : { ...base, sectionId: assignment.sectionId },
+      ];
+    });
+
     return {
       OR: [
         { placementsStudent: { some: { adviserId: userId } } },
         {
           enrollments: {
-            some: {
-              OR: [
-                {
-                  program: {
-                    adviserAssignments: {
-                      some: { adviserId: userId, status: "active" },
-                    },
-                  },
-                },
-                {
-                  section: {
-                    adviserAssignments: {
-                      some: { adviserId: userId, status: "active" },
-                    },
-                  },
-                },
-              ],
-            },
+            some:
+              enrollmentScopes.length === 0
+                ? { id: -1n }
+                : { OR: enrollmentScopes },
           },
         },
       ],
-    };
+    } satisfies Prisma.UserWhereInput;
   }
 
   if (viewer.role === "student") {
-    return { id: userId };
+    return { id: userId } satisfies Prisma.UserWhereInput;
   }
 
   if (
@@ -295,20 +303,19 @@ const studentScopeFor: (viewer: StudentViewer) => Prisma.UserWhereInput = (
           },
         },
       ],
-    };
+    } satisfies Prisma.UserWhereInput;
   }
 
-  return {};
+  return {} satisfies Prisma.UserWhereInput;
 };
 
-const baseWhere: (viewer: StudentViewer) => Prisma.UserWhereInput = (
-  viewer
-) => ({
-  ...studentScopeFor(viewer),
-  archivedAt: null,
-  role: "student",
-  studentProfile: { isNot: null },
-});
+const baseWhere = async (db: DatabaseClient, viewer: StudentViewer) =>
+  ({
+    ...(await studentScopeFor(db, viewer)),
+    archivedAt: null,
+    role: "student",
+    studentProfile: { isNot: null },
+  }) satisfies Prisma.UserWhereInput;
 
 const toProgramOption = (rowInput: {
   abbreviation: string;
@@ -520,6 +527,7 @@ const updateStudentRecord = async (
     actorRole: string;
     fields: StudentSaveFields;
     id: string;
+    identityCorrection?: StudentIdentityCorrection | undefined;
     name: string;
     refs: EnrollmentRefs;
     trimmedEmail: string;
@@ -550,16 +558,27 @@ const updateStudentRecord = async (
     where: { studentId: userId },
   });
 
+  const nextEmail = trimmedEmailOr(input.trimmedEmail, existing.email);
+
+  const emailChanged =
+    nextEmail.trim().toLowerCase() !== existing.email.trim().toLowerCase();
+
+  const userData: Prisma.UserUncheckedUpdateInput = {
+    email: nextEmail,
+    extensionName: fields.extensionName.trim() || null,
+    givenName: fields.firstName.trim(),
+    institutionId: refs.institutionId,
+    middleName: fields.middleName.trim() || null,
+    name: input.name,
+    surname: fields.surname.trim(),
+  };
+
+  if (emailChanged) {
+    userData.emailVerified = false;
+  }
+
   await tx.user.update({
-    data: {
-      email: trimmedEmailOr(input.trimmedEmail, existing.email),
-      extensionName: fields.extensionName.trim() || null,
-      givenName: fields.firstName.trim(),
-      institutionId: refs.institutionId,
-      middleName: fields.middleName.trim() || null,
-      name: input.name,
-      surname: fields.surname.trim(),
-    },
+    data: userData,
     where: { id: userId },
   });
   await tx.studentProfile.upsert({
@@ -567,6 +586,26 @@ const updateStudentRecord = async (
     update: { studentId: fields.studentId },
     where: { userId },
   });
+
+  if (emailChanged) {
+    await tx.session.deleteMany({
+      where: { OR: [{ impersonatedById: userId }, { userId }] },
+    });
+    await tx.verification.deleteMany({
+      where: {
+        value: {
+          startsWith: `${studentEmailChangeVerificationPrefix}${String(userId)}:`,
+        },
+      },
+    });
+
+    if (input.identityCorrection?.emailVerification) {
+      await tx.verification.create({
+        data: input.identityCorrection.emailVerification,
+      });
+    }
+  }
+
   await upsertEnrollment(
     tx,
     userId,
@@ -576,19 +615,54 @@ const updateStudentRecord = async (
     fields.graduationDate
   );
 
-  const correction =
-    previousEnrollment === null
-      ? null
-      : await sectionCorrectionAudit(tx, {
-          actorId: input.actorId,
-          actorRole: input.actorRole,
-          previousSection: previousEnrollment.section?.generatedName ?? "",
-          sectionCourseId: fields.sectionCourseId,
-          slug,
-          studentId: fields.studentId,
-        });
+  const auditEvents: AuditInput[] = [];
+  const correction = input.identityCorrection;
 
-  return Result.succeed(correction);
+  if (correction && correction.changes.length > 0) {
+    const changes = Object.fromEntries(
+      correction.changes.map((change) => [
+        change.field,
+        { from: change.from, to: change.to },
+      ])
+    );
+
+    const previousValues = Object.fromEntries(
+      correction.changes.map((change) => [change.field, change.from])
+    );
+
+    auditEvents.push({
+      action: "student.identity_correction",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      metadata: {
+        changes,
+        fields: correction.changes.map((change) => change.field),
+        source: correction.source,
+      },
+      outcome: "done",
+      previousValues,
+      reason: correction.reason,
+      targetId: slug,
+      targetType: "user",
+    });
+  }
+
+  if (previousEnrollment !== null) {
+    const sectionCorrection = await sectionCorrectionAudit(tx, {
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      previousSection: previousEnrollment.section?.generatedName ?? "",
+      sectionCourseId: fields.sectionCourseId,
+      slug,
+      studentId: fields.studentId,
+    });
+
+    if (sectionCorrection !== null) {
+      auditEvents.push(sectionCorrection);
+    }
+  }
+
+  return Result.succeed(auditEvents);
 };
 
 const saveStudentRecord = async (
@@ -600,6 +674,7 @@ const saveStudentRecord = async (
     actorRole: string;
     fields: StudentSaveFields;
     id: string | null;
+    identityCorrection?: StudentIdentityCorrection | undefined;
     metadata: Record<string, string>;
   }
 ) => {
@@ -635,6 +710,7 @@ const saveStudentRecord = async (
       actorRole: input.actorRole,
       fields,
       id: input.id,
+      identityCorrection: input.identityCorrection,
       name,
       refs,
       trimmedEmail,
@@ -646,9 +722,7 @@ const saveStudentRecord = async (
 
     slug = input.id;
 
-    if (correction.success !== null) {
-      auditEvents.push(correction.success);
-    }
+    auditEvents.push(...correction.success);
   } else {
     const created = await tx.user.create({
       data: {
@@ -706,71 +780,6 @@ const saveStudentRecord = async (
     id: slug,
   });
 };
-
-const requestTypeToDatabase = (type: DataRequestType) => {
-  if (type === "deletion") {
-    return "erasure_blocking";
-  }
-
-  return type;
-};
-
-const requestTypeToDomain = (type: string) => {
-  if (type === "correction") {
-    return "correction";
-  }
-
-  if (type === "erasure_blocking") {
-    return "deletion";
-  }
-
-  return "access";
-};
-
-const requestStatusToDomain = (status: string) => {
-  if (status === "approved" || status === "fulfilled") {
-    return "approved";
-  }
-
-  if (status === "rejected") {
-    return "rejected";
-  }
-
-  return "submitted";
-};
-
-const privacySelect = {
-  createdAt: true,
-  decisionReason: true,
-  description: true,
-  requestType: true,
-  slug: true,
-  status: true,
-} as const;
-
-type PrivacyRecord = Prisma.PrivacyRequestGetPayload<{
-  select: typeof privacySelect;
-}>;
-
-const toDataRequest = (rowInput: PrivacyRecord) =>
-  Result.map(
-    decodeRowResult(privacyRecordSchema, rowInput),
-    (row) =>
-      ({
-        actionTaken: row.decisionReason,
-        createdAt: row.createdAt,
-        decision:
-          row.status === "approved" ||
-          row.status === "fulfilled" ||
-          row.status === "rejected"
-            ? row.status
-            : null,
-        details: row.description,
-        id: row.slug,
-        status: requestStatusToDomain(row.status),
-        type: requestTypeToDomain(row.requestType),
-      }) satisfies DataRequestRow
-  );
 
 const resolveStudentUserId = async (
   db: Pick<DatabaseClient, "user">,
@@ -1945,7 +1954,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
             await db.user.findMany({
               orderBy: [{ surname: "asc" }, { givenName: "asc" }],
               select: studentSelect,
-              where: baseWhere(viewer),
+              where: await baseWhere(db, viewer),
             }),
         });
 
@@ -1962,7 +1971,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
           try: async () =>
             await db.user.findFirst({
               select: studentSelect,
-              where: { ...baseWhere(viewer), slug: id },
+              where: { ...(await baseWhere(db, viewer)), slug: id },
             }),
         });
 
@@ -2421,6 +2430,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
               actorRole: record.actorRole,
               fields: record,
               id: record.id,
+              identityCorrection: record.identityCorrection,
               metadata: { studentId: record.studentId },
             }),
         });
@@ -2680,88 +2690,6 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
         );
       }),
 
-    listDataRequests: (profileId) =>
-      Effect.gen(function* listDataRequestsEffect() {
-        const result = yield* Effect.tryPromise({
-          catch: () => studentDatabaseError("could_not_read_the_requests"),
-          try: async () => {
-            const requesterIdResult = await resolveStudentUserId(db, profileId);
-
-            if (Result.isFailure(requesterIdResult)) {
-              return Result.fail(requesterIdResult.failure);
-            }
-
-            const requesterId = requesterIdResult.success;
-
-            const rows =
-              requesterId === null
-                ? []
-                : await db.privacyRequest.findMany({
-                    orderBy: { createdAt: "desc" },
-                    select: privacySelect,
-                    where: { requesterId },
-                  });
-
-            return Result.all(rows.map(toDataRequest));
-          },
-        });
-
-        return yield* decode("could_not_read_the_requests", result);
-      }),
-
-    createDataRequest: (input: CreateDataRequestInput) =>
-      Effect.gen(function* createDataRequestEffect() {
-        const result = yield* Effect.tryPromise({
-          catch: (cause) => asStudentError(cause, "could_not_save_the_request"),
-          try: async () => {
-            const requesterIdResult = await resolveStudentUserId(
-              db,
-              input.profileId
-            );
-
-            if (Result.isFailure(requesterIdResult)) {
-              return Result.fail(requesterIdResult.failure);
-            }
-
-            const requesterId = requesterIdResult.success;
-
-            if (requesterId === null) {
-              throw studentNotFoundError("student_record_not_found");
-            }
-
-            const row = await db.privacyRequest.create({
-              data: {
-                description: input.details,
-                requestType: requestTypeToDatabase(input.type),
-                slug: randomUUID(),
-                status: "pending",
-                requesterId,
-              },
-              select: privacySelect,
-            });
-
-            const auditEvents: AuditInput[] = [
-              {
-                action: "data_request.create",
-                actorId: input.actorId,
-                actorRole: input.actorRole,
-                metadata: { type: input.type },
-                outcome: "done",
-                targetId: row.slug,
-                targetType: "privacy_request",
-              },
-            ];
-
-            return Result.map(toDataRequest(row), (request) => ({
-              auditEvents,
-              request,
-            }));
-          },
-        });
-
-        return yield* decode("could_not_save_the_request", result);
-      }),
-
     readProfileSnapshot: (actorId) =>
       Effect.gen(function* readProfileSnapshotEffect() {
         const result = yield* Effect.tryPromise({
@@ -2941,10 +2869,6 @@ export const createPrismaStudentsRepository = () => {
       runOnRepository((repo) => repo.createAccounts(input)),
     findProfileByUser: (userId) =>
       runOnRepository((repo) => repo.findProfileByUser(userId)),
-    listDataRequests: (profileId) =>
-      runOnRepository((repo) => repo.listDataRequests(profileId)),
-    createDataRequest: (input) =>
-      runOnRepository((repo) => repo.createDataRequest(input)),
     readProfileSnapshot: (actorId) =>
       runOnRepository((repo) => repo.readProfileSnapshot(actorId)),
     readImageMaxBytes: runOnRepository((repo) => repo.readImageMaxBytes),

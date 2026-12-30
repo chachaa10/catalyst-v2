@@ -33,7 +33,7 @@
 <div class="flex flex-col gap-6">
 	<PageHeader
 		title="Help and requests"
-		description="Track placement changes, account corrections, privacy requests and confidential concerns in one place."
+		description="Track placement changes, account corrections and confidential concerns in one place."
 	>
 		<Button href="/student/requests/new" class="min-h-11">
 			<HugeiconsIcon icon={PlusIcon} data-icon="inline-start" aria-hidden="true" />

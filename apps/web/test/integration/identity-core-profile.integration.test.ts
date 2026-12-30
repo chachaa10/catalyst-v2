@@ -11,7 +11,7 @@ import {
 describe("account profile display name", () => {
   afterAll(closeTestDatabase);
 
-  it("updates the signed-in account name with an audit row", async () => {
+  it("rejects an Admin self-service name change and keeps the stored name", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
       const current = await run(getActor({ userId: actor.userId }));
@@ -20,16 +20,68 @@ describe("account profile display name", () => {
         throw new Error("Expected the seeded Admin actor.");
       }
 
-      const changed = await run(
-        updateDisplayName({ actor: current, name: "  Renamed Admin  " })
-      );
-
-      const unchanged = await run(
-        updateDisplayName({ actor: current, name: "Renamed Admin" })
+      const outcome = await run(
+        outcomeOf(
+          updateDisplayName({ actor: current, name: "  Renamed Admin  " })
+        )
       );
 
       const user = await db.user.findUniqueOrThrow({
         where: { id: BigInt(actor.userId) },
+      });
+
+      const audits = await db.auditLog.count({
+        where: { action: "account.profile.update" },
+      });
+
+      expect({
+        audits,
+        name: user.name,
+        outcome,
+      }).toStrictEqual({
+        audits: 0,
+        name: "Ada Admin",
+        outcome: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+      });
+    });
+  });
+
+  it("updates a non-Admin signed-in account name with an audit row", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { institutionId } = await seedAdmin(db);
+
+      const adviser = await db.user.create({
+        data: {
+          email: "pat-adviser@test.local",
+          givenName: "Pat",
+          institutionId: BigInt(institutionId),
+          name: "Pat Adviser",
+          role: "adviser",
+          slug: "pat-adviser",
+          status: "active",
+          surname: "Adviser",
+        },
+      });
+
+      const current = await run(getActor({ userId: String(adviser.id) }));
+
+      if (current === null) {
+        throw new Error("Expected the seeded Adviser actor.");
+      }
+
+      const changed = await run(
+        updateDisplayName({ actor: current, name: "  Renamed Adviser  " })
+      );
+
+      const unchanged = await run(
+        updateDisplayName({ actor: current, name: "Renamed Adviser" })
+      );
+
+      const user = await db.user.findUniqueOrThrow({
+        where: { id: adviser.id },
       });
 
       const audits = await db.auditLog.findMany({
@@ -50,62 +102,22 @@ describe("account profile display name", () => {
         audits: [
           {
             action: "account.profile.update",
-            actorId: BigInt(actor.userId),
-            entityId: BigInt(actor.userId),
+            actorId: adviser.id,
+            entityId: adviser.id,
           },
         ],
         changed: {
-          before: "Ada Admin",
+          before: "Pat Adviser",
           changed: true,
-          email: "ada-admin@test.local",
-          name: "Renamed Admin",
+          email: "pat-adviser@test.local",
+          name: "Renamed Adviser",
         },
-        name: "Renamed Admin",
+        name: "Renamed Adviser",
         unchanged: {
-          before: "Renamed Admin",
+          before: "Renamed Adviser",
           changed: false,
-          email: "ada-admin@test.local",
-          name: "Renamed Admin",
-        },
-      });
-    });
-  });
-
-  it("requires account update permission before saving", async () => {
-    await withTestDatabase(async ({ db, run }) => {
-      const { actor } = await seedAdmin(db);
-
-      await db.permissionGrant.create({
-        data: {
-          action: "update",
-          allowed: false,
-          resource: "account",
-          role: "admin",
-        },
-      });
-
-      const current = await run(getActor({ userId: actor.userId }));
-
-      if (current === null) {
-        throw new Error("Expected the seeded Admin actor.");
-      }
-
-      const outcome = await run(
-        outcomeOf(updateDisplayName({ actor: current, name: "Blocked Admin" }))
-      );
-
-      const user = await db.user.findUniqueOrThrow({
-        where: { id: BigInt(actor.userId) },
-      });
-
-      expect({
-        name: user.name,
-        outcome,
-      }).toStrictEqual({
-        name: "Ada Admin",
-        outcome: {
-          code: "FORBIDDEN",
-          message: "You do not have permission for this action.",
+          email: "pat-adviser@test.local",
+          name: "Renamed Adviser",
         },
       });
     });

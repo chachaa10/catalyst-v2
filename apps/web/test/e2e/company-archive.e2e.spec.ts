@@ -190,7 +190,10 @@ test("Auditor archives and restores a company from the company directory", async
   try {
     await signIn(page, db, auditor.id);
     await page.goto("/auditor");
-    await page.getByRole("link", { name: "Company reports" }).click();
+    await page
+      .locator("#auditor-content")
+      .getByRole("link", { name: "Company reports" })
+      .click();
     await page.getByLabel("Company name (optional)").fill("E2E Archive");
     await page.getByRole("button", { name: "Apply filters" }).click();
     await expect(
@@ -212,6 +215,7 @@ test("Auditor archives and restores a company from the company directory", async
     await page.goto("/auditor");
     await page.waitForLoadState("networkidle");
     await page
+      .locator("#auditor-content")
       .getByRole("link", { name: "Company directory", exact: true })
       .click();
     await expect(

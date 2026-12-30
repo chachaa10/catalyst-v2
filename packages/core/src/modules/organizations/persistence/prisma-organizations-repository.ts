@@ -2624,7 +2624,9 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
             query.companyId === undefined
               ? companySelect
               : internalCompanySelect,
-          where: companiesWhere(query),
+          where: {
+            AND: [companiesWhere(query), companyWhereFor(query.viewer)],
+          },
         });
 
         return Result.all(rows.map((row) => toCompanyRow(row)));

@@ -194,23 +194,6 @@ export const feedback = {
     screen: "ADM-SC-013",
     success: "Invitation sent to `<email>`.",
   },
-  togglePermission: {
-    action: "Toggle a permission",
-    announce: "term: create for Adviser is on.",
-    failure: "The cell did not change. [Retry]",
-    id: "ADM-AF-024",
-    screen: "ADM-SC-014",
-    success: "term: create for Adviser is on.",
-  },
-  saveMatrix: {
-    action: "Save the matrix",
-    announce: "Permissions saved.",
-    failure:
-      "The permissions were not saved. The save would lock out every admin. [Fix the cells]",
-    id: "ADM-AF-025",
-    screen: "ADM-SC-014",
-    success: "Permissions saved.",
-  },
   approveCompany: {
     action: "Approve a company",
     announce: "Company approved.",
@@ -267,15 +250,6 @@ export const feedback = {
     screen: "ADM-SC-018",
     success: "Case reassigned to `<name>`.",
   },
-  reopenCase: {
-    action: "Reopen a case",
-    announce: "Case reopened.",
-    failure:
-      "The case was not reopened. The case is not submitted. [View the case]",
-    id: "ADM-AF-036",
-    screen: "ADM-SC-018",
-    success: "Case reopened. The auditor is told.",
-  },
   endPlacement: {
     action: "End a placement",
     announce: "Placement ended.",
@@ -315,22 +289,6 @@ export const feedback = {
     id: "ADM-AF-043",
     screen: "ADM-SC-020",
     success: "12 rows match.",
-  },
-  approveDataRequest: {
-    action: "Approve a data request",
-    announce: "Request approved.",
-    failure: "The request was not approved. `<reason>`. [Retry]",
-    id: "ADM-AF-049",
-    screen: "ADM-SC-024",
-    success: "Request approved. The student is told.",
-  },
-  rejectDataRequest: {
-    action: "Reject a data request",
-    announce: "Request rejected.",
-    failure: "The request was not rejected. `<reason>`. [Retry]",
-    id: "ADM-AF-050",
-    screen: "ADM-SC-024",
-    success: "Request rejected. The student sees the reason.",
   },
   saveOjtHours: {
     action: "Save the OJT hours",

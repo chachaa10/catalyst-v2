@@ -14,7 +14,10 @@ import { Effect, Result } from "effect";
 
 import { queueOjtStudentNotices, recordOjtAudits } from "./ojt-event-recording";
 import { authorizeOjtRecords as authorize } from "./ojt-records-authorize";
-import { ojtRecordsValidationError } from "./ojt-records-errors";
+import {
+  ojtRecordsForbiddenError,
+  ojtRecordsValidationError,
+} from "./ojt-records-errors";
 import type { OjtRecordsError } from "./ojt-records-errors";
 import { RecordsWorkflowRepository } from "./ports/records-workflow-repository";
 import { inOjtRecordsTransaction } from "./transaction";
@@ -293,6 +296,11 @@ export const listWarQueue = Effect.fn("ojt-records.listWarQueue")(
       resource: "weekly_report",
       targetType: "war_submission",
     });
+
+    if (input.actor.role !== "adviser" && input.actor.role !== "student") {
+      return yield* ojtRecordsForbiddenError("action_not_allowed");
+    }
+
     const repository = yield* RecordsWorkflowRepository;
 
     return yield* repository.listWarQueue({ actor: input.actor });

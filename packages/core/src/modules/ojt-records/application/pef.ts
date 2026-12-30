@@ -44,6 +44,11 @@ const loadPef = Effect.fn("ojt-records.loadPef")(function* loadPef(
     targetType: "placement",
     targetId: input.placementId,
   });
+
+  if (input.actor.role !== "adviser" && input.actor.role !== "student") {
+    return yield* ojtRecordsForbiddenError("action_not_allowed");
+  }
+
   const credit = yield* readWorkCreditSummary(input);
   const repository = yield* WorkRecordsRepository;
   const placement = yield* loadWorkPlacement(repository, input.placementId);
@@ -104,10 +109,6 @@ export const readPef = Effect.fn("ojt-records.readPef")(function* readPef(
 
 export const openPefScan = Effect.fn("ojt-records.openPefScan")(
   function* openPefScan(input: Scope & { scanId: string }) {
-    if (!Schema.is(Schema.String.check(Schema.isUUID()))(input.scanId)) {
-      return yield* ojtRecordsNotFoundError("submission");
-    }
-
     yield* authorize({
       actor: input.actor,
       action: "download",
@@ -115,6 +116,15 @@ export const openPefScan = Effect.fn("ojt-records.openPefScan")(
       targetId: input.placementId,
       targetType: "placement",
     });
+
+    if (input.actor.role !== "adviser" && input.actor.role !== "student") {
+      return yield* ojtRecordsForbiddenError("action_not_allowed");
+    }
+
+    if (!Schema.is(Schema.String.check(Schema.isUUID()))(input.scanId)) {
+      return yield* ojtRecordsNotFoundError("submission");
+    }
+
     const { entries } = yield* loadPef(input);
 
     const scan = entries.find(

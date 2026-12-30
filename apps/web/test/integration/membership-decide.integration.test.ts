@@ -1,3 +1,4 @@
+import type { Actor } from "@catalyst-v2/core/identity";
 import { decideMembership } from "@catalyst-v2/core/organizations";
 import type { Database } from "@catalyst-v2/db";
 import { afterAll, describe, expect, it } from "vite-plus/test";
@@ -26,6 +27,29 @@ const seedUser = async (
       surname: "Claimant",
     },
   });
+
+const seedAuditor = async (db: Database, institutionId: string) => {
+  const auditor = await db.user.create({
+    data: {
+      email: "membership-decide-auditor@test.local",
+      givenName: "Audit",
+      institutionId: BigInt(institutionId),
+      name: "Audit Reviewer",
+      role: "auditor",
+      slug: "membership-decide-auditor",
+      status: "active",
+      surname: "Reviewer",
+    },
+  });
+
+  return {
+    assignmentId: auditor.slug,
+    role: "auditor",
+    scopeId: institutionId,
+    scopeType: "institution",
+    userId: String(auditor.id),
+  } satisfies Actor;
+};
 
 interface Fixture {
   readonly claimApproved: string;
@@ -159,9 +183,33 @@ describe("decideMembership error mapping", () => {
     await closeTestDatabase();
   });
 
+  it("denies Admin membership decisions", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+      const fixture = await seedFixture(db, institutionId);
+
+      const outcome = await run(
+        outcomeOf(
+          decideMembership({
+            actor,
+            decision: "approve",
+            membershipId: fixture.claimPending,
+            reason: "",
+          })
+        )
+      );
+
+      expect(outcome).toStrictEqual({
+        code: "FORBIDDEN",
+        message: "You do not have permission for this action.",
+      });
+    });
+  });
+
   it("returns NOT_FOUND for a missing membership instead of DATABASE", async () => {
     await withTestDatabase(async ({ db, run }) => {
-      const { actor } = await seedAdmin(db);
+      const { institutionId } = await seedAdmin(db);
+      const actor = await seedAuditor(db, institutionId);
 
       const outcome = await run(
         outcomeOf(
@@ -183,7 +231,8 @@ describe("decideMembership error mapping", () => {
 
   it("returns CONFLICT when approving an already active membership", async () => {
     await withTestDatabase(async ({ db, run }) => {
-      const { actor, institutionId } = await seedAdmin(db);
+      const { institutionId } = await seedAdmin(db);
+      const actor = await seedAuditor(db, institutionId);
       const fixture = await seedFixture(db, institutionId);
 
       const outcome = await run(
@@ -206,7 +255,8 @@ describe("decideMembership error mapping", () => {
 
   it("returns CONFLICT when the claimant already holds another company", async () => {
     await withTestDatabase(async ({ db, run }) => {
-      const { actor, institutionId } = await seedAdmin(db);
+      const { institutionId } = await seedAdmin(db);
+      const actor = await seedAuditor(db, institutionId);
       const fixture = await seedFixture(db, institutionId);
 
       const outcome = await run(
@@ -230,7 +280,8 @@ describe("decideMembership error mapping", () => {
 
   it("revokes an active membership when another user holds the company", async () => {
     await withTestDatabase(async ({ db, run }) => {
-      const { actor, institutionId } = await seedAdmin(db);
+      const { institutionId } = await seedAdmin(db);
+      const actor = await seedAuditor(db, institutionId);
       const fixture = await seedFixture(db, institutionId);
 
       const revoked = await run(
@@ -268,7 +319,8 @@ describe("decideMembership error mapping", () => {
 
   it("approves a clean pending membership and assigns the employer", async () => {
     await withTestDatabase(async ({ db, run }) => {
-      const { actor, institutionId } = await seedAdmin(db);
+      const { institutionId } = await seedAdmin(db);
+      const actor = await seedAuditor(db, institutionId);
       const fixture = await seedFixture(db, institutionId);
 
       const approved = await run(

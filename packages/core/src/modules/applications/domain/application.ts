@@ -34,7 +34,6 @@ export interface EmployerApplicationApplicant {
   requiredHours: number | null;
   sectionName: string | null;
   skills: string[];
-  studentId: string | null;
   yearLevel: number;
 }
 

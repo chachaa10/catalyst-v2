@@ -11,6 +11,7 @@ import {
   readRequestDetail,
   reviewAccountCorrection,
   verifyCorrectionEmail,
+  withdrawRequest,
 } from "@catalyst-v2/core/requests";
 import type { Database } from "@catalyst-v2/db";
 import {
@@ -1054,5 +1055,73 @@ describe("correction review server actions", () => {
       },
       { noticeMailer: recordingMailer(sent) }
     );
+  });
+});
+
+describe("student request center privacy retirement", () => {
+  afterAll(async () => {
+    await closeTestDatabase();
+  });
+
+  it("hides legacy privacy request rows, details and withdraw actions", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedAdmin(db);
+      const institution = BigInt(base.institutionId);
+      const student = await seedStudentForActions(db, institution);
+      const studentActor = actorFor(student, base.institutionId);
+
+      await db.privacyRequest.create({
+        data: {
+          description: "Legacy access request",
+          requestType: "access",
+          requesterId: student.id,
+          slug: "legacy-privacy-request",
+          status: "pending",
+        },
+      });
+
+      const listed = await run(
+        listOwnRequests({ actor: studentActor, kind: null, status: null })
+      );
+
+      const detail = await run(
+        outcomeOf(
+          readRequestDetail({
+            actor: studentActor,
+            slug: "legacy-privacy-request",
+          })
+        )
+      );
+
+      const withdrawn = await run(
+        outcomeOf(
+          withdrawRequest({
+            actor: studentActor,
+            slug: "legacy-privacy-request",
+          })
+        )
+      );
+
+      expect({
+        detail,
+        listed: listed.items.map((item) => ({
+          detailHref: item.detailHref,
+          kind: item.kind,
+        })),
+        total: listed.total,
+        withdrawn,
+      }).toStrictEqual({
+        detail: {
+          code: "NOT_FOUND",
+          message: "The request is not available.",
+        },
+        listed: [],
+        total: 0,
+        withdrawn: {
+          code: "NOT_FOUND",
+          message: "The request is not available.",
+        },
+      });
+    });
   });
 });

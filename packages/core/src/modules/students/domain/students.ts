@@ -34,10 +34,6 @@ export type ImportRowClassification =
   | "duplicate"
   | "missing_section";
 
-export const dataRequestTypes = ["access", "correction", "deletion"] as const;
-
-export type DataRequestType = (typeof dataRequestTypes)[number];
-
 export interface CsvRecord {
   cells: string[];
   line: number;
@@ -186,6 +182,37 @@ export interface StudentDetail extends StudentRow {
   surname: string;
 }
 
+export const studentIdentityCorrectionFields = [
+  "givenName",
+  "middleName",
+  "surname",
+  "extensionName",
+  "studentId",
+  "email",
+] as const;
+
+export type StudentIdentityCorrectionField =
+  (typeof studentIdentityCorrectionFields)[number];
+
+export const studentIdentityCorrectionLabels: Record<
+  StudentIdentityCorrectionField,
+  string
+> = {
+  email: "Email",
+  extensionName: "Extension name",
+  givenName: "First name",
+  middleName: "Middle name",
+  studentId: "Student ID",
+  surname: "Surname",
+};
+
+export interface StudentIdentityChange {
+  field: StudentIdentityCorrectionField;
+  from: string;
+  label: string;
+  to: string;
+}
+
 export interface ProgramOption {
   code: string;
   id: string;
@@ -208,6 +235,20 @@ export interface StudentOptions {
   sectionCourses: SectionCourseOption[];
 }
 
+export interface StudentEmailVerificationRecord {
+  createdAt: Date;
+  expiresAt: Date;
+  identifier: string;
+  value: string;
+}
+
+export interface StudentIdentityCorrection {
+  changes: readonly StudentIdentityChange[];
+  emailVerification?: StudentEmailVerificationRecord | undefined;
+  reason: string;
+  source: string;
+}
+
 export interface SaveStudentRecord {
   actorId: string;
   actorRole: string;
@@ -215,6 +256,7 @@ export interface SaveStudentRecord {
   extensionName: string;
   firstName: string;
   id: string | null;
+  identityCorrection?: StudentIdentityCorrection | undefined;
   middleName: string;
   programId: string;
   sectionCourseId: string;
@@ -343,14 +385,4 @@ export interface NewStudentAccount {
   profileId: string;
   programId: string;
   studentId: string;
-}
-
-export interface DataRequestRow {
-  actionTaken: string | null;
-  createdAt: Date;
-  decision: string | null;
-  details: string;
-  id: string;
-  status: "submitted" | "approved" | "rejected";
-  type: DataRequestType;
 }

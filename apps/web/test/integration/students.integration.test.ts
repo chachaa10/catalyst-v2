@@ -8,8 +8,12 @@ import {
   activateInvitation,
   dispatchInvitation,
 } from "@catalyst-v2/core/identity";
+import type { Actor } from "@catalyst-v2/core/identity";
 import type { AppServices } from "@catalyst-v2/core/layers";
+import { studentNoticeTemplates } from "@catalyst-v2/core/notifications";
+import { verifyCorrectionEmail } from "@catalyst-v2/core/requests";
 import {
+  ProfileValidationError,
   StudentConflictError,
   StudentValidationError,
   createStudentAccounts,
@@ -21,7 +25,7 @@ import {
   previewStudentImport,
   saveStudent,
 } from "@catalyst-v2/core/students";
-import { Effect } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import {
@@ -133,6 +137,7 @@ const setupPrerequisites = async (suite: TestSuite) => {
 
   return {
     actor,
+    adviserUser,
     bsaProgram,
     bsaSection,
     bsaSectionCourse,
@@ -141,6 +146,7 @@ const setupPrerequisites = async (suite: TestSuite) => {
     bsceSection,
     bsceSectionCourse,
     bsceSectionCourseRow,
+    institutionId,
     term,
   };
 };
@@ -169,6 +175,95 @@ const failureOf = async <A, E>(
 describe("students through the students facade", () => {
   afterAll(async () => {
     await closeTestDatabase();
+  });
+
+  it("keeps an Adviser's student list limited to the assigned term and program", async () => {
+    await withTestDatabase(async (suite) => {
+      const setup = await setupPrerequisites(suite);
+
+      const termStudent = await suite.run(
+        saveStudent({
+          actor: setup.actor,
+          ...baseStudent,
+          email: "term-one@test.local",
+          id: null,
+          programId: setup.bsceProgram.id,
+          sectionCourseId: setup.bsceSectionCourse.id,
+          studentId: "20271001",
+          yearLevel: 3,
+        })
+      );
+
+      const secondTerm = await suite.run(
+        createTerm({
+          actor: setup.actor,
+          endsAt: "2028-12-18",
+          semester: "first",
+          startsAt: "2028-08-16",
+          state: "planned",
+        })
+      );
+
+      const secondSection = await suite.run(
+        createSection({
+          actor: setup.actor,
+          programCode: "bsce",
+          sectionLetter: "A",
+          termCode: secondTerm.code,
+        })
+      );
+
+      const programRow = await suite.db.program.findUniqueOrThrow({
+        where: { slug: setup.bsceProgram.id },
+      });
+
+      const sectionRow = await suite.db.section.findUniqueOrThrow({
+        where: { slug: secondSection.id },
+      });
+
+      const termRow = await suite.db.academicTerm.findUniqueOrThrow({
+        where: { slug: secondTerm.id },
+      });
+
+      const otherTermStudent = await suite.db.user.create({
+        data: {
+          email: "term-two@test.local",
+          givenName: "Other",
+          institutionId: BigInt(setup.institutionId),
+          name: "Other Term Student",
+          role: "student",
+          slug: "other-term-student",
+          status: "active",
+          surname: "Student",
+        },
+      });
+
+      await suite.db.studentProfile.create({
+        data: { studentId: "20281001", userId: otherTermStudent.id },
+      });
+      await suite.db.enrollment.create({
+        data: {
+          programId: programRow.id,
+          sectionId: sectionRow.id,
+          slug: "other-term-enrollment",
+          studentId: otherTermStudent.id,
+          termId: termRow.id,
+          yearLevel: 3,
+        },
+      });
+
+      const adviserActor: Actor = {
+        assignmentId: setup.adviserUser.slug,
+        role: "adviser",
+        scopeId: setup.institutionId,
+        scopeType: "institution",
+        userId: String(setup.adviserUser.id),
+      };
+
+      const rows = await suite.run(listStudents({ actor: adviserActor }));
+
+      expect(rows.map((row) => row.id)).toStrictEqual([termStudent.id]);
+    });
   });
 
   it("creates a Year 3 BSCE student and reads it back by id and by list", async () => {
@@ -272,6 +367,8 @@ describe("students through the students facade", () => {
       const updated = await suite.run(
         saveStudent({
           actor: setup.actor,
+          correctionReason: "School record corrected the student surname",
+          correctionSource: "Official registrar enrollment record",
           email: "juan.santos@test.local",
           extensionName: "",
           firstName: "Juan",
@@ -303,6 +400,418 @@ describe("students through the students facade", () => {
         name: "Juan Santos",
         studentId: "20270001",
         surname: "Santos",
+      });
+    });
+  });
+
+  it("rejects a protected correction without source or reason and writes nothing", async () => {
+    await withTestDatabase(async (suite) => {
+      const setup = await setupPrerequisites(suite);
+
+      const created = await suite.run(
+        saveStudent({
+          actor: setup.actor,
+          ...baseStudent,
+          id: null,
+          programId: setup.bsceProgram.id,
+          sectionCourseId: setup.bsceSectionCourse.id,
+          yearLevel: 3,
+        })
+      );
+
+      const missing = await failureOf(
+        suite.run,
+        saveStudent({
+          actor: setup.actor,
+          ...baseStudent,
+          id: created.id,
+          programId: setup.bsceProgram.id,
+          sectionCourseId: setup.bsceSectionCourse.id,
+          surname: "Changed",
+          yearLevel: 3,
+        })
+      );
+
+      const tooLong = await failureOf(
+        suite.run,
+        saveStudent({
+          actor: setup.actor,
+          ...baseStudent,
+          correctionReason: "r".repeat(1001),
+          correctionSource: "s".repeat(201),
+          id: created.id,
+          programId: setup.bsceProgram.id,
+          sectionCourseId: setup.bsceSectionCourse.id,
+          surname: "Changed",
+          yearLevel: 3,
+        })
+      );
+
+      const detail = await suite.run(
+        getStudent({ actor: setup.actor, id: created.id })
+      );
+
+      expect({
+        auditRows: await suite.db.auditLog.count({
+          where: { action: "student.identity_correction" },
+        }),
+        detailSurname: detail.surname,
+        missing:
+          missing instanceof ProfileValidationError
+            ? missing.fieldErrors
+            : null,
+        notifications: await suite.db.notification.count(),
+        tooLong:
+          tooLong instanceof ProfileValidationError
+            ? tooLong.fieldErrors
+            : null,
+      }).toStrictEqual({
+        auditRows: 0,
+        detailSurname: "Reyes",
+        missing: {
+          reason: "enter_the_reason",
+          source: "enter_the_source",
+        },
+        notifications: 0,
+        tooLong: {
+          reason: "keep_reason_to_1000_characters_or_fewer",
+          source: "keep_source_to_200_characters_or_fewer",
+        },
+      });
+    });
+  });
+
+  it("applies a protected correction with source and reason, audits old and new values, and notifies the student", async () => {
+    await withTestDatabase(async (suite) => {
+      const setup = await setupPrerequisites(suite);
+
+      const created = await suite.run(
+        saveStudent({
+          actor: setup.actor,
+          ...baseStudent,
+          id: null,
+          programId: setup.bsceProgram.id,
+          sectionCourseId: setup.bsceSectionCourse.id,
+          yearLevel: 3,
+        })
+      );
+
+      const source = "Official registrar enrollment record 2026";
+      const reason = "Corrected school entry values from the official record";
+
+      await suite.run(
+        saveStudent({
+          actor: setup.actor,
+          correctionReason: reason,
+          correctionSource: source,
+          email: baseStudent.email,
+          extensionName: "Jr.",
+          firstName: "Juana",
+          id: created.id,
+          middleName: "Santos",
+          programId: setup.bsceProgram.id,
+          sectionCourseId: setup.bsceSectionCourse.id,
+          studentId: "20270009",
+          surname: "Reyes-Santos",
+          yearLevel: 3,
+        })
+      );
+
+      const detail = await suite.run(
+        getStudent({ actor: setup.actor, id: created.id })
+      );
+
+      const audit = await suite.db.auditLog.findFirstOrThrow({
+        where: { action: "student.identity_correction" },
+      });
+
+      const student = await suite.db.user.findFirstOrThrow({
+        where: { slug: created.id },
+      });
+
+      const notices = await suite.db.notification.findMany({
+        where: { recipientId: student.id },
+      });
+
+      const outboxJobs = await suite.db.job.findMany({
+        where: {
+          payload: {
+            path: ["template"],
+            equals: "student_school_record_correction",
+          },
+          subjectType: "notification",
+        },
+      });
+
+      const [notice] = notices;
+
+      expect({
+        actorId: audit.actorId === BigInt(setup.actor.userId),
+        actorRole: audit.actorRole,
+        auditNewValues: audit.newValues,
+        auditPreviousValues: audit.previousValues,
+        auditReason: audit.reason,
+        detail: {
+          extensionName: detail.extensionName,
+          firstName: detail.firstName,
+          middleName: detail.middleName,
+          studentId: detail.studentId,
+          surname: detail.surname,
+        },
+        notice: {
+          body: notice?.body,
+          notificationType: notice?.notificationType,
+          subjectType: notice?.subjectType,
+          title: notice?.title,
+        },
+        outboxCount: outboxJobs.length,
+        template: studentNoticeTemplates.schoolRecordCorrection,
+      }).toStrictEqual({
+        actorId: true,
+        actorRole: "admin",
+        auditNewValues: {
+          changes: {
+            extensionName: { from: "", to: "Jr." },
+            givenName: { from: "Juan", to: "Juana" },
+            middleName: { from: "", to: "Santos" },
+            studentId: { from: "20270001", to: "20270009" },
+            surname: { from: "Reyes", to: "Reyes-Santos" },
+          },
+          fields: [
+            "givenName",
+            "middleName",
+            "surname",
+            "extensionName",
+            "studentId",
+          ],
+          outcome: "done",
+          source,
+        },
+        auditPreviousValues: {
+          extensionName: "",
+          givenName: "Juan",
+          middleName: "",
+          studentId: "20270001",
+          surname: "Reyes",
+        },
+        auditReason: reason,
+        detail: {
+          extensionName: "Jr.",
+          firstName: "Juana",
+          middleName: "Santos",
+          studentId: "20270009",
+          surname: "Reyes-Santos",
+        },
+        notice: {
+          body: notice?.body,
+          notificationType: "correction_request",
+          subjectType: "user",
+          title: "Your school record was corrected",
+        },
+        outboxCount: 1,
+        template: "student_school_record_correction",
+      });
+
+      const body = notice?.body ?? "";
+
+      expect({
+        hidesFieldValues: !body.includes("Juana") && !body.includes("20270009"),
+        showsFields: body.includes(
+          "First name, Middle name, Surname, Extension name, Student ID"
+        ),
+        showsReason: body.includes(reason),
+        showsSource: body.includes(source),
+      }).toStrictEqual({
+        hidesFieldValues: true,
+        showsFields: true,
+        showsReason: true,
+        showsSource: true,
+      });
+    });
+  });
+
+  it("clears email verification, revokes sessions, queues proof, and keeps the new email unverified until proof", async () => {
+    await withTestDatabase(async (suite) => {
+      const setup = await setupPrerequisites(suite);
+
+      const created = await suite.run(
+        saveStudent({
+          actor: setup.actor,
+          ...baseStudent,
+          id: null,
+          programId: setup.bsceProgram.id,
+          sectionCourseId: setup.bsceSectionCourse.id,
+          yearLevel: 3,
+        })
+      );
+
+      const student = await suite.db.user.findFirstOrThrow({
+        where: { slug: created.id },
+      });
+
+      await suite.db.user.update({
+        data: { emailVerified: true },
+        where: { id: student.id },
+      });
+
+      await suite.db.session.create({
+        data: {
+          expiresAt: new Date(Date.now() + 86_400_000),
+          token: "student-email-change-session",
+          userId: student.id,
+        },
+      });
+
+      await suite.run(
+        saveStudent({
+          actor: setup.actor,
+          baseUrl: "https://catalyst.example.test",
+          correctionReason: "School record corrected the student email address",
+          correctionSource: "Official registrar enrollment record",
+          email: "juana.reyes@test.local",
+          extensionName: "",
+          firstName: "Juan",
+          id: created.id,
+          middleName: "",
+          programId: setup.bsceProgram.id,
+          sectionCourseId: setup.bsceSectionCourse.id,
+          studentId: "20270001",
+          surname: "Reyes",
+          yearLevel: 3,
+        })
+      );
+
+      const updated = await suite.db.user.findUniqueOrThrow({
+        where: { id: student.id },
+      });
+
+      const sessions = await suite.db.session.count({
+        where: { userId: student.id },
+      });
+
+      const verification = await suite.db.verification.findFirst({
+        where: { identifier: { startsWith: "account-correction-email:" } },
+      });
+
+      const verificationJob = await suite.db.job.findFirstOrThrow({
+        where: { subjectType: "authentication" },
+      });
+
+      const payload = Option.getOrElse(
+        Schema.decodeUnknownOption(
+          Schema.Struct({
+            recipientEmail: Schema.String,
+            subject: Schema.String,
+            text: Schema.String,
+          })
+        )(verificationJob.payload),
+        () => ({ recipientEmail: "", subject: "", text: "" })
+      );
+
+      const { text } = payload;
+
+      const match = /\/verify-email\?token=(?<token>[A-Za-z0-9_-]{43})/u.exec(
+        text
+      );
+
+      const token = match?.groups?.["token"] ?? "";
+
+      const beforeProof = updated.emailVerified;
+      const verified = await suite.run(verifyCorrectionEmail({ token }));
+
+      const afterProof = await suite.db.user.findUniqueOrThrow({
+        where: { id: student.id },
+      });
+
+      const repeated = await suite.run(verifyCorrectionEmail({ token }));
+
+      const remaining = await suite.db.verification.count({
+        where: { identifier: { startsWith: "account-correction-email:" } },
+      });
+
+      expect({
+        afterProofVerified: afterProof.emailVerified,
+        beforeProof,
+        payloadRecipient: payload.recipientEmail,
+        payloadSubject: payload.subject,
+        remaining,
+        repeated,
+        sessions,
+        textHasLink: match !== null,
+        updatedEmail: updated.email,
+        verificationPresent: verification !== null,
+        verificationValuePrefix: verification?.value.startsWith(
+          `student-email-change:${String(student.id)}:`
+        ),
+        verified,
+      }).toStrictEqual({
+        afterProofVerified: true,
+        beforeProof: false,
+        payloadRecipient: "juana.reyes@test.local",
+        payloadSubject: "Verify your new email address",
+        remaining: 0,
+        repeated: false,
+        sessions: 0,
+        textHasLink: true,
+        updatedEmail: "juana.reyes@test.local",
+        verificationPresent: true,
+        verificationValuePrefix: true,
+        verified: true,
+      });
+    });
+  });
+
+  it("denies a non-Admin direct student update", async () => {
+    await withTestDatabase(async (suite) => {
+      const setup = await setupPrerequisites(suite);
+
+      const created = await suite.run(
+        saveStudent({
+          actor: setup.actor,
+          ...baseStudent,
+          id: null,
+          programId: setup.bsceProgram.id,
+          sectionCourseId: setup.bsceSectionCourse.id,
+          yearLevel: 3,
+        })
+      );
+
+      const student = await suite.db.user.findFirstOrThrow({
+        where: { slug: created.id },
+      });
+
+      const nonAdmin = {
+        ...setup.actor,
+        role: "student" as const,
+        userId: String(student.id),
+      };
+
+      const outcome = await suite.run(
+        outcomeOf(
+          saveStudent({
+            actor: nonAdmin,
+            correctionReason: "Attempt direct protected update",
+            correctionSource: "Self supplied source",
+            ...baseStudent,
+            id: created.id,
+            programId: setup.bsceProgram.id,
+            sectionCourseId: setup.bsceSectionCourse.id,
+            surname: "Changed",
+            yearLevel: 3,
+          })
+        )
+      );
+
+      const detail = await suite.run(
+        getStudent({ actor: setup.actor, id: created.id })
+      );
+
+      expect({ outcome, surname: detail.surname }).toStrictEqual({
+        outcome: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+        surname: "Reyes",
       });
     });
   });

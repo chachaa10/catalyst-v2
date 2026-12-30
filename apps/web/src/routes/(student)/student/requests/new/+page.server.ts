@@ -18,7 +18,6 @@ const requestTypes: readonly NewRequestType[] = [
   "placement",
   "correction",
   "concern",
-  "privacy",
 ];
 
 const selectedTypeOf = (value: string | null) =>

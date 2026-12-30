@@ -41,13 +41,6 @@ export const programScopeRowSchema = Schema.Struct({
   program: Schema.Struct({ slug: Schema.String }),
 });
 
-export const permissionGrantRowSchema = Schema.Struct({
-  action: Schema.String,
-  allowed: Schema.Boolean,
-  resource: Schema.String,
-  role: userRoleSchema,
-});
-
 export const invitedUserRowSchema = Schema.Struct({
   email: Schema.String,
   id: Schema.BigInt,

@@ -1,27 +1,16 @@
-import { randomUUID } from "node:crypto";
-
 import type {
   PlacementStatus as DbPlacementStatus,
   Prisma,
-  PrivacyRequestStatus as DbPrivacyRequestStatus,
 } from "@catalyst-v2/db/generated";
 import type { AuditInput } from "@core/modules/audit/audit.public";
-import { adminNoticeTemplates } from "@core/modules/notifications/notifications.public";
 import type {
   AdminQueueSnapshot,
-  DataRequestDecisionInput,
-  DataRequestInput,
-  DecideDataRequestOutcome,
-  ReportingNoticeEvent,
   ReportingRepository as ReportingRepositoryService,
-  SubmitDataRequestOutcome,
 } from "@core/modules/reporting/application/ports/reporting-repository";
 import type { ReportingDatabaseReason } from "@core/modules/reporting/application/reporting-errors";
 import {
   isReportingError,
-  reportingConflictError,
   reportingDatabaseError,
-  reportingNotFoundError,
 } from "@core/modules/reporting/application/reporting-errors";
 import { isArchiveType } from "@core/modules/reporting/domain/archive";
 import type {
@@ -30,15 +19,6 @@ import type {
   ArchiveRestore,
   ArchiveRecord,
 } from "@core/modules/reporting/domain/archive";
-import type {
-  DataRequestRow,
-  DataRequestStatus,
-  DataRequestType,
-} from "@core/modules/reporting/domain/data-request";
-import {
-  dataRequestSchoolDayLimit,
-  schoolDaysBetween,
-} from "@core/modules/reporting/domain/data-request";
 import { placementNearEndDays } from "@core/modules/reporting/domain/home";
 import type {
   OjtProgramRow,
@@ -60,7 +40,6 @@ import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect, Result } from "effect";
 
 import {
-  adminEmailRowSchema,
   adminTermRowSchema,
   adviserWorkloadPlacementSchema,
   accreditationCompanySchema,
@@ -70,10 +49,8 @@ import {
   idRowSchema,
   ojtPlacementSchema,
   placementStatusGroupRowSchema,
-  privacyRecordSchema,
   programGroupRowSchema,
   programLabelRowSchema,
-  requesterStudentRowSchema,
   studentProgressPlacementSchema,
   termPlacementRowSchema,
   termWindowRowSchema,
@@ -585,6 +562,7 @@ const studentProgressWhere = async (
   range: DateRange | undefined
 ) => {
   const resolved = Result.all({
+    adviserId: await resolveUserId(db, filter.adviserId),
     companyId: await resolveCompanyId(db, filter.companyId),
     programId: await resolveProgramId(db, filter.programId),
     sectionId: await resolveSectionId(db, filter.sectionCourseId),
@@ -594,10 +572,14 @@ const studentProgressWhere = async (
     return Result.fail(resolved.failure);
   }
 
-  const { companyId, programId, sectionId } = resolved.success;
+  const { adviserId, companyId, programId, sectionId } = resolved.success;
   const where: Prisma.PlacementWhereInput = {};
   withTerm(where, termId);
   withProgram(where, programId);
+
+  if (adviserId !== null) {
+    where.adviserId = adviserId;
+  }
 
   if (companyId !== null) {
     where.companyId = companyId;
@@ -1560,7 +1542,6 @@ const readAdminQueueData = async (db: Db, input: { now: Date }) => {
     activations,
     cohort,
     pendingCompanies,
-    dataRequests,
     placementsNearEnd,
     openOverrides,
     failedNotices,
@@ -1569,9 +1550,6 @@ const readAdminQueueData = async (db: Db, input: { now: Date }) => {
     failedActivationEmails(db),
     termRow ? readCohort(db, termRow.id) : null,
     db.company.count({ where: { status: "pending_verification" } }),
-    db.privacyRequest.count({
-      where: { status: { in: ["pending", "under_review"] } },
-    }),
     db.placement.count({
       where: {
         officialCompletionDate: { gte: input.now, lte: near },
@@ -1583,7 +1561,6 @@ const readAdminQueueData = async (db: Db, input: { now: Date }) => {
   ]);
 
   const counts = {
-    dataRequests,
     failedNotices,
     openOverrides,
     pendingCompanies,
@@ -1627,336 +1604,6 @@ const archivePlacementsData = async (
   });
 
   return { documents: 0, placements };
-};
-
-const privacyTypeFor = (type: DataRequestType) => {
-  if (type === "access") {
-    return "access";
-  }
-
-  if (type === "correction") {
-    return "correction";
-  }
-
-  if (type === "deletion" || type === "blocking") {
-    return "erasure_blocking";
-  }
-
-  if (type === "objection") {
-    return "objection";
-  }
-
-  if (type === "portability") {
-    return "portability";
-  }
-
-  return "consent_withdrawal";
-};
-
-const domainTypeFor = (type: string) => {
-  if (type === "correction") {
-    return "correction";
-  }
-
-  if (type === "objection") {
-    return "objection";
-  }
-
-  if (type === "erasure_blocking") {
-    return "deletion";
-  }
-
-  if (type === "portability") {
-    return "portability";
-  }
-
-  if (type === "consent_withdrawal") {
-    return "complaint";
-  }
-
-  return "access";
-};
-
-const domainStatusFor = (status: string) => {
-  if (status === "approved" || status === "fulfilled") {
-    return "approved";
-  }
-
-  if (status === "rejected") {
-    return "rejected";
-  }
-
-  return "submitted";
-};
-
-const dbStatusesFor: (
-  status: DataRequestStatus | null | undefined
-) => DbPrivacyRequestStatus[] | null = (status) => {
-  if (status === "approved") {
-    return ["approved", "fulfilled"];
-  }
-
-  if (status === "rejected") {
-    return ["rejected"];
-  }
-
-  if (status === "submitted") {
-    return ["pending", "under_review"];
-  }
-
-  return null;
-};
-
-const privacySelect = {
-  createdAt: true,
-  decidedAt: true,
-  decisionReason: true,
-  description: true,
-  handler: { select: { name: true } },
-  id: true,
-  requestType: true,
-  requester: {
-    select: {
-      name: true,
-      studentProfile: { select: { studentId: true } },
-    },
-  },
-  requesterId: true,
-  slug: true,
-  status: true,
-} as const;
-
-type PrivacyRecord = Prisma.PrivacyRequestGetPayload<{
-  select: typeof privacySelect;
-}>;
-
-const toDataRequestRow = (
-  requestInput: PrivacyRecord,
-  now: Date,
-  actionTaken: string | null = null
-) =>
-  Result.map(decodeRowResult(privacyRecordSchema, requestInput), (request) => {
-    const age = schoolDaysBetween(request.createdAt, request.decidedAt ?? now);
-
-    const status = domainStatusFor(request.status);
-
-    return {
-      actionTaken,
-      ageSchoolDays: age,
-      createdAt: request.createdAt.toISOString(),
-      decidedAt: isoDate(request.decidedAt),
-      decidedByName: request.handler?.name ?? null,
-      decision: request.decisionReason,
-      details: request.description,
-      id: request.slug,
-      overdue: status === "submitted" && age > dataRequestSchoolDayLimit,
-      profileId: String(request.requesterId),
-      status,
-      studentId: request.requester.studentProfile?.studentId ?? null,
-      studentName: request.requester.name,
-      type: domainTypeFor(request.requestType),
-    } satisfies DataRequestRow;
-  });
-
-const listDataRequestsData = async (
-  db: Db,
-  input: { now: Date; status?: DataRequestStatus | null }
-) => {
-  const where: Prisma.PrivacyRequestWhereInput = {};
-  const statuses = dbStatusesFor(input.status);
-
-  if (statuses !== null) {
-    where.status = { in: [...statuses] };
-  }
-
-  const requests = await db.privacyRequest.findMany({
-    orderBy: { createdAt: "asc" },
-    select: privacySelect,
-    where,
-  });
-
-  return Result.all(
-    requests.map((request) => toDataRequestRow(request, input.now))
-  );
-};
-
-const listDataRequestsForActorData = async (
-  db: Db,
-  input: { actorId: string; now: Date }
-) => {
-  const requesterId = toBigIntId(input.actorId);
-
-  if (requesterId === null) {
-    return Result.succeed([] satisfies DataRequestRow[]);
-  }
-
-  const requests = await db.privacyRequest.findMany({
-    orderBy: { createdAt: "desc" },
-    select: privacySelect,
-    where: { requesterId },
-  });
-
-  return Result.all(
-    requests.map((request) => toDataRequestRow(request, input.now))
-  );
-};
-
-const submitDataRequestData = async (db: Db, input: DataRequestInput) => {
-  const requesterId = toBigIntId(input.actorId);
-
-  if (requesterId === null) {
-    throw reportingNotFoundError("student_record_not_found");
-  }
-
-  const requester = await db.user.findUnique({
-    select: { studentProfile: { select: { studentId: true } } },
-    where: { id: requesterId },
-  });
-
-  if (requester === null) {
-    throw reportingNotFoundError("student_record_not_found");
-  }
-
-  const decodedRequester = decodeRowResult(
-    requesterStudentRowSchema,
-    requester
-  );
-
-  if (Result.isFailure(decodedRequester)) {
-    return Result.fail(decodedRequester.failure);
-  }
-
-  const requestRow = await db.privacyRequest.create({
-    data: {
-      description: input.details,
-      requestType: privacyTypeFor(input.type),
-      requesterId,
-      slug: randomUUID(),
-    },
-    select: privacySelect,
-  });
-
-  const decodedRequest = decodeRowResult(privacyRecordSchema, requestRow);
-
-  if (Result.isFailure(decodedRequest)) {
-    return Result.fail(decodedRequest.failure);
-  }
-
-  const request = decodedRequest.success;
-
-  const auditEvents: AuditInput[] = [
-    {
-      action: "privacy_request.submit",
-      actorId: input.actorId,
-      actorRole: input.actorRole,
-      outcome: "done",
-      targetId: request.slug,
-      targetType: "privacy_request",
-    },
-  ];
-
-  const adminRows = await db.user.findMany({
-    select: { email: true, id: true },
-    where: { role: "admin", status: "active" },
-  });
-
-  const admins = Result.all(
-    adminRows.map((row) => decodeRowResult(adminEmailRowSchema, row))
-  );
-
-  if (Result.isFailure(admins)) {
-    return Result.fail(admins.failure);
-  }
-
-  const noticeEvents: ReportingNoticeEvent[] = admins.success.map(
-    (admin) =>
-      ({
-        availableAt: input.now,
-        recipient: { email: admin.email, userId: String(admin.id) },
-        relatedId: request.slug,
-        relatedType: "privacy_request",
-        template: adminNoticeTemplates.dataRequest,
-        variables: {
-          studentId:
-            decodedRequester.success.studentProfile?.studentId ??
-            String(requesterId),
-        },
-      }) satisfies ReportingNoticeEvent
-  );
-
-  return Result.map(
-    toDataRequestRow(request, input.now),
-    (dataRequest) =>
-      ({
-        auditEvents,
-        dataRequest,
-        noticeEvents,
-      }) satisfies SubmitDataRequestOutcome
-  );
-};
-
-const decideDataRequestData = async (
-  db: Db,
-  input: DataRequestDecisionInput
-) => {
-  const currentRow = await db.privacyRequest.findUnique({
-    select: privacySelect,
-    where: { slug: input.id },
-  });
-
-  if (currentRow === null) {
-    throw reportingNotFoundError("data_request_not_found");
-  }
-
-  const decodedCurrent = decodeRowResult(privacyRecordSchema, currentRow);
-
-  if (Result.isFailure(decodedCurrent)) {
-    return Result.fail(decodedCurrent.failure);
-  }
-
-  const current = decodedCurrent.success;
-
-  if (current.status !== "pending" && current.status !== "under_review") {
-    throw reportingConflictError("the_request_already_has_a_decision");
-  }
-
-  const requestRow = await db.privacyRequest.update({
-    data: {
-      decidedAt: input.now,
-      decisionReason: input.reason,
-      handlerId: toBigIntId(input.actorId),
-      status: input.decision === "approved" ? "approved" : "rejected",
-    },
-    select: privacySelect,
-    where: { slug: input.id },
-  });
-
-  const decodedRequest = decodeRowResult(privacyRecordSchema, requestRow);
-
-  if (Result.isFailure(decodedRequest)) {
-    return Result.fail(decodedRequest.failure);
-  }
-
-  const request = decodedRequest.success;
-
-  const auditEvents: AuditInput[] = [
-    {
-      action: "privacy_request.decide",
-      actorId: input.actorId,
-      actorRole: input.actorRole,
-      metadata: { actionTaken: input.actionTaken, decision: input.decision },
-      outcome: "done",
-      reason: input.reason,
-      targetId: request.slug,
-      targetType: "privacy_request",
-    },
-  ];
-
-  return Result.map(
-    toDataRequestRow(request, input.now, input.actionTaken),
-    (dataRequest) =>
-      ({ auditEvents, dataRequest }) satisfies DecideDataRequestOutcome
-  );
 };
 
 const archiveMeta = {
@@ -2291,11 +1938,6 @@ const createReportingRepositoryFor = (db: Db) => {
         catch: () => reportingDatabaseError("could_not_archive_the_placements"),
         try: async () => await archivePlacementsData(db, input),
       }),
-    decideDataRequest: (input) =>
-      dbResultCall(
-        "could_not_decide_the_data_request",
-        async () => await decideDataRequestData(db, input)
-      ),
     latestClosedTerm: Effect.flatMap(
       Effect.tryPromise({
         catch: () => reportingDatabaseError("could_not_read_the_closed_term"),
@@ -2341,16 +1983,6 @@ const createReportingRepositoryFor = (db: Db) => {
         "could_not_read_the_engagement_report",
         async () => await listCompanyEngagementData(db, filter)
       ),
-    listDataRequests: (input) =>
-      dbResultCall(
-        "could_not_read_the_data_requests",
-        async () => await listDataRequestsData(db, input)
-      ),
-    listDataRequestsForActor: (input) =>
-      dbResultCall(
-        "could_not_read_the_data_requests",
-        async () => await listDataRequestsForActorData(db, input)
-      ),
     listStudentProgress: (filter) =>
       dbResultCall(
         "could_not_read_the_progress_report",
@@ -2376,11 +2008,6 @@ const createReportingRepositoryFor = (db: Db) => {
         "could_not_read_the_ojt_totals",
         async () => await readOjtAggregateData(db, filter)
       ),
-    submitDataRequest: (input) =>
-      dbResultCall(
-        "could_not_submit_the_data_request",
-        async () => await submitDataRequestData(db, input)
-      ),
   };
 
   return repository;
@@ -2394,8 +2021,6 @@ export const createPrismaReportingRepository = () => {
   const repository: ReportingRepositoryContract = {
     archivePlacements: (input) =>
       runOnRepository((repo) => repo.archivePlacements(input)),
-    decideDataRequest: (input) =>
-      runOnRepository((repo) => repo.decideDataRequest(input)),
     latestClosedTerm: runOnRepository((repo) => repo.latestClosedTerm),
     listAccreditationCompliance: (filter) =>
       runOnRepository((repo) => repo.listAccreditationCompliance(filter)),
@@ -2407,10 +2032,6 @@ export const createPrismaReportingRepository = () => {
       runOnRepository((repo) => repo.listArchive(filter)),
     listCompanyEngagement: (filter) =>
       runOnRepository((repo) => repo.listCompanyEngagement(filter)),
-    listDataRequests: (input) =>
-      runOnRepository((repo) => repo.listDataRequests(input)),
-    listDataRequestsForActor: (input) =>
-      runOnRepository((repo) => repo.listDataRequestsForActor(input)),
     listStudentProgress: (filter) =>
       runOnRepository((repo) => repo.listStudentProgress(filter)),
     readAdminGlobal: (filter) =>
@@ -2421,8 +2042,6 @@ export const createPrismaReportingRepository = () => {
       runOnRepository((repo) => repo.readArchiveRecord(input)),
     readOjtAggregate: (filter) =>
       runOnRepository((repo) => repo.readOjtAggregate(filter)),
-    submitDataRequest: (input) =>
-      runOnRepository((repo) => repo.submitDataRequest(input)),
   };
 
   return repository;

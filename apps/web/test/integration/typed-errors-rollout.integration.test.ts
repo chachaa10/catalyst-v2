@@ -19,12 +19,6 @@ import {
 } from "@catalyst-v2/core/internships";
 import type { AppServices } from "@catalyst-v2/core/layers";
 import {
-  ReportingConflictError,
-  ReportingValidationError,
-  decideDataRequest,
-  submitDataRequest,
-} from "@catalyst-v2/core/reporting";
-import {
   RequestConflictError,
   RequestInputValidationError,
   createPlacementRequest,
@@ -581,80 +575,6 @@ describe("typed errors rollout through the public facades", () => {
         auditCount: 0,
         failureTag: "DocumentValidationError",
         fileCount: 0,
-      });
-    });
-  });
-
-  it("pins reporting validation and repeated decision errors", async () => {
-    await withTestDatabase(async ({ db, run }) => {
-      const { admin, institution } = await seedInstitution(db);
-
-      const student = await seedStudent(db, {
-        institutionId: institution,
-        slug: "typed-reporting-student",
-        studentId: "20269090",
-      });
-
-      const requester = studentActor(institution, student);
-      const now = new Date("2026-06-01T12:00:00.000Z");
-
-      const invalid = await failureOf(
-        run,
-        submitDataRequest({
-          actor: requester,
-          details: "Please share my records.",
-          now,
-          type: "bogus",
-        })
-      );
-
-      const submitted = await run(
-        submitDataRequest({
-          actor: requester,
-          details: "Please share my records.",
-          now,
-          type: "access",
-        })
-      );
-
-      await run(
-        decideDataRequest({
-          actionTaken: "Record copy sent",
-          actor: admin,
-          decision: "approved",
-          id: submitted.id,
-          now,
-          reason: "Request verified with the requester",
-        })
-      );
-
-      const duplicate = await failureOf(
-        run,
-        decideDataRequest({
-          actionTaken: "Record copy sent again",
-          actor: admin,
-          decision: "approved",
-          id: submitted.id,
-          now,
-          reason: "Request verified with the requester",
-        })
-      );
-
-      expect({
-        duplicate:
-          duplicate instanceof ReportingConflictError
-            ? { reason: duplicate.reason, transient: duplicate.transient }
-            : null,
-        invalid:
-          invalid instanceof ReportingValidationError
-            ? { reason: invalid.reason, transient: invalid.transient }
-            : null,
-      }).toStrictEqual({
-        duplicate: {
-          reason: "the_request_already_has_a_decision",
-          transient: false,
-        },
-        invalid: { reason: "choose_a_request_type", transient: false },
       });
     });
   });

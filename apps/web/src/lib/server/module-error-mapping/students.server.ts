@@ -16,7 +16,6 @@ import type {
   InternshipValidationReason,
 } from "@catalyst-v2/core/internships";
 import type {
-  ReportingConflictReason,
   ReportingDatabaseReason,
   ReportingError,
   ReportingForbiddenReason,
@@ -64,14 +63,10 @@ const studentValidationCopy: Record<StudentValidationReason, string> = {
   choose_skills_from_the_catalog: "Choose skills from the catalog.",
   choose_the_program_the_student_studies:
     "Choose the program the student studies.",
-  choose_the_request_type: "Choose the request type.",
   enter_8_digits_for_the_student_id: "Enter 8 digits for the student ID.",
   enter_a_valid_email: "Enter a valid email.",
-  enter_the_details_use_10_characters_or_more:
-    "Enter the details. Use 10 characters or more.",
   enter_the_first_name: "Enter the first name.",
   enter_the_surname: "Enter the surname.",
-  keep_the_details_to_2000_characters: "Keep the details to 2000 characters.",
   select_at_least_one_student: "Select at least one student.",
   select_the_year_level: "Select the year level.",
   the_file_holds_no_row: "The file holds no row.",
@@ -111,7 +106,6 @@ const studentDatabaseCopy: Record<StudentDatabaseReason, string> = {
   could_not_read_the_placements: "Could not read the placements.",
   could_not_read_the_profile_photo: "Could not read the profile photo.",
   could_not_read_the_program: "Could not read the program.",
-  could_not_read_the_requests: "Could not read the requests.",
   could_not_read_the_section_course: "Could not read the section course.",
   could_not_read_the_student: "Could not read the student.",
   could_not_read_the_students: "Could not read the students.",
@@ -120,7 +114,6 @@ const studentDatabaseCopy: Record<StudentDatabaseReason, string> = {
     "Could not save the correction request.",
   could_not_save_the_import_rows: "Could not save the import rows.",
   could_not_save_the_profile_photo: "Could not save the profile photo.",
-  could_not_save_the_request: "Could not save the request.",
   could_not_save_the_student: "Could not save the student.",
   could_not_save_your_personal_information:
     "Could not save your personal information.",
@@ -139,6 +132,8 @@ const studentProfileFieldCopy: Record<ProfileFieldErrorReason, string> = {
   enter_given_name: "Enter the given name.",
   enter_phone_number: "Enter your phone number.",
   enter_surname: "Enter the surname.",
+  enter_the_reason: "Enter the reason for the correction.",
+  enter_the_source: "Enter the school record source.",
   enter_gender: "Enter your gender.",
   enter_valid_birthday: "Enter a valid birthday in YYYY-MM-DD format.",
   enter_valid_email_address: "Enter a valid email address.",
@@ -158,6 +153,8 @@ const studentProfileFieldCopy: Record<ProfileFieldErrorReason, string> = {
     "Keep preferred locations to 300 characters or fewer.",
   keep_reason_to_1000_characters_or_fewer:
     "Keep the reason to 1000 characters or fewer.",
+  keep_source_to_200_characters_or_fewer:
+    "Keep the source to 200 characters or fewer.",
   keep_surname_short: "Keep the surname to 100 characters or fewer.",
   no_change_with_reason:
     "Change at least one protected field and give a reason.",
@@ -558,22 +555,12 @@ export const mapDocumentFailure = (error: DocumentError) => {
 };
 
 const reportingValidationCopy: Record<ReportingValidationReason, string> = {
-  add_at_least_10_characters_of_detail: "Add at least 10 characters of detail.",
-  add_at_least_10_characters_of_reason: "Add at least 10 characters of reason.",
   choose_a_placement_state:
     "Choose one of the placement states: active, completed, ended.",
-  choose_a_request_type: "Choose a request type.",
-  choose_approve_or_reject: "Choose approve or reject.",
-  keep_the_action_taken_to_200_characters:
-    "Keep the action taken to 200 characters.",
-  keep_the_detail_to_2000_characters: "Keep the detail to 2000 characters.",
-  keep_the_reason_to_500_characters: "Keep the reason to 500 characters.",
-  state_the_action_taken: "State the action taken.",
 };
 
 const reportingNotFoundCopy: Record<ReportingNotFoundReason, string> = {
   archived_record_not_found: "Archived record not found.",
-  data_request_not_found: "Data request not found.",
   report_not_found: "Report not found.",
   student_record_not_found: "Student record not found.",
 };
@@ -584,15 +571,10 @@ const reportingForbiddenCopy: Record<ReportingForbiddenReason, string> = {
     "The OJT totals belong to the Admin report.",
 };
 
-const reportingConflictCopy: Record<ReportingConflictReason, string> = {
-  the_request_already_has_a_decision: "The request already has a decision.",
-};
-
 const reportingDatabaseCopy: Record<ReportingDatabaseReason, string> = {
   archive_audit: "Could not archive the audit rows.",
   authorize: "Could not read the permissions.",
   could_not_archive_the_placements: "Could not archive the placements.",
-  could_not_decide_the_data_request: "Could not decide the data request.",
   could_not_read_the_admin_global_report:
     "Could not read the admin global report.",
   could_not_read_the_admin_queue: "Could not read the admin queue.",
@@ -600,12 +582,10 @@ const reportingDatabaseCopy: Record<ReportingDatabaseReason, string> = {
   could_not_read_the_archived_record: "Could not read the archived record.",
   could_not_read_the_closed_term: "Could not read the closed term.",
   could_not_read_the_compliance_report: "Could not read the compliance report.",
-  could_not_read_the_data_requests: "Could not read the data requests.",
   could_not_read_the_engagement_report: "Could not read the engagement report.",
   could_not_read_the_ojt_totals: "Could not read the OJT totals.",
   could_not_read_the_progress_report: "Could not read the progress report.",
   could_not_read_the_workload_report: "Could not read the workload report.",
-  could_not_submit_the_data_request: "Could not submit the data request.",
   read_notices: "Could not read the notices.",
   record_audit: "Could not write the audit row.",
   record_sensitive_read: "Could not write the audit row.",
@@ -623,10 +603,6 @@ export const mapReportingFailure = (error: ReportingError) => {
 
     case "ReportingForbiddenError": {
       return moduleFailure("FORBIDDEN", reportingForbiddenCopy[error.reason]);
-    }
-
-    case "ReportingConflictError": {
-      return moduleFailure("CONFLICT", reportingConflictCopy[error.reason]);
     }
 
     case "ReportingDatabaseError": {
@@ -671,10 +647,6 @@ const requestConflictCopy: Record<RequestConflictReason, string> = {
     "Concerns cannot be withdrawn in this portal yet. Contact the OJT office or your adviser.",
   concerns_cannot_be_withdrawn_in_this_portal_yet_contact_the_ojt_office_or_your_a:
     "Concerns cannot be withdrawn in this portal yet. Contact the OJT office or your adviser.",
-  privacy_requests_cannot_be_withdrawn_here:
-    "Privacy requests cannot be withdrawn here. Contact the Data Protection office.",
-  privacy_requests_cannot_be_withdrawn_here_contact_the_data_protection_office:
-    "Privacy requests cannot be withdrawn here. Contact the Data Protection office.",
   request_already_final: "A final decision cannot be withdrawn.",
   that_request_type_is_not_available_for_your_placement_now:
     "That request type is not available for your placement now.",

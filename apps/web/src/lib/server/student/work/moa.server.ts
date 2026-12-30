@@ -14,7 +14,10 @@ import {
   readPlacementWorkSummary,
   submitMoaProposal,
 } from "@catalyst-v2/core/ojt-records";
-import type { MoaProposalRow } from "@catalyst-v2/core/ojt-records";
+import type {
+  MoaProposalListRow,
+  MoaProposalRow,
+} from "@catalyst-v2/core/ojt-records";
 import { listOjtTemplates } from "@catalyst-v2/core/placements";
 import { Effect, Schema } from "effect";
 
@@ -64,6 +67,9 @@ const statusLabelOf = (status: MoaProposalStatusKey) => {
 
   return "Non-covering draft · awaiting review";
 };
+
+const fullProposalRows = (rows: readonly MoaProposalListRow[]) =>
+  rows.filter((row): row is MoaProposalRow => "terms" in row);
 
 const mapProposal = (row: MoaProposalRow, index: number) =>
   ({
@@ -174,7 +180,7 @@ export const readMoaPage = async (input: {
       canSubmit: !closed,
       companyName: summary.placement.companyName,
       positionTitle: summary.placement.positionTitle,
-      proposals: proposalsResult.value.map(mapProposal),
+      proposals: fullProposalRows(proposalsResult.value).map(mapProposal),
       template,
     },
   } satisfies MoaPageRead;

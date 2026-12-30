@@ -4,10 +4,15 @@ import {
   archiveCompanySchema,
   companyEvidenceGapMessage,
   companyLifecycleStateLabels,
+  getCompany,
   getCompanyLifecycle,
   restoreCompany,
   restoreCompanySchema,
 } from "@catalyst-v2/core/organizations";
+import {
+  vacateRepresentative,
+  vacateRepresentativeSchema,
+} from "@catalyst-v2/core/verification";
 import { error, fail } from "@sveltejs/kit";
 import { Option, Schema } from "effect";
 
@@ -35,12 +40,16 @@ const failureResult = (cause: unknown) => {
   });
 };
 
+const counted = (count: number, singular: string, plural: string) =>
+  `${count} ${count === 1 ? singular : plural}`;
+
 export const load = (async ({ locals, params }) => {
   const { account, actor } = await loadRoleHome(locals.session, "auditor");
 
-  const result = await runServerEffect(
-    getCompanyLifecycle({ actor, companyId: params.company })
-  );
+  const [result, detailResult] = await Promise.all([
+    runServerEffect(getCompanyLifecycle({ actor, companyId: params.company })),
+    runServerEffect(getCompany({ actor, companyId: params.company })),
+  ]);
 
   if (!result.ok) {
     const failure = diagnose(result.error);
@@ -49,6 +58,7 @@ export const load = (async ({ locals, params }) => {
   }
 
   const company = result.value;
+  const detail = detailResult.ok ? detailResult.value : null;
 
   const evidenceGaps = company.evidenceGaps.map((gap) => ({
     ...gap,
@@ -84,6 +94,16 @@ export const load = (async ({ locals, params }) => {
       company.lastRecruitmentActivityAt === null
         ? "No recruitment activity yet"
         : formatManilaDateTime(company.lastRecruitmentActivityAt),
+    representative:
+      detail === null
+        ? null
+        : {
+            email: detail.representativeEmail,
+            name: detail.representativeName,
+            userId: detail.representativeUserId,
+            vacantAt: detail.vacantAt,
+            vacancyReason: detail.vacancyReason,
+          },
     restoreDescription: restorationDescription({
       ...company,
       evidenceGaps,
@@ -179,6 +199,52 @@ export const actions = {
     return {
       message: `${company.name} is restored to ${companyLifecycleStateLabels[company.status]}. Separate restrictions remain in place.`,
       ok: true,
+    };
+  },
+  vacateRepresentative: async ({ locals, params, request }) => {
+    const { actor } = await loadRoleHome(locals.session, "auditor");
+    const body = await request.formData();
+
+    const parsed = Schema.decodeOption(vacateRepresentativeSchema)({
+      companyId: params.company,
+      reason: textOf(body, "reason"),
+      userId: textOf(body, "userId"),
+    });
+
+    if (Option.isNone(parsed)) {
+      return fail(400, {
+        error: "Choose the current representative and write a vacancy reason.",
+        fieldErrors: {
+          reason: "Write the reason for the representative vacancy.",
+        },
+      });
+    }
+
+    const result = await runServerEffect(
+      vacateRepresentative(actor, parsed.value)
+    );
+
+    if (!result.ok) {
+      console.error(result.error);
+
+      return failureResult(result.error);
+    }
+
+    const { cancelledInterviews, notifiedStudents, vacated } = result.value;
+
+    if (!vacated) {
+      return {
+        message:
+          "The previous representative account access is revoked. The approved successor stays active.",
+        ok: true,
+        title: "Representative access revoked",
+      };
+    }
+
+    return {
+      message: `Representative access revoked. Recruitment is paused until an eligible successor is approved. Cancelled ${counted(cancelledInterviews, "upcoming interview", "upcoming interviews")} and notified ${counted(notifiedStudents, "student", "students")}.`,
+      ok: true,
+      title: "Representative vacancy",
     };
   },
 } satisfies Actions;

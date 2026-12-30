@@ -1,4 +1,7 @@
-import { studentNoticeCategoryForType } from "@core/modules/notifications/domain/student-notices-types";
+import {
+  studentNoticeCategoryForType,
+  studentNoticeRecordPath,
+} from "@core/modules/notifications/domain/student-notices-types";
 import { describe, expect, it } from "vite-plus/test";
 
 describe("student notice categories", () => {
@@ -16,5 +19,11 @@ describe("student notice categories", () => {
       postingReview: "applications",
       unknown: "support",
     });
+  });
+
+  it("has no destination for retired privacy requests", () => {
+    expect(
+      studentNoticeRecordPath("privacy_request", "sample-slug")
+    ).toBeNull();
   });
 });

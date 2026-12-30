@@ -90,11 +90,13 @@ test("admin creates a student through the year program section cascade", async (
   await openNewStudentForm(page);
 
   await expect(page.locator("label[for='middleName']")).toContainText(
-    "(optional)"
+    "Middle name (optional)"
   );
   await expect(page.locator("label[for='extensionName']")).toContainText(
-    "(optional)"
+    "Extension name (optional)"
   );
+  await expect(page.getByLabel("Source", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Reason", { exact: true })).toHaveCount(0);
 
   await fillStudentForm(page, {
     email: STUDENT_EMAIL,
@@ -139,8 +141,16 @@ test("admin edits a student with prefilled academic selections", async ({
   await expect(page.getByLabel("Surname", { exact: true })).toHaveValue(
     "E2EStudent"
   );
+  await expect(page.getByLabel("Source", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Reason", { exact: true })).toBeVisible();
 
   await page.getByLabel("Surname", { exact: true }).fill("E2EStudentEdited");
+  await page
+    .getByLabel("Source", { exact: true })
+    .fill("Official school enrollment record");
+  await page
+    .getByLabel("Reason", { exact: true })
+    .fill("Corrected student surname from the official record");
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await page.waitForURL("**/admin/students");
   await page.waitForLoadState("networkidle");

@@ -19,11 +19,7 @@ export type {
   AuditForbiddenReason,
 } from "./application/audit-errors";
 
-export {
-  archiveOldAuditRows,
-  auditForTarget,
-  listAudit,
-} from "./application/read-audit";
+export { auditForTarget, listAudit } from "./application/read-audit";
 
 export { recordAuditEvent, recordSensitiveRead } from "./application/recording";
 
@@ -47,6 +43,21 @@ export {
   auditTargetTypes,
   trimReason,
 } from "./domain/audit";
+
+export {
+  adminAuditAccessOnlyTargetTypes,
+  adminAuditFilterDenied,
+  adminAuditRow,
+  adminAuditTargetTypes,
+  adminAuditVisibility,
+  isAdminAuditAction,
+  isAdminAuditRowVisible,
+  isAdminAuditTargetType,
+  sanitizeAdminAuditMetadata,
+  sanitizeAdminAuditReason,
+} from "./domain/admin-audit";
+
+export type { AdminAuditVisibility } from "./domain/admin-audit";
 
 export { toAuditRow } from "./persistence/audit-row-mappers";
 

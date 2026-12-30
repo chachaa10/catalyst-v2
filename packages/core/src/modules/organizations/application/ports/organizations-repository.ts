@@ -309,6 +309,7 @@ export interface OrganizationsRepositoryPort {
     companyId?: string;
     search: string;
     status?: CompanyStatus;
+    viewer: CompanyViewer;
   }) => RepositoryEffect<CompanyRow[]>;
   readonly listMemberships: (query: {
     companyId?: string;

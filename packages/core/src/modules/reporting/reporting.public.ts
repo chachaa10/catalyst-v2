@@ -1,11 +1,9 @@
 export {
-  ReportingConflictError,
   ReportingDatabaseError,
   ReportingForbiddenError,
   ReportingNotFoundError,
   ReportingValidationError,
   isReportingError,
-  reportingConflictError,
   reportingDatabaseError,
   reportingErrorFromIdentity,
   reportingForbiddenError,
@@ -14,7 +12,6 @@ export {
 } from "./application/reporting-errors";
 
 export type {
-  ReportingConflictReason,
   ReportingDatabaseReason,
   ReportingError,
   ReportingForbiddenReason,
@@ -27,14 +24,6 @@ export {
   readArchiveRecord,
   restoreArchive,
 } from "./application/archive";
-
-export {
-  dataRequestSchoolDayLimit,
-  decideDataRequest,
-  listDataRequests,
-  listOwnDataRequests,
-  submitDataRequest,
-} from "./application/data-requests";
 
 export { readAdminHome } from "./application/home";
 
@@ -53,8 +42,6 @@ export {
 
 export type { ReportResult } from "./application/reports";
 
-export { runRetention } from "./application/retention";
-
 export { ReportingRepository } from "./application/ports/reporting-repository";
 
 export type {
@@ -65,8 +52,6 @@ export type {
   ArchivePlacementResult,
   CompanyEngagementRow,
   CountRow,
-  DataRequestDecisionInput,
-  DataRequestInput,
   ReportPage,
   StudentProgressRow,
 } from "./application/ports/reporting-repository";
@@ -99,26 +84,6 @@ export type {
 } from "./domain/archive";
 
 export { archiveTypes, isArchiveType } from "./domain/archive";
-
-export type {
-  DataRequestDecision,
-  DataRequestRow,
-  DataRequestStatus,
-  DataRequestType,
-} from "./domain/data-request";
-
-export {
-  dataRequestDecisions,
-  dataRequestReasonMaxLength,
-  dataRequestReasonMinLength,
-  dataRequestStatuses,
-  dataRequestTypes,
-  isDataRequestDecision,
-  isDataRequestStatus,
-  isDataRequestType,
-  schoolDayKey,
-  schoolDaysBetween,
-} from "./domain/data-request";
 
 export type {
   AdminHomeCard,

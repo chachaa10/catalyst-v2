@@ -15,6 +15,7 @@ import {
   saveNarrativeDraft,
   submitNarrativeReport,
   recordPef,
+  openPefForm,
   openPefScan,
   recordCertificateReceipt,
   readStudentOjtRecordDetail,
@@ -31,6 +32,7 @@ import {
   readRepresentativeInternSummaries,
   readAdviserWorkSummaries,
   readPlacementWorkSummary,
+  readPlacementProgress,
   readStudentLedger,
   readStudentWarWeek,
   reconcilePlacementCreditRelease,
@@ -1281,6 +1283,258 @@ describe("Phase 6 deployment and work records", () => {
       });
     }
   );
+
+  it("denies Admin individual PEF and MOA access and rechecks active Adviser assignment scope", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+      const student = await makeStudent(db, base);
+
+      const placement = await makePlacement(db, base, student, {
+        slug: "permission-scope",
+      });
+
+      const placementId = placement.slug;
+      const adviser = { actor: base.adviser, placementId };
+      const scanId = "11111111-1111-4111-8111-111111111111";
+
+      await db.pefEvent.create({
+        data: {
+          kind: "upload",
+          placementId: placement.id,
+          slug: scanId,
+          storageKey: "pef/scope-scan",
+        },
+      });
+
+      const moaFile = await makeCleanFile(db, {
+        fileName: "scope-moa.pdf",
+        slug: "scope-moa-file",
+        uploaderId: base.adviserId,
+      });
+
+      await run(
+        confirmMoaCoverage({
+          actor: base.adviser,
+          agreementReference: "LCC-MOA-SCOPE",
+          coveredFrom: "2026-11-01",
+          coveredUntil: null,
+          documentId: moaFile.slug,
+          notarized: true,
+          placementId,
+        })
+      );
+
+      await run(
+        submitMoaProposal({
+          actor: student.actor,
+          agreementReference: "LCC-MOA-PROPOSAL",
+          kind: "company_terms",
+          placementId,
+          terms: "The company proposes revised training terms.",
+        })
+      );
+
+      const adminUser = await db.user.findUniqueOrThrow({
+        where: { slug: "test-admin" },
+      });
+
+      const admin: Actor = {
+        assignmentId: adminUser.slug,
+        role: "admin",
+        scopeId: base.institutionSlugId,
+        scopeType: "institution",
+        userId: String(adminUser.id),
+      };
+
+      const coverageResult = await run(
+        listMoaCoverages({ actor: base.adviser, placementId })
+      );
+
+      const proposalResult = await run(
+        listMoaProposals({ actor: base.adviser, placementId })
+      );
+
+      const sharedCoverageResult = await run(
+        listSharedMoaCoverages({ actor: base.adviser })
+      );
+
+      const active = {
+        coverageCount: coverageResult.length,
+        proposalCount: proposalResult.length,
+        scan: await run(openPefScan({ ...adviser, scanId })),
+        sharedCount: sharedCoverageResult.length,
+      };
+
+      const adminExport = await run(
+        outcomeOf(exportEvaluationReport({ actor: admin, kind: "masterlist" }))
+      );
+
+      const adminMoaCoverages = await run(
+        outcomeOf(listMoaCoverages({ actor: admin, placementId }))
+      );
+
+      const adminMoaProposals = await run(
+        outcomeOf(listMoaProposals({ actor: admin, placementId }))
+      );
+
+      const adminPef = await run(
+        outcomeOf(readPef({ actor: admin, placementId }))
+      );
+
+      const adminPefForm = await run(
+        outcomeOf(openPefForm({ actor: admin, placementId }))
+      );
+
+      const adminPefScan = await run(
+        outcomeOf(openPefScan({ actor: admin, placementId, scanId }))
+      );
+
+      const adminProgress = await run(
+        outcomeOf(readPlacementProgress({ actor: admin, placementId }))
+      );
+
+      const adminSharedMoa = await run(
+        outcomeOf(listSharedMoaCoverages({ actor: admin }))
+      );
+
+      const adminDenials = {
+        exportReport: adminExport.code,
+        moaCoverages: adminMoaCoverages.code,
+        moaProposals: adminMoaProposals.code,
+        pef: adminPef.code,
+        pefForm: adminPefForm.code,
+        pefScan: adminPefScan.code,
+        progress: adminProgress.code,
+        sharedMoa: adminSharedMoa.code,
+      };
+
+      const nextTerm = await db.academicTerm.create({
+        data: {
+          academicYear: "2027-2028",
+          code: "2027-1",
+          endDate: new Date("2027-12-18"),
+          institutionId: base.institutionId,
+          name: "2027-2028 First Semester",
+          semester: "first",
+          slug: "2027-1-scope",
+          startDate: new Date("2027-08-16"),
+          status: "upcoming",
+        },
+      });
+
+      await db.adviserAssignment.update({
+        data: { termId: nextTerm.id },
+        where: { slug: "assignment-records" },
+      });
+
+      const staleScope = {
+        exportReport: await run(
+          outcomeOf(
+            exportEvaluationReport({ actor: base.adviser, kind: "masterlist" })
+          )
+        ),
+        moaCoverages: await run(
+          outcomeOf(listMoaCoverages({ actor: base.adviser, placementId }))
+        ),
+        moaProposals: await run(
+          outcomeOf(listMoaProposals({ actor: base.adviser, placementId }))
+        ),
+        pef: await run(outcomeOf(readPef(adviser))),
+        pefForm: await run(outcomeOf(openPefForm(adviser))),
+        pefScan: await run(outcomeOf(openPefScan({ ...adviser, scanId }))),
+        sharedMoa: await run(listSharedMoaCoverages({ actor: base.adviser })),
+        summary: await run(outcomeOf(readPlacementWorkSummary(adviser))),
+      };
+
+      await db.adviserAssignment.update({
+        data: { revokedAt: new Date(), termId: base.termId },
+        where: { slug: "assignment-records" },
+      });
+
+      const revoked = {
+        moaCoverages: await run(
+          outcomeOf(listMoaCoverages({ actor: base.adviser, placementId }))
+        ),
+        moaDecision: await run(
+          outcomeOf(
+            confirmMoaCoverage({
+              actor: base.adviser,
+              agreementReference: "LCC-MOA-REVOKED",
+              coveredFrom: "2026-12-20",
+              documentId: moaFile.slug,
+              notarized: true,
+              placementId,
+            })
+          )
+        ),
+        pef: await run(outcomeOf(readPef(adviser))),
+        pefForm: await run(outcomeOf(openPefForm(adviser))),
+        pefScan: await run(outcomeOf(openPefScan({ ...adviser, scanId }))),
+        sharedMoa: await run(listSharedMoaCoverages({ actor: base.adviser })),
+        summary: await run(outcomeOf(readPlacementWorkSummary(adviser))),
+      };
+
+      expect({
+        active,
+        adminDenials,
+        revoked: {
+          moaCoverages: revoked.moaCoverages.code,
+          moaDecision: revoked.moaDecision.code,
+          pef: revoked.pef.code,
+          pefForm: revoked.pefForm.code,
+          pefScan: revoked.pefScan.code,
+          sharedMoa: revoked.sharedMoa,
+          summary: revoked.summary.code,
+        },
+        staleScope: {
+          exportReport: staleScope.exportReport.code,
+          moaCoverages: staleScope.moaCoverages.code,
+          moaProposals: staleScope.moaProposals.code,
+          pef: staleScope.pef.code,
+          pefForm: staleScope.pefForm.code,
+          pefScan: staleScope.pefScan.code,
+          sharedMoa: staleScope.sharedMoa,
+          summary: staleScope.summary.code,
+        },
+      }).toStrictEqual({
+        active: {
+          coverageCount: 1,
+          proposalCount: 1,
+          scan: "pef/scope-scan",
+          sharedCount: 1,
+        },
+        adminDenials: {
+          exportReport: "FORBIDDEN",
+          moaCoverages: "FORBIDDEN",
+          moaProposals: "FORBIDDEN",
+          pef: "FORBIDDEN",
+          pefForm: "FORBIDDEN",
+          pefScan: "FORBIDDEN",
+          progress: "FORBIDDEN",
+          sharedMoa: "FORBIDDEN",
+        },
+        revoked: {
+          moaCoverages: "NOT_FOUND",
+          moaDecision: "NOT_FOUND",
+          pef: "NOT_FOUND",
+          pefForm: "NOT_FOUND",
+          pefScan: "NOT_FOUND",
+          sharedMoa: [],
+          summary: "NOT_FOUND",
+        },
+        staleScope: {
+          exportReport: "FORBIDDEN",
+          moaCoverages: "NOT_FOUND",
+          moaProposals: "NOT_FOUND",
+          pef: "NOT_FOUND",
+          pefForm: "NOT_FOUND",
+          pefScan: "NOT_FOUND",
+          sharedMoa: [],
+          summary: "NOT_FOUND",
+        },
+      });
+    });
+  });
 
   it("exports assigned students without placements and rejects stale term access", async () => {
     await withTestDatabase(async ({ db, run }) => {
@@ -4539,6 +4793,287 @@ describe("Phase 6 deployment and work records", () => {
         statusesAfterFailure: ["submitted", "submitted"],
         correctedBatch: ["recorded"],
         summaryOfficialMinutes: 1200,
+      });
+    });
+  });
+
+  it("returns only authorized MOA status fields to Auditors and denies shared MOA directory access", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+      const student = await makeStudent(db, base);
+
+      const placement = await makePlacement(db, base, student, {
+        slug: "auditor-moa-status",
+      });
+
+      const placementId = placement.slug;
+
+      const moaFile = await makeCleanFile(db, {
+        fileName: "private-moa.pdf",
+        slug: "private-moa-file",
+        uploaderId: base.adviserId,
+      });
+
+      const proposalFile = await makeCleanFile(db, {
+        fileName: "private-proposal.pdf",
+        slug: "private-proposal-file",
+        uploaderId: student.id,
+      });
+
+      await run(
+        confirmMoaCoverage({
+          actor: base.adviser,
+          agreementReference: "LCC-MOA-PRIVATE-REF",
+          coveredFrom: "2026-11-01",
+          coveredUntil: "2026-12-31",
+          documentId: moaFile.slug,
+          notes: "Private coverage coordination note.",
+          notarized: true,
+          placementId,
+        })
+      );
+
+      const proposal = await run(
+        submitMoaProposal({
+          actor: student.actor,
+          agreementReference: "LCC-MOA-PROPOSAL-PRIVATE",
+          documentId: proposalFile.slug,
+          kind: "company_terms",
+          placementId,
+          terms: "Private proposed contractual terms.",
+        })
+      );
+
+      await run(
+        reviewMoaProposal({
+          actor: base.adviser,
+          decision: "reject",
+          placementId,
+          proposalId: proposal.slug,
+          reason: "Private reviewer rejection reason.",
+        })
+      );
+
+      const auditorUser = await db.user.create({
+        data: {
+          email: "auditor-status@test.local",
+          givenName: "Ava",
+          institutionId: base.institutionId,
+          name: "Ava Auditor",
+          role: "auditor",
+          slug: "auditor-moa-status",
+          status: "active",
+          surname: "Auditor",
+        },
+      });
+
+      const auditor: Actor = {
+        assignmentId: auditorUser.slug,
+        role: "auditor",
+        scopeId: base.institutionSlugId,
+        scopeType: "institution",
+        userId: String(auditorUser.id),
+      };
+
+      const representativeUser = await db.user.create({
+        data: {
+          email: "representative-status@test.local",
+          givenName: "Rina",
+          institutionId: base.institutionId,
+          name: "Rina Representative",
+          role: "company_representative",
+          slug: "representative-moa-status",
+          status: "active",
+          surname: "Representative",
+        },
+      });
+
+      const representative: Actor = {
+        assignmentId: representativeUser.slug,
+        role: "company_representative",
+        scopeId: base.institutionSlugId,
+        scopeType: "institution",
+        userId: String(representativeUser.id),
+      };
+
+      const auditorCoverages = await run(
+        listMoaCoverages({ actor: auditor, placementId })
+      );
+
+      const auditorProposals = await run(
+        listMoaProposals({ actor: auditor, placementId })
+      );
+
+      const [auditorCoverage] = auditorCoverages;
+      const [auditorProposal] = auditorProposals;
+
+      const adviserCoverages = await run(
+        listMoaCoverages({ actor: base.adviser, placementId })
+      );
+
+      const studentCoverages = await run(
+        listMoaCoverages({ actor: student.actor, placementId })
+      );
+
+      const studentProposals = await run(
+        listMoaProposals({ actor: student.actor, placementId })
+      );
+
+      const sharedCoverages = await run(
+        listSharedMoaCoverages({ actor: base.adviser })
+      );
+
+      const auditorShared = await run(
+        outcomeOf(listSharedMoaCoverages({ actor: auditor }))
+      );
+
+      const representativeDenials = {
+        coverages: await run(
+          outcomeOf(listMoaCoverages({ actor: representative, placementId }))
+        ),
+        proposals: await run(
+          outcomeOf(listMoaProposals({ actor: representative, placementId }))
+        ),
+        shared: await run(
+          outcomeOf(listSharedMoaCoverages({ actor: representative }))
+        ),
+      };
+
+      const coverageJson = JSON.stringify(auditorCoverages);
+      const proposalJson = JSON.stringify(auditorProposals);
+      const adviserCoverageJson = JSON.stringify(adviserCoverages);
+      const studentCoverageJson = JSON.stringify(studentCoverages);
+      const studentProposalJson = JSON.stringify(studentProposals);
+
+      expect({
+        auditor: {
+          coverageKeys: Object.keys(auditorCoverage ?? {}).toSorted(),
+          coverageLeaks: {
+            document: coverageJson.includes(moaFile.slug),
+            notes: coverageJson.includes("Private coverage coordination note."),
+            reviewer: coverageJson.includes("Ada Adviser"),
+            student: "studentId" in (auditorCoverage ?? {}),
+          },
+          coverageStatus: {
+            agreementReference: auditorCoverage?.agreementReference,
+            coveredFrom: auditorCoverage?.coveredFrom,
+            coveredUntil: auditorCoverage?.coveredUntil,
+            isActive: auditorCoverage?.isActive,
+            notarized: auditorCoverage?.notarized,
+          },
+          proposalKeys: Object.keys(auditorProposal ?? {}).toSorted(),
+          proposalLeaks: {
+            document: proposalJson.includes(proposalFile.slug),
+            reason: proposalJson.includes("Private reviewer rejection reason."),
+            reviewer: proposalJson.includes("Ada Adviser"),
+            student: "studentId" in (auditorProposal ?? {}),
+            terms: proposalJson.includes("Private proposed contractual terms."),
+          },
+          proposalStatus: {
+            agreementReference: auditorProposal?.agreementReference,
+            kind: auditorProposal?.kind,
+            status: auditorProposal?.status,
+          },
+          shared: auditorShared.code,
+        },
+        adviser: {
+          coverageHasDocument: adviserCoverageJson.includes(moaFile.slug),
+          coverageHasNotes: adviserCoverageJson.includes(
+            "Private coverage coordination note."
+          ),
+          coverageHasReviewer: adviserCoverageJson.includes("Ada Adviser"),
+          sharedHasDocument: JSON.stringify(sharedCoverages).includes(
+            moaFile.slug
+          ),
+          sharedHasNotes: JSON.stringify(sharedCoverages).includes(
+            "Private coverage coordination note."
+          ),
+        },
+        student: {
+          coverageHasDocument: studentCoverageJson.includes(moaFile.slug),
+          coverageHasNotes: studentCoverageJson.includes(
+            "Private coverage coordination note."
+          ),
+          proposalHasDocument: studentProposalJson.includes(proposalFile.slug),
+          proposalHasReason: studentProposalJson.includes(
+            "Private reviewer rejection reason."
+          ),
+          proposalHasTerms: studentProposalJson.includes(
+            "Private proposed contractual terms."
+          ),
+        },
+        representative: {
+          coverages: representativeDenials.coverages.code,
+          proposals: representativeDenials.proposals.code,
+          shared: representativeDenials.shared.code,
+        },
+      }).toStrictEqual({
+        adviser: {
+          coverageHasDocument: true,
+          coverageHasNotes: true,
+          coverageHasReviewer: true,
+          sharedHasDocument: true,
+          sharedHasNotes: true,
+        },
+        auditor: {
+          coverageKeys: [
+            "agreementReference",
+            "coveredFrom",
+            "coveredProgramId",
+            "coveredUntil",
+            "coveredWorkplace",
+            "isActive",
+            "notarized",
+            "slug",
+          ],
+          coverageLeaks: {
+            document: false,
+            notes: false,
+            reviewer: false,
+            student: false,
+          },
+          coverageStatus: {
+            agreementReference: "LCC-MOA-PRIVATE-REF",
+            coveredFrom: "2026-11-01",
+            coveredUntil: "2026-12-31",
+            isActive: true,
+            notarized: true,
+          },
+          proposalKeys: [
+            "agreementReference",
+            "createdAt",
+            "id",
+            "kind",
+            "reviewedAt",
+            "slug",
+            "status",
+          ],
+          proposalLeaks: {
+            document: false,
+            reason: false,
+            reviewer: false,
+            student: false,
+            terms: false,
+          },
+          proposalStatus: {
+            agreementReference: "LCC-MOA-PROPOSAL-PRIVATE",
+            kind: "company_terms",
+            status: "rejected",
+          },
+          shared: "FORBIDDEN",
+        },
+        representative: {
+          coverages: "FORBIDDEN",
+          proposals: "FORBIDDEN",
+          shared: "FORBIDDEN",
+        },
+        student: {
+          coverageHasDocument: true,
+          coverageHasNotes: true,
+          proposalHasDocument: true,
+          proposalHasReason: true,
+          proposalHasTerms: true,
+        },
       });
     });
   });

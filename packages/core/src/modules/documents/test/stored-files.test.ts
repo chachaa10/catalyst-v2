@@ -1,6 +1,7 @@
 import {
   DocumentsRepository,
   FileStorage,
+  authorizeStoredFileDownload,
   fileStorageError,
   purgeExpiredFiles,
   uploadStoredFile,
@@ -11,6 +12,7 @@ import type {
   FileStorageContract,
   FileUploadInput,
 } from "@core/modules/documents/documents.public";
+import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -23,12 +25,14 @@ const uploadInput = {
 } satisfies FileUploadInput;
 
 const unusedRepository = {
+  canUploadCompanyLogo: () => Effect.die("unexpected logo authorization"),
   createCompanyLogoFile: () => Effect.die("unexpected logo create"),
   createDocument: () => Effect.die("unexpected document create"),
   createLibraryFile: () => Effect.die("unexpected library file create"),
   deleteExpiredUnreferencedFile: () =>
     Effect.die("unexpected expired file delete"),
   findFile: () => Effect.die("unexpected file read"),
+  isPublicCompanyLogo: () => Effect.die("unexpected public logo check"),
   isVerificationEvidence: () => Effect.die("unexpected evidence check"),
   listExpiredUnreferencedFiles: () =>
     Effect.die("unexpected expired file list"),
@@ -222,6 +226,128 @@ describe("uploadStoredFile storage budget", () => {
     expect(sumCalls).toBe(2);
     expect(deletedKeys).toStrictEqual(["files/2026/06/expired-1"]);
     expect(uploads).toStrictEqual([uploadInput]);
+  });
+});
+
+const cleanFile = {
+  declaredType: "application/pdf",
+  fileName: "document.pdf",
+  id: "document",
+  ownerId: "1",
+  ownerType: "student_profile",
+  scanStatus: "clean" as const,
+  sizeBytes: 1024,
+  storageKey: "files/2026/06/document",
+  type: "resume" as const,
+};
+
+const runDownloadAuthorization = async (
+  repository: DocumentsRepositoryContract,
+  input: Parameters<typeof authorizeStoredFileDownload>[0]
+) =>
+  await Effect.runPromise(
+    authorizeStoredFileDownload(input).pipe(
+      Effect.provideService(
+        DocumentsRepository,
+        DocumentsRepository.of(repository)
+      )
+    )
+  );
+
+describe("stored file download authorization", () => {
+  const actor: Actor = {
+    assignmentId: "student-assignment",
+    role: "student",
+    scopeId: "institution-1",
+    scopeType: "institution",
+    userId: "1",
+  };
+
+  it("fails closed when a role-bound grant references a missing file record", async () => {
+    const repository = repositoryOf({
+      resolveAccessByStorageKey: () => Effect.succeed(null),
+    });
+
+    const outcome = await runDownloadAuthorization(repository, {
+      actor,
+      grantRole: "student",
+      grantUserId: "1",
+      storageKey: "files/2026/06/missing",
+    });
+
+    expect(outcome).toBe("not_found");
+  });
+
+  it("fails closed when a role-bound grant references an infected file", async () => {
+    const repository = repositoryOf({
+      resolveAccessByStorageKey: () =>
+        Effect.succeed({
+          allowed: true,
+          file: { ...cleanFile, scanStatus: "infected" },
+          scope: "student_profile",
+        }),
+    });
+
+    const outcome = await runDownloadAuthorization(repository, {
+      actor,
+      grantRole: "student",
+      grantUserId: "1",
+      storageKey: cleanFile.storageKey,
+    });
+
+    expect(outcome).toBe("not_found");
+  });
+
+  it("denies unbound grants for private files", async () => {
+    const repository = repositoryOf({
+      isPublicCompanyLogo: () => Effect.succeed(false),
+    });
+
+    const outcome = await runDownloadAuthorization(repository, {
+      actor: null,
+      grantRole: undefined,
+      grantUserId: undefined,
+      storageKey: cleanFile.storageKey,
+    });
+
+    expect(outcome).toBe("not_found");
+  });
+
+  it("allows unbound grants only for explicit public company logos", async () => {
+    const repository = repositoryOf({
+      isPublicCompanyLogo: () => Effect.succeed(true),
+      isVerificationEvidence: () => Effect.succeed(false),
+    });
+
+    const outcome = await runDownloadAuthorization(repository, {
+      actor: null,
+      grantRole: undefined,
+      grantUserId: undefined,
+      storageKey: "files/2026/06/logo",
+    });
+
+    expect(outcome).toBe("allow");
+  });
+
+  it("denies original download of reviewer evidence for a bound auditor grant", async () => {
+    const repository = repositoryOf({
+      isVerificationEvidence: () => Effect.succeed(true),
+      resolveAccessByStorageKey: () =>
+        Effect.succeed({
+          allowed: true,
+          file: cleanFile,
+          scope: "student_profile",
+        }),
+    });
+
+    const outcome = await runDownloadAuthorization(repository, {
+      actor: { ...actor, role: "auditor" },
+      grantRole: "auditor",
+      grantUserId: "1",
+      storageKey: cleanFile.storageKey,
+    });
+
+    expect(outcome).toBe("not_found");
   });
 });
 

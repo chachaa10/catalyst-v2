@@ -5,6 +5,7 @@
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Separator } from "#lib/components/ui/separator/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
+	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import { settle } from "#lib/settle.ts";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import SaveIcon from "@hugeicons/core-free-icons/SaveIcon";
@@ -38,22 +39,28 @@
 	}
 
 	interface Props {
+		correctionFields?: boolean | undefined;
 		fieldErrors?: Record<string, string> | undefined;
 		error?: string | undefined;
 		programs: ProgramOptionItem[];
+		reason?: string | undefined;
 		sectionCourses: SectionCourseOptionItem[];
 		graduationDate?: string | null | undefined;
+		source?: string | undefined;
 		status?: string | undefined;
 		submitLabel: string;
 		values: StudentValues;
 	}
 
 	let {
+		correctionFields = false,
 		fieldErrors,
 		graduationDate,
 		error,
 		programs,
+		reason,
 		sectionCourses,
+		source,
 		status = "enrolled",
 		submitLabel,
 		values,
@@ -200,6 +207,45 @@
 			</Field>
 		</div>
 	</fieldset>
+
+	{#if correctionFields}
+		<Separator class="border-border" />
+
+		<fieldset>
+			<legend class="text-base font-semibold">Correction record</legend>
+			<div class="mt-4 grid gap-4">
+				<Field>
+					<FieldLabel for="source">Source</FieldLabel>
+					{#if fieldErrors?.["source"]}<p class="text-sm text-destructive">{fieldErrors["source"]}</p>{/if}
+					<Input
+						id="source"
+						name="source"
+						value={source ?? ""}
+						required
+						maxlength={200}
+						autocomplete="off"
+						aria-invalid={fieldErrors?.["source"] ? true : undefined}
+					/>
+					<FieldDescription>Name the school record used to check the correction.</FieldDescription>
+				</Field>
+
+				<Field>
+					<FieldLabel for="reason">Reason</FieldLabel>
+					{#if fieldErrors?.["reason"]}<p class="text-sm text-destructive">{fieldErrors["reason"]}</p>{/if}
+					<Textarea
+						id="reason"
+						name="reason"
+						value={reason ?? ""}
+						rows={2}
+						required
+						maxlength={1000}
+						aria-invalid={fieldErrors?.["reason"] ? true : undefined}
+					/>
+					<FieldDescription>Explain the school entry error and the correction.</FieldDescription>
+				</Field>
+			</div>
+		</fieldset>
+	{/if}
 
 	<Separator class="border-border" />
 

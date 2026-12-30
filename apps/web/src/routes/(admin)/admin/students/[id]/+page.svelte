@@ -50,13 +50,17 @@
 			<div class="mt-5">
 				{#key view.form.values.studentId}
 					<StudentForm
+						correctionFields
 						programs={view.form.programs}
 						sectionCourses={view.form.sectionCourses}
 						values={view.form.values}
 						graduationDate={data.student.ok ? data.student.value.graduationDate : null}
 						status={data.student.ok ? data.student.value.enrollmentStatus : "enrolled"}
 						submitLabel="Save changes"
+						fieldErrors={form?.fieldErrors}
 						error={form?.error}
+						source={form?.source}
+						reason={form?.reason}
 					/>
 				{/key}
 			</div>

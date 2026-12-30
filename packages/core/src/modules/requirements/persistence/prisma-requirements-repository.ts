@@ -71,6 +71,7 @@ import {
   idSlugRowSchema,
   placementLookupRowSchema,
   placementRecordSchema,
+  requirementAdviserScopeSchema,
   requirementLookupRowSchema,
   requirementRecordSchema,
   submissionDetailRowSchema,
@@ -156,10 +157,20 @@ const hasActiveAdviserPlacementScope = async (
   if (input.sectionId !== null) {
     ors.push({
       AND: [
-        { OR: [{ programId: null }, { programId: input.programId }] },
+        {
+          OR: [
+            { programId: input.programId },
+            {
+              AND: [
+                { programId: null },
+                { section: { is: { programId: input.programId } } },
+              ],
+            },
+          ],
+        },
+        { sectionId: input.sectionId },
         ...(input.termId === null ? [] : [{ termId: input.termId }]),
       ],
-      sectionId: input.sectionId,
     });
   }
 
@@ -169,7 +180,12 @@ const hasActiveAdviserPlacementScope = async (
 
   const assignment = await client.adviserAssignment.findFirst({
     select: { id: true },
-    where: { adviserId: input.actorId, OR: ors, status: "active" },
+    where: {
+      adviserId: input.actorId,
+      OR: ors,
+      revokedAt: null,
+      status: "active",
+    },
   });
 
   return assignment !== null;
@@ -2042,7 +2058,7 @@ const readFolderClearanceStateFor = async (
   if (input.actor.role === "adviser" && actorId !== null) {
     const assignments = await db.adviserAssignment.findMany({
       select: { programId: true, sectionId: true, termId: true },
-      where: { adviserId: actorId, status: "active" },
+      where: { adviserId: actorId, revokedAt: null, status: "active" },
     });
 
     if (assignments.length === 0) {
@@ -2137,44 +2153,58 @@ const updateRequirementModeTx = async (
     },
   });
 
-  if (requirement === null) {
+  if (requirement === null || requirement.scopeProgramId === null) {
     throw requirementsNotFoundError("requirement");
   }
 
-  const scopeFilters: Prisma.AdviserAssignmentWhereInput[] = [];
-
-  if (requirement.scopeTermId !== null) {
-    scopeFilters.push({ termId: requirement.scopeTermId });
-  }
-
-  if (requirement.scopeProgramId !== null) {
-    scopeFilters.push({
-      OR: [{ programId: requirement.scopeProgramId }, { programId: null }],
-    });
-  }
-
-  if (requirement.scopeSectionId !== null) {
-    scopeFilters.push({
-      OR: [{ sectionId: requirement.scopeSectionId }, { sectionId: null }],
-    });
-  }
-
-  if (requirement.scopeYearLevel !== null) {
-    scopeFilters.push({
-      OR: [{ yearLevel: requirement.scopeYearLevel }, { yearLevel: null }],
-    });
-  }
-
-  const assignment = await tx.adviserAssignment.findFirst({
-    select: { id: true },
-    where: {
-      adviserId: actorId,
-      AND: scopeFilters,
-      status: "active",
+  const assignmentRows = await tx.adviserAssignment.findMany({
+    select: {
+      programId: true,
+      section: { select: { programId: true } },
+      sectionId: true,
+      termId: true,
+      yearLevel: true,
     },
+    where: { adviserId: actorId, revokedAt: null, status: "active" },
   });
 
-  if (assignment === null) {
+  const assignments = assignmentRows.map((row) =>
+    decode(requirementAdviserScopeSchema, row)
+  );
+
+  const requirementProgramId = requirement.scopeProgramId;
+
+  const allowed = assignments.some((assignment) => {
+    const programId =
+      assignment.programId ?? assignment.section?.programId ?? null;
+
+    if (programId !== requirementProgramId) {
+      return false;
+    }
+
+    if (
+      requirement.scopeTermId !== null &&
+      assignment.termId !== requirement.scopeTermId
+    ) {
+      return false;
+    }
+
+    if (
+      requirement.scopeSectionId !== null &&
+      assignment.sectionId !== null &&
+      assignment.sectionId !== requirement.scopeSectionId
+    ) {
+      return false;
+    }
+
+    return !(
+      requirement.scopeYearLevel !== null &&
+      assignment.yearLevel !== null &&
+      assignment.yearLevel !== requirement.scopeYearLevel
+    );
+  });
+
+  if (!allowed) {
     throw requirementsNotFoundError("requirement");
   }
 

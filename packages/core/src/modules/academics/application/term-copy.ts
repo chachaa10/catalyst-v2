@@ -1,6 +1,7 @@
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
+import { academicsForbiddenError } from "./academics-errors";
 import { authorizeAcademics } from "./authorize";
 import {
   CohortSettingsRepository,
@@ -20,6 +21,11 @@ export const previewTermCopy = Effect.fn("academics.previewTermCopy")(
       targetId: input.sourceTermId,
       targetType: "academic_term",
     });
+
+    if (input.actor.role !== "admin") {
+      return yield* academicsForbiddenError("action_not_allowed");
+    }
+
     const repository = yield* CohortSettingsRepository;
 
     return yield* repository.previewTermCopy({

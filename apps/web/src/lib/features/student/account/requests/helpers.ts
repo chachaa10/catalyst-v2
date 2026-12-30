@@ -13,7 +13,6 @@ export const requestKindFilterOptions = [
   { label: "All types", value: "all" },
   { label: "Placement changes", value: "placement_change" },
   { label: "Account corrections", value: "account_correction" },
-  { label: "Privacy requests", value: "privacy" },
   { label: "Confidential concerns", value: "concern" },
 ] as const;
 

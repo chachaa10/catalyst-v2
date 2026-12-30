@@ -18,6 +18,10 @@ const variantSchema = Schema.Literals(["general", "named"]);
 export const GET: RequestHandler = async ({ locals, params, url }) => {
   const actor = await resolveSessionActor(locals);
 
+  if (actor.role !== "adviser") {
+    error(403, "Adviser access is required.");
+  }
+
   if (!isOjtTemplateKind(params.kind)) {
     error(404, "Template not found.");
   }

@@ -6,18 +6,12 @@ import {
   dispatchInvitation,
   deactivateAccount,
   inviteStaff,
-  listPermissionMatrix,
   listStaffAccounts,
   reactivateAccount,
   reissueInvitation,
   roles,
-  savePermissionGroup,
-  savePermissionMatrix,
 } from "@catalyst-v2/core/identity";
-import type {
-  InviteStaffInput,
-  PermissionGrantRow,
-} from "@catalyst-v2/core/identity";
+import type { Actor, InviteStaffInput } from "@catalyst-v2/core/identity";
 import {
   decideMembership,
   getCompany,
@@ -462,6 +456,46 @@ describe("identity staff lifecycle", () => {
     await closeTestDatabase();
   });
 
+  it("keeps staff account listing limited to the Admin role", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor: admin, institutionId } = await seedAdmin(db);
+
+      const adviser = await seedUser(db, BigInt(institutionId), {
+        email: "staff-list-adviser@test.local",
+        givenName: "List",
+        name: "List Adviser",
+        role: "adviser",
+        slug: "staff-list-adviser",
+        surname: "Adviser",
+      });
+
+      const adviserActor: Actor = {
+        assignmentId: adviser.slug,
+        role: "adviser",
+        scopeId: institutionId,
+        scopeType: "institution",
+        userId: String(adviser.id),
+      };
+
+      const denied = await run(
+        outcomeOf(listStaffAccounts({ actor: adviserActor }))
+      );
+
+      const allowed = await run(listStaffAccounts({ actor: admin }));
+
+      expect({
+        allowed: allowed.some((row) => row.id === String(adviser.id)),
+        denied,
+      }).toStrictEqual({
+        allowed: true,
+        denied: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+      });
+    });
+  });
+
   it("rejects a short deactivation reason, deactivates, then reactivates a staff account", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor, institutionId } = await seedAdmin(db);
@@ -613,6 +647,70 @@ describe("identity staff lifecycle", () => {
     });
   });
 
+  it("denies Admin deactivation and reactivation of company representatives", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+
+      const representative = await seedUser(db, BigInt(institutionId), {
+        email: "admin-boundary-representative@test.local",
+        givenName: "Rita",
+        name: "Rita Representative",
+        role: "company_representative",
+        slug: "admin-boundary-representative",
+        surname: "Representative",
+      });
+
+      const deactivateOutcome = await run(
+        outcomeOf(
+          deactivateAccount({
+            actor,
+            reason: "Representative left the company.",
+            userId: String(representative.id),
+          })
+        )
+      );
+
+      const afterDeactivate = await db.user.findUniqueOrThrow({
+        select: { banned: true, status: true },
+        where: { id: representative.id },
+      });
+
+      await db.user.update({
+        data: { banned: true, status: "deactivated" },
+        where: { id: representative.id },
+      });
+
+      const reactivateOutcome = await run(
+        outcomeOf(
+          reactivateAccount({ actor, userId: String(representative.id) })
+        )
+      );
+
+      const afterReactivate = await db.user.findUniqueOrThrow({
+        select: { banned: true, status: true },
+        where: { id: representative.id },
+      });
+
+      expect({
+        afterDeactivate,
+        afterReactivate,
+        deactivateOutcome,
+        reactivateOutcome,
+      }).toStrictEqual({
+        afterDeactivate: { banned: false, status: "active" },
+        afterReactivate: { banned: true, status: "deactivated" },
+        deactivateOutcome: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+        reactivateOutcome: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+      });
+    });
+  });
+
   it("keeps at least one active admin when two admins deactivate each other concurrently", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor: firstActor } = await seedAdmin(db);
@@ -739,144 +837,6 @@ describe("identity staff lifecycle", () => {
   });
 });
 
-describe("identity permission matrix", () => {
-  afterAll(async () => {
-    await closeTestDatabase();
-  });
-
-  it("returns the default matrix with known admin grants", async () => {
-    await withTestDatabase(async ({ db, run }) => {
-      const { actor } = await seedAdmin(db);
-
-      const rows = await run(listPermissionMatrix({ actor }));
-
-      const pick = rows
-        .filter(
-          (row) =>
-            (row.role === "admin" &&
-              ((row.resource === "permission" && row.action === "update") ||
-                (row.resource === "account" && row.action === "deactivate") ||
-                (row.resource === "invitation" && row.action === "create"))) ||
-            (row.role === "adviser" &&
-              row.resource === "invitation" &&
-              row.action === "create")
-        )
-        .map((row) => ({
-          action: row.action,
-          allowed: row.allowed,
-          resource: row.resource,
-          role: row.role,
-        }));
-
-      expect(pick).toStrictEqual([
-        {
-          action: "create",
-          allowed: false,
-          resource: "invitation",
-          role: "adviser",
-        },
-        {
-          action: "deactivate",
-          allowed: true,
-          resource: "account",
-          role: "admin",
-        },
-        {
-          action: "update",
-          allowed: true,
-          resource: "permission",
-          role: "admin",
-        },
-        {
-          action: "create",
-          allowed: true,
-          resource: "invitation",
-          role: "admin",
-        },
-      ]);
-    });
-  });
-
-  it("permission saves persist stored overrides and reads reflect them", async () => {
-    await withTestDatabase(async ({ db, run }) => {
-      const { actor } = await seedAdmin(db);
-
-      const groupRows: PermissionGrantRow[] = [
-        { action: "read", allowed: false, resource: "term", role: "adviser" },
-      ];
-
-      const groupResult = await run(
-        savePermissionGroup({ actor, rows: groupRows })
-      );
-
-      expect(groupResult.status).toBe("changed");
-      expect(
-        groupResult.rows
-          .filter(
-            (row) =>
-              row.role === "adviser" &&
-              row.resource === "term" &&
-              row.action === "read"
-          )
-          .map((row) => row.allowed)
-      ).toStrictEqual([false]);
-
-      const matrixRows: PermissionGrantRow[] = [
-        { action: "read", allowed: true, resource: "account", role: "admin" },
-        { action: "create", allowed: true, resource: "account", role: "admin" },
-        { action: "update", allowed: true, resource: "account", role: "admin" },
-        {
-          action: "deactivate",
-          allowed: true,
-          resource: "account",
-          role: "admin",
-        },
-        {
-          action: "read",
-          allowed: true,
-          resource: "permission",
-          role: "admin",
-        },
-        {
-          action: "update",
-          allowed: true,
-          resource: "permission",
-          role: "admin",
-        },
-        { action: "read", allowed: false, resource: "term", role: "adviser" },
-      ];
-
-      const matrixResult = await run(
-        savePermissionMatrix({ actor, rows: matrixRows })
-      );
-
-      expect(
-        matrixResult
-          .filter(
-            (row) =>
-              row.role === "adviser" &&
-              row.resource === "term" &&
-              row.action === "read"
-          )
-          .map((row) => row.allowed)
-      ).toStrictEqual([false]);
-
-      const rows = await run(listPermissionMatrix({ actor }));
-
-      expect(
-        rows
-          .filter(
-            (row) =>
-              row.role === "adviser" &&
-              row.resource === "term" &&
-              row.action === "read"
-          )
-          .map((row) => row.allowed)
-      ).toStrictEqual([false]);
-    });
-  });
-});
-
 describe("organizations companies", () => {
   afterAll(async () => {
     await closeTestDatabase();
@@ -984,10 +944,62 @@ describe("organizations memberships", () => {
     await closeTestDatabase();
   });
 
-  it("approves one membership and rejects a second, with read-backs", async () => {
+  it("denies Admin membership decisions and listings", async () => {
     await withTestDatabase(async ({ db, run }) => {
-      const { actor, institutionId } = await seedAdmin(db);
+      const { actor } = await seedAdmin(db);
+
+      const decisionOutcome = await run(
+        outcomeOf(
+          decideMembership({
+            actor,
+            decision: "approve",
+            membershipId: "any-membership",
+            reason: "",
+          })
+        )
+      );
+
+      const listOutcome = await run(
+        outcomeOf(listMemberships({ actor, search: "ClaimCo" }))
+      );
+
+      expect({
+        decisionOutcome,
+        listOutcome,
+      }).toStrictEqual({
+        decisionOutcome: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+        listOutcome: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+      });
+    });
+  });
+
+  it("lets an Auditor decide membership requests, with read-backs", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { institutionId } = await seedAdmin(db);
       const institution = BigInt(institutionId);
+
+      const membershipAuditor = await seedUser(db, institution, {
+        email: "membership-auditor@test.local",
+        givenName: "Mara",
+        name: "Mara Membership Auditor",
+        role: "auditor",
+        slug: "membership-auditor",
+        surname: "Auditor",
+      });
+
+      const actor: Actor = {
+        assignmentId: membershipAuditor.slug,
+        role: "auditor",
+        scopeId: institutionId,
+        scopeType: "institution",
+        userId: String(membershipAuditor.id),
+      };
 
       const company = await seedCompany(db, institution, {
         address: "22 Market Street, Makati",
@@ -1143,7 +1155,7 @@ describe("verification cases", () => {
     await closeTestDatabase();
   });
 
-  it("assigns and reassigns a submitted case, with persisted assignment read-backs", async () => {
+  it("assigns and reassigns a submitted case while denying Admin full case reads", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor, institutionId } = await seedAdmin(db);
       const institution = BigInt(institutionId);
@@ -1165,6 +1177,22 @@ describe("verification cases", () => {
         slug: "manager-two",
         surname: "Manager",
       });
+
+      const managerOneActor: Actor = {
+        assignmentId: managerOne.slug,
+        role: "auditor",
+        scopeId: institutionId,
+        scopeType: "institution",
+        userId: String(managerOne.id),
+      };
+
+      const managerTwoActor: Actor = {
+        assignmentId: managerTwo.slug,
+        role: "auditor",
+        scopeId: institutionId,
+        scopeType: "institution",
+        userId: String(managerTwo.id),
+      };
 
       await seedCompany(db, institution, {
         address: "5 Innovation Drive, Taguig",
@@ -1204,9 +1232,23 @@ describe("verification cases", () => {
         })
       );
 
-      const afterAssign = await run(getCase({ actor, caseId: "case-alpha" }));
+      const afterAssign = await run(
+        getCase({ actor: managerOneActor, caseId: "case-alpha" })
+      );
+
+      const adminReadOutcome = await run(
+        outcomeOf(getCase({ actor, caseId: "case-alpha" }))
+      );
+
+      const adminListOutcome = await run(
+        outcomeOf(
+          listCases({ actor, search: "CaseAlpha", status: "submitted" })
+        )
+      );
 
       expect({
+        adminListOutcome,
+        adminReadOutcome,
         assigned: {
           companyId: assigned.companyId,
           companyManagerId: assigned.company_managerId,
@@ -1223,6 +1265,14 @@ describe("verification cases", () => {
           status: afterAssign.status,
         },
       }).toStrictEqual({
+        adminListOutcome: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+        adminReadOutcome: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
         assigned: {
           companyId: "case-alpha",
           companyManagerId: String(managerOne.id),
@@ -1261,10 +1311,16 @@ describe("verification cases", () => {
       );
 
       const listed = await run(
-        listCases({ actor, search: "CaseAlpha", status: "submitted" })
+        listCases({
+          actor: managerTwoActor,
+          search: "CaseAlpha",
+          status: "submitted",
+        })
       );
 
-      const readBack = await run(getCase({ actor, caseId: "case-alpha" }));
+      const readBack = await run(
+        getCase({ actor: managerTwoActor, caseId: "case-alpha" })
+      );
 
       expect({
         listed: listed.map((row) => ({
@@ -1317,11 +1373,11 @@ describe("verification cases", () => {
     });
   });
 
-  it("reopens a rejected case and reads back the submitted status", async () => {
+  it("denies Admin reopen and full reads of rejected verification cases", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor, institutionId } = await seedAdmin(db);
 
-      await seedCompany(db, BigInt(institutionId), {
+      const company = await seedCompany(db, BigInt(institutionId), {
         address: "9 Systems Avenue, Pasig",
         name: "CaseBeta Systems",
         slug: "case-beta",
@@ -1329,73 +1385,50 @@ describe("verification cases", () => {
         statusReason: "Registration papers are incomplete.",
       });
 
-      const before = await run(getCase({ actor, caseId: "case-beta" }));
+      const readOutcome = await run(
+        outcomeOf(getCase({ actor, caseId: "case-beta" }))
+      );
+
+      const listOutcome = await run(
+        outcomeOf(listCases({ actor, search: "CaseBeta", status: "rejected" }))
+      );
+
+      const reopenOutcome = await run(
+        outcomeOf(
+          reopenCase({
+            actor,
+            caseId: "case-beta",
+            reason: "Applicant supplied the missing papers.",
+          })
+        )
+      );
+
+      const stored = await db.company.findUniqueOrThrow({
+        where: { id: company.id },
+      });
 
       expect({
-        decisionReason: before.decisionReason,
-        id: before.id,
-        status: before.status,
+        listOutcome,
+        readOutcome,
+        reopenOutcome,
+        status: stored.status,
+        statusReason: stored.statusReason,
       }).toStrictEqual({
-        decisionReason: "Registration papers are incomplete.",
-        id: "case-beta",
+        listOutcome: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+        readOutcome: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+        reopenOutcome: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
         status: "rejected",
+        statusReason: "Registration papers are incomplete.",
       });
-
-      const noReasonOutcome = await run(
-        outcomeOf(reopenCase({ actor, caseId: "case-beta", reason: "   " }))
-      );
-
-      expect(noReasonOutcome).toStrictEqual({
-        code: "VALIDATION",
-        message: "The reason is needed.",
-      });
-
-      const reopened = await run(
-        reopenCase({
-          actor,
-          caseId: "case-beta",
-          reason: "Applicant supplied the missing papers.",
-        })
-      );
-
-      expect({
-        decisionReason: reopened.decisionReason,
-        hasReopenedAt: reopened.reopenedAt !== null,
-        id: reopened.id,
-        reopenedById: reopened.reopenedById,
-        status: reopened.status,
-      }).toStrictEqual({
-        decisionReason: null,
-        hasReopenedAt: true,
-        id: "case-beta",
-        reopenedById: actor.userId,
-        status: "submitted",
-      });
-
-      const after = await run(getCase({ actor, caseId: "case-beta" }));
-
-      expect({
-        decisionReason: after.decisionReason,
-        id: after.id,
-        status: after.status,
-      }).toStrictEqual({
-        decisionReason: null,
-        id: "case-beta",
-        status: "submitted",
-      });
-
-      const submitted = await run(
-        listCases({ actor, search: "CaseBeta", status: "submitted" })
-      );
-
-      const rejected = await run(
-        listCases({ actor, search: "CaseBeta", status: "rejected" })
-      );
-
-      expect({
-        rejectedCount: rejected.length,
-        submittedIds: submitted.map((row) => row.id),
-      }).toStrictEqual({ rejectedCount: 0, submittedIds: ["case-beta"] });
     });
   });
 });

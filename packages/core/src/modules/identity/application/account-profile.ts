@@ -3,6 +3,7 @@ import { Effect, Semaphore } from "effect";
 
 import { authorize } from "./authorize";
 import {
+  identityForbiddenError,
   identityNotFoundError,
   identityValidationError,
 } from "./identity-errors";
@@ -34,6 +35,10 @@ export const updateDisplayName = Effect.fn("identity.updateDisplayName")(
       targetId: input.actor.userId,
       targetType: "account",
     });
+
+    if (input.actor.role === "admin") {
+      return yield* identityForbiddenError("action_not_allowed");
+    }
 
     const repository = yield* IdentityRepository;
 

@@ -1,4 +1,7 @@
-import { grantKey } from "@core/modules/identity/domain/permissions";
+import {
+  defaultGrantRowsFor,
+  grantKey,
+} from "@core/modules/identity/domain/permissions";
 import type { Actor } from "@core/shared/actor";
 import { DateTime, Effect } from "effect";
 
@@ -26,14 +29,12 @@ export const getActor = Effect.fn("identity.getActor")(
       return null;
     }
 
-    const rows = yield* repository.grantsForRole(grant.role);
+    const rows = defaultGrantRowsFor(grant.role);
 
     const actor: Actor = {
       assignmentId: grant.id,
       grants: rows
-        .filter(
-          (row) => row.allowed && (access !== "limited" || graduateGrant(row))
-        )
+        .filter((row) => access !== "limited" || graduateGrant(row))
         .map((row) => grantKey(row.resource, row.action)),
       role: grant.role,
       scopeId: grant.scopeId,

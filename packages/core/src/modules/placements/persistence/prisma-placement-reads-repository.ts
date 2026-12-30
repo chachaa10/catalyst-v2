@@ -29,6 +29,7 @@ import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import { Effect, pipe, Result } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
+import { adviserPlacementWhere } from "./placements-adviser-scope";
 import {
   adviserPlacementRowSchema,
   journalAggregateRowSchema,
@@ -471,16 +472,6 @@ const approvedMinutesForPlacement: (
   return Result.succeed(carryOverMinutes + approvedSum(rowsResult.success));
 };
 
-const adviserWhere = (adviserId: string | null) => {
-  if (adviserId === null || adviserId === "") {
-    return {};
-  }
-
-  const parsed = toBigIntId(adviserId);
-
-  return parsed === null ? { id: -1n } : { adviserId: parsed };
-};
-
 const listAdviserPlacementsFor: (
   db: Database,
   adviserId: string
@@ -492,6 +483,12 @@ const listAdviserPlacementsFor: (
 
   if (parsed === null) {
     return Result.succeed([]);
+  }
+
+  const placementWhereResult = await adviserPlacementWhere(db, parsed);
+
+  if (Result.isFailure(placementWhereResult)) {
+    return Result.fail(placementWhereResult.failure);
   }
 
   const rows = await db.placement.findMany({
@@ -519,7 +516,7 @@ const listAdviserPlacementsFor: (
         where: { status: "approved" },
       },
     },
-    where: { adviserId: parsed },
+    where: placementWhereResult.success,
   });
 
   return Result.all(
@@ -592,6 +589,7 @@ const listAdviserSectionContextsFor: (
     },
     where: {
       adviserId: parsed,
+      revokedAt: null,
       sectionId: { not: null },
       status: "active",
     },
@@ -851,10 +849,16 @@ const readStudentPlacementFor: (
     : toStudentPlacementView(record);
 };
 
-const placeWhereFor = (adviserId: string | null) => {
-  const scope = adviserWhere(adviserId);
+const placeWhereFor = async (db: Database, adviserId: string | null) => {
+  if (adviserId === null || adviserId === "") {
+    return Result.succeed({});
+  }
 
-  return "adviserId" in scope ? scope : {};
+  const parsed = toBigIntId(adviserId);
+
+  return parsed === null
+    ? Result.succeed({ id: -1n })
+    : await adviserPlacementWhere(db, parsed);
 };
 
 const listWarWeeksFor: (
@@ -864,13 +868,17 @@ const listWarWeeksFor: (
   db: Database,
   input: { adviserId: string | null; placementId: string }
 ) => {
-  const placeWhere = placeWhereFor(input.adviserId);
+  const placeWhereResult = await placeWhereFor(db, input.adviserId);
+
+  if (Result.isFailure(placeWhereResult)) {
+    return Result.fail(placeWhereResult.failure);
+  }
 
   const records = await db.weeklyReport.findMany({
     orderBy: { weekStartDate: "asc" },
     select: weeklySelect,
     where: {
-      placement: { ...placeWhere, slug: input.placementId },
+      placement: { ...placeWhereResult.success, slug: input.placementId },
     },
   });
 
@@ -884,11 +892,15 @@ const readWarWeekFor: (
   db: Database,
   input: { adviserId: string | null; reportId: string }
 ) => {
-  const placeWhere = placeWhereFor(input.adviserId);
+  const placeWhereResult = await placeWhereFor(db, input.adviserId);
+
+  if (Result.isFailure(placeWhereResult)) {
+    return Result.fail(placeWhereResult.failure);
+  }
 
   const record = await db.weeklyReport.findFirst({
     select: weeklySelect,
-    where: { placement: placeWhere, slug: input.reportId },
+    where: { placement: placeWhereResult.success, slug: input.reportId },
   });
 
   if (record === null) {
@@ -931,11 +943,15 @@ const listWarSubmissionsFor: (
   db: Database,
   input: { adviserId: string | null; reportId: string }
 ) => {
-  const placeWhere = placeWhereFor(input.adviserId);
+  const placeWhereResult = await placeWhereFor(db, input.adviserId);
+
+  if (Result.isFailure(placeWhereResult)) {
+    return Result.fail(placeWhereResult.failure);
+  }
 
   const recordRow = await db.weeklyReport.findFirst({
     select: weeklySelect,
-    where: { placement: placeWhere, slug: input.reportId },
+    where: { placement: placeWhereResult.success, slug: input.reportId },
   });
 
   if (recordRow === null) {
@@ -976,14 +992,18 @@ const listNarrativeHistoryFor: (
   db: Database,
   input: { adviserId: string | null; placementId: string }
 ) => {
-  const placeWhere = placeWhereFor(input.adviserId);
+  const placeWhereResult = await placeWhereFor(db, input.adviserId);
+
+  if (Result.isFailure(placeWhereResult)) {
+    return Result.fail(placeWhereResult.failure);
+  }
 
   const recordRows = await db.documentSubmission.findMany({
     orderBy: { createdAt: "asc" },
     select: narrativeSelect,
     where: {
       ...narrativeWhere,
-      placement: { ...placeWhere, slug: input.placementId },
+      placement: { ...placeWhereResult.success, slug: input.placementId },
     },
   });
 
@@ -1036,11 +1056,17 @@ const listAdviserQueueFor: (
     return Result.succeed({ narratives: [], war: [] });
   }
 
+  const placementWhereResult = await adviserPlacementWhere(db, parsed);
+
+  if (Result.isFailure(placementWhereResult)) {
+    return Result.fail(placementWhereResult.failure);
+  }
+
   const reports = await db.weeklyReport.findMany({
     orderBy: { weekStartDate: "asc" },
     select: weeklySelect,
     where: {
-      placement: { adviserId: parsed },
+      placement: placementWhereResult.success,
       status: "submitted",
     },
   });
@@ -1050,7 +1076,7 @@ const listAdviserQueueFor: (
     select: narrativeSelect,
     where: {
       ...narrativeWhere,
-      placement: { adviserId: parsed },
+      placement: placementWhereResult.success,
       status: { in: ["submitted", "under_review"] },
     },
   });

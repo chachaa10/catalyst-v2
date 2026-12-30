@@ -237,7 +237,6 @@ const data: AdminPageDataFixture = {
       work: null,
       cohort: null,
       counts: {
-        dataRequests: 0,
         failedNotices: 2,
         openOverrides: 0,
         pendingCompanies: 0,

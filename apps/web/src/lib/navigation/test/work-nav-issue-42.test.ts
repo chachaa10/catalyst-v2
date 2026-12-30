@@ -113,24 +113,27 @@ describe("the role navigation for issue 42", () => {
     }
   });
 
-  it.each(["placements", "reports", "data-requests"])(
-    "excludes %s from Admin navigation",
-    (path) => {
-      expect(
-        workSections.admin.flatMap((section) =>
-          section.pages.map((page) => page.href)
-        )
-      ).not.toContain(`/admin/${path}`);
-    }
-  );
+  it.each([
+    "permissions",
+    "placements",
+    "reports",
+    "data-requests",
+    "memberships",
+  ])("excludes %s from Admin navigation", (path) => {
+    expect(
+      workSections.admin.flatMap((section) =>
+        section.pages.map((page) => page.href)
+      )
+    ).not.toContain(`/admin/${path}`);
+  });
 
-  it("keeps the student Data requests screen in the account utilities", () => {
+  it("omits the retired student Data requests screen", () => {
     const sectionPages = workSections.student.flatMap((section) =>
       section.pages.map((page) => page.href)
     );
 
     expect(sectionPages).not.toContain("/student/data-requests");
-    expect(accountUtilities("student").map((item) => item.href)).toContain(
+    expect(accountUtilities("student").map((item) => item.href)).not.toContain(
       "/student/data-requests"
     );
   });

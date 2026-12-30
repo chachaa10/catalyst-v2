@@ -646,7 +646,7 @@ test("graduate retains read-only records until account expiry", async ({
   expect(own.headers()["location"]).toMatch(/^\/files\//u);
 
   const missing = await page.request.get(
-    "/student/files/e2e-student-workrecords-moa-template-file",
+    "/student/files/e2e-student-workrecords-missing-file",
     { maxRedirects: 0 }
   );
 

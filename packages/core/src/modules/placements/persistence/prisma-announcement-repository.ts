@@ -27,6 +27,10 @@ import { DateTime, Effect, Result } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
 import {
+  adviserAnnouncementWhere,
+  adviserCoversAnnouncement,
+} from "./placements-adviser-scope";
+import {
   announcementAssignmentRowSchema,
   announcementRecordSchema,
   announcementSectionSchema,
@@ -127,7 +131,7 @@ const sectionCourseIdsFor: (
   const assignments = await client.adviserAssignment.findMany({
     orderBy: { createdAt: "asc" },
     select: { adviserId: true, sectionId: true, slug: true },
-    where: { sectionId: { in: sectionIds }, status: "active" },
+    where: { revokedAt: null, sectionId: { in: sectionIds }, status: "active" },
   });
 
   const decodedResult = Result.all(
@@ -227,7 +231,7 @@ const resolveAdviserSection = async (
       section: { select: sectionSelect },
       sectionId: true,
     },
-    where: { slug: sectionCourseId, status: "active" },
+    where: { revokedAt: null, slug: sectionCourseId, status: "active" },
   });
 
   if (assignment !== null && assignment.sectionId !== null) {
@@ -268,7 +272,12 @@ const resolveAdviserSection = async (
 
   const owned = await client.adviserAssignment.findFirst({
     select: { id: true },
-    where: { adviserId: actorId, sectionId: section.id, status: "active" },
+    where: {
+      adviserId: actorId,
+      revokedAt: null,
+      sectionId: section.id,
+      status: "active",
+    },
   });
 
   if (owned === null) {
@@ -317,8 +326,11 @@ const matchesEnrollment = (
 
 interface OwnedAnnouncement {
   authorId: bigint;
+  programId: bigint | null;
+  sectionId: bigint | null;
   slug: string;
   status: string;
+  termId: bigint | null;
 }
 
 const ownedAnnouncementFor: (
@@ -335,7 +347,14 @@ const ownedAnnouncementFor: (
   }
 
   const current = await tx.announcement.findFirst({
-    select: { authorId: true, slug: true, status: true },
+    select: {
+      authorId: true,
+      programId: true,
+      sectionId: true,
+      slug: true,
+      status: true,
+      termId: true,
+    },
     where: { slug: announcementId },
   });
 
@@ -352,6 +371,21 @@ const ownedAnnouncementFor: (
   const decoded = decodedResult.success;
 
   if (decoded.authorId !== actorId) {
+    throw failWith(notFoundError("notice"));
+  }
+
+  const coveredResult = await adviserCoversAnnouncement(tx, {
+    adviserId: actorId,
+    programId: decoded.programId,
+    sectionId: decoded.sectionId,
+    termId: decoded.termId,
+  });
+
+  if (Result.isFailure(coveredResult)) {
+    return Result.fail(coveredResult.failure);
+  }
+
+  if (!coveredResult.success) {
     throw failWith(notFoundError("notice"));
   }
 
@@ -745,6 +779,7 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
           select: { slug: true },
           where: {
             adviserId,
+            revokedAt: null,
             sectionId: { not: null },
             status: "active",
           },
@@ -764,10 +799,16 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
           return Result.succeed<AnnouncementRow[]>([]);
         }
 
+        const whereResult = await adviserAnnouncementWhere(db, adviserId);
+
+        if (Result.isFailure(whereResult)) {
+          return Result.fail(whereResult.failure);
+        }
+
         const records = await db.announcement.findMany({
           orderBy: [{ publishAt: "desc" }, { archivedAt: "desc" }],
           select: rowSelect,
-          where: { authorId: adviserId },
+          where: whereResult.success,
         });
 
         return await toRows(db, records);
@@ -945,9 +986,15 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
           return Result.succeed<AnnouncementRow | null>(null);
         }
 
+        const whereResult = await adviserAnnouncementWhere(db, adviserId);
+
+        if (Result.isFailure(whereResult)) {
+          return Result.fail(whereResult.failure);
+        }
+
         const record = await db.announcement.findFirst({
           select: rowSelect,
-          where: { authorId: adviserId, slug: input.announcementId },
+          where: { AND: [whereResult.success, { slug: input.announcementId }] },
         });
 
         if (record === null) {

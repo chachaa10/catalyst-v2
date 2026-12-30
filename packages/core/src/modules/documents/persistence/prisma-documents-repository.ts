@@ -410,6 +410,685 @@ interface ActorLike {
   userId: string;
 }
 
+const ongoingPlacementStatuses = [
+  "pending_requirements",
+  "pending_deployment",
+  "active",
+  "inactive",
+  "pending_completion_review",
+] as const;
+
+const terminalPlacementStatuses = [
+  "completed",
+  "cancelled",
+  "terminated",
+] as const;
+
+const threadPlacementSelect = {
+  adviserId: true,
+  enrollment: { select: { termId: true } },
+  programId: true,
+  section: { select: { termId: true } },
+  sectionId: true,
+  studentId: true,
+} as const;
+
+interface ThreadPlacement {
+  adviserId: bigint | null;
+  enrollment: { termId: bigint } | null;
+  programId: bigint;
+  section: { termId: bigint } | null;
+  sectionId: bigint | null;
+  studentId: bigint;
+}
+
+const placementTermIdOf = (placement: {
+  enrollment: { termId: bigint } | null;
+  section: { termId: bigint } | null;
+}) => placement.enrollment?.termId ?? placement.section?.termId ?? null;
+
+const adviserHasActiveAssignment = async (
+  db: DatabaseClient,
+  actorId: bigint,
+  input: {
+    programId: bigint;
+    sectionId: bigint | null;
+    termId: bigint | null;
+  }
+) => {
+  const conditions: Prisma.AdviserAssignmentWhereInput[] = [
+    { OR: [{ programId: input.programId }, { programId: null }] },
+    { revokedAt: null },
+  ];
+
+  if (input.termId !== null) {
+    conditions.push({ termId: input.termId });
+  }
+
+  if (input.sectionId !== null) {
+    conditions.push({
+      OR: [{ sectionId: input.sectionId }, { sectionId: null }],
+    });
+  }
+
+  const assignment = await db.adviserAssignment.findFirst({
+    select: { id: true },
+    where: { adviserId: actorId, AND: conditions, status: "active" },
+  });
+
+  return assignment !== null;
+};
+
+const adviserAssignedToPlacement = async (
+  db: DatabaseClient,
+  actorId: bigint,
+  placement: ThreadPlacement
+) => {
+  if (placement.adviserId !== actorId) {
+    return false;
+  }
+
+  return await adviserHasActiveAssignment(db, actorId, {
+    programId: placement.programId,
+    sectionId: placement.sectionId,
+    termId: placementTermIdOf(placement),
+  });
+};
+
+const studentEnrollmentForRequirements = async (
+  db: DatabaseClient,
+  studentId: bigint
+) => {
+  const placement = await db.placement.findFirst({
+    orderBy: { confirmedAt: "desc" },
+    select: {
+      enrollment: {
+        select: {
+          programId: true,
+          sectionId: true,
+          termId: true,
+          yearLevel: true,
+        },
+      },
+    },
+    where: {
+      status: {
+        in: [...ongoingPlacementStatuses, ...terminalPlacementStatuses],
+      },
+      studentId,
+    },
+  });
+
+  if (placement?.enrollment) {
+    return placement.enrollment;
+  }
+
+  const enrolled = await db.enrollment.findFirst({
+    orderBy: [{ enrolledAt: "desc" }, { id: "desc" }],
+    select: {
+      programId: true,
+      sectionId: true,
+      termId: true,
+      yearLevel: true,
+    },
+    where: { status: "enrolled", studentId },
+  });
+
+  if (enrolled !== null) {
+    return enrolled;
+  }
+
+  return await db.enrollment.findFirst({
+    orderBy: [{ enrolledAt: "desc" }, { id: "desc" }],
+    select: {
+      programId: true,
+      sectionId: true,
+      termId: true,
+      yearLevel: true,
+    },
+    where: { studentId },
+  });
+};
+
+const requirementAppliesToEnrollment = (
+  requirement: {
+    scopeProgramId: bigint | null;
+    scopeSectionId: bigint | null;
+    scopeTermId: bigint | null;
+    scopeYearLevel: number | null;
+  },
+  enrollment: {
+    programId: bigint;
+    sectionId: bigint | null;
+    termId: bigint;
+    yearLevel: number;
+  }
+) => {
+  if (
+    requirement.scopeTermId !== null &&
+    requirement.scopeTermId !== enrollment.termId
+  ) {
+    return false;
+  }
+
+  if (
+    requirement.scopeProgramId !== null &&
+    requirement.scopeProgramId !== enrollment.programId
+  ) {
+    return false;
+  }
+
+  if (
+    requirement.scopeYearLevel !== null &&
+    requirement.scopeYearLevel !== enrollment.yearLevel
+  ) {
+    return false;
+  }
+
+  if (enrollment.sectionId === null) {
+    return requirement.scopeSectionId === null;
+  }
+
+  return (
+    requirement.scopeSectionId === null ||
+    requirement.scopeSectionId === enrollment.sectionId
+  );
+};
+
+const requirementAppliesToAssignment = (
+  requirement: {
+    scopeProgramId: bigint | null;
+    scopeSectionId: bigint | null;
+    scopeTermId: bigint | null;
+    scopeYearLevel: number | null;
+  },
+  assignment: {
+    programId: bigint | null;
+    section: { programId: bigint } | null;
+    sectionId: bigint | null;
+    termId: bigint;
+    yearLevel: number | null;
+  }
+) => {
+  const programId =
+    assignment.programId ?? assignment.section?.programId ?? null;
+
+  if (
+    requirement.scopeProgramId !== null &&
+    programId !== requirement.scopeProgramId
+  ) {
+    return false;
+  }
+
+  if (
+    requirement.scopeTermId !== null &&
+    assignment.termId !== requirement.scopeTermId
+  ) {
+    return false;
+  }
+
+  if (
+    requirement.scopeSectionId !== null &&
+    assignment.sectionId !== null &&
+    assignment.sectionId !== requirement.scopeSectionId
+  ) {
+    return false;
+  }
+
+  return !(
+    requirement.scopeYearLevel !== null &&
+    assignment.yearLevel !== null &&
+    assignment.yearLevel !== requirement.scopeYearLevel
+  );
+};
+
+const requirementTemplateAllows = async (
+  db: DatabaseClient,
+  actor: ActorLike,
+  actorId: bigint,
+  templateSlug: string
+) => {
+  const template = await db.requirementTemplate.findFirst({
+    select: {
+      id: true,
+      requirement: {
+        select: {
+          isCurrent: true,
+          scopeProgramId: true,
+          scopeSectionId: true,
+          scopeTermId: true,
+          scopeYearLevel: true,
+          status: true,
+        },
+      },
+    },
+    where: { slug: templateSlug },
+  });
+
+  if (template === null) {
+    return false;
+  }
+
+  const { requirement } = template;
+
+  if (!requirement.isCurrent || requirement.status !== "active") {
+    return false;
+  }
+
+  if (actor.role === "student") {
+    const enrollment = await studentEnrollmentForRequirements(db, actorId);
+
+    if (
+      enrollment !== null &&
+      requirementAppliesToEnrollment(requirement, enrollment)
+    ) {
+      return true;
+    }
+
+    const assigned = await db.documentSubmission.findFirst({
+      select: { id: true },
+      where: { requirementTemplateId: template.id, studentId: actorId },
+    });
+
+    return assigned !== null;
+  }
+
+  if (actor.role === "adviser") {
+    const assignments = await db.adviserAssignment.findMany({
+      select: {
+        programId: true,
+        section: { select: { programId: true } },
+        sectionId: true,
+        termId: true,
+        yearLevel: true,
+      },
+      where: { adviserId: actorId, revokedAt: null, status: "active" },
+    });
+
+    return assignments.some((assignment) =>
+      requirementAppliesToAssignment(requirement, assignment)
+    );
+  }
+
+  return false;
+};
+
+const activeThreadUser = async (db: DatabaseClient, actorId: bigint) =>
+  (await db.user.findFirst({
+    select: { id: true },
+    where: {
+      archivedAt: null,
+      banned: false,
+      id: actorId,
+      status: "active",
+    },
+  })) !== null;
+
+const studentOrPlacementAdviserAllows = async (
+  db: DatabaseClient,
+  actor: ActorLike,
+  actorId: bigint,
+  studentId: bigint,
+  placement: ThreadPlacement
+) => {
+  if (actor.role === "student") {
+    return studentId === actorId || placement.studentId === actorId;
+  }
+
+  if (actor.role === "adviser") {
+    return await adviserAssignedToPlacement(db, actorId, placement);
+  }
+
+  return false;
+};
+
+const announcementEnrollmentMatches = (
+  record: {
+    programId: bigint | null;
+    scopeType: string;
+    sectionId: bigint | null;
+    termId: bigint | null;
+    yearLevel: number | null;
+  },
+  enrollment: {
+    programId: bigint;
+    sectionId: bigint | null;
+    termId: bigint;
+    yearLevel: number;
+  }
+) => {
+  if (record.scopeType === "system_wide") {
+    return true;
+  }
+
+  if (record.scopeType === "term") {
+    return record.termId === enrollment.termId;
+  }
+
+  if (record.scopeType === "section") {
+    return (
+      record.sectionId !== null && record.sectionId === enrollment.sectionId
+    );
+  }
+
+  if (record.scopeType === "year_level") {
+    return (
+      record.programId === enrollment.programId &&
+      record.yearLevel === enrollment.yearLevel &&
+      (record.termId === null || record.termId === enrollment.termId)
+    );
+  }
+
+  return (
+    record.programId === enrollment.programId &&
+    (record.termId === null || record.termId === enrollment.termId)
+  );
+};
+
+type ThreadSubjectAuthorizer = (
+  db: DatabaseClient,
+  actor: ActorLike,
+  actorId: bigint,
+  subjectId: bigint
+) => Promise<boolean>;
+
+const threadSubjectAuthorizers = {
+  account_correction: async (db, actor, actorId, subjectId) => {
+    const request = await db.accountCorrectionRequest.findUnique({
+      select: { requesterId: true, targetUserId: true },
+      where: { id: subjectId },
+    });
+
+    if (request === null) {
+      return false;
+    }
+
+    if (actor.role === "company_representative") {
+      const companies = await accessibleCompanyIdsFor(db, actorId);
+
+      if (companies.length === 0) {
+        return false;
+      }
+    }
+
+    return request.requesterId === actorId || request.targetUserId === actorId;
+  },
+
+  announcement: async (db, actor, actorId, subjectId) => {
+    const announcement = await db.announcement.findUnique({
+      select: {
+        announcementReceipts: {
+          select: { id: true },
+          where: { userId: actorId },
+        },
+        archivedAt: true,
+        audienceResolved: true,
+        author: {
+          select: { archivedAt: true, banned: true, role: true, status: true },
+        },
+        authorId: true,
+        programId: true,
+        publishAt: true,
+        scopeType: true,
+        sectionId: true,
+        status: true,
+        termId: true,
+        yearLevel: true,
+      },
+      where: { id: subjectId },
+    });
+
+    if (
+      announcement === null ||
+      announcement.author.role !== "adviser" ||
+      announcement.author.status !== "active" ||
+      announcement.author.archivedAt !== null ||
+      announcement.author.banned ||
+      announcement.programId === null ||
+      announcement.termId === null
+    ) {
+      return false;
+    }
+
+    const available =
+      (announcement.status === "published" ||
+        announcement.status === "archived") &&
+      announcement.publishAt.getTime() <= Date.now();
+
+    if (!available) {
+      return false;
+    }
+
+    const authorAssigned = await db.adviserAssignment.findFirst({
+      select: { id: true },
+      where: {
+        adviserId: announcement.authorId,
+        programId: announcement.programId,
+        revokedAt: null,
+        sectionId: null,
+        status: "active",
+        termId: announcement.termId,
+        yearLevel: null,
+      },
+    });
+
+    if (authorAssigned === null) {
+      return false;
+    }
+
+    if (actor.role === "adviser") {
+      return announcement.authorId === actorId;
+    }
+
+    if (actor.role !== "student") {
+      return false;
+    }
+
+    if (
+      announcement.audienceResolved &&
+      announcement.announcementReceipts.length === 0
+    ) {
+      return false;
+    }
+
+    const enrollments = await db.enrollment.findMany({
+      select: {
+        programId: true,
+        sectionId: true,
+        termId: true,
+        yearLevel: true,
+      },
+      where: { studentId: actorId },
+    });
+
+    return enrollments.some((enrollment) =>
+      announcementEnrollmentMatches(announcement, enrollment)
+    );
+  },
+
+  company_complaint: async (db, actor, actorId, subjectId) => {
+    const complaint = await db.companyComplaint.findUnique({
+      select: {
+        companyId: true,
+        complainantId: true,
+        placement: { select: threadPlacementSelect },
+      },
+      where: { id: subjectId },
+    });
+
+    if (complaint === null) {
+      return false;
+    }
+
+    if (actor.role === "student") {
+      return complaint.complainantId === actorId;
+    }
+
+    if (actor.role === "company_representative") {
+      const companies = await accessibleCompanyIdsFor(db, actorId);
+
+      return (
+        complaint.complainantId === actorId &&
+        companies.some((company) => company.id === complaint.companyId)
+      );
+    }
+
+    if (actor.role === "adviser" && complaint.placement !== null) {
+      return await adviserAssignedToPlacement(db, actorId, complaint.placement);
+    }
+
+    return false;
+  },
+
+  document_submission: async (db, actor, actorId, subjectId) => {
+    const submission = await db.documentSubmission.findUnique({
+      select: {
+        placement: { select: threadPlacementSelect },
+        studentId: true,
+      },
+      where: { id: subjectId },
+    });
+
+    if (submission === null) {
+      return false;
+    }
+
+    return await studentOrPlacementAdviserAllows(
+      db,
+      actor,
+      actorId,
+      submission.studentId,
+      submission.placement
+    );
+  },
+
+  external_placement_request: async (db, actor, actorId, subjectId) => {
+    const request = await db.externalPlacementRequest.findUnique({
+      select: {
+        enrollment: {
+          select: {
+            programId: true,
+            sectionId: true,
+            termId: true,
+            yearLevel: true,
+          },
+        },
+        placement: { select: threadPlacementSelect },
+        reviewedByAdviserId: true,
+        studentId: true,
+      },
+      where: { id: subjectId },
+    });
+
+    if (request === null) {
+      return false;
+    }
+
+    if (actor.role === "student") {
+      return request.studentId === actorId;
+    }
+
+    if (actor.role !== "adviser") {
+      return false;
+    }
+
+    if (request.placement !== null) {
+      return await adviserAssignedToPlacement(db, actorId, request.placement);
+    }
+
+    if (
+      request.reviewedByAdviserId !== actorId ||
+      request.enrollment === null
+    ) {
+      return false;
+    }
+
+    return await adviserHasActiveAssignment(db, actorId, {
+      programId: request.enrollment.programId,
+      sectionId: request.enrollment.sectionId,
+      termId: request.enrollment.termId,
+    });
+  },
+
+  placement_request: async (db, actor, actorId, subjectId) => {
+    const request = await db.placementChangeRequest.findUnique({
+      select: {
+        placement: { select: threadPlacementSelect },
+        requestedById: true,
+      },
+      where: { id: subjectId },
+    });
+
+    if (request === null) {
+      return false;
+    }
+
+    if (actor.role === "student") {
+      return (
+        request.placement.studentId === actorId ||
+        request.requestedById === actorId
+      );
+    }
+
+    if (actor.role === "adviser") {
+      return await adviserAssignedToPlacement(db, actorId, request.placement);
+    }
+
+    return false;
+  },
+
+  time_record: async (db, actor, actorId, subjectId) => {
+    const record = await db.timeRecord.findUnique({
+      select: {
+        placement: { select: threadPlacementSelect },
+        studentId: true,
+      },
+      where: { id: subjectId },
+    });
+
+    if (record === null) {
+      return false;
+    }
+
+    return await studentOrPlacementAdviserAllows(
+      db,
+      actor,
+      actorId,
+      record.studentId,
+      record.placement
+    );
+  },
+
+  weekly_report: async (db, actor, actorId, subjectId) => {
+    const report = await db.weeklyReport.findUnique({
+      select: {
+        placement: { select: threadPlacementSelect },
+        studentId: true,
+      },
+      where: { id: subjectId },
+    });
+
+    if (report === null) {
+      return false;
+    }
+
+    return await studentOrPlacementAdviserAllows(
+      db,
+      actor,
+      actorId,
+      report.studentId,
+      report.placement
+    );
+  },
+} satisfies Record<string, ThreadSubjectAuthorizer>;
+
+type ThreadSubjectAuthorizerKey = keyof typeof threadSubjectAuthorizers;
+
+const isThreadSubjectAuthorizerKey = (
+  value: string
+): value is ThreadSubjectAuthorizerKey =>
+  Object.hasOwn(threadSubjectAuthorizers, value);
+
 const studentAllows = async (
   db: DatabaseClient,
   actorId: bigint,
@@ -437,6 +1116,15 @@ const studentAllows = async (
     return offer !== null;
   }
 
+  if (owner.ownerType === "requirement_template") {
+    return await requirementTemplateAllows(
+      db,
+      { role: "student", userId: String(actorId) },
+      actorId,
+      owner.ownerId
+    );
+  }
+
   if (owner.ownerType === "unowned") {
     return owner.ownerId === String(actorId);
   }
@@ -451,20 +1139,23 @@ const adviserAllows = async (
 ) => {
   if (owner.ownerType === "placement") {
     const placement = await db.placement.findFirst({
-      select: { id: true },
-      where: { adviserId: actorId, slug: owner.ownerId },
+      select: threadPlacementSelect,
+      where: { slug: owner.ownerId },
     });
 
-    return placement !== null;
+    return (
+      placement !== null &&
+      (await adviserAssignedToPlacement(db, actorId, placement))
+    );
   }
 
   if (owner.ownerType === "requirement_template") {
-    const template = await db.requirementTemplate.findFirst({
-      select: { id: true },
-      where: { slug: owner.ownerId, uploadedById: actorId },
-    });
-
-    return template !== null;
+    return await requirementTemplateAllows(
+      db,
+      { role: "adviser", userId: String(actorId) },
+      actorId,
+      owner.ownerId
+    );
   }
 
   return false;
@@ -498,16 +1189,18 @@ const accessibleCompanyIdsFor = async (db: DatabaseClient, actorId: bigint) => {
   const companies = await db.company.findMany({
     select: { id: true, slug: true },
     where: {
+      companyRepresentatives: {
+        some: {
+          isAuthorizedRepresentative: true,
+          status: "active",
+          userId: actorId,
+        },
+      },
       OR: [
         { employerUserId: actorId },
         {
           employerClaims: {
             some: { claimantId: actorId, status: "approved" },
-          },
-        },
-        {
-          companyRepresentatives: {
-            some: { status: "active", userId: actorId },
           },
         },
       ],
@@ -533,6 +1226,10 @@ const employerAllows = async (
     owner.ownerType === "company" &&
     companies.some((company) => company.slug === owner.ownerId)
   ) {
+    if (owner.type === "representative_authority") {
+      return file.uploadedById === actorId;
+    }
+
     return true;
   }
 
@@ -542,8 +1239,13 @@ const employerAllows = async (
     const offer = await db.offer.findFirst({
       select: { id: true },
       where: {
-        application: { posting: { companyId: { in: companyIds } } },
+        application: {
+          posting: { companyId: { in: companyIds } },
+          status: { notIn: [...revokedApplicationStatuses] },
+        },
+        reissuedOffers: { none: {} },
         slug: owner.ownerId,
+        status: { not: "withdrawn" },
       },
     });
 
@@ -591,43 +1293,11 @@ const activeConversationUser = (
   user.archivedAt === null &&
   !user.banned;
 
-const threadMessageAllows = async (
+const applicationThreadAllows = async (
   db: DatabaseClient,
   actor: ActorLike,
-  file: FileRecord,
-  threadSlug: string
+  subjectId: bigint
 ) => {
-  if (file.scanStatus === "infected") {
-    return false;
-  }
-
-  const actorId = toBigIntId(actor.userId);
-
-  if (actorId === null) {
-    return false;
-  }
-
-  const thread = await db.communicationThread.findFirst({
-    select: {
-      id: true,
-      subjectId: true,
-      subjectType: true,
-      threadParticipants: {
-        select: { id: true },
-        where: { userId: actorId },
-      },
-    },
-    where: { slug: threadSlug },
-  });
-
-  if (thread === null) {
-    return false;
-  }
-
-  if (thread.subjectType !== "internship_application") {
-    return thread.threadParticipants.length > 0;
-  }
-
   const application = await db.application.findUnique({
     select: {
       posting: {
@@ -659,7 +1329,7 @@ const threadMessageAllows = async (
       status: true,
       studentId: true,
     },
-    where: { id: thread.subjectId },
+    where: { id: subjectId },
   });
 
   if (application === null) {
@@ -702,10 +1372,72 @@ const threadMessageAllows = async (
     takedownStatus: application.posting.takedownStatus,
   };
 
-  return applicationConversationAccessFor({
+  const access = applicationConversationAccessFor({
     actor: { role: actor.role, userId: actor.userId },
     facts,
-  }).authorized;
+  });
+
+  if (!access.authorized) {
+    return false;
+  }
+
+  if (actor.role !== "company_representative") {
+    return true;
+  }
+
+  const activeAuthorizedRepresentative =
+    facts.activeRepresentativeUserIds.includes(actor.userId);
+
+  const activeMembership =
+    facts.company.employerUserId === actor.userId ||
+    facts.approvedClaimantUserIds.includes(actor.userId);
+
+  return activeAuthorizedRepresentative && activeMembership;
+};
+
+const threadMessageAllows = async (
+  db: DatabaseClient,
+  actor: ActorLike,
+  file: FileRecord,
+  threadSlug: string
+) => {
+  if (file.scanStatus === "infected") {
+    return false;
+  }
+
+  const actorId = toBigIntId(actor.userId);
+
+  if (actorId === null) {
+    return false;
+  }
+
+  const thread = await db.communicationThread.findFirst({
+    select: {
+      id: true,
+      subjectId: true,
+      subjectType: true,
+    },
+    where: { slug: threadSlug },
+  });
+
+  if (thread === null || !(await activeThreadUser(db, actorId))) {
+    return false;
+  }
+
+  if (thread.subjectType === "internship_application") {
+    return await applicationThreadAllows(db, actor, thread.subjectId);
+  }
+
+  if (!isThreadSubjectAuthorizerKey(thread.subjectType)) {
+    return false;
+  }
+
+  return await threadSubjectAuthorizers[thread.subjectType](
+    db,
+    actor,
+    actorId,
+    thread.subjectId
+  );
 };
 
 const isAllowed = async (
@@ -1279,11 +2011,75 @@ const createLibraryFileInRepository = async (
   );
 };
 
+const companyIdentityWhere = (value: string) => {
+  const id = toBigIntId(value);
+
+  return (
+    id === null ? { slug: value } : { OR: [{ slug: value }, { id }] }
+  ) satisfies Prisma.CompanyWhereInput;
+};
+
 const createDocumentsRepositoryFor = (db: DatabaseClient) =>
   ({
+    canUploadCompanyLogo: (input) =>
+      dbResultCall("check_upload_scope", async () => {
+        const actorId = toBigIntId(input.actor.userId);
+
+        if (
+          actorId === null ||
+          input.actor.role !== "company_representative" ||
+          input.actor.scopeType !== "company" ||
+          input.actor.scopeId === null ||
+          input.actor.scopeId.length === 0
+        ) {
+          return Result.succeed(false);
+        }
+
+        const company = await db.company.findFirst({
+          select: { id: true, slug: true },
+          where: {
+            ...companyIdentityWhere(input.companyId),
+            archivedAt: null,
+            companyRepresentatives: {
+              some: {
+                isAuthorizedRepresentative: true,
+                status: "active",
+                userId: actorId,
+              },
+            },
+            OR: [
+              { employerUserId: actorId },
+              {
+                employerClaims: {
+                  some: { claimantId: actorId, status: "approved" },
+                },
+              },
+            ],
+          },
+        });
+
+        return Result.succeed(
+          company !== null &&
+            (company.slug === input.actor.scopeId ||
+              String(company.id) === input.actor.scopeId)
+        );
+      }),
+
     createCompanyLogoFile: (input) =>
       dbResultCall("record_file", async () => {
         const actorId = toBigIntId(input.actorId) ?? 0n;
+
+        const company = await db.company.findFirst({
+          select: { id: true },
+          where: {
+            ...companyIdentityWhere(input.companyId),
+            archivedAt: null,
+          },
+        });
+
+        if (company === null) {
+          throw documentForbiddenError("upload_scope");
+        }
 
         const row = await db.file.create({
           data: {
@@ -1297,6 +2093,11 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
             visibility: "public",
           },
           select: { id: true, slug: true },
+        });
+
+        await db.company.update({
+          data: { logoFileId: row.id },
+          where: { id: company.id },
         });
 
         return Result.succeed({ id: String(row.id), slug: row.slug });
@@ -1417,6 +2218,22 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
         return await resolveRecordAccess(db, input.actor, record);
       }),
 
+    isPublicCompanyLogo: (storageKey) =>
+      dbResultCall("check_file", async () => {
+        const logo = await db.company.findFirst({
+          select: { id: true },
+          where: {
+            logoFile: {
+              scanStatus: { not: "infected" },
+              storageKey,
+              visibility: "public",
+            },
+          },
+        });
+
+        return Result.succeed(logo !== null);
+      }),
+
     isVerificationEvidence: (storageKey) =>
       dbResultCall("check_file", async () => {
         const evidence = await db.companyDocument.findFirst({
@@ -1515,12 +2332,16 @@ export const createPrismaDocumentsRepository = () => {
       runOnRepository((repo) => repo.resolveAccess(input)),
     resolveAccessByStorageKey: (input) =>
       runOnRepository((repo) => repo.resolveAccessByStorageKey(input)),
+    isPublicCompanyLogo: (storageKey) =>
+      runOnRepository((repo) => repo.isPublicCompanyLogo(storageKey)),
     isVerificationEvidence: (storageKey) =>
       runOnRepository((repo) => repo.isVerificationEvidence(storageKey)),
     listLibrary: (actorId) =>
       runOnRepository((repo) => repo.listLibrary(actorId)),
     createLibraryFile: (input) =>
       runOnRepository((repo) => repo.createLibraryFile(input)),
+    canUploadCompanyLogo: (input) =>
+      runOnRepository((repo) => repo.canUploadCompanyLogo(input)),
     createCompanyLogoFile: (input) =>
       runOnRepository((repo) => repo.createCompanyLogoFile(input)),
     userBytes: (id, lock) =>

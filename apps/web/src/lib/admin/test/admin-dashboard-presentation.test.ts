@@ -2,6 +2,7 @@ import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
 import Compass01Icon from "@hugeicons/core-free-icons/Compass01Icon";
 import InboxIcon from "@hugeicons/core-free-icons/InboxIcon";
+import KeyRoundIcon from "@hugeicons/core-free-icons/KeyRoundIcon";
 import MailXIcon from "@hugeicons/core-free-icons/MailXIcon";
 import TriangleAlertIcon from "@hugeicons/core-free-icons/TriangleAlertIcon";
 import { describe, expect, it } from "vite-plus/test";
@@ -105,14 +106,23 @@ describe("the admin queue visuals", () => {
     expect(failed.className).toBe("bg-state-danger-soft text-state-danger-ink");
   });
 
-  it("maps a known queue key and falls back to the inbox visual", () => {
-    const requests = queueVisual("data-requests", 1);
+  it("maps a known queue key and falls back for retired and unknown queues", () => {
+    const overrides = queueVisual("open-overrides", 1);
+    const retired = queueVisual("data-requests", 1);
     const unknown = queueVisual("unknown-queue", 1);
 
-    expect(requests.icon).toBe(InboxIcon);
-    expect(requests.className).toBe("bg-state-info-soft text-state-info-ink");
-    expect(unknown.icon).toBe(InboxIcon);
-    expect(unknown.className).toBe("bg-muted text-muted-foreground");
+    expect(overrides.icon).toBe(KeyRoundIcon);
+    expect(overrides.className).toBe(
+      "bg-role-adviser-soft text-role-adviser-ink"
+    );
+    expect(retired).toStrictEqual({
+      className: "bg-muted text-muted-foreground",
+      icon: InboxIcon,
+    });
+    expect(unknown).toStrictEqual({
+      className: "bg-muted text-muted-foreground",
+      icon: InboxIcon,
+    });
   });
 });
 

@@ -50,12 +50,6 @@ export interface CompanyManagerReviewDetail {
   }[];
 }
 
-export interface RecruitmentEvidenceDownload {
-  readonly fileName: string;
-  readonly contentType: string;
-  readonly storageKey: string;
-}
-
 export interface RecruitmentClearance {
   companyReview: RecruitmentSubmissionStatus | null;
   companySuspended: boolean;
@@ -128,15 +122,6 @@ export interface RecruitmentReviewRepositoryContract {
     company_managerId: string;
     requestId: string;
   }) => Effect.Effect<CompanyManagerReviewDetail | null, VerificationError>;
-  readonly readCompanyManagerEvidence: (input: {
-    company_managerId: string;
-    documentId: string;
-    requestId: string;
-  }) => Effect.Effect<
-    AuditOutcome<RecruitmentEvidenceDownload | null>,
-    VerificationError
-  >;
-
   readonly readClearance: (input: {
     companyId: string;
     today: Date;

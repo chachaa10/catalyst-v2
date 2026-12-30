@@ -1,4 +1,5 @@
 import type { Database } from "@catalyst-v2/db";
+import type { Prisma } from "@catalyst-v2/db/generated";
 import type { DocumentOwnerQuery } from "@core/modules/documents/application/ports/documents-repository";
 import type { DocumentType } from "@core/modules/documents/domain/file-policy";
 import { toBigIntId } from "@core/shared/keys";
@@ -26,12 +27,6 @@ type OwnerLookup = (
 interface StudentProfileWhere {
   slug?: string;
   userId: bigint;
-}
-
-interface CompanyWhere {
-  archivedAt: null;
-  employerUserId: bigint;
-  slug?: string;
 }
 
 const hasText = (value: string | null | undefined): value is string =>
@@ -148,9 +143,23 @@ const employerCompanyFile: OwnerLookup = async (db, input) => {
 
   const ownerSlug = input.ownerId;
 
-  const where: CompanyWhere = {
+  const where: Prisma.CompanyWhereInput = {
     archivedAt: null,
-    employerUserId: userId,
+    companyRepresentatives: {
+      some: {
+        isAuthorizedRepresentative: true,
+        status: "active",
+        userId,
+      },
+    },
+    OR: [
+      { employerUserId: userId },
+      {
+        employerClaims: {
+          some: { claimantId: userId, status: "approved" },
+        },
+      },
+    ],
   };
 
   if (hasText(ownerSlug)) {
@@ -181,18 +190,21 @@ const representativeApplicationFile: OwnerLookup = async (db, input) => {
     select: { slug: true },
     where: {
       slug: ownerSlug,
+      status: { notIn: ["rejected", "withdrawn", "closed"] },
       posting: {
         company: {
+          companyRepresentatives: {
+            some: {
+              isAuthorizedRepresentative: true,
+              status: "active",
+              userId,
+            },
+          },
           OR: [
             { employerUserId: userId },
             {
               employerClaims: {
                 some: { claimantId: userId, status: "approved" },
-              },
-            },
-            {
-              companyRepresentatives: {
-                some: { status: "active", userId },
               },
             },
           ],

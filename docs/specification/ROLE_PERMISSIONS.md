@@ -1,5 +1,7 @@
 # Role permissions
 
+Role permissions are established by the system and fixed in code. No person can change the matrix at runtime. The product has no permission management screen.
+
 Check current role, record ownership, stage and scope for each action, direct URL, search, attachment, archive and export. A notification or old session cannot restore revoked access. Apply [stage-specific company visibility](../plans/permissions-and-visibility.md) within these boundaries.
 
 | Role | Account email | Authority | Access limits |

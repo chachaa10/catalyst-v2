@@ -81,13 +81,6 @@ export interface QueueVisual {
 
 const queueVisuals = new Map<string, QueueVisual>([
   [
-    "data-requests",
-    {
-      className: "bg-state-info-soft text-state-info-ink",
-      icon: InboxIcon,
-    },
-  ],
-  [
     "open-overrides",
     {
       className: "bg-role-adviser-soft text-role-adviser-ink",

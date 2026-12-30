@@ -2,6 +2,7 @@ import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
 import { auditDatabaseError } from "@core/modules/audit/application/audit-errors";
 import type { AuditRepositoryContract } from "@core/modules/audit/application/ports/audit-repository";
+import type { AdminAuditVisibility } from "@core/modules/audit/domain/admin-audit";
 import type {
   AuditFilter,
   AuditInput,
@@ -125,7 +126,33 @@ const inclusiveEnd = (value: string) => {
   return end;
 };
 
-const whereFor = (filter: AuditFilter) => {
+const deniedOutcomeWhere = () => ({
+  newValues: { equals: "denied", path: ["outcome"] },
+});
+
+const adminVisibilityWhere = (visibility: AdminAuditVisibility) => {
+  const hiddenActions = visibility.hiddenActionPrefixes.map((prefix) => ({
+    action: { startsWith: prefix },
+  }));
+
+  return {
+    AND: [
+      {
+        OR: [
+          { entityType: { in: [...visibility.targetTypes] } },
+          deniedOutcomeWhere(),
+        ],
+      },
+      {
+        OR: [{ NOT: { OR: hiddenActions } }, deniedOutcomeWhere()],
+      },
+    ],
+  };
+};
+
+const whereFor = (
+  filter: AuditFilter & { adminVisibility?: AdminAuditVisibility }
+) => {
   const where: Prisma.AuditLogWhereInput = {};
 
   if (hasText(filter.action)) {
@@ -160,6 +187,10 @@ const whereFor = (filter: AuditFilter) => {
     }
 
     where.createdAt = createdAt;
+  }
+
+  if (filter.adminVisibility) {
+    where.AND = [adminVisibilityWhere(filter.adminVisibility)];
   }
 
   return where;
@@ -219,7 +250,12 @@ const decodeRows = (
 
 const listAuditRows = (
   db: DatabaseClient,
-  filter: AuditFilter & { limit: number; page: number; allRows?: boolean }
+  filter: AuditFilter & {
+    adminVisibility?: AdminAuditVisibility;
+    limit: number;
+    page: number;
+    allRows?: boolean;
+  }
 ) =>
   Effect.gen(function* listAuditRowsEffect() {
     const where = whereFor(filter);

@@ -1,4 +1,3 @@
-import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
   CompanyManagerReviewDetail,
   RecruitmentReviewRepository as RecruitmentReviewRepositoryKey,
@@ -21,11 +20,9 @@ import {
   resolveRecruitmentSubject,
 } from "./prisma-recruitment-review-guards.js";
 import type { RecruitmentSubject } from "./prisma-recruitment-review-guards.js";
-import { audited } from "./verification-audit";
 import {
   companyDocumentVersionRowSchema,
   documentHistoryRowSchema,
-  evidenceFileRowSchema,
   latestCompanyDocumentSchema,
   ownerIdentityRowSchema,
   representativeDocumentRowSchema,
@@ -461,74 +458,6 @@ const requestDetail = async (db: DatabaseClient, requestId: string) => {
   } satisfies CompanyManagerReviewDetail;
 };
 
-const evidenceFileFor = async (
-  db: DatabaseClient,
-  company_managerId: string,
-  documentId: string,
-  requestId: string
-) => {
-  const subject = await resolveRecruitmentSubject(db, requestId);
-
-  if (subject === null) {
-    return audited(null, []);
-  }
-
-  const documentType =
-    subject.kind === "representative_authority"
-      ? "proof_of_authority"
-      : "registration";
-
-  const documentRow = await db.companyDocument.findFirst({
-    select: {
-      file: {
-        select: {
-          mimeType: true,
-          originalFilename: true,
-          scanStatus: true,
-          slug: true,
-          storageKey: true,
-        },
-      },
-    },
-    where: {
-      companyId: subject.company.id,
-      documentType,
-      file: { slug: documentId },
-    },
-  });
-
-  if (documentRow === null) {
-    return audited(null, []);
-  }
-
-  const { file } = decode(evidenceFileRowSchema, documentRow);
-
-  if (file.scanStatus !== "clean") {
-    return audited(null, []);
-  }
-
-  const auditEvents: AuditInput[] = [
-    {
-      action: "company_document.read",
-      actorId: company_managerId,
-      actorRole: "auditor",
-      metadata: { reviewRequestId: requestId },
-      outcome: "done",
-      targetId: file.slug,
-      targetType: "file",
-    },
-  ];
-
-  return audited(
-    {
-      contentType: file.mimeType,
-      fileName: file.originalFilename,
-      storageKey: file.storageKey,
-    },
-    auditEvents
-  );
-};
-
 export const company_managerReviewReads = (db: DatabaseClient) =>
   ({
     readCompanyManagerDetail: ({
@@ -546,29 +475,7 @@ export const company_managerReviewReads = (db: DatabaseClient) =>
             ? await requestDetail(db, requestId)
             : null,
       }),
-    readCompanyManagerEvidence: ({
-      company_managerId,
-      documentId,
-      requestId,
-    }: {
-      company_managerId: string;
-      documentId: string;
-      requestId: string;
-    }) =>
-      Effect.tryPromise({
-        catch: () =>
-          verificationDatabaseError("could_not_read_the_evidence_file"),
-        try: async () =>
-          (await assigned(db, requestId, company_managerId))
-            ? await evidenceFileFor(
-                db,
-                company_managerId,
-                documentId,
-                requestId
-              )
-            : audited(null, []),
-      }),
   }) satisfies Pick<
     RecruitmentReviewRepositoryPort,
-    "readCompanyManagerDetail" | "readCompanyManagerEvidence"
+    "readCompanyManagerDetail"
   >;

@@ -220,6 +220,8 @@ const makePlacement = async (
     student: SeededStudent;
   }
 ) => {
+  const requestedStatus = input.status ?? "pending_requirements";
+
   const placement = await db.placement.create({
     data: {
       adviserId: base.adviserId,
@@ -235,7 +237,7 @@ const makePlacement = async (
       sectionId: base.sectionId,
       slug: input.slug,
       source: "internal",
-      status: input.status ?? "pending_requirements",
+      status: requestedStatus === "completed" ? "active" : requestedStatus,
       studentId: input.student.id,
     },
   });
@@ -257,7 +259,12 @@ const makePlacement = async (
     },
   });
 
-  return placement;
+  return requestedStatus === "completed"
+    ? await db.placement.update({
+        data: { status: requestedStatus },
+        where: { id: placement.id },
+      })
+    : placement;
 };
 
 const makeRequirement = async (
