@@ -142,7 +142,7 @@ test("student and representative discuss an application and access ends after cl
               fileName: resume.originalFilename,
               key: "resume",
               kind: "resume",
-              label: "Résumé",
+              label: "Resume",
               requirementKey: null,
               uploadedAt: now.toISOString(),
             },

@@ -61,23 +61,23 @@
 		<Alert.Title>Private document library</Alert.Title>
 		<Alert.Description class="text-foreground/80">
 			These files belong to your account. Every preview and download rechecks your ownership.
-			Replacing your résumé updates your profile link and keeps the earlier version here.
+			Replacing your resume updates your profile link and keeps the earlier version here.
 		</Alert.Description>
 	</Alert.Root>
 
 	<Card.Root>
 		<Card.Header>
-			<Card.Title class="text-base">Current résumé</Card.Title>
+			<Card.Title class="text-base">Current resume</Card.Title>
 			<Card.Description>
-				Applications use the résumé you upload here. A submitted application keeps its own
-				copy when you replace your résumé.
+				Applications use the resume you upload here. A submitted application keeps its own
+				copy when you replace your resume.
 			</Card.Description>
 		</Card.Header>
 		<Card.Content class="flex flex-col gap-4">
 			{#if resumeError}
 				<Alert.Root variant="destructive">
 					<HugeiconsIcon icon={AlertCircleIcon} aria-hidden="true" />
-					<Alert.Title>Résumé not saved</Alert.Title>
+					<Alert.Title>Resume not saved</Alert.Title>
 					<Alert.Description>{resumeError}</Alert.Description>
 				</Alert.Root>
 			{/if}
@@ -111,9 +111,9 @@
 						<Empty.Media variant="icon">
 							<HugeiconsIcon icon={File02Icon} aria-hidden="true" />
 						</Empty.Media>
-						<Empty.Title>No résumé uploaded yet</Empty.Title>
+						<Empty.Title>No resume uploaded yet</Empty.Title>
 						<Empty.Description>
-							Upload a PDF résumé to use it for applications. A résumé is optional for
+							Upload a PDF resume to use it for applications. A resume is optional for
 							browsing and external registration.
 						</Empty.Description>
 					</Empty.Header>
@@ -139,7 +139,7 @@
 				}}
 			>
 				<Field.Field data-invalid={resumeFieldError !== undefined}>
-					<Field.FieldLabel for="resume-file">Résumé PDF (optional)</Field.FieldLabel>
+					<Field.FieldLabel for="resume-file">Resume PDF (optional)</Field.FieldLabel>
 					<Input
 						id="resume-file"
 						name="resume"
@@ -148,7 +148,7 @@
 						aria-invalid={resumeFieldError !== undefined}
 					/>
 					<Field.FieldDescription>
-						PDF up to {formatBytes(library.maxResumeBytes)}. Replacing your résumé keeps the
+						PDF up to {formatBytes(library.maxResumeBytes)}. Replacing your resume keeps the
 						earlier version in your library.
 					</Field.FieldDescription>
 					{#if resumeFieldError}
@@ -159,10 +159,10 @@
 					<Button type="submit" class="min-h-11" disabled={resumeBusy} aria-busy={resumeBusy}>
 						{#if resumeBusy}
 							<Spinner data-icon="inline-start" />
-							{library.currentResume === null ? "Uploading résumé…" : "Replacing résumé…"}
+							{library.currentResume === null ? "Uploading resume…" : "Replacing resume…"}
 						{:else}
 							<HugeiconsIcon icon={Upload01Icon} data-icon="inline-start" aria-hidden="true" />
-							{library.currentResume === null ? "Upload résumé" : "Replace résumé"}
+							{library.currentResume === null ? "Upload resume" : "Replace resume"}
 						{/if}
 					</Button>
 				</div>
@@ -285,15 +285,15 @@
 
 	<Card.Root>
 		<Card.Header>
-			<Card.Title class="text-base">Earlier résumé versions</Card.Title>
+			<Card.Title class="text-base">Earlier resume versions</Card.Title>
 			<Card.Description>
-				Replaced résumés stay available here so your history is preserved.
+				Replaced resumes stay available here so your history is preserved.
 			</Card.Description>
 		</Card.Header>
 		<Card.Content>
 			{#if library.previousResumes.length === 0}
 				<p class="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
-					No earlier résumé versions yet. When you replace your résumé, the previous file
+					No earlier resume versions yet. When you replace your resume, the previous file
 					stays here.
 				</p>
 			{:else}

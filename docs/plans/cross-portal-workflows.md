@@ -28,7 +28,7 @@ Use the [Auditor specification](company-auditor-portal.md), [delivery plan](comp
 | Handoff | Initiator and record | Receiving side and boundary |
 | --- | --- | --- |
 | Publish | A verified representative publishes a posting for a verified company. | Students see the shared role, workplace choices, target per location, real intake window and allowance classification. No monetary sort, schedule filter or company hours requirement. |
-| Apply | School policy requires a résumé and defaults to requiring an endorsement. The representative selects additional items from the school catalog. | Combine school requirements and approved posting additions once. Representatives cannot waive a school requirement. Use the same list for readiness, form, preview, validation and reviewer access. |
+| Apply | School policy requires a resume and defaults to requiring an endorsement. The representative selects additional items from the school catalog. | Combine school requirements and approved posting additions once. Representatives cannot waive a school requirement. Use the same list for readiness, form, preview, validation and reviewer access. |
 | Review | The student shares one attempt. | The representative sees that attempt and authorized history. Use the application thread for interviews, messages and offers. A message attachment does not satisfy a formal requirement. |
 | Confirm internally | Student accepts the issued terms and any alternate branch. | Place the student at the accepted branch. Show Pending requirements and the LCC hours target. Cancel competing paths using the shared lifecycle. |
 | Confirm externally | Student supplies workplace, schedule and proof of acceptance. The student registers a new host in the proposal for Auditor verification. Reuse valid verification. Adviser checks acceptance evidence and supervision. Student confirms after approval. | Create a placement without a posting, offer or representative access. Close competing recruitment privately. Reuse a verified company record without granting representative access, even after a later claim or replacement. |
@@ -60,7 +60,7 @@ The letters follow the final multiple-choice round. Use these decisions in both 
 | D5 C | Allow 30 calendar days after required company verification documents expire before restricting recruitment for that lapse. |
 | D6 E | Keep external placements separate permanently. No automatic or manual link to a Company Representative. |
 | D7 E | Immediately revoke representative access to rejected or withdrawn applicants’ documents and contact details. Keep only the attempt summary and outcome visible. |
-| D8 A | Basic applicant profile. Use the submitted résumé for additional professional information. |
+| D8 A | Basic applicant profile. Use the submitted resume for additional professional information. |
 | D9 A | If verification fails at scheduled publication, return the posting to Draft, notify the representative and require manual publication. |
 | D10 C | Provide in-app notices, mandatory critical email and configurable routine email for representatives. |
 | D11 B | Both portals use SvelteKit server loads and named form actions with Effect business layers under [ADR 0002](../adr/0002-six-layer-slices.md). |

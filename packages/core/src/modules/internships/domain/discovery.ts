@@ -214,8 +214,8 @@ export const discoveryDocuments: DiscoveryDocuments = {
     required: true,
   },
   resume: {
-    label: "Résumé",
-    note: "Attach your current résumé when you apply.",
+    label: "Resume",
+    note: "Attach your current resume when you apply.",
     required: true,
   },
 };

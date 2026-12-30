@@ -616,17 +616,17 @@ describe("pilot contract decode failures", () => {
     const failure = diagnose(result.failure, {
       endorsementDocumentId: "endorsement letter",
       postingId: "internship",
-      resumeDocumentId: "résumé",
+      resumeDocumentId: "resume",
     });
 
     expect([failure.status, failure.code]).toStrictEqual([400, "VALIDATION"]);
     expect(failure.fieldErrors).toStrictEqual({
       endorsementDocumentId: "Enter an endorsement letter.",
       postingId: "Enter an internship.",
-      resumeDocumentId: "Enter a résumé.",
+      resumeDocumentId: "Enter a resume.",
     });
     expect(failure.message).toBe(
-      "Enter an endorsement letter. Enter an internship. Enter a résumé."
+      "Enter an endorsement letter. Enter an internship. Enter a resume."
     );
     expect(failure.message).not.toContain("Expected");
     expect(failure.message).not.toContain("[");
@@ -691,15 +691,15 @@ describe("pilot contract decode failures", () => {
     }
 
     const failure = diagnose(result.failure, {
-      documentType: "Choose résumé or endorsement letter before uploading.",
+      documentType: "Choose resume or endorsement letter before uploading.",
     });
 
     expect([failure.status, failure.code]).toStrictEqual([400, "VALIDATION"]);
     expect(failure.fieldErrors).toStrictEqual({
-      documentType: "Choose résumé or endorsement letter before uploading.",
+      documentType: "Choose resume or endorsement letter before uploading.",
     });
     expect(failure.message).toBe(
-      "Choose résumé or endorsement letter before uploading."
+      "Choose resume or endorsement letter before uploading."
     );
     expect(failure.message).not.toContain("Expected");
     expect(failure.message).not.toContain("endorsement_letter");

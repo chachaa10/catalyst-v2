@@ -186,8 +186,8 @@ const applyBlockerCopy: Record<StudentApplyBlockerCode, ApplyBlockerCopy> = {
   },
   missing_resume: {
     actionLabel: "Open documents",
-    message: "You have no résumé on file yet.",
-    nextStep: "Upload a PDF résumé in step 2 or from your documents.",
+    message: "You have no resume on file yet.",
+    nextStep: "Upload a PDF resume in step 2 or from your documents.",
   },
   no_slots: {
     actionLabel: "Explore internships",
@@ -284,9 +284,9 @@ const eligibilityCopy: Record<EligibilityProblemCode, EligibilityCopy> = {
     nextStep: "Ask your adviser when your OJT placement can start.",
   },
   missing_resume: {
-    actionLabel: "Upload résumé",
-    message: () => "You have no résumé on file yet.",
-    nextStep: "Upload your résumé in your documents before you apply.",
+    actionLabel: "Upload resume",
+    message: () => "You have no resume on file yet.",
+    nextStep: "Upload your resume in your documents before you apply.",
   },
   not_enrolled: {
     actionLabel: "Get help",

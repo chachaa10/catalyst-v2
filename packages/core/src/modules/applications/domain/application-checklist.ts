@@ -34,10 +34,10 @@ export const applicationChecklistFor = (input: {
 }) => {
   const checklist: StudentApplicationRequirement[] = [
     {
-      instructions: "Choose the résumé version this employer will read.",
+      instructions: "Choose the resume version this employer will read.",
       key: "resume",
       kind: "resume",
-      label: "Résumé",
+      label: "Resume",
       required: true,
       source: "school",
     },

@@ -134,7 +134,7 @@ export const studentNav: readonly StudentNavGroup[] = [
 
 export const studentAccountLinks = [
   { href: "/student/profile", label: "My profile" },
-  { href: "/student/documents", label: "Résumé and documents" },
+  { href: "/student/documents", label: "Resume and documents" },
   { href: "/student/security", label: "Account security" },
   {
     href: "/student/notification-preferences",
@@ -196,7 +196,7 @@ const segmentLabels = {
   credit: "Work credit",
   data: "Data privacy requests",
   "data-requests": "Data privacy requests",
-  documents: "Résumé and documents",
+  documents: "Resume and documents",
   external: "External internship",
   files: "File",
   holds: "Placement holds",
@@ -356,7 +356,7 @@ const studentRouteRules: readonly StudentRouteRule[] = [
   routeRule("notifications", [{ label: "Notifications" }]),
   routeRule("onboarding", [{ label: "Welcome" }]),
   routeRule("security", [{ label: "Account security" }]),
-  routeRule("documents", [{ label: "Résumé and documents" }]),
+  routeRule("documents", [{ label: "Resume and documents" }]),
   routeRule("notification-preferences", [
     { label: "Notification preferences" },
   ]),

@@ -295,7 +295,7 @@
 							href={resolve(toAppPath("/student/documents"))}
 							class="flex h-full items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
 						>
-							Upload your résumé
+							Upload your resume
 							<HugeiconsIcon
 								icon={ArrowRight01Icon}
 								class="size-4 shrink-0 text-muted-foreground"

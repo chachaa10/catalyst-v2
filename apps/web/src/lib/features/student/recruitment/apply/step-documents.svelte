@@ -73,15 +73,15 @@
 			<DocumentPicker
 				accept=".pdf,application/pdf"
 				action="?/uploadDocument"
-				description="Choose the résumé version this employer will read."
+				description="Choose the resume version this employer will read."
 				documentType="resume"
 				documents={resumeOptions}
-				legend="Résumé"
+				legend="Resume"
 				{onChange}
 				onUploaded={(document) => onUploaded(document, null)}
 				bind:selected={resumeId}
 				uploadHint="PDF only, up to 5 MB. The file is checked before it can be shared."
-				uploadLabel="Upload résumé"
+				uploadLabel="Upload resume"
 			/>
 		{/if}
 

@@ -129,7 +129,7 @@ test("representative reviews, bulk-decides and revokes stale file access", async
               fileName: resume.originalFilename,
               key: "resume",
               kind: "resume",
-              label: "Résumé",
+              label: "Resume",
               requirementKey: null,
               uploadedAt: now.toISOString(),
             },

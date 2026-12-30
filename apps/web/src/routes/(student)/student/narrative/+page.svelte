@@ -131,7 +131,7 @@
 			</li>
 			<li>Include all Weekly Accomplishment Reports (WARs), learning, conclusion and acknowledgment.</li>
 			<li>
-				Append printed originals of your résumé, Apprentice Ledger, Statement of Co-Responsibility and
+				Append printed originals of your resume, Apprentice Ledger, Statement of Co-Responsibility and
 				Performance Evaluation Form, plus a complete MOA copy.
 			</li>
 			<li>

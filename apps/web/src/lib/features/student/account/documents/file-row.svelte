@@ -34,7 +34,7 @@
 
 	const statusLabel = $derived.by(() => {
 		if (file.kind === "resume") {
-			return "Current résumé";
+			return "Current resume";
 		}
 
 		if (file.kind === "previous_resume") {

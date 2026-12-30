@@ -167,11 +167,11 @@ const applicationValidationCopy: Record<
   },
   resume_document_missing: {
     field: "resumeDocumentId",
-    message: "Choose a résumé from your library.",
+    message: "Choose a resume from your library.",
   },
   resume_too_large: {
     field: "file",
-    message: "The résumé is larger than 5 MB.",
+    message: "The resume is larger than 5 MB.",
   },
   review_status_invalid: {
     field: "status",

@@ -275,7 +275,7 @@ const seedConversationWorld = async (db: Database) => {
               fileName: resumeFile.originalFilename,
               key: "resume",
               kind: "resume",
-              label: "Résumé",
+              label: "Resume",
               requirementKey: null,
               uploadedAt: now.toISOString(),
             },

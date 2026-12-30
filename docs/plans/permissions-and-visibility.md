@@ -7,7 +7,7 @@ Resolve the active role, the company or academic assignment, the record and its 
 | Data | Source and student control | Company Representative access |
 | --- | --- | --- |
 | Name, program, year and required hours | LCC identity and academic record. Show corrections through the school workflow. | Show authorized facts for this applicant. Use the student's program even on a multi-program posting. Flag missing hours instead of guessing. |
-| Photo, skills and résumé | Student shares an optional photo, listed skills and submitted résumé. | Use the résumé for relevant experience, certifications and portfolio information. No separate professional profile fields. |
+| Photo, skills and resume | Student shares an optional photo, listed skills and submitted resume. | Use the resume for relevant experience, certifications and portfolio information. No separate professional profile fields. |
 | Email and mobile | Authorized contact sharing in the application preview | Disclose only authorized channels. A verified login email does not imply permission to share it. |
 | Branch, message and files | Selected workplace, optional message and submitted file versions | Restrict to the company's own attempt. Replacing a library file does not replace an earlier submission. |
 | Other applications, rival company, grades, student number, address, birthday, identity documents, journals and concerns | Private or school records | Exclude from applicant views, comparisons, exports, counts and notices. Never return a rival's identity in a closure reason. |

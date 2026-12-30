@@ -970,7 +970,7 @@ const submitTimelineDetail = (metadata: Prisma.JsonObject | null) => {
   const parts: string[] = [];
 
   if (resume !== null) {
-    parts.push(`Résumé: ${stringField(resume, "fileName") ?? "submitted"}`);
+    parts.push(`Resume: ${stringField(resume, "fileName") ?? "submitted"}`);
   }
 
   if (endorsement !== null) {
@@ -1588,7 +1588,7 @@ const resumeDocumentFor = (record: StudentApplicationRecord) =>
         fileName: record.resumeFile.originalFilename,
         id: record.resumeFile.slug,
         kind: "resume",
-        label: "Résumé",
+        label: "Resume",
         requirementKey: null,
         uploadedAt: record.resumeFile.createdAt.toISOString(),
       } satisfies StudentSubmittedDocument);

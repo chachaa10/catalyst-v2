@@ -35,11 +35,11 @@ const labels = {
   branchId: "workplace",
   coverNote: "message",
   documentType:
-    "Choose a résumé, endorsement letter or supporting document before uploading.",
+    "Choose a resume, endorsement letter or supporting document before uploading.",
   endorsementDocumentId: "endorsement letter",
   postingId: "internship",
   requirementFiles: "supporting documents",
-  resumeDocumentId: "résumé",
+  resumeDocumentId: "resume",
   sharingAcknowledged: "sharing acknowledgment",
   step: "application step",
 } as const;
@@ -139,7 +139,7 @@ export const uploadApplyDocumentAction = async ({
   }
 
   if (documentType === "resume" && read.file.sizeBytes > resumeMaxBytes) {
-    const message = "The résumé is larger than 5 MB.";
+    const message = "The resume is larger than 5 MB.";
 
     return fail(400, {
       error: message,

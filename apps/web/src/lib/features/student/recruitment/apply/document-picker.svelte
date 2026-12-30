@@ -146,7 +146,7 @@ import type { DocumentKind } from './view.ts';
 						<span class="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
 							<span class="break-all">{document.fileName}</span>
 							{#if document.isProfileResume}
-								<Badge variant="secondary">Profile résumé</Badge>
+								<Badge variant="secondary">Profile resume</Badge>
 							{/if}
 						</span>
 						<span class="text-xs text-muted-foreground">

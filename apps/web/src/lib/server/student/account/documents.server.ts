@@ -83,7 +83,7 @@ const savedForUpload = (
           {
             after: file.fileName,
             before: replacedFileName,
-            label: "Current résumé",
+            label: "Current resume",
           },
         ]
       : [
@@ -105,15 +105,15 @@ const savedForUpload = (
   if (replacedFileName === null) {
     return {
       changes,
-      text: `Uploaded ${file.fileName} as your current résumé.`,
-      title: "Résumé uploaded",
+      text: `Uploaded ${file.fileName} as your current resume.`,
+      title: "Resume uploaded",
     } satisfies DocumentSavedData;
   }
 
   return {
     changes,
     text: `Replaced ${replacedFileName} with ${file.fileName}. The earlier version stays in your library.`,
-    title: "Résumé replaced",
+    title: "Resume replaced",
   } satisfies DocumentSavedData;
 };
 
@@ -183,7 +183,7 @@ export const uploadLibraryFromForm = async (input: {
 
   if (!validated.ok) {
     return fileFailure(validated.error, input.intent, input.field, {
-      [input.field]: input.kind === "resume" ? "résumé" : "supporting document",
+      [input.field]: input.kind === "resume" ? "resume" : "supporting document",
     });
   }
 
@@ -197,7 +197,7 @@ export const uploadLibraryFromForm = async (input: {
 
   if (!stored.ok) {
     return fileFailure(stored.error, input.intent, input.field, {
-      [input.field]: input.kind === "resume" ? "résumé" : "supporting document",
+      [input.field]: input.kind === "resume" ? "resume" : "supporting document",
     });
   }
 

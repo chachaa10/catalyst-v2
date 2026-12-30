@@ -142,7 +142,7 @@
   {#if applicationRequirements.length > 0}
     <fieldset class="grid gap-2">
       <legend class="mb-1 font-medium">Additional school-approved application files</legend>
-      <p class="text-sm text-muted-foreground">The school requires a résumé and applies its endorsement setting. Select extra items from the school catalog. Later changes preserve submitted application versions.</p>
+      <p class="text-sm text-muted-foreground">The school requires a resume and applies its endorsement setting. Select extra items from the school catalog. Later changes preserve submitted application versions.</p>
       {#each applicationRequirements as requirement (requirement.key)}
         <Label class="flex gap-2">
           <Checkbox

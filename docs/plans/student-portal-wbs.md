@@ -38,7 +38,7 @@ Each ID has one writer at a time. IDs separated by commas in the dependency colu
 | 0.9 | Prototype integration and browser evidence | 0.6–0.8 | Main thread reviews desktop first, then mobile. Resolve review findings before production integration. |
 | 1.1 | Record the approved transport decision in an ADR. Define shared contracts and migration order. | 0.9 | Named server actions and loads documented. Public facades and ownership agreed. |
 | 1.2 | Identity, onboarding, editable profile, policy pair and corrections | 1.1 | Stale acceptance fails. Admin correction affects only dependent actions. |
-| 1.3 | Private files, reusable versions, upload and download checks | 1.1 | Replacing a résumé preserves a submitted copy. Cross-account access fails. |
+| 1.3 | Private files, reusable versions, upload and download checks | 1.1 | Replacing a resume preserves a submitted copy. Cross-account access fails. |
 | 1.4 | Scoped Inbox, notices, announcements and durable email delivery | 1.1 | Reassignment revokes access. Retried sends do not duplicate messages. |
 | 1.5 | Production shell, Home, profile, settings, support and header integration | 1.2–1.4 | Role and ownership checks, recovery, restricted states, no dead links |
 | 2.1 | Discovery, company profiles, matching, bookmarks and saved searches | 1.5 | Branch intake during seven-day grace, target slots, allowance labels and transparent matching |

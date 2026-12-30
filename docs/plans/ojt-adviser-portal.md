@@ -21,7 +21,7 @@ First-release plan • Adviser interview complete through Q116, including the [B
 
 - Q1 revised by Audit D2.1. One Adviser may cover multiple programs. Block concurrent owners and section-specific overrides.
 - Q2 A. One student has one responsible OJT Adviser per term. Prevent competing decision owners.
-- Q3 A. Before placement, show name, student ID, program, year, section, official contact information, target hours, search stage, application, interview and offer counts, external registration status and missing requirements. Exclude employer and position details from recruitment monitoring, individual applications, saved postings, private messages, résumés and journal entries. Authorized external review uses its own evidence.
+- Q3 A. Before placement, show name, student ID, program, year, section, official contact information, target hours, search stage, application, interview and offer counts, external registration status and missing requirements. Exclude employer and position details from recruitment monitoring, individual applications, saved postings, private messages, resumes and journal entries. Authorized external review uses its own evidence.
 - Q4. If the Adviser is missing, notify Admin. Otherwise eligible students can browse, apply, attend interviews, accept valid offers, submit external requests and upload initial requirements. Queue academic decisions and block deployment until assignment and clearance. External confirmation still requires academic approval.
 - Q5. On reassignment, transfer responsibility, pending documents, weekly reports, requests and necessary academic history. Keep prior decisions, credits, reviewers and timestamps. Revoke the former assignment, notify affected students and both incoming and outgoing Advisers and require no resubmission.
 - Q6 A. Automatically retain the original Adviser for an unfinished placement after term closure until completion or authorized reassignment. Keep the placement, credits and evidence intact. Limit continuing access to that placement. Record the continuation for audit without requiring manual term renewal.
@@ -98,7 +98,7 @@ First-release plan • Adviser interview complete through Q116, including the [B
 
 ### Initial requirements
 
-Q44 replaces the previous three-document checklist. Include the applicable institutional MOA in the five-item folder. Confirm coverage for each student. The résumé and endorsement letter are for company applications.
+Q44 replaces the previous three-document checklist. Include the applicable institutional MOA in the five-item folder. Confirm coverage for each student. The resume and endorsement letter are for company applications.
 
 | Student evidence | Preparation |
 | --- | --- |

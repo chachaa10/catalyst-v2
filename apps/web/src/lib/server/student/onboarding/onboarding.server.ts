@@ -182,7 +182,7 @@ export const finishOnboardingFromForm = async (input: { actor: Actor }) => {
   }
 
   if (summary.hasResume) {
-    parts.push("current résumé");
+    parts.push("current resume");
   }
 
   let list = parts[0] ?? "";

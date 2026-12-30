@@ -361,7 +361,7 @@
 				<li class="flex flex-wrap items-center justify-between gap-2 py-2.5">
 					<span class="inline-flex items-center gap-2">
 						<span class="size-2 rounded-full bg-state-warning-ink"></span>
-						Résumé
+						Resume
 					</span>
 					<span class="text-xs text-muted-foreground">Pending</span>
 				</li>

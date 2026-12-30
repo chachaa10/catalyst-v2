@@ -20,13 +20,13 @@
 </script>
 
 <svelte:head>
-	<title>Résumé and documents · Student · Catalyst</title>
+	<title>Resume and documents · Student · Catalyst</title>
 </svelte:head>
 
 <div class="flex flex-col gap-6">
 	<PageHeader
-		title="Résumé and documents"
-		description="Keep one current résumé for applications and a private library of supporting documents."
+		title="Resume and documents"
+		description="Keep one current resume for applications and a private library of supporting documents."
 	/>
 
 	{#if data.library.kind === "error"}

@@ -97,8 +97,8 @@ describe("application copy", () => {
       },
       {
         actionLabel: "Open documents",
-        message: "You have no résumé on file yet.",
-        nextStep: "Upload a PDF résumé in step 2 or from your documents.",
+        message: "You have no resume on file yet.",
+        nextStep: "Upload a PDF resume in step 2 or from your documents.",
       },
       {
         actionLabel: "Explore internships",
@@ -189,10 +189,10 @@ describe("application copy", () => {
       },
       {
         actionHref: "/student/documents",
-        actionLabel: "Upload résumé",
+        actionLabel: "Upload resume",
         code: "missing_resume",
-        message: "You have no résumé on file yet.",
-        nextStep: "Upload your résumé in your documents before you apply.",
+        message: "You have no resume on file yet.",
+        nextStep: "Upload your resume in your documents before you apply.",
       },
     ]);
   });

@@ -832,11 +832,11 @@ const optionalReadinessItems = (snapshot: StudentProfileSnapshot) => {
     {
       detail:
         snapshot.profile.resume === null
-          ? "Upload a résumé for applications."
-          : `Current résumé: ${snapshot.profile.resume.fileName}.`,
+          ? "Upload a resume for applications."
+          : `Current resume: ${snapshot.profile.resume.fileName}.`,
       href: "/student/documents",
       key: "resume",
-      label: "Résumé",
+      label: "Resume",
       state: snapshot.profile.resume === null ? "optional" : "complete",
     },
     {

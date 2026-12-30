@@ -54,7 +54,7 @@ Accumulated WAR checks announced by the Adviser come from the student's account.
 
 - Keep the five initial items. The guide's paper order lists Acceptance, SCR, both government ID copies on one short sheet and fourth-year first-semester COM. Step 9 and the student confirm a notarized MOA too. Its precise folder position is unspecified. Use a clean white short folder and binder clip.
 - Prepare three notarized MOA originals for student, Adviser and company, plus two notarized SCR originals for student and Adviser. Both use short bond paper. Track shared physical MOA coverage without assuming every student holds an original.
-- Narrative includes a cover, contents, company background, mission and vision, optional core values, assigned department chart, all WARs, learning, conclusion and acknowledgment. Append printed originals of résumé, Ledger, SCR and PEF, complete MOA copy, scans of acceptance, company ID, certificate and monthly DTR, and three to four photos per page. Company ID is mandatory. Any photographs are accepted.
+- Narrative includes a cover, contents, company background, mission and vision, optional core values, assigned department chart, all WARs, learning, conclusion and acknowledgment. Append printed originals of resume, Ledger, SCR and PEF, complete MOA copy, scans of acceptance, company ID, certificate and monthly DTR, and three to four photos per page. Company ID is mandatory. Any photographs are accepted.
 - PEF includes a white-background 2×2 photo, evaluator, position, company, department, period, hours, duties, comments, signature and date. Five work factors at ten points and ten traits at five points total 100. Early authorization and final rating are separate events.
 
 ## Source conflicts and sample traps
