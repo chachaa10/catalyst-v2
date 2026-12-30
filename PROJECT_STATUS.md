@@ -19,7 +19,7 @@ The [checklist](IMPLEMENTATION_CHECKLIST.md) records Phases 2, 3, 4, 6 and 7 as 
 
 ### Manual evidence and owners
 
-No manual approval, physical-device inspection or hosted recovery was observed in this review. The following owners are proposed roles. The school must confirm appointments.
+The initial review lacked manual approval, physical-device inspection and hosted recovery. A [later Neon drill](docs/reviews/phase-8-recovery.md#hosted-database-check-on-30-december-2026) recovered one synthetic row. Neon listed no snapshots and the production backup schedule was empty. Full recovery remains open. The following owners are proposed roles. The school must confirm appointments.
 
 | Owner | Evidence still required |
 | --- | --- |

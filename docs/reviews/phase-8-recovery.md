@@ -28,3 +28,18 @@ The final run took 5.951 seconds from recovery start through authorization. Data
 2. Follow [ADR 0001](../adr/0001-incremental-schema-sync.md#rollback). If new writes must survive, stop and plan a forward fix. Otherwise restore into a clean database and separate object namespace. Never edit migration history.
 3. Check row counts, keys, sizes and checksums. Point the previous compatible Worker at the restored stores. Verify migration status, allowed and denied downloads and queued work before switching traffic and resuming writes.
 4. Record recovery time and data loss. This local run used filesystem objects and the application authorization service. Hosted Worker rollback, Neon and object storage recovery, live downloads, encryption, daily schedules, retention, monitoring timestamps and monthly drills remain unverified. The small sample cannot establish the [OPS-02 and OPS-03](../requirements/Catalyst-Non-Functional-Requirements-v2.md) production targets of four hours to recover and at most 24 hours of data loss.
+
+## Hosted database check on 30 December 2026
+
+Codex inspected the Catalyst Neon project at repository revision `f6697b4e`. The project reported 21,600 seconds (six hours) of restore history. Neon listed no snapshots. The production branch returned an empty backup schedule. This inspection does not rule out independent backups outside Neon.
+
+**Passed at 04:25:14 UTC.** Neon restored the row at log position `0/2226C000` on the recovery branch. Creating the target, restoring and reading the expected value took 21.678 seconds. The source remained empty. Cleanup left only production and development. No production records were read or changed.
+
+### Reproduce the isolated recovery check
+
+1. Create a temporary schema-only branch from development. Leave expiry unset because Neon rejects child branches on expiring parents. Wait for Neon to finish applying the schema. Connect only to the temporary branch.
+2. In `neondb`, create a probe table and commit one synthetic row with key 185 and value `synthetic`. Record `pg_current_wal_flush_lsn()` after commit.
+3. Delete the row and confirm the table is empty. Create a second temporary branch from this empty state. Restore the second branch with `neon branches restore <target> <source>@<lsn> --project-id <project>`.
+4. Read key 185 from the restored branch and check the source still has zero rows. Remove the target and then the source. Confirm both are gone.
+
+This drill measures recovery of one committed row. It cannot establish application recovery time or daily backup coverage. Before relying on daily backups, verify a completed encrypted backup, its retention and an independent restore. Test the corresponding private objects and Worker rollback separately.
