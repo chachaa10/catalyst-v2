@@ -7,6 +7,7 @@
 	import { Field, FieldDescription, FieldLabel } from "#lib/components/ui/field/index.js";
 	import type { SchoolDocument } from "#lib/documents/document-content.ts";
 	import DocumentArticle from "#lib/documents/document-article.svelte";
+	import DocumentShell from "#lib/documents/document-shell.svelte";
 	import { actionToast } from "#lib/feedback/action-toast.ts";
 	import { settle } from "#lib/settle.ts";
 
@@ -97,53 +98,100 @@
 	<title>Terms and Conditions · Catalyst</title>
 </svelte:head>
 
-<DocumentArticle {doc} />
-
-{#if error}
-	<section class="mx-auto w-full max-w-3xl px-4 pt-6">
-		<p
-			class="mb-4 rounded-md border border-state-danger-ink/40 bg-state-danger-soft px-3 py-2 text-sm text-state-danger-ink"
-			role="alert"
-		>
-			{error}
-		</p>
-	</section>
-{/if}
-
-{#if data.signedIn && data.hold}
-	<section class="mx-auto w-full max-w-3xl px-4 pb-12">
-		<div class="rounded-xl border border-border bg-card p-5">
-			<form
-				novalidate
-				onsubmit={(event) => {
-					event.preventDefault();
-					void submit();
-				}}
-				class="flex flex-col gap-4"
+<DocumentShell current="terms">
+	<DocumentArticle
+		{doc}
+		related={{
+			description:
+				"Learn how Catalyst collects, uses, and protects personal information.",
+			href: "/privacy",
+			label: "Data Privacy Notice",
+		}}
+	>
+		{#if error && !(data.signedIn && data.hold)}
+			<p
+				class="rounded-lg border border-state-danger-ink/40 bg-state-danger-soft px-3.5 py-3 text-sm leading-6 text-state-danger-ink print:hidden"
+				role="alert"
 			>
-				<Field>
-					<Checkbox id="agree" name="agree" value="on" bind:checked={agreed} />
-					<div class="flex flex-col">
-						<FieldLabel for="agree">
-							I agree to the Terms and Conditions and acknowledge that I have read the Data
-							Privacy Notice
-						</FieldLabel>
-						<FieldDescription>
-							Version {doc.version}. You must accept before you can use Catalyst.
-						</FieldDescription>
+				{error}
+			</p>
+		{/if}
+
+		{#if data.signedIn && data.hold}
+			<section
+				class="rounded-xl border border-primary/25 bg-card p-5 shadow-sm sm:p-6 print:hidden"
+				aria-labelledby="accept-terms-heading"
+			>
+				<div
+					class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-6"
+				>
+					<div class="min-w-0">
+						<h2
+							id="accept-terms-heading"
+							class="text-lg font-semibold tracking-tight"
+						>
+							Accept the Terms
+						</h2>
+						<p class="mt-1 max-w-[60ch] text-sm leading-6 text-muted-foreground">
+							Read this version, tick the box, and continue to your Catalyst
+							workspace.
+						</p>
 					</div>
-				</Field>
-				<div>
-					<Button
-						type="submit"
-						disabled={busy}
-						aria-busy={busy}
-						class="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+					<span
+						class="inline-flex w-fit shrink-0 items-center rounded-full border border-border bg-muted/60 px-2.5 py-1 text-xs font-medium text-muted-foreground"
 					>
-						{busy ? "Accepting and continuing…" : "Accept and continue"}
-					</Button>
+						Version {doc.version}
+					</span>
 				</div>
-			</form>
-		</div>
-	</section>
-{/if}
+
+				{#if error}
+					<p
+						class="mt-4 rounded-lg border border-state-danger-ink/40 bg-state-danger-soft px-3.5 py-3 text-sm leading-6 text-state-danger-ink"
+						role="alert"
+					>
+						{error}
+					</p>
+				{/if}
+
+				<form
+					novalidate
+					onsubmit={(event) => {
+						event.preventDefault();
+						void submit();
+					}}
+					class="mt-5 flex flex-col gap-4"
+				>
+					<Field orientation="horizontal" class="items-start gap-3">
+						<Checkbox
+							id="agree"
+							name="agree"
+							value="on"
+							class="mt-0.5"
+							bind:checked={agreed}
+						/>
+						<div class="flex min-w-0 flex-col gap-1">
+							<FieldLabel for="agree" class="leading-6">
+								I agree to the Terms and Conditions and acknowledge that I have read
+								the Data Privacy Notice
+							</FieldLabel>
+							<FieldDescription>
+								Version {doc.version}. You must accept before you can use Catalyst.
+							</FieldDescription>
+						</div>
+					</Field>
+
+					<div>
+						<Button
+							type="submit"
+							disabled={busy}
+							aria-busy={busy}
+							class="min-h-11 w-full px-4 text-sm sm:w-auto"
+						>
+							{busy ? "Accepting and continuing…" : "Accept and continue"}
+						</Button>
+					</div>
+				</form>
+			</section>
+		{/if}
+	</DocumentArticle>
+</DocumentShell>

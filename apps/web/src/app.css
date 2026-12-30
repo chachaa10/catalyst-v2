@@ -125,6 +125,17 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
 
+  /* Brand tokens shared by the sign-in and public document surfaces. */
+  --brand-navy: #102b45;
+  --brand-step-a: #15344f;
+  --brand-step-b: #193d59;
+  --brand-step-c: #1f4561;
+  --brand-trace: #74a4c5;
+  --brand-gold: #f4bd62;
+  --brand-on-navy: #ffffff;
+  --brand-on-navy-muted: #d7e4f0;
+  --brand-on-navy-subtle: #e7f0f8;
+
   /* Enum state tones. Soft fill plus ink, shaped for status badges. */
   --state-neutral-soft: oklch(0.96 0.002 286.375);
   --state-neutral-ink: oklch(0.42 0.008 286.375);
@@ -317,6 +328,10 @@
   --color-sidebar: var(--sidebar);
   --color-chart-5: var(--chart-5);
   --color-scrim: var(--scrim);
+  --color-brand-navy: var(--brand-navy);
+  --color-brand-on-navy: var(--brand-on-navy);
+  --color-brand-on-navy-muted: var(--brand-on-navy-muted);
+  --color-brand-on-navy-subtle: var(--brand-on-navy-subtle);
   --color-state-neutral-soft: var(--state-neutral-soft);
   --color-state-neutral-ink: var(--state-neutral-ink);
   --color-state-info-soft: var(--state-info-soft);

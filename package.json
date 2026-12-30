@@ -18,7 +18,7 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "mkdir -p .pi/logs && set -o pipefail && (bun run db:up && bun run db:generate && vp run --filter web dev) 2>&1 | tee .pi/logs/dev.log",
+    "dev": "vp run --filter web dev",
     "build": "vp run ci:build",
     "build:workspace": "bun run db:generate:workspace && bun --cwd apps/web build",
     "build:prod": "bun run db:generate && bun --cwd apps/web build",

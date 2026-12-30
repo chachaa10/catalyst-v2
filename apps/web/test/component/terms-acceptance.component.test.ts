@@ -87,6 +87,12 @@ vi.mock(import(remotePath), () => ({
 
 vi.mock(import("@hugeicons/svelte"), () => ({ HugeiconsIcon: () => ({}) }));
 
+vi.mock(import("mode-watcher"), () => ({
+  ModeWatcher: () => ({}),
+  mode: { current: "light" as const },
+  toggleMode: () => {},
+}));
+
 vi.mock(import(checkboxPath), () => ({
   Checkbox: (
     anchor: Node,
@@ -246,9 +252,12 @@ describe("Terms acknowledgement page", () => {
     expect(screen.getByText("Terms and Conditions").textContent).toBe(
       "Terms and Conditions"
     );
-    expect(screen.getByText("Agreement to these Terms").textContent).toBe(
-      "Agreement to these Terms"
-    );
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "Agreement to these Terms",
+      }).textContent
+    ).toBe("Agreement to these Terms");
     expect(
       screen.getByText("Version 2.0 · Updated 1 January 2027")
     ).toBeTruthy();
@@ -378,6 +387,14 @@ describe("Terms acknowledgement page", () => {
     ]);
     expect(harness.goto).toStrictEqual(["/adviser"]);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the print page button", () => {
+    renderPage();
+
+    expect(
+      screen.getByRole("button", { name: "Print this page" })
+    ).toBeTruthy();
   });
 });
 
