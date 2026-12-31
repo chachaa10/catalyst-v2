@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # BSIS IS 181 cross-role plan
 
 Confirmed BSIS planning baseline for IS 181, fourth year, first semester, six units. See the [decision evidence](bsis-ojt-gap-review.md). Apply these rules only to covered cohorts. Other programs share the workflow and require confirmed settings. This is a specification, not a rollout report.

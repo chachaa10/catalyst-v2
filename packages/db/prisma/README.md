@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Database changes
 
 Rehearse migrations on a disposable copy.

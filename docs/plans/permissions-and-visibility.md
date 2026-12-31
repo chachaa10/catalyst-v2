@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Permissions and visibility
 
 Resolve the active role, the company or academic assignment, the record and its current state for every request. Apply the same restrictions to lists, counts, search, command results, calendar, messages, attachments, exports and direct links. A link or prior download grant does not establish current authority.

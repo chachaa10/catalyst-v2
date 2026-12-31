@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Catalyst first-release specification
 
 This is the entry point for the five-role product baseline. It describes intended behavior. [Project status](../../PROJECT_STATUS.md) records the earlier implementation inventory.

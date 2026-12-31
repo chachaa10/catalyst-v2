@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # BSIS IS 181 gap review
 
 BSIS planning decision record • Rounds 1–3 and final D38/D40.1 confirmations • Historical requirements retained

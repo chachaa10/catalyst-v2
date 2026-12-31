@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Implementation roadmap
 
 Proposed dependency order for future delivery. No application changes or runtime verification are recorded here. Use [project status](../../PROJECT_STATUS.md) for the original inventory and the [decision register](DECISION_REGISTER.md) for scope.

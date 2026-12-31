@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # ADR 0001: Incremental schema sync onto the existing migration chain
 
 - **Status:** Superseded by Prisma ORM 8 (2026-12-31). The legacy migration chain and its Prisma 7 schema were removed; use `packages/db/prisma/migrations8/app`, `pre-baseline.sql` and `hand-sql.sql` instead.

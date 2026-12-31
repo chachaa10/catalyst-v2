@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Cloudflare Free plan runbook
 
 This runbook covers Cloudflare Workers and R2 usage for Catalyst. Recheck the live settings after account or deployment changes. The [Wrangler config](../../apps/web/wrangler.jsonc) names the Worker `portal`. When `workers.dev` is enabled, the host is `portal.catalyst-internship.workers.dev`.

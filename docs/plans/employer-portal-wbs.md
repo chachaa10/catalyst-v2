@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Company Representative delivery plan
 
 Use the [approved decisions](employer-portal.md) and [current gaps](employer-portal-open-gaps.md) together. Each item includes domain rules, persistence, transport, interface states and tests. An approved decision alone does not close a work item.

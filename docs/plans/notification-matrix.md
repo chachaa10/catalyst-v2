@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Notification matrix
 
 Record applicable events in-app. Critical representative emails require a delivery attempt. Representatives can configure routine email. Student academic-only settings follow the student plan.

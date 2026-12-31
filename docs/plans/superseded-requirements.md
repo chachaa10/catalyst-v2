@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Superseded requirements register
 
 For intended behavior, use the [active glossary](../../GLOSSARY.md), [shared rules](cross-portal-workflows.md) and role plans. For actual behavior, check source code and the role gap trackers. Frozen requirements remain historical evidence. A proposal or school sign-off item is never an approved rule.

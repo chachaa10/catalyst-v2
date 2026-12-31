@@ -3,6 +3,9 @@ version: 1
 slug: "student-postings"
 primary_target: "student/postings"
 related_targets: []
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
 ---
 
 # Surface brief: Explore internships

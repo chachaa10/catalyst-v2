@@ -1,3 +1,9 @@
+---
+status: completed
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Synthetic rollback and recovery
 
 30 December 2026 · [Issue 185](https://github.com/chachaa10/catalyst-v2/issues/185) · Operator and evidence owner for this run: Codex. Production service owner and sign-off remain open.

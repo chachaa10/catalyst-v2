@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Cross-role audit decision register
 
 All three rounds are confirmed. Audit IDs below are distinct from [BSIS form decisions](../plans/bsis-ojt-gap-review.md) and [recruitment decisions](../plans/cross-portal-workflows.md). D2.1 supersedes the earlier D2 C choice. The final decisions apply to planned behavior across all five roles.

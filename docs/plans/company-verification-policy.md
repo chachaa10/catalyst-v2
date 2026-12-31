@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Company verification and evidence
 
 These are proposed LCC checklist defaults based on [Philippine source notes](philippine-host-evidence.md). The evidence matrix needs school sign-off. It does not establish a universal legal checklist.

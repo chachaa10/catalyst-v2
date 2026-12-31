@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Local sign-in
 
 Local accounts come from the [seed entry point](../../packages/db/prisma/seed.ts) and the [scenario seed](../../packages/db/prisma/seed-parts/seed-scenario.ts). Do not use these accounts on a deployed app.

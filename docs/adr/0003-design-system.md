@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # ADR 0003: shadcn-svelte design system with a dev-only catalog route
 
 - **Status:** Accepted (design-system grilling, 2026-12-11)

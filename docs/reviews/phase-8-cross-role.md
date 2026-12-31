@@ -1,3 +1,9 @@
+---
+status: completed
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Phase 8.5 cross-role verification
 
 30 December 2026 · [Issue 184](https://github.com/chachaa10/catalyst-v2/issues/184) · Synthetic records in isolated test databases. Compare the [role matrix](../specification/ROLE_PERMISSIONS.md) and [quality requirements](../requirements/Catalyst-Non-Functional-Requirements-v2.md).

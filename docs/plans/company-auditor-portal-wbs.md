@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Company Auditor implementation plan
 
 Planned implementation of the [portal decisions](company-auditor-portal.md) through Q97. Track [source gaps](company-auditor-portal-open-gaps.md) separately. Coordinate the shared role migration with [representative work item 1](employer-portal-wbs.md).

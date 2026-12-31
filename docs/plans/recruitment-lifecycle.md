@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Recruitment lifecycle
 
 Both portals use these rules for internal recruitment. The [handoff guide](cross-portal-workflows.md) covers external confirmation, deployment and completion. [School policy items](cross-portal-workflows.md#school-policy-follow-up) identify proposals that still need confirmation.

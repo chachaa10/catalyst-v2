@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # OJT Adviser implementation plan
 
 First-release work breakdown through Q116. Start with the [role decisions](ojt-adviser-portal.md) and [source gaps](ojt-adviser-portal-open-gaps.md). These are future acceptance checks.

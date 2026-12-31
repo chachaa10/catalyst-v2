@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Student portal work breakdown structure
 
 [Approved product decisions](student-portal.md) · [First desktop design](#first-desktop-design) · [Assignments](#work-packages) · [Release checks](#release-checks)

@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Development verification fixtures
 
 These SQL files are for isolated office verification databases only. They are not production seed data and must not be applied to shared or production databases.

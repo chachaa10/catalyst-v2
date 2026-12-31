@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Cross-portal workflows
 
 Use the [glossary](../../GLOSSARY.md) for terms and the [decision register](superseded-requirements.md) for precedence. The portal plans describe role-specific views of shared records. These are product decisions, not evidence of shipped functionality.

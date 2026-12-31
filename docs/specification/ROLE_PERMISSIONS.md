@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Role permissions
 
 Role permissions are established by the system and fixed in code. No person can change the matrix at runtime. The product has no permission management screen.

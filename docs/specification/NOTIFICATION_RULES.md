@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Notification rules
 
 Use the [event matrix](../plans/notification-matrix.md) for individual events and this contract for shared delivery. Preserve the business change and durable delivery work together. Recheck recipient access before sending. Do not include private files, scores, competing employers or credentials in logs.

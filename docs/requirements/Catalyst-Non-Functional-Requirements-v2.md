@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Catalyst: Non-Functional Requirements v2
 
 Status: Proposed baseline; targets require testing and school approval.

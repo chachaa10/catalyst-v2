@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Identity cutover inventory
 
 Baseline `b9430e42`. Compare the [role map](../specification/DOMAIN_MODEL.md) with these storage and access paths before deployment.

@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # ADR 0002: Six layers inside vertical slices, Effect throughout
 
 - **Status:** Accepted (architecture grilling, 2026-12-11). Amended 2026-12-20 for portal transport and presentation model shape, and 2026-12-27 for authenticated binary downloads.
