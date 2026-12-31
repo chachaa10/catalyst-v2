@@ -32,7 +32,7 @@ import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
-import { setPostingFlash, takePostingFlash } from "#lib/server/flash.server.ts";
+import { setPostingFlash } from "#lib/server/flash.server.ts";
 import {
   parsePostingForm,
   parsePublicationForm,
@@ -56,7 +56,7 @@ const failureResult = (cause: unknown) => {
   });
 };
 
-export const load = (async ({ cookies, locals, params }) => {
+export const load = (async ({ locals, params }) => {
   const { actor, account } = await loadRoleHome(
     locals.session,
     "company_representative"
@@ -115,7 +115,6 @@ export const load = (async ({ cookies, locals, params }) => {
 
   return {
     account,
-    flash: takePostingFlash(cookies),
     remainingApplications,
     checkedAt: Date.now(),
     deadlineElapsed:

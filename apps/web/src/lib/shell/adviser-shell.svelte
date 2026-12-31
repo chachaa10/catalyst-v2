@@ -1,16 +1,19 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 
+	import type { ActionFeedback } from "#lib/feedback/action-toast-message.ts";
+
 	import RoleShell from "./role-shell.svelte";
 
 	interface Props {
 		account: { email: string; name: string };
 		children: Snippet;
+		flash?: ActionFeedback | null | undefined;
 	}
 
-	let { account, children }: Props = $props();
+	let { account, children, flash }: Props = $props();
 </script>
 
-<RoleShell {account} role="adviser">
+<RoleShell {account} {flash} role="adviser">
 	{@render children()}
 </RoleShell>

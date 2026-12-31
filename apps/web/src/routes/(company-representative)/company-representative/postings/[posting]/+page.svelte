@@ -30,7 +30,6 @@
   import PublicationDraft from "#lib/features/jobs/publication-draft.svelte";
   import PublicationPreview from "#lib/features/jobs/publication-preview.svelte";
   import PostingFields from "#lib/features/jobs/posting-fields.svelte";
-	import { actionToast } from "#lib/feedback/action-toast.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import type { PageProps } from "./$types";
@@ -96,10 +95,6 @@
 				}
 			};
 		};
-
-    $effect(() => {
-      if (data.flash) {actionToast(data.flash);}
-    });
   </script>
 
 <svelte:head>

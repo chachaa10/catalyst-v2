@@ -21,7 +21,6 @@
 		postingStatusText,
 		postingTakedownDisplayed,
 	} from "#lib/features/jobs/presentation.ts";
-	import { actionToast } from "#lib/feedback/action-toast.ts";
 
 	import type { PageData } from "./$types";
 
@@ -30,11 +29,7 @@
 	}
 
 	let { data }: Props = $props();
-
-    $effect(() => {
-      if (data.flash) {actionToast(data.flash);}
-    });
-  </script>
+</script>
 
 <svelte:head>
 	<title>Internship postings · Catalyst</title>

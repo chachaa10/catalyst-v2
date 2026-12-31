@@ -1323,6 +1323,7 @@ describe("identity and access boundaries", () => {
                       name: input.name,
                       role: "company_representative" as const,
                     },
+                    flash: null,
                   }),
                 routeId:
                   "/(company-representative)/company-representative/profile",

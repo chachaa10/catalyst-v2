@@ -2,6 +2,7 @@
 	import { page } from "$app/state";
 	import type { Snippet } from "svelte";
 
+	import type { ActionFeedback } from "#lib/feedback/action-toast-message.ts";
 	import { roleBreadcrumbs } from "#lib/navigation/role-breadcrumbs.ts";
 	import {
 		accountUtilities,
@@ -11,15 +12,17 @@
 	import { navigationGroupsFor } from "#lib/navigation/work-nav-icons.ts";
 
 	import AppAccountMenu from "./app-account-menu.svelte";
+	import AppFlash from "./app-flash.svelte";
 	import AppShell from "./app-shell.svelte";
 
 	interface Props {
 		account: { email: string; name: string };
 		children: Snippet;
+		flash?: ActionFeedback | null | undefined;
 		role: RoleKey;
 	}
 
-	let { account, children, role }: Props = $props();
+	let { account, children, flash, role }: Props = $props();
 
 	const pathname = $derived(page.url.pathname);
 	const breadcrumbs = $derived(roleBreadcrumbs(role, pathname));
@@ -50,6 +53,13 @@
 			{collapsed}
 			email={account.email}
 			name={account.name}
+		/>
+	{/snippet}
+
+	{#snippet afterHeader()}
+		<AppFlash
+			class="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6 lg:px-8"
+			{flash}
 		/>
 	{/snippet}
 
