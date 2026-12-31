@@ -3,6 +3,18 @@ import path from "node:path";
 
 import { definePlugin, defineRule } from "vite-plus/lint/plugins";
 
+import {
+  frontendForbiddenLayerPrefixes,
+  frontendLayerPrefixes,
+  frontendLegacyExactFiles,
+  frontendLegacyPrefix,
+  frontendRoleLayouts,
+  frontendRoleServerDirectories,
+  frontendServerLayerPrefix,
+  frontendShellTypesPath,
+  frontendWebLibPrefix,
+} from "./frontend-architecture-config.js";
+
 const normalize = (value) => value.replaceAll("\\", "/");
 
 const isString = (value) =>
@@ -973,15 +985,15 @@ const resolveWebSource = (filename, source) => {
   const normalized = normalize(source);
 
   if (normalized.startsWith("#lib/")) {
-    return `apps/web/src/lib/${normalized.slice("#lib/".length)}`;
+    return `${frontendWebLibPrefix}${normalized.slice("#lib/".length)}`;
   }
 
   if (normalized.startsWith("@lib/")) {
-    return `apps/web/src/lib/${normalized.slice("@lib/".length)}`;
+    return `${frontendWebLibPrefix}${normalized.slice("@lib/".length)}`;
   }
 
   if (normalized.startsWith("$lib/")) {
-    return `apps/web/src/lib/${normalized.slice("$lib/".length)}`;
+    return `${frontendWebLibPrefix}${normalized.slice("$lib/".length)}`;
   }
 
   if (normalized.startsWith("@/")) {
@@ -1025,38 +1037,30 @@ const isTypeOnlyNode = (node) => {
 };
 
 const frontendLayerOf = (webPath) => {
-  if (webPath.startsWith("apps/web/src/lib/components/shared/")) {
+  if (webPath.startsWith(frontendLayerPrefixes.shared)) {
     return "shared";
   }
 
-  if (webPath.startsWith("apps/web/src/lib/shell/")) {
+  if (webPath.startsWith(frontendLayerPrefixes.shell)) {
     return "shell";
   }
 
-  if (webPath.startsWith("apps/web/src/lib/navigation/")) {
+  if (webPath.startsWith(frontendLayerPrefixes.navigation)) {
     return "navigation";
   }
 
   return null;
 };
 
-const frontendForbiddenLayerPrefixes = [
-  "apps/web/src/lib/features/",
-  "apps/web/src/lib/admin/",
-  "apps/web/src/lib/server/",
-];
-
 const isFrontendForbiddenLayerTarget = (resolved) =>
   frontendForbiddenLayerPrefixes.some((prefix) => resolved.startsWith(prefix));
-
-const frontendShellTypesPath = "apps/web/src/lib/shell/types";
 
 const isShellRuntimeImport = (layer, typeOnly, resolved) => {
   if (layer !== "shared" && layer !== "navigation") {
     return false;
   }
 
-  if (!resolved.startsWith("apps/web/src/lib/shell/")) {
+  if (!resolved.startsWith(frontendLayerPrefixes.shell)) {
     return false;
   }
 
@@ -1122,24 +1126,8 @@ const frontendLayerImports = defineRule({
   },
 });
 
-const frontendLegacyPrefix = "apps/web/src/lib/components/app";
-
 const frontendLegacyExactStems = new Set(
-  [
-    "apps/web/src/lib/admin/components/page-header.svelte",
-    "apps/web/src/lib/admin/components/status-badge.svelte",
-    "apps/web/src/lib/admin/components/feedback-state.svelte",
-    "apps/web/src/lib/admin/components/confirm-action.svelte",
-    "apps/web/src/lib/admin/components/filter-bar.svelte",
-    "apps/web/src/lib/admin/components/filter-input.svelte",
-    "apps/web/src/lib/admin/components/filter-select.svelte",
-    "apps/web/src/lib/admin/components/pager.svelte",
-    "apps/web/src/lib/admin/navigation.ts",
-    "apps/web/src/lib/admin/page-icons.ts",
-    "apps/web/src/lib/admin/identifiers.ts",
-    "apps/web/src/lib/features/student/navigation.ts",
-    "apps/web/src/lib/features/role-home/components/role-workspace-shell.svelte",
-  ].map((file) => withoutWebExtension(file))
+  frontendLegacyExactFiles.map((file) => withoutWebExtension(file))
 );
 
 const isFrontendLegacyTarget = (resolved) => {
@@ -1192,17 +1180,6 @@ const noLegacyFrontendImports = defineRule({
     type: "problem",
   },
 });
-
-const frontendRoleLayouts = {
-  admin: { serverRole: "admin", shell: "admin-shell.svelte" },
-  adviser: { serverRole: "adviser", shell: "adviser-shell.svelte" },
-  auditor: { serverRole: null, shell: "auditor-shell.svelte" },
-  "company-representative": {
-    serverRole: "representative",
-    shell: "employer-shell.svelte",
-  },
-  student: { serverRole: "student", shell: "student-shell.svelte" },
-};
 
 const frontendRoleLayoutFor = (group) => {
   switch (group) {
@@ -1261,7 +1238,7 @@ const isAllowedRoleLayoutTypeSource = (source, stem) => {
     return true;
   }
 
-  return stem === "apps/web/src/lib/shell/types";
+  return stem === frontendShellTypesPath;
 };
 
 const roleLayoutShellOnly = defineRule({
@@ -1286,7 +1263,7 @@ const roleLayoutShellOnly = defineRule({
     }
 
     const expectedShell = withoutWebExtension(
-      `apps/web/src/lib/shell/${layout.shell}`
+      `${frontendLayerPrefixes.shell}${layout.shell}`
     );
 
     let importedShell = false;
@@ -1349,12 +1326,7 @@ const roleLayoutShellOnly = defineRule({
   },
 });
 
-const frontendRoleServerDirectories = new Set([
-  "admin",
-  "adviser",
-  "representative",
-  "student",
-]);
+const frontendRoleServerDirectorySet = new Set(frontendRoleServerDirectories);
 
 const roleLayoutCrossRoleServer = defineRule({
   create(context) {
@@ -1390,17 +1362,17 @@ const roleLayoutCrossRoleServer = defineRule({
         return;
       }
 
-      const prefix = "apps/web/src/lib/server/";
-
-      if (!resolved.startsWith(prefix)) {
+      if (!resolved.startsWith(frontendServerLayerPrefix)) {
         return;
       }
 
-      const [serverRole] = resolved.slice(prefix.length).split("/");
+      const [serverRole] = resolved
+        .slice(frontendServerLayerPrefix.length)
+        .split("/");
 
       if (
         !isString(serverRole) ||
-        !frontendRoleServerDirectories.has(serverRole) ||
+        !frontendRoleServerDirectorySet.has(serverRole) ||
         serverRole === layout.serverRole
       ) {
         return;
