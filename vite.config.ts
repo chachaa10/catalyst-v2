@@ -25,6 +25,7 @@ const cacheInputs = [
   "!**/.dev.vars",
   "!**/*.log",
   "!packages/db/prisma/generated8/**",
+  "!**/*.tsbuildinfo",
 ];
 
 export default defineConfig({

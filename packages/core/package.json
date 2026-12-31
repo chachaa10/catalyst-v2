@@ -37,7 +37,7 @@
     "./academics/contract": "./src/modules/academics/academics.contract.ts"
   },
   "scripts": {
-    "typecheck": "bun check --no-script -p tsconfig.test.json"
+    "typecheck": "bun check --no-script -i -p tsconfig.test.json"
   },
   "dependencies": {
     "@catalyst-v2/auth": "workspace:*",
