@@ -13,6 +13,7 @@
 		isActionRecord,
 		isString,
 	} from "#lib/action-payload.ts";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -222,6 +223,32 @@
 			};
 		};
 
+	const handleDialogDecisionResult = async (
+		name: string,
+		result: { data?: unknown; type: string },
+		update: (options?: { invalidateAll?: boolean; reset?: boolean }) => Promise<void>,
+		close: () => void
+	) => {
+		if (result.type === "failure" || result.type === "error") {
+			failedDecision = name;
+
+			if (result.type === "failure") {
+				await update({ reset: false });
+			}
+
+			pending = null;
+			localError = decisionFailure(result);
+
+			return;
+		}
+
+		pending = null;
+		notifyDecisionSuccess(name, result);
+		resetDecisionDialogs();
+		close();
+		await update({ reset: false });
+	};
+
 	const reasonEntry = $derived(sortedAttempts(application));
 
 	let interviewPending = $state<string | null>(null);
@@ -339,43 +366,29 @@
 		};
 </script>
 
-<Dialog.Root
-	open={confirmation !== null}
+<ConfirmDialog
+	cancelLabel="Go back"
+	description="The student will receive your decision and reason."
+	onConfirm={() => {
+		const target = confirmation?.form;
+		confirmation = null;
+
+		if (target) {
+			confirmedForm = target;
+			target.requestSubmit();
+			confirmedForm = null;
+		}
+	}}
 	onOpenChange={(open) => {
 		if (!open) {
 			confirmation = null;
 		}
 	}}
->
-	<Dialog.Content class="max-w-md">
-		<Dialog.Header>
-			<Dialog.Title>{confirmation?.label}?</Dialog.Title>
-			<Dialog.Description>
-				The student will receive your decision and reason.
-			</Dialog.Description>
-		</Dialog.Header>
-		<Dialog.Footer>
-			<Button variant="outline" onclick={() => (confirmation = null)}>
-				Go back
-			</Button>
-			<Button
-				variant="destructive"
-				onclick={() => {
-					const target = confirmation?.form;
-					confirmation = null;
-
-					if (target) {
-						confirmedForm = target;
-						target.requestSubmit();
-						confirmedForm = null;
-					}
-				}}
-			>
-				{confirmation?.label}
-			</Button>
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
+	open={confirmation !== null}
+	submitLabel={confirmation?.label ?? ""}
+	title={`${confirmation?.label}?`}
+	variant="destructive"
+/>
 
 {#snippet dialogFailure(name: string)}
 	{#if failedDecision === name && shownError !== null}
@@ -453,59 +466,48 @@
 					</form>
 				{/if}
 				{#if canReject(application)}
-					<Dialog.Root bind:open={rejectOpen}>
-						<Dialog.Trigger>
-							{#snippet child({ props })}
-								<Button {...props} type="button" variant="destructive" disabled={pending !== null}>
-									Reject application
-								</Button>
-							{/snippet}
-						</Dialog.Trigger>
-						<Dialog.Content class="max-w-md">
-							<Dialog.Header>
-								<Dialog.Title>Reject this application?</Dialog.Title>
-								<Dialog.Description>
-									Reject {application.studentName} for {application.postingTitle}? The student sees the reason. Contact details and files become unavailable immediately. This cannot be undone.
-								</Dialog.Description>
-							</Dialog.Header>
-							<form method="POST" action="?/reject" class="mt-4 flex flex-col gap-4" use:enhance={enhanceDecision("reject")}>
-{@render dialogFailure("reject")}
-								<Field.Field data-invalid={rejectReasonError !== undefined}>
-									<Field.FieldLabel for="reject-reason">Rejection reason</Field.FieldLabel>
-									<Textarea
-										id="reject-reason"
-										name="reason"
-										rows={3}
-										maxlength={500}
-										required
-										bind:value={rejectReason}
-										placeholder="Write a short, respectful reason related to the role."
-									/>
-									<p class="text-xs text-muted-foreground">
-										Write at least 5 characters. Use factual, role-related wording.
-									</p>
-									{#if rejectReasonError}
-										<Field.FieldError>{rejectReasonError}</Field.FieldError>
-									{/if}
-								</Field.Field>
-								<div class="flex flex-wrap justify-end gap-2">
-									<Dialog.Close>
-										{#snippet child({ props })}
-											<Button {...props} type="button" variant="outline" disabled={pending === "reject"}>
-												Cancel
-											</Button>
-										{/snippet}
-									</Dialog.Close>
-									<Button type="submit" variant="destructive" disabled={pending === "reject"} aria-busy={pending === "reject"}>
-										{#if pending === "reject"}
-											<Spinner data-icon="inline-start" />
-										{/if}
-										{pending === "reject" ? "Rejecting…" : "Reject application"}
-									</Button>
-								</div>
-							</form>
-						</Dialog.Content>
-					</Dialog.Root>
+					<ConfirmDialog
+						action="?/reject"
+						bind:open={rejectOpen}
+						cancelLabel="Cancel"
+						description={`Reject ${application.studentName} for ${application.postingTitle}? The student sees the reason. Contact details and files become unavailable immediately. This cannot be undone.`}
+						label="Reject application"
+						novalidate={false}
+						onResult={({ close, result, update }) => handleDialogDecisionResult("reject", result, update, close)}
+						onSubmit={() => {
+							pending = "reject";
+							localError = null;
+							failedDecision = null;
+						}}
+						pendingLabel="Rejecting…"
+						pendingSpinner
+						submitLabel="Reject application"
+						title="Reject this application?"
+						triggerClass=""
+						triggerDisabled={pending !== null}
+						triggerVariant="destructive"
+						variant="destructive"
+					>
+						{@render dialogFailure("reject")}
+							<Field.Field data-invalid={rejectReasonError !== undefined}>
+								<Field.FieldLabel for="reject-reason">Rejection reason</Field.FieldLabel>
+								<Textarea
+									id="reject-reason"
+									name="reason"
+									rows={3}
+									maxlength={500}
+									required
+									bind:value={rejectReason}
+									placeholder="Write a short, respectful reason related to the role."
+								/>
+								<p class="text-xs text-muted-foreground">
+									Write at least 5 characters. Use factual, role-related wording.
+								</p>
+								{#if rejectReasonError}
+									<Field.FieldError>{rejectReasonError}</Field.FieldError>
+								{/if}
+							</Field.Field>
+					</ConfirmDialog>
 				{/if}
 			</div>
 		</CardContent>
@@ -732,33 +734,33 @@
 		</CardContent>
 	</Card>
 
-	<Dialog.Root bind:open={withdrawOpen}>
-		<Dialog.Content class="max-w-md">
-			<Dialog.Header>
-				<Dialog.Title>Withdraw this offer?</Dialog.Title>
-				<Dialog.Description>
-					The student sees the withdrawal reason. The offer outcome stays in history and obsolete reminders are removed.
-				</Dialog.Description>
-			</Dialog.Header>
-			<form method="POST" action="?/withdrawOffer" class="mt-4 flex flex-col gap-4" use:enhance={enhanceDecision("withdrawOffer")}>
-{@render dialogFailure("withdrawOffer")}
-				<input type="hidden" name="offerId" value={withdrawOfferId} />
-				<Field.Field>
-					<Field.FieldLabel for="withdraw-offer-reason">Withdrawal reason</Field.FieldLabel>
-					<Textarea id="withdraw-offer-reason" name="reason" rows={3} maxlength={500} required minlength={5} bind:value={withdrawReason} />
+	<ConfirmDialog
+		bind:open={withdrawOpen}
+		action="?/withdrawOffer"
+		cancelLabel="Cancel"
+		description="The student sees the withdrawal reason. The offer outcome stays in history and obsolete reminders are removed."
+		fields={{ offerId: withdrawOfferId }}
+		novalidate={false}
+		onResult={({ close, result, update }) => handleDialogDecisionResult("withdrawOffer", result, update, close)}
+		onSubmit={() => {
+			pending = "withdrawOffer";
+			localError = null;
+			failedDecision = null;
+		}}
+		pendingLabel="Withdrawing…"
+		submitLabel="Withdraw offer"
+		title="Withdraw this offer?"
+		variant="destructive"
+	>
+		{@render dialogFailure("withdrawOffer")}
+			<Field.Field>
+				<Field.FieldLabel for="withdraw-offer-reason">Withdrawal reason</Field.FieldLabel>
+				<Textarea id="withdraw-offer-reason" name="reason" rows={3} maxlength={500} required minlength={5} bind:value={withdrawReason} />
 {#if withdrawOfferReasonError}
-									<Field.FieldError>{withdrawOfferReasonError}</Field.FieldError>
-								{/if}
-				</Field.Field>
-				<div class="flex flex-wrap justify-end gap-2">
-					<Button type="button" variant="outline" disabled={pending === "withdrawOffer"} onclick={() => (withdrawOpen = false)}>Cancel</Button>
-					<Button type="submit" variant="destructive" disabled={pending === "withdrawOffer"} aria-busy={pending === "withdrawOffer"}>
-						{pending === "withdrawOffer" ? "Withdrawing…" : "Withdraw offer"}
-					</Button>
-				</div>
-			</form>
-		</Dialog.Content>
-	</Dialog.Root>
+								<Field.FieldError>{withdrawOfferReasonError}</Field.FieldError>
+							{/if}
+			</Field.Field>
+	</ConfirmDialog>
 
 	<Dialog.Root bind:open={reissueOpen}>
 		<Dialog.Content class="max-h-[85dvh] max-w-lg overflow-y-auto">

@@ -42,10 +42,13 @@
 		reasonName?: string;
 		reasonPlaceholder?: string;
 		reasonRequired?: boolean;
+		submitDisabled?: boolean;
+		submitIcon?: Snippet | undefined;
 		submitLabel: string;
 		title: string;
 		triggerAriaLabel?: string | undefined;
 		triggerClass?: string | undefined;
+		triggerDisabled?: boolean;
 		triggerIcon?: Snippet | undefined;
 		triggerSize?: ButtonSize | undefined;
 		triggerVariant?: ButtonVariant | undefined;
@@ -73,10 +76,13 @@
 		reasonName = "reason",
 		reasonPlaceholder,
 		reasonRequired = false,
+		submitDisabled = false,
+		submitIcon,
 		submitLabel,
 		title,
 		triggerAriaLabel,
 		triggerClass,
+		triggerDisabled = false,
 		triggerIcon,
 		triggerSize,
 		triggerVariant,
@@ -156,6 +162,7 @@
 						size={triggerSize}
 						class={triggerClass ?? "min-h-11"}
 						aria-label={triggerAriaLabel}
+						disabled={triggerDisabled}
 						{...props}
 					>
 						{@render triggerIcon?.()}
@@ -166,6 +173,7 @@
 						type="button"
 						class={triggerClass ?? defaultTriggerClass}
 						aria-label={triggerAriaLabel}
+						disabled={triggerDisabled}
 						{...props}
 					>
 						{@render triggerIcon?.()}
@@ -252,11 +260,13 @@
 					<Button
 						type="submit"
 						class={submitClass}
-						disabled={busy}
+						disabled={busy || submitDisabled}
 						aria-busy={busy}
 					>
 						{#if busy && pendingSpinner}
 							<Spinner data-icon="inline-start" aria-label={pendingSpinnerLabel} />
+						{:else if !busy}
+							{@render submitIcon?.()}
 						{/if}
 						{busy ? pendingLabel : submitLabel}
 					</Button>
@@ -272,12 +282,14 @@
 					<Button
 						type="button"
 						class={submitClass}
-						disabled={busy}
+						disabled={busy || submitDisabled}
 						aria-busy={busy}
 						onclick={confirmControlled}
 					>
 						{#if busy && pendingSpinner}
 							<Spinner data-icon="inline-start" aria-label={pendingSpinnerLabel} />
+						{:else if !busy}
+							{@render submitIcon?.()}
 						{/if}
 						{busy ? pendingLabel : submitLabel}
 					</Button>

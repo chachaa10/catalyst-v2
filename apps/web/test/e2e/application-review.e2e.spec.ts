@@ -228,7 +228,7 @@ test("representative reviews, bulk-decides and revokes stale file access", async
       .getByRole("button", { name: "Reject application", exact: true })
       .first()
       .click();
-    const rejectDialog = page.getByRole("dialog");
+    const rejectDialog = page.getByRole("alertdialog");
     await expect(
       rejectDialog.getByRole("heading", { name: "Reject this application?" })
     ).toBeVisible();

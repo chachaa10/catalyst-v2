@@ -14,9 +14,9 @@
 		actionFieldErrorsOf,
 		isActionRecord,
 	} from "#lib/action-payload.ts";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
 	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
-	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { formatStudentDateTime } from "#lib/features/student/format.ts";
@@ -48,8 +48,6 @@
 	const drafts = $derived(data.kind === "ready" ? data.drafts : []);
 	let discardOpen = $state(false);
 	let discardTarget = $state<StudentApplicationDraft | null>(null);
-	let discardBusy = $state(false);
-	let discardError = $state<string | null>(null);
 
 	const nowMs = Date.now();
 
@@ -117,7 +115,6 @@
 
 	const beginDiscard = (draft: StudentApplicationDraft) => {
 		discardTarget = draft;
-		discardError = null;
 		discardOpen = true;
 	};
 
@@ -126,8 +123,6 @@
 			return;
 		}
 
-		discardBusy = true;
-		discardError = null;
 		const formData = new FormData();
 		formData.set("postingId", discardTarget.postingSlug);
 
@@ -135,7 +130,11 @@
 			method: "POST",
 			body: formData,
 			headers: { "x-sveltekit-action": "true" }
-		});
+		}).catch(() => null);
+
+		if (response === null) {
+			throw new Error("Could not discard the draft. Try again.");
+		}
 
 		const rawPayload: unknown = await response.json().catch(() => null);
 		const payload = isActionRecord(rawPayload) ? rawPayload : undefined;
@@ -143,21 +142,18 @@
 		const failed = !response.ok || !actionDidSucceed(payload);
 
 		if (failed) {
-			discardBusy = false;
 			const fieldErrors = actionFieldErrorsOf(actionData);
-			discardError =
+			throw new Error(
 				actionErrorOf(actionData) ??
-				Object.values(fieldErrors)[0] ??
-				"Could not discard the draft. Try again.";
-
-			return;
+					Object.values(fieldErrors)[0] ??
+					"Could not discard the draft. Try again."
+			);
 		}
 
-		const {companyName} = discardTarget;
+		const { companyName } = discardTarget;
 		const role = discardTarget.postingTitle;
-		discardBusy = false;
-		discardOpen = false;
 		discardTarget = null;
+		discardOpen = false;
 		await invalidateAll();
 		actionToast({
 			text: `${companyName} — ${role}. The saved draft was removed.`,
@@ -408,24 +404,15 @@
 	{/if}
 </div>
 
-<AlertDialog.Root bind:open={discardOpen}>
-	<AlertDialog.Content class="max-w-md">
-		<AlertDialog.Header>
-			<AlertDialog.Title>Discard this draft?</AlertDialog.Title>
-			<AlertDialog.Description>
-				{#if discardTarget}
-					The saved step, message and document choices for {discardTarget.companyName} — {discardTarget.postingTitle} are removed. Uploaded files stay in your library.
-				{/if}
-			</AlertDialog.Description>
-		</AlertDialog.Header>
-		{#if discardError}
-			<p class="px-6 text-sm text-destructive" role="alert">{discardError}</p>
-		{/if}
-		<AlertDialog.Footer>
-			<AlertDialog.Cancel disabled={discardBusy}>Keep draft</AlertDialog.Cancel>
-			<AlertDialog.Action variant="destructive" disabled={discardBusy} aria-busy={discardBusy} onclick={confirmDiscard}>
-				{discardBusy ? "Discarding draft…" : "Discard draft"}
-			</AlertDialog.Action>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>
+<ConfirmDialog
+	bind:open={discardOpen}
+	cancelLabel="Keep draft"
+	description={discardTarget
+		? `The saved step, message and document choices for ${discardTarget.companyName} — ${discardTarget.postingTitle} are removed. Uploaded files stay in your library.`
+		: ""}
+	onConfirm={confirmDiscard}
+	pendingLabel="Discarding draft…"
+	submitLabel="Discard draft"
+	title="Discard this draft?"
+	variant="destructive"
+/>

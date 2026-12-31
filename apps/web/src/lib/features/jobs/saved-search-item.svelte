@@ -7,7 +7,7 @@
 		actionFieldErrorsOf,
 		isActionRecord,
 	} from "#lib/action-payload.ts";
-	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
 	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
@@ -37,7 +37,6 @@
 
 	let renamePending = $state(false);
 	let editPending = $state(false);
-	let deletePending = $state(false);
 
 	let renameError = $state("");
 	let editError = $state("");
@@ -267,73 +266,40 @@
 			</Dialog.Content>
 		</Dialog.Root>
 
-		<AlertDialog.Root bind:open={deleteOpen}>
-			<AlertDialog.Trigger>
-				{#snippet child({ props })}
-					<Button variant="destructive" size="sm" class="min-h-8" {...props}>
-						Delete
-					</Button>
-				{/snippet}
-			</AlertDialog.Trigger>
-			<AlertDialog.Content class="sm:max-w-md">
-				<AlertDialog.Header>
-					<AlertDialog.Title>Delete saved search</AlertDialog.Title>
-					<AlertDialog.Description>
-						Delete “{search.name}”? The stored filters are removed permanently. Current postings stay unchanged.
-					</AlertDialog.Description>
-				</AlertDialog.Header>
+		<ConfirmDialog
+			bind:open={deleteOpen}
+			action="?/deleteSavedSearch"
+			cancelLabel="Cancel"
+			description={`Delete “${search.name}”? The stored filters are removed permanently. Current postings stay unchanged.`}
+			error={deleteError || undefined}
+			fields={{ savedSearch: search.key }}
+			onResult={async ({ close, result, update }) => {
+				if (result.type === "failure") {
+					deleteError =
+						actionErrorOf(isActionRecord(result.data) ? result.data : undefined) ??
+						"Could not delete the saved search. Try again.";
 
-				<form
-					method="POST"
-					action="?/deleteSavedSearch"
-					novalidate
-					class="flex flex-col gap-3"
-					use:enhance={() => {
-						deletePending = true;
-						deleteError = "";
-						return async ({ result, update }) => {
-							if (result.type === "failure") {
-									deleteError =
-									actionErrorOf(isActionRecord(result.data) ? result.data : undefined) ?? "Could not delete the saved search. Try again.";
-								deletePending = false;
-								return;
-							}
+					return;
+				}
 
-							const outcome = await settle(() => update({ reset: false }));
-							deletePending = false;
+				const outcome = await settle(() => update({ reset: false }));
 
-							if (!outcome.ok) {
-								throw outcome.error;
-							}
+				if (!outcome.ok) {
+					throw outcome.error;
+				}
 
-							deleteOpen = false;
-						};
-					}}
-				>
-					<input type="hidden" name="savedSearch" value={search.key} />
-
-					{#if deleteError}
-						<p
-							class="rounded-lg border border-state-danger-ink/40 bg-state-danger-soft px-3 py-2 text-sm text-state-danger-ink"
-							role="alert"
-						>
-							{deleteError}
-						</p>
-					{/if}
-
-					<AlertDialog.Footer>
-						<AlertDialog.Cancel type="button">Cancel</AlertDialog.Cancel>
-						<Button
-							type="submit"
-							variant="destructive"
-							disabled={deletePending}
-							aria-busy={deletePending}
-						>
-							{deletePending ? "Deleting saved search…" : "Delete saved search"}
-						</Button>
-					</AlertDialog.Footer>
-				</form>
-			</AlertDialog.Content>
-		</AlertDialog.Root>
+				close();
+			}}
+			onSubmit={() => {
+				deleteError = "";
+			}}
+			pendingLabel="Deleting saved search…"
+			submitLabel="Delete saved search"
+			title="Delete saved search"
+			triggerClass="min-h-8"
+			triggerSize="sm"
+			triggerVariant="destructive"
+			variant="destructive"
+		/>
 	</div>
 </article>

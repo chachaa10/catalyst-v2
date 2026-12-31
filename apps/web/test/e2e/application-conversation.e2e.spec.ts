@@ -266,7 +266,7 @@ test("student and representative discuss an application and access ends after cl
       .getByRole("button", { name: "Reject application", exact: true })
       .first()
       .click();
-    const rejectDialog = page.getByRole("dialog");
+    const rejectDialog = page.getByRole("alertdialog");
     await rejectDialog
       .getByLabel("Rejection reason")
       .fill("We selected another applicant for this role.");

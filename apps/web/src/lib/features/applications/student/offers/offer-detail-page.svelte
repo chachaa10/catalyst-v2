@@ -18,18 +18,16 @@
 		actionFieldErrorOf,
 		isActionRecord,
 	} from "#lib/action-payload.ts";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
 	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
-	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
-	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Separator } from "#lib/components/ui/separator/index.js";
-	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import {
@@ -61,12 +59,10 @@
 	let acceptOpen = $state(false);
 	let acceptAck = $state(false);
 	let alternateAck = $state(false);
-	let acceptBusy = $state(false);
 	let acceptError = $state<string | null>(null);
 	let acceptFieldError = $state<string | null>(null);
 	let alternateFieldError = $state<string | null>(null);
 	let declineOpen = $state(false);
-	let declineBusy = $state(false);
 	let declineError = $state<string | null>(null);
 	let declineFieldError = $state<string | null>(null);
 	let extensionBusy = $state(false);
@@ -89,42 +85,36 @@
 		return () => clearInterval(timer);
 	});
 
-	const acceptHandler: SubmitFunction = () => {
-		acceptBusy = true;
-		acceptError = null;
-		acceptFieldError = null;
-		alternateFieldError = null;
+	const handleAcceptResult = async ({
+		close,
+		result,
+		update
+	}: {
+		close: () => void;
+		result: { data?: unknown; type: string };
+		update: (options?: { invalidateAll?: boolean; reset?: boolean }) => Promise<void>;
+	}) => {
+		if (result.type === "failure") {
+			const payload = isActionRecord(result.data) ? result.data : undefined;
 
-		return async ({ result, update }) => {
-			if (result.type === "failure") {
-				const payload = isActionRecord(result.data)
-					? result.data
-					: undefined;
+			acceptError =
+				actionErrorOf(payload) ??
+				"Could not accept the offer. Review the offer and try again.";
+			acceptFieldError = actionFieldErrorOf(payload, "acknowledged") ?? null;
+			alternateFieldError =
+				actionFieldErrorOf(payload, "alternateBranchAcknowledged") ?? null;
 
-				acceptBusy = false;
-				acceptError =
-					actionErrorOf(payload) ??
-					"Could not accept the offer. Review the offer and try again.";
-				acceptFieldError =
-					actionFieldErrorOf(payload, "acknowledged") ?? null;
-				alternateFieldError =
-					actionFieldErrorOf(payload, "alternateBranchAcknowledged") ??
-					null;
+			return;
+		}
 
-				return;
-			}
+		if (result.type === "error") {
+			acceptError = "Could not accept the offer. Try again.";
 
-			if (result.type === "error") {
-				acceptBusy = false;
-				acceptError = "Could not accept the offer. Try again.";
+			return;
+		}
 
-				return;
-			}
-
-			acceptBusy = false;
-			acceptOpen = false;
-			await update();
-		};
+		close();
+		await update();
 	};
 
 	const extensionHandler: SubmitFunction = () => {
@@ -162,39 +152,40 @@
 		};
 	};
 
-	const declineHandler: SubmitFunction = () => {
-		declineBusy = true;
-		declineError = null;
-		declineFieldError = null;
+	const handleDeclineResult = async ({
+		close,
+		result,
+		update
+	}: {
+		close: () => void;
+		result: { data?: unknown; type: string };
+		update: (options?: { invalidateAll?: boolean; reset?: boolean }) => Promise<void>;
+	}) => {
+		if (result.type === "failure") {
+			const payload = isActionRecord(result.data) ? result.data : undefined;
 
-		return async ({ result, update }) => {
-			if (result.type === "failure") {
-				const payload = isActionRecord(result.data)
-					? result.data
-					: undefined;
+			declineError =
+				actionErrorOf(payload) ??
+				"Could not decline the offer. Try again.";
+			declineFieldError = actionFieldErrorOf(payload, "reason") ?? null;
 
-				declineBusy = false;
-				declineError =
-					actionErrorOf(payload) ??
-					"Could not decline the offer. Try again.";
-				declineFieldError = actionFieldErrorOf(payload, "reason") ?? null;
+			return;
+		}
 
-				return;
-			}
+		if (result.type === "error") {
+			declineError = "Could not decline the offer. Try again.";
 
-			if (result.type === "error") {
-				declineBusy = false;
-				declineError = "Could not decline the offer. Try again.";
+			return;
+		}
 
-				return;
-			}
-
-			declineBusy = false;
-			declineOpen = false;
-			await update();
-		};
+		close();
+		await update();
 	};
 </script>
+
+{#snippet acceptSubmitIcon()}
+	<HugeiconsIcon icon={Tick02Icon} data-icon="inline-start" aria-hidden="true" />
+{/snippet}
 
 {#if data.kind === "error"}
 	<FeedbackState
@@ -534,190 +525,167 @@
 				{/if}
 
 				<div class="mt-4 flex flex-wrap items-center gap-2">
-					<Dialog.Root bind:open={acceptOpen}>
-						<Dialog.Trigger>
-							{#snippet child({ props })}
-								<Button {...props} type="button" class="min-h-9" disabled={!open || !preview.canAccept}>
-									Accept offer
-								</Button>
-							{/snippet}
-						</Dialog.Trigger>
-						<Dialog.Content class="max-h-[85dvh] max-w-lg overflow-y-auto">
-							<Dialog.Header>
-								<Dialog.Title>Accept offer from {offer.companyName}?</Dialog.Title>
-								<Dialog.Description>
-									Accepting confirms one placement for {offer.role} at {offer.offeredLocation}. The school rechecks eligibility, company status and the single-placement rule.
-								</Dialog.Description>
-							</Dialog.Header>
-							<form method="POST" action="?/acceptOffer" novalidate class="mt-4 flex flex-col gap-4" use:enhance={acceptHandler}>
-								{#if acceptError}
-									<Alert.Root variant="destructive">
-										<HugeiconsIcon icon={AlertCircleIcon} aria-hidden="true" />
-										<Alert.Title>We could not accept the offer</Alert.Title>
-										<Alert.Description>{acceptError}</Alert.Description>
-									</Alert.Root>
+					<ConfirmDialog
+						bind:open={acceptOpen}
+						action="?/acceptOffer"
+						cancelLabel="Cancel"
+						description={`Accepting confirms one placement for ${offer.role} at ${offer.offeredLocation}. The school rechecks eligibility, company status and the single-placement rule.`}
+						fields={{ acknowledged: acceptAck ? "true" : "false", alternateBranchAcknowledged: alternateAck ? "true" : "false" }}
+						onResult={handleAcceptResult}
+						onSubmit={() => {
+							acceptError = null;
+							acceptFieldError = null;
+							alternateFieldError = null;
+						}}
+						pendingLabel="Accepting offer…"
+						pendingSpinner
+						submitDisabled={preview.requiresAlternateBranchConsent && !alternateAck}
+						submitIcon={acceptSubmitIcon}
+						submitLabel="Accept offer"
+						title={`Accept offer from ${offer.companyName}?`}
+						triggerClass="min-h-9"
+						triggerDisabled={!open || !preview.canAccept}
+						triggerVariant="default"
+					>
+							{#if acceptError}
+								<Alert.Root variant="destructive">
+									<HugeiconsIcon icon={AlertCircleIcon} aria-hidden="true" />
+									<Alert.Title>We could not accept the offer</Alert.Title>
+									<Alert.Description>{acceptError}</Alert.Description>
+								</Alert.Root>
+							{/if}
+
+							<div class="rounded-lg border border-border bg-background p-3 text-sm">
+								<p class="font-medium text-foreground">Affected records with this acceptance</p>
+								<dl class="mt-2 grid grid-cols-1 gap-2 text-sm">
+									<div>
+										<dt class="text-xs text-muted-foreground">
+											Competing ongoing applications ({preview.competingApplications.length})
+										</dt>
+										<dd class="mt-0.5 text-foreground">
+											{#if preview.competingApplications.length === 0}
+												None
+											{:else}
+												<ul class="flex flex-col gap-0.5">
+													{#each preview.competingApplications as item (item.slug)}
+														<li>{item.role} at {item.companyName} ({item.status.replaceAll("_", " ")}){#each item.interviews as date (date)}<span class="block">Interview cancelled on acceptance · {formatPhilippineDateTime(date)}</span>{/each}</li>
+													{/each}
+												</ul>
+											{/if}
+										</dd>
+									</div>
+									<div>
+										<dt class="text-xs text-muted-foreground">
+											Pending offers on those applications ({preview.competingOffers.length})
+										</dt>
+										<dd class="mt-0.5 text-foreground">
+											{#if preview.competingOffers.length === 0}
+												None
+											{:else}
+												<ul class="flex flex-col gap-0.5">
+													{#each preview.competingOffers as item (item.slug)}
+														<li>{item.role} at {item.companyName} · due {formatPhilippineDateTime(item.responseDeadline)}</li>
+													{/each}
+												</ul>
+											{/if}
+										</dd>
+									</div>
+									<div>
+										<dt class="text-xs text-muted-foreground">
+											Outstanding external requests ({preview.outstandingExternalRequests.length})
+										</dt>
+										<dd class="mt-0.5 text-foreground">
+											{#if preview.outstandingExternalRequests.length === 0}
+												None
+											{:else}
+												<ul class="flex flex-col gap-0.5">
+													{#each preview.outstandingExternalRequests as item (item.slug)}
+														<li>{item.role} at {item.companyName} ({item.status.replaceAll("_", " ")})</li>
+													{/each}
+												</ul>
+											{/if}
+										</dd>
+									</div>
+								</dl>
+							</div>
+
+							<Field.Field data-invalid={acceptFieldError !== null}>
+								<Field.Field orientation="horizontal" class="items-start">
+									<Checkbox
+										id={acceptAckId}
+										bind:checked={acceptAck}
+										aria-invalid={acceptFieldError !== null}
+									/>
+									<Field.FieldLabel for={acceptAckId} class="font-normal">
+										I understand that accepting this offer creates one placement and closes my competing applications, cancels their upcoming interviews, withdraws their pending offers and closes my outstanding external requests.
+									</Field.FieldLabel>
+								</Field.Field>
+								{#if acceptFieldError}
+									<Field.FieldError>{acceptFieldError}</Field.FieldError>
 								{/if}
+							</Field.Field>
 
-								<div class="rounded-lg border border-border bg-background p-3 text-sm">
-									<p class="font-medium text-foreground">Affected records with this acceptance</p>
-									<dl class="mt-2 grid grid-cols-1 gap-2 text-sm">
-										<div>
-											<dt class="text-xs text-muted-foreground">
-												Competing ongoing applications ({preview.competingApplications.length})
-											</dt>
-											<dd class="mt-0.5 text-foreground">
-												{#if preview.competingApplications.length === 0}
-													None
-												{:else}
-													<ul class="flex flex-col gap-0.5">
-														{#each preview.competingApplications as item (item.slug)}
-															<li>{item.role} at {item.companyName} ({item.status.replaceAll("_", " ")}){#each item.interviews as date (date)}<span class="block">Interview cancelled on acceptance · {formatPhilippineDateTime(date)}</span>{/each}</li>
-														{/each}
-													</ul>
-												{/if}
-											</dd>
-										</div>
-										<div>
-											<dt class="text-xs text-muted-foreground">
-												Pending offers on those applications ({preview.competingOffers.length})
-											</dt>
-											<dd class="mt-0.5 text-foreground">
-												{#if preview.competingOffers.length === 0}
-													None
-												{:else}
-													<ul class="flex flex-col gap-0.5">
-														{#each preview.competingOffers as item (item.slug)}
-															<li>{item.role} at {item.companyName} · due {formatPhilippineDateTime(item.responseDeadline)}</li>
-														{/each}
-													</ul>
-												{/if}
-											</dd>
-										</div>
-										<div>
-											<dt class="text-xs text-muted-foreground">
-												Outstanding external requests ({preview.outstandingExternalRequests.length})
-											</dt>
-											<dd class="mt-0.5 text-foreground">
-												{#if preview.outstandingExternalRequests.length === 0}
-													None
-												{:else}
-													<ul class="flex flex-col gap-0.5">
-														{#each preview.outstandingExternalRequests as item (item.slug)}
-															<li>{item.role} at {item.companyName} ({item.status.replaceAll("_", " ")})</li>
-														{/each}
-													</ul>
-												{/if}
-											</dd>
-										</div>
-									</dl>
-								</div>
-
-								<Field.Field data-invalid={acceptFieldError !== null}>
+							{#if preview.requiresAlternateBranchConsent}
+								<Field.Field data-invalid={alternateFieldError !== null}>
 									<Field.Field orientation="horizontal" class="items-start">
 										<Checkbox
-											id={acceptAckId}
-											bind:checked={acceptAck}
-											aria-invalid={acceptFieldError !== null}
+											id={alternateAckId}
+											bind:checked={alternateAck}
+											aria-invalid={alternateFieldError !== null}
 										/>
-										<Field.FieldLabel for={acceptAckId} class="font-normal">
-											I understand that accepting this offer creates one placement and closes my competing applications, cancels their upcoming interviews, withdraws their pending offers and closes my outstanding external requests.
+										<Field.FieldLabel for={alternateAckId} class="font-normal">
+											{preview.alternateBranchConsentText ?? `I consent to the alternate location ${preview.offeredLocation} instead of my applied location ${preview.appliedLocation}.`}
 										</Field.FieldLabel>
 									</Field.Field>
-									{#if acceptFieldError}
-										<Field.FieldError>{acceptFieldError}</Field.FieldError>
+									{#if alternateFieldError}
+										<Field.FieldError>{alternateFieldError}</Field.FieldError>
 									{/if}
 								</Field.Field>
+							{/if}
 
-								{#if preview.requiresAlternateBranchConsent}
-									<Field.Field data-invalid={alternateFieldError !== null}>
-										<Field.Field orientation="horizontal" class="items-start">
-											<Checkbox
-												id={alternateAckId}
-												bind:checked={alternateAck}
-												aria-invalid={alternateFieldError !== null}
-											/>
-											<Field.FieldLabel for={alternateAckId} class="font-normal">
-												{preview.alternateBranchConsentText ?? `I consent to the alternate location ${preview.offeredLocation} instead of my applied location ${preview.appliedLocation}.`}
-											</Field.FieldLabel>
-										</Field.Field>
-										{#if alternateFieldError}
-											<Field.FieldError>{alternateFieldError}</Field.FieldError>
-										{/if}
-									</Field.Field>
+					</ConfirmDialog>
+
+					<ConfirmDialog
+						bind:open={declineOpen}
+						action="?/declineOffer"
+						cancelLabel="Keep offer"
+						description={`This declines the offer from ${offer.companyName} for ${offer.role}. The offer is released and your application stays available for a later offer.`}
+						onResult={handleDeclineResult}
+						onSubmit={() => {
+							declineError = null;
+							declineFieldError = null;
+						}}
+						pendingLabel="Declining offer…"
+						pendingSpinner
+						submitLabel="Decline offer"
+						title="Decline this offer?"
+						triggerClass="min-h-9"
+						triggerDisabled={!open}
+						triggerVariant="destructive"
+						variant="destructive"
+					>
+							{#if declineError}
+								<Alert.Root variant="destructive">
+									<HugeiconsIcon icon={AlertCircleIcon} aria-hidden="true" />
+									<Alert.Title>We could not decline the offer</Alert.Title>
+									<Alert.Description>{declineError}</Alert.Description>
+								</Alert.Root>
+							{/if}
+							<Field.Field data-invalid={declineFieldError !== null}>
+								<Field.FieldLabel for={declineReasonId}>Reason for declining (optional)</Field.FieldLabel>
+								<Textarea
+									id={declineReasonId}
+									name="reason"
+									rows={3}
+									maxlength={500}
+									aria-invalid={declineFieldError !== null}
+									placeholder="Share why you are declining this offer."
+								/>
+								{#if declineFieldError}
+									<Field.FieldError>{declineFieldError}</Field.FieldError>
 								{/if}
-
-								<input type="hidden" name="acknowledged" value={acceptAck ? "true" : "false"} />
-								<input type="hidden" name="alternateBranchAcknowledged" value={alternateAck ? "true" : "false"} />
-								<div class="flex flex-wrap justify-end gap-2">
-									<Dialog.Close>
-										{#snippet child({ props })}
-											<Button {...props} type="button" variant="outline" disabled={acceptBusy}>
-												Cancel
-											</Button>
-										{/snippet}
-									</Dialog.Close>
-									<Button type="submit" disabled={acceptBusy || (preview.requiresAlternateBranchConsent && !alternateAck)} aria-busy={acceptBusy}>
-										{#if acceptBusy}
-											<Spinner data-icon="inline-start" />
-										{:else}
-											<HugeiconsIcon icon={Tick02Icon} data-icon="inline-start" aria-hidden="true" />
-										{/if}
-										{acceptBusy ? "Accepting offer…" : "Accept offer"}
-									</Button>
-								</div>
-							</form>
-						</Dialog.Content>
-					</Dialog.Root>
-
-					<AlertDialog.Root bind:open={declineOpen}>
-						<AlertDialog.Trigger>
-							{#snippet child({ props })}
-								<Button {...props} type="button" variant="destructive" class="min-h-9" disabled={!open}>
-									Decline offer
-								</Button>
-							{/snippet}
-						</AlertDialog.Trigger>
-						<AlertDialog.Content class="max-w-md">
-							<AlertDialog.Header>
-								<AlertDialog.Title>Decline this offer?</AlertDialog.Title>
-								<AlertDialog.Description>
-									This declines the offer from {offer.companyName} for {offer.role}. The offer is released and your application stays available for a later offer.
-								</AlertDialog.Description>
-							</AlertDialog.Header>
-							<form method="POST" action="?/declineOffer" novalidate class="mt-4 flex flex-col gap-4" use:enhance={declineHandler}>
-								{#if declineError}
-									<Alert.Root variant="destructive">
-										<HugeiconsIcon icon={AlertCircleIcon} aria-hidden="true" />
-										<Alert.Title>We could not decline the offer</Alert.Title>
-										<Alert.Description>{declineError}</Alert.Description>
-									</Alert.Root>
-								{/if}
-								<Field.Field data-invalid={declineFieldError !== null}>
-									<Field.FieldLabel for={declineReasonId}>Reason for declining (optional)</Field.FieldLabel>
-									<Textarea
-										id={declineReasonId}
-										name="reason"
-										rows={3}
-										maxlength={500}
-										aria-invalid={declineFieldError !== null}
-										placeholder="Share why you are declining this offer."
-									/>
-									{#if declineFieldError}
-										<Field.FieldError>{declineFieldError}</Field.FieldError>
-									{/if}
-								</Field.Field>
-								<div class="flex flex-wrap justify-end gap-2">
-									<AlertDialog.Cancel type="button" variant="outline" disabled={declineBusy}>Keep offer</AlertDialog.Cancel>
-									<Button type="submit" variant="destructive" disabled={declineBusy} aria-busy={declineBusy}>
-										{#if declineBusy}
-											<Spinner data-icon="inline-start" />
-										{/if}
-										{declineBusy ? "Declining offer…" : "Decline offer"}
-									</Button>
-								</div>
-							</form>
-						</AlertDialog.Content>
-					</AlertDialog.Root>
+							</Field.Field>
+					</ConfirmDialog>
 
 					<Button href={`/student/applications/${offer.applicationId}`} variant="outline" class="min-h-9">
 						View application

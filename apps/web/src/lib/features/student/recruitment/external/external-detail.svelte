@@ -1,9 +1,7 @@
 <script lang="ts">
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { resolve } from "$app/paths";
-	import { enhance } from "$app/forms";
 	import { page } from "$app/state";
-	import type { SubmitFunction } from "$app/forms";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import File02Icon from "@hugeicons/core-free-icons/File02Icon";
@@ -17,10 +15,10 @@
 		actionFieldErrorsOf,
 		isActionRecord,
 	} from "#lib/action-payload.ts";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
 	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
-	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import {
 		Card,
@@ -144,68 +142,69 @@
 		return "border-border text-muted-foreground";
 	};
 
-	const withdrawEnhance: SubmitFunction = () => {
-		pendingAction = "withdraw";
-		withdrawError = "";
+	const handleWithdrawResult = async ({
+		close,
+		result,
+		update
+	}: {
+		close: () => void;
+		result: { data?: unknown; type: string };
+		update: (options?: { invalidateAll?: boolean; reset?: boolean }) => Promise<void>;
+	}) => {
+		if (result.type === "failure") {
+			const payload = isActionRecord(result.data) ? result.data : undefined;
 
-		return async ({ result, update }) => {
-			if (result.type === "failure") {
-				const payload = isActionRecord(result.data)
-					? result.data
-					: undefined;
-
-				withdrawError =
-					actionErrorOf(payload) ??
-					"Could not withdraw the request. Try again.";
-				pendingAction = "";
-
-				return;
-			}
-
-			if (result.type === "error") {
-				withdrawError = "Could not withdraw the request. Try again.";
-				pendingAction = "";
-
-				return;
-			}
-
+			withdrawError =
+				actionErrorOf(payload) ??
+				"Could not withdraw the request. Try again.";
 			pendingAction = "";
-			withdrawOpen = false;
-			await update();
-		};
+
+			return;
+		}
+
+		if (result.type === "error") {
+			withdrawError = "Could not withdraw the request. Try again.";
+			pendingAction = "";
+
+			return;
+		}
+
+		pendingAction = "";
+		close();
+		await update();
 	};
 
-	const confirmEnhance: SubmitFunction = () => {
-		pendingAction = "confirm";
-		confirmError = "";
-		fieldErrors = {};
+	const handleConfirmResult = async ({
+		close,
+		result,
+		update
+	}: {
+		close: () => void;
+		result: { data?: unknown; type: string };
+		update: (options?: { invalidateAll?: boolean; reset?: boolean }) => Promise<void>;
+	}) => {
+		if (result.type === "failure") {
+			const payload = isActionRecord(result.data) ? result.data : undefined;
 
-		return async ({ result, update }) => {
-			if (result.type === "failure") {
-				const payload = isActionRecord(result.data)
-					? result.data
-					: undefined;
-
-				confirmError =
-					actionErrorOf(payload) ??
-					"Could not confirm the placement. Try again.";
-				fieldErrors = actionFieldErrorsOf(payload);
-				pendingAction = "";
-
-				return;
-			}
-
-			if (result.type === "error") {
-				confirmError = "Could not confirm the placement. Try again.";
-				pendingAction = "";
-
-				return;
-			}
-
+			confirmError =
+				actionErrorOf(payload) ??
+				"Could not confirm the placement. Try again.";
+			fieldErrors = actionFieldErrorsOf(payload);
 			pendingAction = "";
-			confirmOpen = false;
-			await update();
-		};
+
+			return;
+		}
+
+		if (result.type === "error") {
+			confirmError = "Could not confirm the placement. Try again.";
+			pendingAction = "";
+
+			return;
+		}
+
+		pendingAction = "";
+		close();
+		await update();
 	};
 </script>
 
@@ -676,102 +675,64 @@
 						{/if}
 					</div>
 
-					<AlertDialog.Root bind:open={confirmOpen}>
-						<div class="flex flex-col gap-4 rounded-xl border border-border p-4">
-							<Field.Field
-								orientation="horizontal"
-								data-invalid={fieldErrors["acknowledged"] ? "true" : undefined}
+					<div class="flex flex-col gap-4 rounded-xl border border-border p-4">
+						<Field.Field
+							orientation="horizontal"
+							data-invalid={fieldErrors["acknowledged"] ? "true" : undefined}
+						>
+							<Checkbox.Root
+								id="external-confirm-acknowledgment"
+								bind:checked={acknowledged}
+								aria-invalid={fieldErrors["acknowledged"] ? "true" : undefined}
+							/>
+							<Field.FieldLabel for="external-confirm-acknowledgment" class="font-normal">
+								I acknowledge the approved terms and that confirming closes the
+								competing applications, pending offers and other external requests
+								listed above.
+							</Field.FieldLabel>
+						</Field.Field>
+						{#if fieldErrors["acknowledged"]}
+							<Field.FieldError>{fieldErrors["acknowledged"]}</Field.FieldError>
+						{/if}
+						<div class="flex flex-wrap items-center justify-between gap-3">
+							<p class="max-w-xl text-xs text-muted-foreground">
+								The school rechecks verification, eligibility, approvals and your
+								placement record at confirmation. Deployment clearance stays separate.
+							</p>
+							<Button
+								type="button"
+								disabled={pendingAction !== "" || !acknowledged}
+								onclick={() => (confirmOpen = true)}
 							>
-								<Checkbox.Root
-									id="external-confirm-acknowledgment"
-									bind:checked={acknowledged}
-									aria-invalid={fieldErrors["acknowledged"] ? "true" : undefined}
-								/>
-								<Field.FieldLabel for="external-confirm-acknowledgment" class="font-normal">
-									I acknowledge the approved terms and that confirming closes the
-									competing applications, pending offers and other external requests
-									listed above.
-								</Field.FieldLabel>
-							</Field.Field>
-							{#if fieldErrors["acknowledged"]}
-								<Field.FieldError>{fieldErrors["acknowledged"]}</Field.FieldError>
-							{/if}
-							<div class="flex flex-wrap items-center justify-between gap-3">
-								<p class="max-w-xl text-xs text-muted-foreground">
-									The school rechecks verification, eligibility, approvals and your
-									placement record at confirmation. Deployment clearance stays separate.
-								</p>
-								<AlertDialog.Trigger>
-									{#snippet child({ props })}
-										<Button
-											{...props}
-											type="button"
-											disabled={pendingAction !== "" || !acknowledged}
-										>
-											Acknowledge and confirm placement
-										</Button>
-									{/snippet}
-								</AlertDialog.Trigger>
-							</div>
+								Acknowledge and confirm placement
+							</Button>
 						</div>
-						<AlertDialog.Content class="sm:max-w-md">
-							<AlertDialog.Header>
-								<AlertDialog.Title>Confirm external placement?</AlertDialog.Title>
-								<AlertDialog.Description>
-									Creates one placement at {request.companyName} for
-									{request.positionTitle}. It closes {request.competingApplications.length}
-									{request.competingApplications.length === 1
-										? "competing application"
-										: "competing applications"}, withdraws
-									{request.pendingOffers.length}
-									{request.pendingOffers.length === 1 ? "pending offer" : "pending offers"}
-									and closes {request.otherRequests.length} other
-									{request.otherRequests.length === 1
-										? "external request"
-										: "external requests"}. Deployment clearance stays separate.
-								</AlertDialog.Description>
-							</AlertDialog.Header>
-							{#if confirmError}
-								<Alert.Root variant="destructive">
-									<Alert.Title>Could not confirm the placement</Alert.Title>
-									<Alert.Description>{confirmError}</Alert.Description>
-								</Alert.Root>
-							{/if}
-							<form
-								method="POST"
-								action="?/confirm"
-								novalidate
-								class="mt-4 flex flex-col gap-4"
-								use:enhance={confirmEnhance}
-							>
-								<input type="hidden" name="requestId" value={request.slug} />
-								<input
-									type="hidden"
-									name="acknowledged"
-									value={acknowledged ? "true" : ""}
-								/>
-								<div class="flex flex-wrap justify-end gap-2">
-									<AlertDialog.Cancel
-										type="button"
-										variant="outline"
-										disabled={pendingAction === "confirm"}
-									>
-										Cancel
-									</AlertDialog.Cancel>
-									<Button
-										type="submit"
-										variant="destructive"
-										disabled={pendingAction !== "" || !acknowledged}
-										aria-busy={pendingAction === "confirm"}
-									>
-										{pendingAction === "confirm"
-											? "Confirming placement…"
-											: "Confirm placement"}
-									</Button>
-								</div>
-							</form>
-						</AlertDialog.Content>
-					</AlertDialog.Root>
+					</div>
+					<ConfirmDialog
+						bind:open={confirmOpen}
+						action="?/confirm"
+						cancelLabel="Cancel"
+						description={`Creates one placement at ${request.companyName} for ${request.positionTitle}. It closes ${request.competingApplications.length} ${request.competingApplications.length === 1 ? "competing application" : "competing applications"}, withdraws ${request.pendingOffers.length} ${request.pendingOffers.length === 1 ? "pending offer" : "pending offers"} and closes ${request.otherRequests.length} other ${request.otherRequests.length === 1 ? "external request" : "external requests"}. Deployment clearance stays separate.`}
+						fields={{ requestId: request.slug, acknowledged: acknowledged ? "true" : "" }}
+						onResult={handleConfirmResult}
+						onSubmit={() => {
+							pendingAction = "confirm";
+							confirmError = "";
+							fieldErrors = {};
+						}}
+						pendingLabel="Confirming placement…"
+						submitDisabled={!acknowledged}
+						submitLabel="Confirm placement"
+						title="Confirm external placement?"
+						variant="destructive"
+					>
+						{#if confirmError}
+							<Alert.Root variant="destructive">
+								<Alert.Title>Could not confirm the placement</Alert.Title>
+								<Alert.Description>{confirmError}</Alert.Description>
+							</Alert.Root>
+						{/if}
+					</ConfirmDialog>
 				</CardContent>
 			</Card>
 		{/if}
@@ -1124,77 +1085,54 @@
 		</div>
 
 		{#if canWithdraw}
-			<AlertDialog.Root bind:open={withdrawOpen}>
-				<Card>
-					<CardContent class="flex flex-wrap items-center justify-between gap-3 py-4">
-						<div>
-							<h2 class="text-sm font-semibold">Withdraw before confirmation</h2>
-							<p class="mt-0.5 text-sm text-muted-foreground">
-								Withdrawing closes this request before confirmation and cannot be
-								reopened. The history and evidence stay on file.
-							</p>
-						</div>
-						<AlertDialog.Trigger>
-							{#snippet child({ props })}
-								<Button variant="destructive" {...props}>Withdraw request</Button>
-							{/snippet}
-						</AlertDialog.Trigger>
-					</CardContent>
-				</Card>
-				<AlertDialog.Content class="sm:max-w-md">
-					<AlertDialog.Header>
-						<AlertDialog.Title>Withdraw request</AlertDialog.Title>
-						<AlertDialog.Description>
-							Withdraws the registration for {request.companyName}
-							({request.positionTitle}). The request closes before confirmation and
-							cannot be reopened. Its history and evidence stay on file.
-						</AlertDialog.Description>
-					</AlertDialog.Header>
-					<form
-						method="POST"
-						action="?/withdraw"
-						novalidate
-						class="flex flex-col gap-4"
-						use:enhance={withdrawEnhance}
-					>
-						<input type="hidden" name="requestId" value={request.slug} />
-						{#if withdrawError}
-							<Alert.Root variant="destructive">
-								<Alert.Title>Could not withdraw the request</Alert.Title>
-								<Alert.Description>{withdrawError}</Alert.Description>
-							</Alert.Root>
-						{/if}
-						<Field.Field>
-							<Field.FieldLabel for="external-withdraw-reason">Reason (optional)</Field.FieldLabel>
-							<Textarea
-								id="external-withdraw-reason"
-								name="reason"
-								bind:value={reason}
-								rows={3}
-								maxlength={500}
-								placeholder="Tell the school why you are withdrawing, if you wish."
-							/>
-						</Field.Field>
-						<div class="flex flex-wrap justify-end gap-2">
-							<AlertDialog.Cancel
-								type="button"
-								variant="outline"
-								disabled={pendingAction === "withdraw"}
-							>
-								Cancel
-							</AlertDialog.Cancel>
-							<Button
-								type="submit"
-								variant="destructive"
-								disabled={pendingAction === "withdraw"}
-								aria-busy={pendingAction === "withdraw"}
-							>
-								{pendingAction === "withdraw" ? "Withdrawing request…" : "Withdraw request"}
-							</Button>
-						</div>
-					</form>
-				</AlertDialog.Content>
-			</AlertDialog.Root>
+			<Card>
+				<CardContent class="flex flex-wrap items-center justify-between gap-3 py-4">
+					<div>
+						<h2 class="text-sm font-semibold">Withdraw before confirmation</h2>
+						<p class="mt-0.5 text-sm text-muted-foreground">
+							Withdrawing closes this request before confirmation and cannot be
+							reopened. The history and evidence stay on file.
+						</p>
+					</div>
+					<Button variant="destructive" onclick={() => (withdrawOpen = true)}>
+						Withdraw request
+					</Button>
+				</CardContent>
+			</Card>
+			<ConfirmDialog
+				bind:open={withdrawOpen}
+				action="?/withdraw"
+				cancelLabel="Cancel"
+				description={`Withdraws the registration for ${request.companyName} (${request.positionTitle}). The request closes before confirmation and cannot be reopened. Its history and evidence stay on file.`}
+				fields={{ requestId: request.slug }}
+				onResult={handleWithdrawResult}
+				onSubmit={() => {
+					pendingAction = "withdraw";
+					withdrawError = "";
+				}}
+				pendingLabel="Withdrawing request…"
+				submitLabel="Withdraw request"
+				title="Withdraw request"
+				variant="destructive"
+			>
+				{#if withdrawError}
+					<Alert.Root variant="destructive">
+						<Alert.Title>Could not withdraw the request</Alert.Title>
+						<Alert.Description>{withdrawError}</Alert.Description>
+					</Alert.Root>
+				{/if}
+				<Field.Field>
+					<Field.FieldLabel for="external-withdraw-reason">Reason (optional)</Field.FieldLabel>
+					<Textarea
+						id="external-withdraw-reason"
+						name="reason"
+						bind:value={reason}
+						rows={3}
+						maxlength={500}
+						placeholder="Tell the school why you are withdrawing, if you wish."
+					/>
+				</Field.Field>
+			</ConfirmDialog>
 		{/if}
 
 		<Card>

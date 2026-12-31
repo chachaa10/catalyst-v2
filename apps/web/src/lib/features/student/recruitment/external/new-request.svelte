@@ -2,7 +2,7 @@
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { resolve } from "$app/paths";
 	import { enhance } from "$app/forms";
-	import type { ActionResult, SubmitFunction } from "$app/forms";
+	import type { SubmitFunction } from "$app/forms";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import MapPinIcon from "@hugeicons/core-free-icons/MapPinIcon";
@@ -17,10 +17,10 @@
 		duplicateMatchesOf,
 		isActionRecord,
 	} from "#lib/action-payload.ts";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
 	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
-	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Checkbox from "#lib/components/ui/checkbox/index.js";
@@ -584,7 +584,12 @@
 	});
 
 	const applySubmitResult = async (
-		result: ActionResult,
+		result: {
+			data?: unknown;
+			location?: string;
+			status?: number;
+			type: "success" | "failure" | "redirect" | "error";
+		},
 		update: () => Promise<void>,
 		kind: "step" | "documents" | "submit" | "discard",
 		clearOnSuccess: boolean
@@ -717,69 +722,39 @@
 			Back to registrations
 		</Button>
 		{#if data.kind === "ready"}
-			<AlertDialog.Root bind:open={discardOpen}>
-				<AlertDialog.Trigger>
-					{#snippet child({ props })}
-						<Button type="button" variant="outline" {...props}>Discard draft</Button>
-					{/snippet}
-				</AlertDialog.Trigger>
-				<AlertDialog.Content class="sm:max-w-md">
-					<AlertDialog.Header>
-						<AlertDialog.Title>Discard draft request</AlertDialog.Title>
-						<AlertDialog.Description>
-							{#if requestSlug !== null}
-								This removes the draft request for
-								{selectedCompanyName || "this company"} and clears the local draft on
-								this device. The company and proof are removed from the active draft.
-								This cannot be undone.
-							{:else}
-								This clears the private local draft saved in this browser. Nothing has
-								been sent to the school yet.
-							{/if}
-						</AlertDialog.Description>
-					</AlertDialog.Header>
-					{#if requestSlug !== null}
-						<form
-							method="POST"
-							action="?/discard"
-							novalidate
-							class="flex flex-col gap-4"
-							use:enhance={enhanceFor("discard", true)}
-						>
-							<input type="hidden" name="requestId" value={requestSlug} />
-							{#if discardError}
-								<Alert.Root variant="destructive">
-									<Alert.Description>{discardError}</Alert.Description>
-								</Alert.Root>
-							{/if}
-							<div class="flex flex-wrap justify-end gap-2">
-								<AlertDialog.Cancel
-									type="button"
-									variant="outline"
-									disabled={pending === "discard"}
-								>
-									Cancel
-								</AlertDialog.Cancel>
-								<Button
-									type="submit"
-									variant="destructive"
-									disabled={pending === "discard"}
-									aria-busy={pending === "discard"}
-								>
-									{pending === "discard" ? "Discarding draft…" : "Discard draft"}
-								</Button>
-							</div>
-						</form>
-					{:else}
-						<div class="flex flex-wrap justify-end gap-2">
-							<AlertDialog.Cancel type="button" variant="outline">Cancel</AlertDialog.Cancel>
-							<Button type="button" variant="destructive" onclick={discardLocal}>
-								Discard local draft
-							</Button>
-						</div>
-					{/if}
-				</AlertDialog.Content>
-			</AlertDialog.Root>
+			<Button type="button" variant="outline" onclick={() => (discardOpen = true)}>
+				Discard draft
+			</Button>
+			<ConfirmDialog
+				bind:open={discardOpen}
+				action={requestSlug !== null ? "?/discard" : undefined}
+				cancelLabel="Cancel"
+				description={requestSlug !== null
+					? `This removes the draft request for ${selectedCompanyName || "this company"} and clears the local draft on this device. The company and proof are removed from the active draft. This cannot be undone.`
+					: "This clears the private local draft saved in this browser. Nothing has been sent to the school yet."}
+				error={discardError || undefined}
+				fields={requestSlug !== null ? { requestId: requestSlug } : {}}
+				onConfirm={requestSlug === null ? discardLocal : undefined}
+				onResult={async ({ close, result, update }) => {
+					await applySubmitResult(result, update, "discard", true);
+
+					if (result.type === "failure" || result.type === "error") {
+						return;
+					}
+
+					close();
+				}}
+				onSubmit={() => {
+					pending = "discard";
+					error = "";
+					fieldErrors = {};
+					discardError = "";
+				}}
+				pendingLabel="Discarding draft…"
+				submitLabel={requestSlug !== null ? "Discard draft" : "Discard local draft"}
+				title="Discard draft request"
+				variant="destructive"
+			/>
 		{/if}
 	</PageHeader>
 

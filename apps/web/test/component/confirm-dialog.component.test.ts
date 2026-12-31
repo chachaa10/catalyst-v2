@@ -292,6 +292,27 @@ describe("ConfirmDialog extensions", () => {
     expect([harness.rootProps?.open]).toStrictEqual([true]);
   });
 
+  it("disables the trigger when triggerDisabled is true", () => {
+    render(ConfirmDialog, { props: { ...props, triggerDisabled: true } });
+
+    const trigger = screen.getByRole<HTMLButtonElement>("button", {
+      name: props.label,
+    });
+
+    expect(trigger.disabled).toBeTruthy();
+  });
+
+  it("disables the submit button when submitDisabled is true", async () => {
+    render(ConfirmDialog, { props: { ...props, submitDisabled: true } });
+    await fireEvent.click(screen.getByRole("button", { name: props.label }));
+
+    const submit = screen.getByRole<HTMLButtonElement>("button", {
+      name: props.submitLabel,
+    });
+
+    expect(submit.disabled).toBeTruthy();
+  });
+
   it("lets onResult close the dialog on success", async () => {
     const onResult = vi.fn<(context: { close: () => void }) => void>(
       (context) => {

@@ -205,7 +205,7 @@ for (const source of ["external", "internal"]) {
         await page
           .getByRole("button", { name: "Accept offer", exact: true })
           .click();
-        const dialog = page.getByRole("dialog");
+        const dialog = page.getByRole("alertdialog");
         await expect(dialog.getByText(/External designer/u)).toBeVisible();
         await dialog
           .getByText(/I understand that accepting this offer/u)
