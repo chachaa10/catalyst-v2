@@ -219,6 +219,7 @@ const AnnouncementRepositoryLive = Layer.succeed(
         staffBroadcasts: source.staffBroadcasts,
         publishBroadcast: source.publishBroadcast,
         broadcastOptions: source.broadcastOptions,
+        archiveBroadcast: source.archiveBroadcast,
         setBroadcastEmail: source.setBroadcastEmail,
         adviserSectionCourseIds: (input) =>
           source.adviserSectionCourseIds(input),

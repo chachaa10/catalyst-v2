@@ -206,7 +206,11 @@ export { DeploymentFailed, deployAdmin } from "./application/deployment-admin";
 
 export type { DeployAdminInput } from "./application/deployment-admin";
 
-export { updateDisplayName } from "./application/account-profile";
+export {
+  readAdminContactNumber,
+  updateAdminContactNumber,
+  updateDisplayName,
+} from "./application/account-profile";
 
 export type { UpdateDisplayNameInput } from "./application/account-profile";
 

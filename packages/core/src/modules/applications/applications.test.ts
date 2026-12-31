@@ -98,6 +98,7 @@ const unusedIdentity = {
   setAccountActive: () => Effect.die("unexpected account state"),
   storeMfaEnrollmentSetup: () => Effect.die("unexpected mfa store"),
   storeRecoveryChallenge: () => Effect.die("unexpected recovery store"),
+  updateAdminContactNumber: () => Effect.die("unexpected admin contact"),
   updateDisplayName: () => Effect.die("unexpected display name"),
   userExists: () => Effect.die("unexpected user existence"),
 } satisfies IdentityRepositoryContract;

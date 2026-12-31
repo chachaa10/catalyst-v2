@@ -57,9 +57,18 @@ const leakPattern =
   /Expected|\["|\sat \[|\n\s+at\s+\w|SELECT\s+.+\s+FROM|INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET/iu;
 
 const knownFieldLabels = new Map([
+  ["email", "email"],
   ["endsAt", "end date"],
+  ["extensionName", "extension name"],
+  ["firstName", "first name"],
+  ["middleName", "middle name"],
+  ["programId", "program"],
+  ["sectionCourseId", "section course"],
   ["startAt", "start date"],
   ["startsAt", "start date"],
+  ["studentId", "student ID"],
+  ["surname", "surname"],
+  ["yearLevel", "year level"],
 ]);
 
 interface IssueFacts {

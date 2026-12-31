@@ -1028,7 +1028,7 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
     getAccountProfile: (userId) =>
       dbResultCall("could_not_read_the_account", async () => {
         const row = await db.orm.public.User.where(userWhere(userId))
-          .select("email", "id", "name")
+          .select("email", "id", "name", "phoneNumber")
           .first();
 
         return row === null
@@ -1063,6 +1063,42 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
               actorId: input.actorId,
               actorRole: input.actorRole,
               metadata: { field: "displayName" },
+              outcome: "done",
+              reason: null,
+              targetId: input.userId,
+              targetType: "account",
+            },
+          ] satisfies AuditInput[],
+        } satisfies AuditEvents);
+      }),
+
+    updateAdminContactNumber: (input) =>
+      dbResultCall("could_not_change_the_account", async () => {
+        const row = await db.orm.public.User.where(userWhere(input.userId))
+          .select("id")
+          .first();
+
+        if (row === null) {
+          throw identityNotFoundError("user_not_found");
+        }
+
+        const decoded = decodeRowResult(idRowSchema, row);
+
+        if (Result.isFailure(decoded)) {
+          return Result.fail(decoded.failure);
+        }
+
+        await db.orm.public.User.where((x) =>
+          x.id.eq(decoded.success.id)
+        ).updateFirst({ phoneNumber: input.phoneNumber });
+
+        return Result.succeed({
+          auditEvents: [
+            {
+              action: "account.profile.update",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              metadata: { field: "contactNumber" },
               outcome: "done",
               reason: null,
               targetId: input.userId,
@@ -1392,6 +1428,8 @@ const createActiveIdentityRepository = () => {
       runOnRepository((repo) => repo.getAccountProfile(userId)),
     updateDisplayName: (input) =>
       runOnRepository((repo) => repo.updateDisplayName(input)),
+    updateAdminContactNumber: (input) =>
+      runOnRepository((repo) => repo.updateAdminContactNumber(input)),
     findInvitationActivation: (input) =>
       runOnRepository((repo) => repo.findInvitationActivation(input)),
     consumeInvitationActivation: (input) =>

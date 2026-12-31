@@ -6,6 +6,7 @@ export type IdentityValidationReason =
   | "enter_a_valid_email"
   | "enter_the_name"
   | "global_scope_does_not_take_a_scope_id"
+  | "keep_contact_number_to_30_characters"
   | "keep_the_reason_to_500_characters"
   | "role_scope_invalid"
   | "sign_in_again_to_manage_your_sessions"

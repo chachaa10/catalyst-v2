@@ -1401,6 +1401,7 @@ describe("identity and access boundaries", () => {
           name: adminUpdated.name,
           role: "admin",
         },
+        contactNumber: adminUpdated.phoneNumber ?? "",
       });
 
       await Promise.all(

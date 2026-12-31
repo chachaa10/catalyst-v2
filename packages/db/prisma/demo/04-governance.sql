@@ -116,7 +116,7 @@ SELECT
   src.user_id,
   src.user_id,
   jsonb_build_object('givenName', src.first_name, 'surname', src.last_name, 'email', 'demo10.student' || src.i || '@demo.invalid'),
-  CASE WHEN src.status_text = 'pending' THEN NULL ELSE jsonb_build_object('givenName', src.previous_first_name, 'surname', src.previous_last_name, 'email', 'demo10.previous' || src.i || '@demo.invalid') END,
+  CASE WHEN src.status_text IN ('pending', 'under_review') THEN jsonb_build_object('givenName', src.current_first_name, 'surname', src.current_last_name, 'email', src.current_email) ELSE jsonb_build_object('givenName', src.previous_first_name, 'surname', src.previous_last_name, 'email', 'demo10.previous' || src.i || '@demo.invalid') END,
   CASE WHEN src.status_text = 'approved' THEN jsonb_build_object('givenName', src.first_name, 'surname', src.last_name, 'email', 'demo10.student' || src.i || '@demo.invalid') ELSE NULL END,
   src.reason_text,
   src.evidence_file_id,
@@ -132,6 +132,9 @@ FROM (
   SELECT
     g.i,
     usr.id AS user_id,
+    usr.given_name AS current_first_name,
+    usr.surname AS current_last_name,
+    usr.email AS current_email,
     CASE WHEN CASE WHEN g.i % 6 IN (1, 2, 3) THEN 'approved' WHEN g.i % 6 = 4 THEN 'rejected' WHEN g.i % 6 = 5 THEN 'under_review' ELSE 'pending' END IN ('approved', 'rejected', 'under_review') THEN CASE WHEN g.i % 2 = 0 THEN admin.id ELSE adviser.id END ELSE NULL END AS reviewer_id,
     CASE WHEN CASE WHEN g.i % 6 IN (1, 2, 3) THEN 'approved' WHEN g.i % 6 = 4 THEN 'rejected' WHEN g.i % 6 = 5 THEN 'under_review' ELSE 'pending' END IN ('approved', 'rejected') THEN timestamptz '2026-06-05 09:00:00+00' + make_interval(days => ((g.i * 2) % 100) + 3, hours => (g.i % 6)) ELSE NULL END AS reviewed_at,
     CASE WHEN g.i % 6 IN (1, 2, 3) THEN 'approved' WHEN g.i % 6 = 4 THEN 'rejected' WHEN g.i % 6 = 5 THEN 'under_review' ELSE 'pending' END AS status_text,

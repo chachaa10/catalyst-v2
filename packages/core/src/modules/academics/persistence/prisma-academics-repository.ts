@@ -470,6 +470,13 @@ const termSelect = (q: Database["orm"]["public"]["AcademicTerm"]) =>
       "status",
       "updatedAt"
     )
+    .include("adviserAssignments", (r) =>
+      r
+        .where((assignment) =>
+          and(assignment.status.eq("active"), assignment.revokedAt.eq(null))
+        )
+        .count()
+    )
     .include("enrollments", (r) => r.count())
     .include("sections", (r) => r.count());
 
@@ -477,7 +484,11 @@ type TermRecord = CollectionRowOf<ReturnType<typeof termSelect>>;
 
 const termRecordFor = (row: TermRecord) => ({
   ...row,
-  _count: { enrollments: row.enrollments, sections: row.sections },
+  _count: {
+    courses: row.adviserAssignments,
+    enrollments: row.enrollments,
+    sections: row.sections,
+  },
   endDate: new Date(row.endDate),
   startDate: new Date(row.startDate),
 });
@@ -488,7 +499,7 @@ const toTermRow = (recordInput: TermRecord) =>
     (record) => ({
       archivedAt: record.archivedAt,
       code: record.code,
-      courseCount: 0,
+      courseCount: record._count.courses,
       endsAt: record.endDate,
       id: record.slug,
       name: record.name,
@@ -3010,8 +3021,6 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
               x.status.eq(AdviserAssignmentStatus.active),
               x.revokedAt.eq(null),
               x.programId.neq(null),
-              x.sectionId.eq(null),
-              x.yearLevel.eq(null),
               x.adviser.some((r) =>
                 and(r.role.eq("adviser"), r.archivedAt.eq(null))
               )
@@ -3022,8 +3031,10 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
             .orderBy([(x) => x.program.name.asc(), (x) => x.id.asc()])
             .all();
 
+          const seen = new Set<string>();
+
           return Result.succeed(
-            rows.map((row) => {
+            rows.flatMap((row) => {
               const adviser = requireRelation(
                 row.adviser,
                 "list_program_advisers"
@@ -3034,7 +3045,15 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
                 "list_program_advisers"
               );
 
-              return [program.abbreviation, program.name, adviser.name];
+              const key = `${String(program.abbreviation)}:${String(row.adviserId)}`;
+
+              if (seen.has(key)) {
+                return [];
+              }
+
+              seen.add(key);
+
+              return [[program.abbreviation, program.name, adviser.name]];
             })
           );
         }

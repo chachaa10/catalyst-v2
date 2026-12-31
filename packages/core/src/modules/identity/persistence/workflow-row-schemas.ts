@@ -37,6 +37,7 @@ export const accountProfileRowSchema = Schema.Struct({
   email: Schema.String,
   id: Schema.BigInt,
   name: Schema.String,
+  phoneNumber: Schema.NullOr(Schema.String),
 });
 
 export const deploymentAdminRecordRowSchema = Schema.Struct({

@@ -84,7 +84,7 @@ describe("the student form presentation", () => {
       ],
       sectionCourses: [
         {
-          label: "BSCE3A CE301 · Year 3",
+          label: "BSCE3A · CE301 · Year 3 · term-1",
           programId: "program-1",
           value: "section-1",
           yearLevel: 3,
@@ -134,7 +134,7 @@ describe("the new student view", () => {
         ],
         sectionCourses: [
           {
-            label: "BSCE3A CE301 · Year 3",
+            label: "BSCE3A · CE301 · Year 3 · term-1",
             programId: "program-1",
             value: "section-1",
             yearLevel: 3,

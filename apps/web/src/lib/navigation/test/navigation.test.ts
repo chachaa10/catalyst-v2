@@ -30,15 +30,15 @@ describe("admin navigation", () => {
     ).toStrictEqual(["/admin/staff"]);
   });
 
-  it("keeps Settings in the account menu, out of the work destinations", () => {
+  it("keeps Settings as a work destination", () => {
     const hrefs = adminSections.flatMap((section) =>
       section.pages.map((page) => page.href)
     );
 
     expect(
       hrefs.some((href) => href.startsWith("/admin/settings"))
-    ).toBeFalsy();
-    expect(groupForPath("/admin/settings/profile")).toBe("people");
+    ).toBeTruthy();
+    expect(groupForPath("/admin/settings/profile")).toBe("settings");
   });
 
   it("tints the section that holds the open screen", () => {

@@ -86,6 +86,7 @@ export interface EmailQueueRepositoryContract {
     input: EmailQueueReleaseInput
   ) => RepositoryEffect<void>;
   readonly resolveDailyLimit: (override?: number) => RepositoryEffect<number>;
+  readonly setDailyLimit: (limit: number) => RepositoryEffect<number>;
 }
 
 export class EmailQueueRepository extends Context.Service<

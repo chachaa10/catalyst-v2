@@ -10,18 +10,18 @@ import { roleHomeFor } from "#lib/server/role-guard.ts";
 import { settle } from "#lib/settle.ts";
 import { auth } from "@/services";
 
-type MfaMethod = "otp" | "totp" | "recovery";
-
 const errorBodySchema = Schema.Struct({
   code: Schema.optional(Schema.String),
 });
 
-const methodOf: (raw: string | null) => MfaMethod = (raw) => {
-  if (raw === "totp") {
+const methodOf = (url: URL) => {
+  const raw = url.searchParams.get("method");
+
+  if (raw === "totp" || url.searchParams.has("/totp")) {
     return "totp";
   }
 
-  if (raw === "recovery") {
+  if (raw === "recovery" || url.searchParams.has("/recovery")) {
     return "recovery";
   }
 
@@ -144,7 +144,7 @@ export const load: ServerLoad = async ({ locals, url }) => {
     }
   }
 
-  return { method: methodOf(url.searchParams.get("method")) };
+  return { method: methodOf(url) };
 };
 
 export const actions = {

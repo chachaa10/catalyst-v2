@@ -194,6 +194,39 @@ export const seedAcademics = async (prisma: Database) => {
     conflictOn: ["slug"],
   });
 
+  const admin = await prisma.orm.public.User.where({ role: "admin" })
+    .orderBy((user) => user.id.asc())
+    .first();
+
+  if (admin !== null) {
+    await Promise.all(
+      programs.map(async (program) => {
+        const existing = await prisma.orm.public.ProgramCohortSettings.where({
+          programId: program.id,
+          termId: term.id,
+        }).first();
+
+        const data = {
+          creditCeilingHours: existing?.creditCeilingHours ?? null,
+          pefThresholdHours: existing?.pefThresholdHours ?? 1,
+          requiredHours:
+            existing?.requiredHours ?? program.requiredHoursDefault,
+          updatedById: admin.id,
+        };
+
+        if (existing === null) {
+          await prisma.orm.public.ProgramCohortSettings.create({
+            ...data,
+            createdById: admin.id,
+            programId: program.id,
+            slug: `${term.slug}:${program.abbreviation}:${program.slug}`,
+            termId: term.id,
+          });
+        }
+      })
+    );
+  }
+
   const sections = await Promise.all(
     programs.map(async (program) => {
       const yearLevel = program.ojtStartYear;

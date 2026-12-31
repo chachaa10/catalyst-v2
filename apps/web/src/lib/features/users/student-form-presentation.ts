@@ -35,6 +35,7 @@ export interface StudentSectionCourseSource {
   id: string;
   programId: string;
   sectionCode: string;
+  termId?: string;
   yearLevel: number;
 }
 
@@ -104,7 +105,14 @@ export const studentFormOptions = (read: StudentOptionsRead) => {
 
   const sectionCourses = read.ok
     ? read.value.sectionCourses.map((section) => ({
-        label: `${section.sectionCode} ${section.courseCode} · Year ${section.yearLevel}`,
+        label: [
+          section.sectionCode,
+          section.courseCode,
+          `Year ${section.yearLevel}`,
+          section.termId,
+        ]
+          .filter((part) => part !== undefined && part !== "")
+          .join(" · "),
         programId: section.programId,
         value: section.id,
         yearLevel: section.yearLevel,

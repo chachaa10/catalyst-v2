@@ -54,6 +54,7 @@ export interface AccountProfile {
   readonly email: string;
   readonly id: bigint;
   readonly name: string;
+  readonly phoneNumber: string | null;
 }
 
 export interface RecoveryTarget {
@@ -176,6 +177,12 @@ export interface IdentityRepositoryContract {
     actorId: string;
     actorRole: string;
     name: string;
+    userId: string;
+  }) => Effect.Effect<AuditEvents, IdentityError>;
+  readonly updateAdminContactNumber: (input: {
+    actorId: string;
+    actorRole: string;
+    phoneNumber: string;
     userId: string;
   }) => Effect.Effect<AuditEvents, IdentityError>;
   readonly findInvitationActivation: (input: {

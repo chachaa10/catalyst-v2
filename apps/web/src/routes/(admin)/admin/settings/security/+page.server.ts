@@ -1,3 +1,7 @@
+import {
+  PASSWORD_POLICY_MESSAGE,
+  isPasswordValid,
+} from "@catalyst-v2/auth/password-policy";
 import { issueRecovery } from "@catalyst-v2/core/identity";
 import { fail, redirect } from "@sveltejs/kit";
 import { Predicate, Schema } from "effect";
@@ -330,6 +334,14 @@ export const actions = {
 
     if (passwordsMismatch(fields)) {
       return failWithPasswordErrors(undefined, fields);
+    }
+
+    if (!isPasswordValid(fields.newPassword)) {
+      return fail(400, {
+        error: PASSWORD_POLICY_MESSAGE,
+        fieldErrors: { newPassword: PASSWORD_POLICY_MESSAGE },
+        formName: "changePassword",
+      });
     }
 
     const changed = await settle(

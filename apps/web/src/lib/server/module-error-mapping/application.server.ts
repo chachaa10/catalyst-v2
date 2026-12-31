@@ -577,6 +577,8 @@ const identityValidationCopy: Record<IdentityValidationReason, string> = {
   choose_an_invitation_role: "Choose an OJT Adviser or Company Auditor.",
   enter_a_valid_email: "Enter a valid email.",
   enter_the_name: "Enter the name.",
+  keep_contact_number_to_30_characters:
+    "Keep the contact number to 30 characters.",
   global_scope_does_not_take_a_scope_id:
     "Global scope does not take a scope id.",
   keep_the_reason_to_500_characters: "Keep the reason to 500 characters.",

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { resolve } from "$app/paths";
+	import { toAppPath } from "#lib/navigation/app-path.js";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import Briefcase02Icon from "@hugeicons/core-free-icons/Briefcase02Icon";
 	import CheckmarkCircle01Icon from "@hugeicons/core-free-icons/CheckmarkCircle01Icon";

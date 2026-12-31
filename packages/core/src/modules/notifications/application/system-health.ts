@@ -84,6 +84,35 @@ const backupStatus = (failure: string | null, success: string | null) => {
   return success === null || failure > success;
 };
 
+export const readEmailSettings = Effect.fn("notifications.readEmailSettings")(
+  function* readEmailSettings(actor: Actor) {
+    if (actor.role !== "admin") {
+      return yield* notificationForbiddenError("action_not_allowed");
+    }
+
+    const repository = yield* EmailQueueRepository;
+
+    return { limit: yield* repository.resolveDailyLimit() };
+  }
+);
+
+export const updateEmailSettings = Effect.fn(
+  "notifications.updateEmailSettings"
+)(function* updateEmailSettings(input: { actor: Actor; dailyLimit: number }) {
+  if (input.actor.role !== "admin") {
+    return yield* notificationForbiddenError("action_not_allowed");
+  }
+
+  const repository = yield* EmailQueueRepository;
+  const previous = yield* repository.resolveDailyLimit();
+
+  const limit = yield* repository.setDailyLimit(
+    Math.max(1, Math.floor(input.dailyLimit))
+  );
+
+  return { limit, previous };
+});
+
 export const observeSystemHealth = Effect.fn(
   "notifications.observeSystemHealth"
 )(function* observeSystemHealth() {

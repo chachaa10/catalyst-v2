@@ -44,7 +44,7 @@ const formatOf = (file: File) =>
 const uploadOf = async (formData: FormData) => {
   const file = formData.get("file");
 
-  if (!(file instanceof File)) {
+  if (!(file instanceof File) || file.name === "") {
     return { error: "Choose a CSV or XLSX file.", ok: false as const };
   }
 
