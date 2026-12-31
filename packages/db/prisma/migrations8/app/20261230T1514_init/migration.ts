@@ -5,6 +5,7 @@ import {
   fn,
   lit,
   primaryKey,
+  rawSql,
   sql,
 } from "@prisma/orm-postgres/migration";
 
@@ -17,528 +18,2351 @@ export default class M extends Migration<never, End> {
   override get operations() {
     return [
       this.createSchema({ schema: "public" }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "AdviserAssignmentStatus",
-        members: ["active", "revoked", "superseded"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "AllowanceCategory",
-        members: ["with_allowance", "without_allowance", "to_be_discussed"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "AnnouncementScopeType",
-        members: ["system_wide", "term", "program", "year_level", "section"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "AnnouncementStatus",
-        members: ["draft", "published", "archived"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "ApplicationStatus",
-        members: [
-          "submitted",
-          "under_review",
-          "shortlisted",
-          "offered",
-          "rejected",
-          "withdrawn",
-          "closed",
-          "expired",
-          "offer_accepted",
-          "offer_declined",
+      rawSql({
+        id: "createNativeEnumType.AdviserAssignmentStatus",
+        label: 'Create enum type "AdviserAssignmentStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "AdviserAssignmentStatus",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "AdviserAssignmentStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'AdviserAssignmentStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "AdviserAssignmentStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "AdviserAssignmentStatus"',
+            sql: "CREATE TYPE \"public\".\"AdviserAssignmentStatus\" AS ENUM ('active', 'revoked', 'superseded')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "AdviserAssignmentStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'AdviserAssignmentStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "AdviserAssignmentStatus"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "CompanyDocumentStatus",
-        members: ["submitted", "accepted", "rejected", "superseded"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "CompanyDocumentType",
-        members: [
-          "business_permit",
-          "registration",
-          "tax_id",
-          "proof_of_authority",
-          "other",
+      rawSql({
+        id: "createNativeEnumType.AllowanceCategory",
+        label: 'Create enum type "AllowanceCategory"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "AllowanceCategory",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "AllowanceCategory" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'AllowanceCategory\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "AllowanceCategory"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "AllowanceCategory"',
+            sql: "CREATE TYPE \"public\".\"AllowanceCategory\" AS ENUM ('with_allowance', 'without_allowance', 'to_be_discussed')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "AllowanceCategory" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'AllowanceCategory\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "AllowanceCategory"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "CompanySource",
-        members: ["employer_registered", "student_submitted"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "CompanyStatus",
-        members: [
-          "draft",
-          "pending_verification",
-          "needs_revision",
-          "verified",
-          "rejected",
-          "suspended",
-          "inactive",
-          "archived",
+      rawSql({
+        id: "createNativeEnumType.AnnouncementScopeType",
+        label: 'Create enum type "AnnouncementScopeType"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "AnnouncementScopeType",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "AnnouncementScopeType" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'AnnouncementScopeType\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "AnnouncementScopeType"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "AnnouncementScopeType"',
+            sql: "CREATE TYPE \"public\".\"AnnouncementScopeType\" AS ENUM ('system_wide', 'term', 'program', 'year_level', 'section')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "AnnouncementScopeType" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'AnnouncementScopeType\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "AnnouncementScopeType"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "ComplaintStatus",
-        members: ["submitted", "under_investigation", "resolved", "dismissed"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "DocumentSubmissionStatus",
-        members: [
-          "pending_submission",
-          "submitted",
-          "under_review",
-          "needs_revision",
-          "approved",
-          "rejected",
-          "superseded",
-          "waived",
+      rawSql({
+        id: "createNativeEnumType.AnnouncementStatus",
+        label: 'Create enum type "AnnouncementStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "AnnouncementStatus",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "AnnouncementStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'AnnouncementStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "AnnouncementStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "AnnouncementStatus"',
+            sql: "CREATE TYPE \"public\".\"AnnouncementStatus\" AS ENUM ('draft', 'published', 'archived')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "AnnouncementStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'AnnouncementStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "AnnouncementStatus"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "DuplicateReviewStatus",
-        members: ["possible", "confirmed", "dismissed"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "EmployerClaimStatus",
-        members: [
-          "pending",
-          "needs_revision",
-          "approved",
-          "rejected",
-          "cancelled",
+      rawSql({
+        id: "createNativeEnumType.ApplicationStatus",
+        label: 'Create enum type "ApplicationStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "ApplicationStatus",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "ApplicationStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ApplicationStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "ApplicationStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "ApplicationStatus"',
+            sql: "CREATE TYPE \"public\".\"ApplicationStatus\" AS ENUM ('submitted', 'under_review', 'shortlisted', 'offered', 'rejected', 'withdrawn', 'closed', 'expired', 'offer_accepted', 'offer_declined')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "ApplicationStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ApplicationStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "ApplicationStatus"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "EnrollmentStatus",
-        members: ["enrolled", "inactive", "graduated", "withdrawn"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "ExternalCompanyReviewStatus",
-        members: [
-          "pending",
-          "approved",
-          "rejected",
-          "revision_requested",
-          "not_required",
+      rawSql({
+        id: "createNativeEnumType.CompanyDocumentStatus",
+        label: 'Create enum type "CompanyDocumentStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "CompanyDocumentStatus",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "CompanyDocumentStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'CompanyDocumentStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "CompanyDocumentStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "CompanyDocumentStatus"',
+            sql: "CREATE TYPE \"public\".\"CompanyDocumentStatus\" AS ENUM ('submitted', 'accepted', 'rejected', 'superseded')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "CompanyDocumentStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'CompanyDocumentStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "CompanyDocumentStatus"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "ExternalPlacementStatus",
-        members: [
-          "draft",
-          "submitted",
-          "under_review",
-          "needs_revision",
-          "approved",
-          "rejected",
-          "withdrawn",
-          "confirmed",
+      rawSql({
+        id: "createNativeEnumType.CompanyDocumentType",
+        label: 'Create enum type "CompanyDocumentType"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "CompanyDocumentType",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "CompanyDocumentType" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'CompanyDocumentType\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "CompanyDocumentType"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "CompanyDocumentType"',
+            sql: "CREATE TYPE \"public\".\"CompanyDocumentType\" AS ENUM ('business_permit', 'registration', 'tax_id', 'proof_of_authority', 'other')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "CompanyDocumentType" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'CompanyDocumentType\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "CompanyDocumentType"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "FileVisibility",
-        members: ["private", "public"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "InterviewAttendanceOutcome",
-        members: ["completed", "absent"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "InterviewCancellationKind",
-        members: [
-          "withdrawal",
-          "rejection",
-          "competing_closure",
-          "takedown",
-          "vacancy",
-          "representative",
+      rawSql({
+        id: "createNativeEnumType.CompanySource",
+        label: 'Create enum type "CompanySource"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "CompanySource",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "CompanySource" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'CompanySource\') AS "result"',
+            expectation: { expects: "absent", object: 'type "CompanySource"' },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "CompanySource"',
+            sql: "CREATE TYPE \"public\".\"CompanySource\" AS ENUM ('employer_registered', 'student_submitted')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "CompanySource" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'CompanySource\') AS "result"',
+            expectation: { expects: "present", object: 'type "CompanySource"' },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "InterviewMode",
-        members: ["onsite", "phone", "video"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "InterviewRescheduleStatus",
-        members: [
-          "pending",
-          "approved",
-          "alternative_proposed",
-          "declined",
-          "withdrawn",
-          "cancelled",
+      rawSql({
+        id: "createNativeEnumType.CompanyStatus",
+        label: 'Create enum type "CompanyStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "CompanyStatus",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "CompanyStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'CompanyStatus\') AS "result"',
+            expectation: { expects: "absent", object: 'type "CompanyStatus"' },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "CompanyStatus"',
+            sql: "CREATE TYPE \"public\".\"CompanyStatus\" AS ENUM ('draft', 'pending_verification', 'needs_revision', 'verified', 'rejected', 'suspended', 'inactive', 'archived')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "CompanyStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'CompanyStatus\') AS "result"',
+            expectation: { expects: "present", object: 'type "CompanyStatus"' },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "JobStatus",
-        members: ["pending", "processing", "retry", "completed", "failed"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "JobType",
-        members: [
-          "email_notification",
-          "file_scan",
-          "export_generation",
-          "storage_reconciliation",
-          "retention_purge",
-          "posting_deadline",
-          "offer_reminder",
+      rawSql({
+        id: "createNativeEnumType.ComplaintStatus",
+        label: 'Create enum type "ComplaintStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "ComplaintStatus",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "ComplaintStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ComplaintStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "ComplaintStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "ComplaintStatus"',
+            sql: "CREATE TYPE \"public\".\"ComplaintStatus\" AS ENUM ('submitted', 'under_investigation', 'resolved', 'dismissed')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "ComplaintStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ComplaintStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "ComplaintStatus"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "JournalStatus",
-        members: ["draft", "saved"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "MoaProposalKind",
-        members: ["revision", "company_terms"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "MoaProposalStatus",
-        members: ["submitted", "approved", "rejected"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "NotificationType",
-        members: [
-          "account_activation",
-          "correction_request",
-          "company_verification",
-          "employer_claim",
-          "posting_review",
-          "application",
-          "offer",
-          "external_placement",
-          "document_review",
-          "time_record_review",
-          "deadline",
-          "announcement",
-          "deployment",
-          "termination",
-          "completion",
-          "new_message",
-          "company_suspension",
-          "weekly_report_review",
+      rawSql({
+        id: "createNativeEnumType.DocumentSubmissionStatus",
+        label: 'Create enum type "DocumentSubmissionStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "DocumentSubmissionStatus",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "DocumentSubmissionStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'DocumentSubmissionStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "DocumentSubmissionStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "DocumentSubmissionStatus"',
+            sql: "CREATE TYPE \"public\".\"DocumentSubmissionStatus\" AS ENUM ('pending_submission', 'submitted', 'under_review', 'needs_revision', 'approved', 'rejected', 'superseded', 'waived')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "DocumentSubmissionStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'DocumentSubmissionStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "DocumentSubmissionStatus"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "OfferExtensionStatus",
-        members: ["pending", "approved", "denied", "superseded"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "OfferStatus",
-        members: ["pending", "accepted", "declined", "expired", "withdrawn"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "OvertimeAuthorizationStatus",
-        members: ["pending", "approved", "denied"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "ParticipantRole",
-        members: [
-          "requester",
-          "reviewer",
-          "adviser",
-          "company_representative",
-          "student",
-          "auditor",
-          "admin",
+      rawSql({
+        id: "createNativeEnumType.DuplicateReviewStatus",
+        label: 'Create enum type "DuplicateReviewStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "DuplicateReviewStatus",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "DuplicateReviewStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'DuplicateReviewStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "DuplicateReviewStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "DuplicateReviewStatus"',
+            sql: "CREATE TYPE \"public\".\"DuplicateReviewStatus\" AS ENUM ('possible', 'confirmed', 'dismissed')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "DuplicateReviewStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'DuplicateReviewStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "DuplicateReviewStatus"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "PlacementHoldSource",
-        members: ["school", "company"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "PlacementHoldStatus",
-        members: ["active", "released"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "PlacementRequestStatus",
-        members: [
-          "pending",
-          "under_review",
-          "approved",
-          "rejected",
-          "cancelled",
+      rawSql({
+        id: "createNativeEnumType.EmployerClaimStatus",
+        label: 'Create enum type "EmployerClaimStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "EmployerClaimStatus",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "EmployerClaimStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'EmployerClaimStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "EmployerClaimStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "EmployerClaimStatus"',
+            sql: "CREATE TYPE \"public\".\"EmployerClaimStatus\" AS ENUM ('pending', 'needs_revision', 'approved', 'rejected', 'cancelled')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "EmployerClaimStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'EmployerClaimStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "EmployerClaimStatus"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "PlacementRequestType",
-        members: [
-          "cancellation",
-          "termination",
-          "transfer",
-          "detail_correction",
+      rawSql({
+        id: "createNativeEnumType.EnrollmentStatus",
+        label: 'Create enum type "EnrollmentStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "EnrollmentStatus",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "EnrollmentStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'EnrollmentStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "EnrollmentStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "EnrollmentStatus"',
+            sql: "CREATE TYPE \"public\".\"EnrollmentStatus\" AS ENUM ('enrolled', 'inactive', 'graduated', 'withdrawn')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "EnrollmentStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'EnrollmentStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "EnrollmentStatus"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "PlacementSource",
-        members: ["internal", "external"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "PlacementStatus",
-        members: [
-          "pending_requirements",
-          "pending_deployment",
-          "active",
-          "inactive",
-          "pending_completion_review",
-          "completed",
-          "cancelled",
-          "terminated",
+      rawSql({
+        id: "createNativeEnumType.ExternalCompanyReviewStatus",
+        label: 'Create enum type "ExternalCompanyReviewStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "ExternalCompanyReviewStatus",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "ExternalCompanyReviewStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ExternalCompanyReviewStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "ExternalCompanyReviewStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "ExternalCompanyReviewStatus"',
+            sql: "CREATE TYPE \"public\".\"ExternalCompanyReviewStatus\" AS ENUM ('pending', 'approved', 'rejected', 'revision_requested', 'not_required')",
+          },
+        ],
+        postcheck: [
+          {
+            description:
+              'verify enum type "ExternalCompanyReviewStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ExternalCompanyReviewStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "ExternalCompanyReviewStatus"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "PolicyType",
-        members: ["terms_and_conditions", "data_privacy_notice"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "PostingSkillType",
-        members: ["required", "preferred"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "PostingStatus",
-        members: [
-          "draft",
-          "pending_review",
-          "needs_revision",
-          "approved",
-          "published",
-          "rejected",
-          "closed",
-          "inactive",
-          "archived",
+      rawSql({
+        id: "createNativeEnumType.ExternalPlacementStatus",
+        label: 'Create enum type "ExternalPlacementStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "ExternalPlacementStatus",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "ExternalPlacementStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ExternalPlacementStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "ExternalPlacementStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "ExternalPlacementStatus"',
+            sql: "CREATE TYPE \"public\".\"ExternalPlacementStatus\" AS ENUM ('draft', 'submitted', 'under_review', 'needs_revision', 'approved', 'rejected', 'withdrawn', 'confirmed')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "ExternalPlacementStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ExternalPlacementStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "ExternalPlacementStatus"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "PrivacyRequestStatus",
-        members: [
-          "pending",
-          "under_review",
-          "approved",
-          "rejected",
-          "fulfilled",
+      rawSql({
+        id: "createNativeEnumType.FileVisibility",
+        label: 'Create enum type "FileVisibility"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "FileVisibility",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "FileVisibility" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'FileVisibility\') AS "result"',
+            expectation: { expects: "absent", object: 'type "FileVisibility"' },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "FileVisibility"',
+            sql: "CREATE TYPE \"public\".\"FileVisibility\" AS ENUM ('private', 'public')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "FileVisibility" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'FileVisibility\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "FileVisibility"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "PrivacyRequestType",
-        members: [
-          "access",
-          "correction",
-          "objection",
-          "erasure_blocking",
-          "portability",
-          "consent_withdrawal",
+      rawSql({
+        id: "createNativeEnumType.InterviewAttendanceOutcome",
+        label: 'Create enum type "InterviewAttendanceOutcome"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "InterviewAttendanceOutcome",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "InterviewAttendanceOutcome" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'InterviewAttendanceOutcome\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "InterviewAttendanceOutcome"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "InterviewAttendanceOutcome"',
+            sql: "CREATE TYPE \"public\".\"InterviewAttendanceOutcome\" AS ENUM ('completed', 'absent')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "InterviewAttendanceOutcome" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'InterviewAttendanceOutcome\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "InterviewAttendanceOutcome"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "ProgramStatus",
-        members: ["active", "inactive", "archived"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "ProtectedChangeStatus",
-        members: [
-          "pending",
-          "under_review",
-          "approved",
-          "rejected",
-          "cancelled",
-          "superseded",
+      rawSql({
+        id: "createNativeEnumType.InterviewCancellationKind",
+        label: 'Create enum type "InterviewCancellationKind"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "InterviewCancellationKind",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "InterviewCancellationKind" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'InterviewCancellationKind\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "InterviewCancellationKind"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "InterviewCancellationKind"',
+            sql: "CREATE TYPE \"public\".\"InterviewCancellationKind\" AS ENUM ('withdrawal', 'rejection', 'competing_closure', 'takedown', 'vacancy', 'representative')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "InterviewCancellationKind" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'InterviewCancellationKind\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "InterviewCancellationKind"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "RepresentativeStatus",
-        members: ["active", "replaced"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "RequirementFrequency",
-        members: ["once", "daily", "weekly"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "RequirementStage",
-        members: ["pre_deployment", "during", "completion"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "RequirementStatus",
-        members: ["active", "archived"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "RequirementSubmissionMode",
-        members: ["physical", "digital", "both", "either"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "ScanStatus",
-        members: ["pending", "clean", "infected"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "SectionStatus",
-        members: ["active", "archived"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "Semester",
-        members: ["first", "second", "summer"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "TermStatus",
-        members: ["upcoming", "active", "closed", "archived"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "ThreadStatus",
-        members: ["open", "closed", "archived"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "ThreadSubjectType",
-        members: [
-          "document_submission",
-          "company_verification",
-          "internship_application",
-          "time_record",
-          "account_correction",
-          "company_complaint",
-          "placement_request",
-          "external_placement_request",
-          "employer_claim",
-          "posting",
-          "weekly_report",
-          "announcement",
+      rawSql({
+        id: "createNativeEnumType.InterviewMode",
+        label: 'Create enum type "InterviewMode"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "InterviewMode",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "InterviewMode" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'InterviewMode\') AS "result"',
+            expectation: { expects: "absent", object: 'type "InterviewMode"' },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "InterviewMode"',
+            sql: "CREATE TYPE \"public\".\"InterviewMode\" AS ENUM ('onsite', 'phone', 'video')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "InterviewMode" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'InterviewMode\') AS "result"',
+            expectation: { expects: "present", object: 'type "InterviewMode"' },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "TimeRecordStatus",
-        members: [
-          "draft",
-          "submitted",
-          "needs_revision",
-          "approved",
-          "rejected",
-          "voided",
+      rawSql({
+        id: "createNativeEnumType.InterviewRescheduleStatus",
+        label: 'Create enum type "InterviewRescheduleStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "InterviewRescheduleStatus",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "InterviewRescheduleStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'InterviewRescheduleStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "InterviewRescheduleStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "InterviewRescheduleStatus"',
+            sql: "CREATE TYPE \"public\".\"InterviewRescheduleStatus\" AS ENUM ('pending', 'approved', 'alternative_proposed', 'declined', 'withdrawn', 'cancelled')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "InterviewRescheduleStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'InterviewRescheduleStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "InterviewRescheduleStatus"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "UserRole",
-        members: [
-          "admin",
-          "auditor",
-          "company_representative",
-          "student",
-          "adviser",
+      rawSql({
+        id: "createNativeEnumType.JobStatus",
+        label: 'Create enum type "JobStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: { schema: "public", objectType: "type", name: "JobStatus" },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "JobStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'JobStatus\') AS "result"',
+            expectation: { expects: "absent", object: 'type "JobStatus"' },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "JobStatus"',
+            sql: "CREATE TYPE \"public\".\"JobStatus\" AS ENUM ('pending', 'processing', 'retry', 'completed', 'failed')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "JobStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'JobStatus\') AS "result"',
+            expectation: { expects: "present", object: 'type "JobStatus"' },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "UserStatus",
-        members: ["pending_activation", "active", "deactivated", "archived"],
-      }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "VerificationDecision",
-        members: [
-          "approved",
-          "rejected",
-          "revision_requested",
-          "suspended",
-          "reactivated",
+      rawSql({
+        id: "createNativeEnumType.JobType",
+        label: 'Create enum type "JobType"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: { schema: "public", objectType: "type", name: "JobType" },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "JobType" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'JobType\') AS "result"',
+            expectation: { expects: "absent", object: 'type "JobType"' },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "JobType"',
+            sql: "CREATE TYPE \"public\".\"JobType\" AS ENUM ('email_notification', 'file_scan', 'export_generation', 'storage_reconciliation', 'retention_purge', 'posting_deadline', 'offer_reminder')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "JobType" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'JobType\') AS "result"',
+            expectation: { expects: "present", object: 'type "JobType"' },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "VerificationKind",
-        members: [
-          "registration",
-          "proposal",
-          "claim",
-          "replacement",
-          "change",
-          "renewal",
+      rawSql({
+        id: "createNativeEnumType.JournalStatus",
+        label: 'Create enum type "JournalStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "JournalStatus",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "JournalStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'JournalStatus\') AS "result"',
+            expectation: { expects: "absent", object: 'type "JournalStatus"' },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "JournalStatus"',
+            sql: "CREATE TYPE \"public\".\"JournalStatus\" AS ENUM ('draft', 'saved')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "JournalStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'JournalStatus\') AS "result"',
+            expectation: { expects: "present", object: 'type "JournalStatus"' },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "VerificationState",
-        members: [
-          "submitted",
-          "reviewing",
-          "revision",
-          "resubmitted",
-          "approved",
-          "rejected",
-          "withdrawn",
+      rawSql({
+        id: "createNativeEnumType.MoaProposalKind",
+        label: 'Create enum type "MoaProposalKind"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "MoaProposalKind",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "MoaProposalKind" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'MoaProposalKind\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "MoaProposalKind"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "MoaProposalKind"',
+            sql: "CREATE TYPE \"public\".\"MoaProposalKind\" AS ENUM ('revision', 'company_terms')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "MoaProposalKind" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'MoaProposalKind\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "MoaProposalKind"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "WeeklyReportStatus",
-        members: [
-          "draft",
-          "submitted",
-          "needs_revision",
-          "approved",
-          "rejected",
+      rawSql({
+        id: "createNativeEnumType.MoaProposalStatus",
+        label: 'Create enum type "MoaProposalStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "MoaProposalStatus",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "MoaProposalStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'MoaProposalStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "MoaProposalStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "MoaProposalStatus"',
+            sql: "CREATE TYPE \"public\".\"MoaProposalStatus\" AS ENUM ('submitted', 'approved', 'rejected')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "MoaProposalStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'MoaProposalStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "MoaProposalStatus"',
+            },
+          },
         ],
       }),
-      this.createNativeEnumType({
-        schema: "public",
-        typeName: "WorkArrangement",
-        members: ["onsite"],
+      rawSql({
+        id: "createNativeEnumType.NotificationType",
+        label: 'Create enum type "NotificationType"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "NotificationType",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "NotificationType" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'NotificationType\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "NotificationType"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "NotificationType"',
+            sql: "CREATE TYPE \"public\".\"NotificationType\" AS ENUM ('account_activation', 'correction_request', 'company_verification', 'employer_claim', 'posting_review', 'application', 'offer', 'external_placement', 'document_review', 'time_record_review', 'deadline', 'announcement', 'deployment', 'termination', 'completion', 'new_message', 'company_suspension', 'weekly_report_review')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "NotificationType" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'NotificationType\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "NotificationType"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.OfferExtensionStatus",
+        label: 'Create enum type "OfferExtensionStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "OfferExtensionStatus",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "OfferExtensionStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'OfferExtensionStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "OfferExtensionStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "OfferExtensionStatus"',
+            sql: "CREATE TYPE \"public\".\"OfferExtensionStatus\" AS ENUM ('pending', 'approved', 'denied', 'superseded')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "OfferExtensionStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'OfferExtensionStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "OfferExtensionStatus"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.OfferStatus",
+        label: 'Create enum type "OfferStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "OfferStatus",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "OfferStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'OfferStatus\') AS "result"',
+            expectation: { expects: "absent", object: 'type "OfferStatus"' },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "OfferStatus"',
+            sql: "CREATE TYPE \"public\".\"OfferStatus\" AS ENUM ('pending', 'accepted', 'declined', 'expired', 'withdrawn')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "OfferStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'OfferStatus\') AS "result"',
+            expectation: { expects: "present", object: 'type "OfferStatus"' },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.OvertimeAuthorizationStatus",
+        label: 'Create enum type "OvertimeAuthorizationStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "OvertimeAuthorizationStatus",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "OvertimeAuthorizationStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'OvertimeAuthorizationStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "OvertimeAuthorizationStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "OvertimeAuthorizationStatus"',
+            sql: "CREATE TYPE \"public\".\"OvertimeAuthorizationStatus\" AS ENUM ('pending', 'approved', 'denied')",
+          },
+        ],
+        postcheck: [
+          {
+            description:
+              'verify enum type "OvertimeAuthorizationStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'OvertimeAuthorizationStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "OvertimeAuthorizationStatus"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.ParticipantRole",
+        label: 'Create enum type "ParticipantRole"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "ParticipantRole",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "ParticipantRole" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ParticipantRole\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "ParticipantRole"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "ParticipantRole"',
+            sql: "CREATE TYPE \"public\".\"ParticipantRole\" AS ENUM ('requester', 'reviewer', 'adviser', 'company_representative', 'student', 'auditor', 'admin')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "ParticipantRole" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ParticipantRole\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "ParticipantRole"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.PlacementHoldSource",
+        label: 'Create enum type "PlacementHoldSource"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "PlacementHoldSource",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "PlacementHoldSource" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PlacementHoldSource\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "PlacementHoldSource"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "PlacementHoldSource"',
+            sql: "CREATE TYPE \"public\".\"PlacementHoldSource\" AS ENUM ('school', 'company')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "PlacementHoldSource" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PlacementHoldSource\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "PlacementHoldSource"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.PlacementHoldStatus",
+        label: 'Create enum type "PlacementHoldStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "PlacementHoldStatus",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "PlacementHoldStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PlacementHoldStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "PlacementHoldStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "PlacementHoldStatus"',
+            sql: "CREATE TYPE \"public\".\"PlacementHoldStatus\" AS ENUM ('active', 'released')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "PlacementHoldStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PlacementHoldStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "PlacementHoldStatus"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.PlacementRequestStatus",
+        label: 'Create enum type "PlacementRequestStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "PlacementRequestStatus",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "PlacementRequestStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PlacementRequestStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "PlacementRequestStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "PlacementRequestStatus"',
+            sql: "CREATE TYPE \"public\".\"PlacementRequestStatus\" AS ENUM ('pending', 'under_review', 'approved', 'rejected', 'cancelled')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "PlacementRequestStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PlacementRequestStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "PlacementRequestStatus"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.PlacementRequestType",
+        label: 'Create enum type "PlacementRequestType"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "PlacementRequestType",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "PlacementRequestType" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PlacementRequestType\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "PlacementRequestType"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "PlacementRequestType"',
+            sql: "CREATE TYPE \"public\".\"PlacementRequestType\" AS ENUM ('cancellation', 'termination', 'transfer', 'detail_correction')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "PlacementRequestType" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PlacementRequestType\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "PlacementRequestType"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.PlacementSource",
+        label: 'Create enum type "PlacementSource"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "PlacementSource",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "PlacementSource" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PlacementSource\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "PlacementSource"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "PlacementSource"',
+            sql: "CREATE TYPE \"public\".\"PlacementSource\" AS ENUM ('internal', 'external')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "PlacementSource" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PlacementSource\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "PlacementSource"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.PlacementStatus",
+        label: 'Create enum type "PlacementStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "PlacementStatus",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "PlacementStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PlacementStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "PlacementStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "PlacementStatus"',
+            sql: "CREATE TYPE \"public\".\"PlacementStatus\" AS ENUM ('pending_requirements', 'pending_deployment', 'active', 'inactive', 'pending_completion_review', 'completed', 'cancelled', 'terminated')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "PlacementStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PlacementStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "PlacementStatus"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.PolicyType",
+        label: 'Create enum type "PolicyType"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: { schema: "public", objectType: "type", name: "PolicyType" },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "PolicyType" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PolicyType\') AS "result"',
+            expectation: { expects: "absent", object: 'type "PolicyType"' },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "PolicyType"',
+            sql: "CREATE TYPE \"public\".\"PolicyType\" AS ENUM ('terms_and_conditions', 'data_privacy_notice')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "PolicyType" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PolicyType\') AS "result"',
+            expectation: { expects: "present", object: 'type "PolicyType"' },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.PostingSkillType",
+        label: 'Create enum type "PostingSkillType"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "PostingSkillType",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "PostingSkillType" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PostingSkillType\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "PostingSkillType"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "PostingSkillType"',
+            sql: "CREATE TYPE \"public\".\"PostingSkillType\" AS ENUM ('required', 'preferred')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "PostingSkillType" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PostingSkillType\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "PostingSkillType"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.PostingStatus",
+        label: 'Create enum type "PostingStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "PostingStatus",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "PostingStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PostingStatus\') AS "result"',
+            expectation: { expects: "absent", object: 'type "PostingStatus"' },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "PostingStatus"',
+            sql: "CREATE TYPE \"public\".\"PostingStatus\" AS ENUM ('draft', 'pending_review', 'needs_revision', 'approved', 'published', 'rejected', 'closed', 'inactive', 'archived')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "PostingStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PostingStatus\') AS "result"',
+            expectation: { expects: "present", object: 'type "PostingStatus"' },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.PrivacyRequestStatus",
+        label: 'Create enum type "PrivacyRequestStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "PrivacyRequestStatus",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "PrivacyRequestStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PrivacyRequestStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "PrivacyRequestStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "PrivacyRequestStatus"',
+            sql: "CREATE TYPE \"public\".\"PrivacyRequestStatus\" AS ENUM ('pending', 'under_review', 'approved', 'rejected', 'fulfilled')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "PrivacyRequestStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PrivacyRequestStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "PrivacyRequestStatus"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.PrivacyRequestType",
+        label: 'Create enum type "PrivacyRequestType"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "PrivacyRequestType",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "PrivacyRequestType" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PrivacyRequestType\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "PrivacyRequestType"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "PrivacyRequestType"',
+            sql: "CREATE TYPE \"public\".\"PrivacyRequestType\" AS ENUM ('access', 'correction', 'objection', 'erasure_blocking', 'portability', 'consent_withdrawal')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "PrivacyRequestType" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'PrivacyRequestType\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "PrivacyRequestType"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.ProgramStatus",
+        label: 'Create enum type "ProgramStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "ProgramStatus",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "ProgramStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ProgramStatus\') AS "result"',
+            expectation: { expects: "absent", object: 'type "ProgramStatus"' },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "ProgramStatus"',
+            sql: "CREATE TYPE \"public\".\"ProgramStatus\" AS ENUM ('active', 'inactive', 'archived')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "ProgramStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ProgramStatus\') AS "result"',
+            expectation: { expects: "present", object: 'type "ProgramStatus"' },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.ProtectedChangeStatus",
+        label: 'Create enum type "ProtectedChangeStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "ProtectedChangeStatus",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "ProtectedChangeStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ProtectedChangeStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "ProtectedChangeStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "ProtectedChangeStatus"',
+            sql: "CREATE TYPE \"public\".\"ProtectedChangeStatus\" AS ENUM ('pending', 'under_review', 'approved', 'rejected', 'cancelled', 'superseded')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "ProtectedChangeStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ProtectedChangeStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "ProtectedChangeStatus"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.RepresentativeStatus",
+        label: 'Create enum type "RepresentativeStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "RepresentativeStatus",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "RepresentativeStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'RepresentativeStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "RepresentativeStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "RepresentativeStatus"',
+            sql: "CREATE TYPE \"public\".\"RepresentativeStatus\" AS ENUM ('active', 'replaced')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "RepresentativeStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'RepresentativeStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "RepresentativeStatus"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.RequirementFrequency",
+        label: 'Create enum type "RequirementFrequency"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "RequirementFrequency",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "RequirementFrequency" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'RequirementFrequency\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "RequirementFrequency"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "RequirementFrequency"',
+            sql: "CREATE TYPE \"public\".\"RequirementFrequency\" AS ENUM ('once', 'daily', 'weekly')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "RequirementFrequency" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'RequirementFrequency\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "RequirementFrequency"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.RequirementStage",
+        label: 'Create enum type "RequirementStage"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "RequirementStage",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "RequirementStage" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'RequirementStage\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "RequirementStage"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "RequirementStage"',
+            sql: "CREATE TYPE \"public\".\"RequirementStage\" AS ENUM ('pre_deployment', 'during', 'completion')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "RequirementStage" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'RequirementStage\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "RequirementStage"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.RequirementStatus",
+        label: 'Create enum type "RequirementStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "RequirementStatus",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "RequirementStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'RequirementStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "RequirementStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "RequirementStatus"',
+            sql: "CREATE TYPE \"public\".\"RequirementStatus\" AS ENUM ('active', 'archived')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "RequirementStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'RequirementStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "RequirementStatus"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.RequirementSubmissionMode",
+        label: 'Create enum type "RequirementSubmissionMode"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "RequirementSubmissionMode",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "RequirementSubmissionMode" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'RequirementSubmissionMode\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "RequirementSubmissionMode"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "RequirementSubmissionMode"',
+            sql: "CREATE TYPE \"public\".\"RequirementSubmissionMode\" AS ENUM ('physical', 'digital', 'both', 'either')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "RequirementSubmissionMode" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'RequirementSubmissionMode\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "RequirementSubmissionMode"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.ScanStatus",
+        label: 'Create enum type "ScanStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: { schema: "public", objectType: "type", name: "ScanStatus" },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "ScanStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ScanStatus\') AS "result"',
+            expectation: { expects: "absent", object: 'type "ScanStatus"' },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "ScanStatus"',
+            sql: "CREATE TYPE \"public\".\"ScanStatus\" AS ENUM ('pending', 'clean', 'infected')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "ScanStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ScanStatus\') AS "result"',
+            expectation: { expects: "present", object: 'type "ScanStatus"' },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.SectionStatus",
+        label: 'Create enum type "SectionStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "SectionStatus",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "SectionStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'SectionStatus\') AS "result"',
+            expectation: { expects: "absent", object: 'type "SectionStatus"' },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "SectionStatus"',
+            sql: "CREATE TYPE \"public\".\"SectionStatus\" AS ENUM ('active', 'archived')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "SectionStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'SectionStatus\') AS "result"',
+            expectation: { expects: "present", object: 'type "SectionStatus"' },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.Semester",
+        label: 'Create enum type "Semester"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: { schema: "public", objectType: "type", name: "Semester" },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "Semester" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'Semester\') AS "result"',
+            expectation: { expects: "absent", object: 'type "Semester"' },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "Semester"',
+            sql: "CREATE TYPE \"public\".\"Semester\" AS ENUM ('first', 'second', 'summer')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "Semester" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'Semester\') AS "result"',
+            expectation: { expects: "present", object: 'type "Semester"' },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.TermStatus",
+        label: 'Create enum type "TermStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: { schema: "public", objectType: "type", name: "TermStatus" },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "TermStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'TermStatus\') AS "result"',
+            expectation: { expects: "absent", object: 'type "TermStatus"' },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "TermStatus"',
+            sql: "CREATE TYPE \"public\".\"TermStatus\" AS ENUM ('upcoming', 'active', 'closed', 'archived')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "TermStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'TermStatus\') AS "result"',
+            expectation: { expects: "present", object: 'type "TermStatus"' },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.ThreadStatus",
+        label: 'Create enum type "ThreadStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "ThreadStatus",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "ThreadStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ThreadStatus\') AS "result"',
+            expectation: { expects: "absent", object: 'type "ThreadStatus"' },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "ThreadStatus"',
+            sql: "CREATE TYPE \"public\".\"ThreadStatus\" AS ENUM ('open', 'closed', 'archived')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "ThreadStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ThreadStatus\') AS "result"',
+            expectation: { expects: "present", object: 'type "ThreadStatus"' },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.ThreadSubjectType",
+        label: 'Create enum type "ThreadSubjectType"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "ThreadSubjectType",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "ThreadSubjectType" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ThreadSubjectType\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "ThreadSubjectType"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "ThreadSubjectType"',
+            sql: "CREATE TYPE \"public\".\"ThreadSubjectType\" AS ENUM ('document_submission', 'company_verification', 'internship_application', 'time_record', 'account_correction', 'company_complaint', 'placement_request', 'external_placement_request', 'employer_claim', 'posting', 'weekly_report', 'announcement')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "ThreadSubjectType" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'ThreadSubjectType\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "ThreadSubjectType"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.TimeRecordStatus",
+        label: 'Create enum type "TimeRecordStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "TimeRecordStatus",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "TimeRecordStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'TimeRecordStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "TimeRecordStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "TimeRecordStatus"',
+            sql: "CREATE TYPE \"public\".\"TimeRecordStatus\" AS ENUM ('draft', 'submitted', 'needs_revision', 'approved', 'rejected', 'voided')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "TimeRecordStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'TimeRecordStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "TimeRecordStatus"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.UserRole",
+        label: 'Create enum type "UserRole"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: { schema: "public", objectType: "type", name: "UserRole" },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "UserRole" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'UserRole\') AS "result"',
+            expectation: { expects: "absent", object: 'type "UserRole"' },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "UserRole"',
+            sql: "CREATE TYPE \"public\".\"UserRole\" AS ENUM ('admin', 'auditor', 'company_representative', 'student', 'adviser')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "UserRole" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'UserRole\') AS "result"',
+            expectation: { expects: "present", object: 'type "UserRole"' },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.UserStatus",
+        label: 'Create enum type "UserStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: { schema: "public", objectType: "type", name: "UserStatus" },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "UserStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'UserStatus\') AS "result"',
+            expectation: { expects: "absent", object: 'type "UserStatus"' },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "UserStatus"',
+            sql: "CREATE TYPE \"public\".\"UserStatus\" AS ENUM ('pending_activation', 'active', 'deactivated', 'archived')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "UserStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'UserStatus\') AS "result"',
+            expectation: { expects: "present", object: 'type "UserStatus"' },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.VerificationDecision",
+        label: 'Create enum type "VerificationDecision"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "VerificationDecision",
+          },
+        },
+        precheck: [
+          {
+            description:
+              'ensure enum type "VerificationDecision" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'VerificationDecision\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "VerificationDecision"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "VerificationDecision"',
+            sql: "CREATE TYPE \"public\".\"VerificationDecision\" AS ENUM ('approved', 'rejected', 'revision_requested', 'suspended', 'reactivated')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "VerificationDecision" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'VerificationDecision\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "VerificationDecision"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.VerificationKind",
+        label: 'Create enum type "VerificationKind"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "VerificationKind",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "VerificationKind" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'VerificationKind\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "VerificationKind"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "VerificationKind"',
+            sql: "CREATE TYPE \"public\".\"VerificationKind\" AS ENUM ('registration', 'proposal', 'claim', 'replacement', 'change', 'renewal')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "VerificationKind" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'VerificationKind\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "VerificationKind"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.VerificationState",
+        label: 'Create enum type "VerificationState"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "VerificationState",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "VerificationState" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'VerificationState\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "VerificationState"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "VerificationState"',
+            sql: "CREATE TYPE \"public\".\"VerificationState\" AS ENUM ('submitted', 'reviewing', 'revision', 'resubmitted', 'approved', 'rejected', 'withdrawn')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "VerificationState" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'VerificationState\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "VerificationState"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.WeeklyReportStatus",
+        label: 'Create enum type "WeeklyReportStatus"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "WeeklyReportStatus",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "WeeklyReportStatus" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'WeeklyReportStatus\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "WeeklyReportStatus"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "WeeklyReportStatus"',
+            sql: "CREATE TYPE \"public\".\"WeeklyReportStatus\" AS ENUM ('draft', 'submitted', 'needs_revision', 'approved', 'rejected')",
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "WeeklyReportStatus" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'WeeklyReportStatus\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "WeeklyReportStatus"',
+            },
+          },
+        ],
+      }),
+      rawSql({
+        id: "createNativeEnumType.WorkArrangement",
+        label: 'Create enum type "WorkArrangement"',
+        operationClass: "additive",
+        target: {
+          id: "postgres",
+          details: {
+            schema: "public",
+            objectType: "type",
+            name: "WorkArrangement",
+          },
+        },
+        precheck: [
+          {
+            description: 'ensure enum type "WorkArrangement" does not exist',
+            sql: 'SELECT NOT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'WorkArrangement\') AS "result"',
+            expectation: {
+              expects: "absent",
+              object: 'type "WorkArrangement"',
+            },
+          },
+        ],
+        execute: [
+          {
+            description: 'create enum type "WorkArrangement"',
+            sql: 'CREATE TYPE "public"."WorkArrangement" AS ENUM (\'onsite\')',
+          },
+        ],
+        postcheck: [
+          {
+            description: 'verify enum type "WorkArrangement" exists',
+            sql: 'SELECT EXISTS (SELECT 1 FROM "pg_type" AS "t" JOIN "pg_namespace" AS "n" ON "n"."oid" = "t"."typnamespace" WHERE "n"."nspname" = \'public\' AND "t"."typname" = \'WorkArrangement\') AS "result"',
+            expectation: {
+              expects: "present",
+              object: 'type "WorkArrangement"',
+            },
+          },
+        ],
       }),
       this.createTable({
         schema: "public",

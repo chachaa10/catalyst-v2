@@ -28,15 +28,32 @@
         "name": "AdviserAssignmentStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"AdviserAssignmentStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'AdviserAssignmentStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"AdviserAssignmentStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"AdviserAssignmentStatus\"",
-        "sql": "CREATE TYPE \"public\".\"AdviserAssignmentStatus\" AS ENUM ('active', 'revoked', 'superseded')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"AdviserAssignmentStatus\" AS ENUM ('active', 'revoked', 'superseded')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"AdviserAssignmentStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'AdviserAssignmentStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"AdviserAssignmentStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.AllowanceCategory",
@@ -50,15 +67,32 @@
         "name": "AllowanceCategory"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"AllowanceCategory\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'AllowanceCategory') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"AllowanceCategory\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"AllowanceCategory\"",
-        "sql": "CREATE TYPE \"public\".\"AllowanceCategory\" AS ENUM ('with_allowance', 'without_allowance', 'to_be_discussed')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"AllowanceCategory\" AS ENUM ('with_allowance', 'without_allowance', 'to_be_discussed')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"AllowanceCategory\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'AllowanceCategory') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"AllowanceCategory\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.AnnouncementScopeType",
@@ -72,15 +106,32 @@
         "name": "AnnouncementScopeType"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"AnnouncementScopeType\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'AnnouncementScopeType') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"AnnouncementScopeType\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"AnnouncementScopeType\"",
-        "sql": "CREATE TYPE \"public\".\"AnnouncementScopeType\" AS ENUM ('system_wide', 'term', 'program', 'year_level', 'section')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"AnnouncementScopeType\" AS ENUM ('system_wide', 'term', 'program', 'year_level', 'section')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"AnnouncementScopeType\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'AnnouncementScopeType') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"AnnouncementScopeType\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.AnnouncementStatus",
@@ -94,15 +145,32 @@
         "name": "AnnouncementStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"AnnouncementStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'AnnouncementStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"AnnouncementStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"AnnouncementStatus\"",
-        "sql": "CREATE TYPE \"public\".\"AnnouncementStatus\" AS ENUM ('draft', 'published', 'archived')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"AnnouncementStatus\" AS ENUM ('draft', 'published', 'archived')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"AnnouncementStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'AnnouncementStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"AnnouncementStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.ApplicationStatus",
@@ -116,15 +184,32 @@
         "name": "ApplicationStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"ApplicationStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ApplicationStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"ApplicationStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"ApplicationStatus\"",
-        "sql": "CREATE TYPE \"public\".\"ApplicationStatus\" AS ENUM ('submitted', 'under_review', 'shortlisted', 'offered', 'rejected', 'withdrawn', 'closed', 'expired', 'offer_accepted', 'offer_declined')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"ApplicationStatus\" AS ENUM ('submitted', 'under_review', 'shortlisted', 'offered', 'rejected', 'withdrawn', 'closed', 'expired', 'offer_accepted', 'offer_declined')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"ApplicationStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ApplicationStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"ApplicationStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.CompanyDocumentStatus",
@@ -138,15 +223,32 @@
         "name": "CompanyDocumentStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"CompanyDocumentStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'CompanyDocumentStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"CompanyDocumentStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"CompanyDocumentStatus\"",
-        "sql": "CREATE TYPE \"public\".\"CompanyDocumentStatus\" AS ENUM ('submitted', 'accepted', 'rejected', 'superseded')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"CompanyDocumentStatus\" AS ENUM ('submitted', 'accepted', 'rejected', 'superseded')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"CompanyDocumentStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'CompanyDocumentStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"CompanyDocumentStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.CompanyDocumentType",
@@ -160,15 +262,32 @@
         "name": "CompanyDocumentType"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"CompanyDocumentType\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'CompanyDocumentType') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"CompanyDocumentType\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"CompanyDocumentType\"",
-        "sql": "CREATE TYPE \"public\".\"CompanyDocumentType\" AS ENUM ('business_permit', 'registration', 'tax_id', 'proof_of_authority', 'other')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"CompanyDocumentType\" AS ENUM ('business_permit', 'registration', 'tax_id', 'proof_of_authority', 'other')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"CompanyDocumentType\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'CompanyDocumentType') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"CompanyDocumentType\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.CompanySource",
@@ -182,15 +301,32 @@
         "name": "CompanySource"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"CompanySource\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'CompanySource') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"CompanySource\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"CompanySource\"",
-        "sql": "CREATE TYPE \"public\".\"CompanySource\" AS ENUM ('employer_registered', 'student_submitted')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"CompanySource\" AS ENUM ('employer_registered', 'student_submitted')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"CompanySource\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'CompanySource') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"CompanySource\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.CompanyStatus",
@@ -204,15 +340,32 @@
         "name": "CompanyStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"CompanyStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'CompanyStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"CompanyStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"CompanyStatus\"",
-        "sql": "CREATE TYPE \"public\".\"CompanyStatus\" AS ENUM ('draft', 'pending_verification', 'needs_revision', 'verified', 'rejected', 'suspended', 'inactive', 'archived')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"CompanyStatus\" AS ENUM ('draft', 'pending_verification', 'needs_revision', 'verified', 'rejected', 'suspended', 'inactive', 'archived')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"CompanyStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'CompanyStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"CompanyStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.ComplaintStatus",
@@ -226,15 +379,32 @@
         "name": "ComplaintStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"ComplaintStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ComplaintStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"ComplaintStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"ComplaintStatus\"",
-        "sql": "CREATE TYPE \"public\".\"ComplaintStatus\" AS ENUM ('submitted', 'under_investigation', 'resolved', 'dismissed')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"ComplaintStatus\" AS ENUM ('submitted', 'under_investigation', 'resolved', 'dismissed')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"ComplaintStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ComplaintStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"ComplaintStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.DocumentSubmissionStatus",
@@ -248,15 +418,32 @@
         "name": "DocumentSubmissionStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"DocumentSubmissionStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'DocumentSubmissionStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"DocumentSubmissionStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"DocumentSubmissionStatus\"",
-        "sql": "CREATE TYPE \"public\".\"DocumentSubmissionStatus\" AS ENUM ('pending_submission', 'submitted', 'under_review', 'needs_revision', 'approved', 'rejected', 'superseded', 'waived')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"DocumentSubmissionStatus\" AS ENUM ('pending_submission', 'submitted', 'under_review', 'needs_revision', 'approved', 'rejected', 'superseded', 'waived')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"DocumentSubmissionStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'DocumentSubmissionStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"DocumentSubmissionStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.DuplicateReviewStatus",
@@ -270,15 +457,32 @@
         "name": "DuplicateReviewStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"DuplicateReviewStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'DuplicateReviewStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"DuplicateReviewStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"DuplicateReviewStatus\"",
-        "sql": "CREATE TYPE \"public\".\"DuplicateReviewStatus\" AS ENUM ('possible', 'confirmed', 'dismissed')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"DuplicateReviewStatus\" AS ENUM ('possible', 'confirmed', 'dismissed')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"DuplicateReviewStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'DuplicateReviewStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"DuplicateReviewStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.EmployerClaimStatus",
@@ -292,15 +496,32 @@
         "name": "EmployerClaimStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"EmployerClaimStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'EmployerClaimStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"EmployerClaimStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"EmployerClaimStatus\"",
-        "sql": "CREATE TYPE \"public\".\"EmployerClaimStatus\" AS ENUM ('pending', 'needs_revision', 'approved', 'rejected', 'cancelled')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"EmployerClaimStatus\" AS ENUM ('pending', 'needs_revision', 'approved', 'rejected', 'cancelled')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"EmployerClaimStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'EmployerClaimStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"EmployerClaimStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.EnrollmentStatus",
@@ -314,15 +535,32 @@
         "name": "EnrollmentStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"EnrollmentStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'EnrollmentStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"EnrollmentStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"EnrollmentStatus\"",
-        "sql": "CREATE TYPE \"public\".\"EnrollmentStatus\" AS ENUM ('enrolled', 'inactive', 'graduated', 'withdrawn')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"EnrollmentStatus\" AS ENUM ('enrolled', 'inactive', 'graduated', 'withdrawn')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"EnrollmentStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'EnrollmentStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"EnrollmentStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.ExternalCompanyReviewStatus",
@@ -336,15 +574,32 @@
         "name": "ExternalCompanyReviewStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"ExternalCompanyReviewStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ExternalCompanyReviewStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"ExternalCompanyReviewStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"ExternalCompanyReviewStatus\"",
-        "sql": "CREATE TYPE \"public\".\"ExternalCompanyReviewStatus\" AS ENUM ('pending', 'approved', 'rejected', 'revision_requested', 'not_required')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"ExternalCompanyReviewStatus\" AS ENUM ('pending', 'approved', 'rejected', 'revision_requested', 'not_required')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"ExternalCompanyReviewStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ExternalCompanyReviewStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"ExternalCompanyReviewStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.ExternalPlacementStatus",
@@ -358,15 +613,32 @@
         "name": "ExternalPlacementStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"ExternalPlacementStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ExternalPlacementStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"ExternalPlacementStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"ExternalPlacementStatus\"",
-        "sql": "CREATE TYPE \"public\".\"ExternalPlacementStatus\" AS ENUM ('draft', 'submitted', 'under_review', 'needs_revision', 'approved', 'rejected', 'withdrawn', 'confirmed')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"ExternalPlacementStatus\" AS ENUM ('draft', 'submitted', 'under_review', 'needs_revision', 'approved', 'rejected', 'withdrawn', 'confirmed')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"ExternalPlacementStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ExternalPlacementStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"ExternalPlacementStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.FileVisibility",
@@ -380,15 +652,32 @@
         "name": "FileVisibility"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"FileVisibility\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'FileVisibility') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"FileVisibility\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"FileVisibility\"",
-        "sql": "CREATE TYPE \"public\".\"FileVisibility\" AS ENUM ('private', 'public')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"FileVisibility\" AS ENUM ('private', 'public')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"FileVisibility\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'FileVisibility') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"FileVisibility\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.InterviewAttendanceOutcome",
@@ -402,15 +691,32 @@
         "name": "InterviewAttendanceOutcome"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"InterviewAttendanceOutcome\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'InterviewAttendanceOutcome') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"InterviewAttendanceOutcome\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"InterviewAttendanceOutcome\"",
-        "sql": "CREATE TYPE \"public\".\"InterviewAttendanceOutcome\" AS ENUM ('completed', 'absent')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"InterviewAttendanceOutcome\" AS ENUM ('completed', 'absent')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"InterviewAttendanceOutcome\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'InterviewAttendanceOutcome') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"InterviewAttendanceOutcome\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.InterviewCancellationKind",
@@ -424,15 +730,32 @@
         "name": "InterviewCancellationKind"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"InterviewCancellationKind\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'InterviewCancellationKind') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"InterviewCancellationKind\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"InterviewCancellationKind\"",
-        "sql": "CREATE TYPE \"public\".\"InterviewCancellationKind\" AS ENUM ('withdrawal', 'rejection', 'competing_closure', 'takedown', 'vacancy', 'representative')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"InterviewCancellationKind\" AS ENUM ('withdrawal', 'rejection', 'competing_closure', 'takedown', 'vacancy', 'representative')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"InterviewCancellationKind\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'InterviewCancellationKind') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"InterviewCancellationKind\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.InterviewMode",
@@ -446,15 +769,32 @@
         "name": "InterviewMode"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"InterviewMode\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'InterviewMode') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"InterviewMode\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"InterviewMode\"",
-        "sql": "CREATE TYPE \"public\".\"InterviewMode\" AS ENUM ('onsite', 'phone', 'video')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"InterviewMode\" AS ENUM ('onsite', 'phone', 'video')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"InterviewMode\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'InterviewMode') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"InterviewMode\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.InterviewRescheduleStatus",
@@ -468,15 +808,32 @@
         "name": "InterviewRescheduleStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"InterviewRescheduleStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'InterviewRescheduleStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"InterviewRescheduleStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"InterviewRescheduleStatus\"",
-        "sql": "CREATE TYPE \"public\".\"InterviewRescheduleStatus\" AS ENUM ('pending', 'approved', 'alternative_proposed', 'declined', 'withdrawn', 'cancelled')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"InterviewRescheduleStatus\" AS ENUM ('pending', 'approved', 'alternative_proposed', 'declined', 'withdrawn', 'cancelled')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"InterviewRescheduleStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'InterviewRescheduleStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"InterviewRescheduleStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.JobStatus",
@@ -490,15 +847,32 @@
         "name": "JobStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"JobStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'JobStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"JobStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"JobStatus\"",
-        "sql": "CREATE TYPE \"public\".\"JobStatus\" AS ENUM ('pending', 'processing', 'retry', 'completed', 'failed')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"JobStatus\" AS ENUM ('pending', 'processing', 'retry', 'completed', 'failed')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"JobStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'JobStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"JobStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.JobType",
@@ -512,15 +886,32 @@
         "name": "JobType"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"JobType\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'JobType') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"JobType\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"JobType\"",
-        "sql": "CREATE TYPE \"public\".\"JobType\" AS ENUM ('email_notification', 'file_scan', 'export_generation', 'storage_reconciliation', 'retention_purge', 'posting_deadline', 'offer_reminder')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"JobType\" AS ENUM ('email_notification', 'file_scan', 'export_generation', 'storage_reconciliation', 'retention_purge', 'posting_deadline', 'offer_reminder')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"JobType\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'JobType') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"JobType\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.JournalStatus",
@@ -534,15 +925,32 @@
         "name": "JournalStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"JournalStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'JournalStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"JournalStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"JournalStatus\"",
-        "sql": "CREATE TYPE \"public\".\"JournalStatus\" AS ENUM ('draft', 'saved')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"JournalStatus\" AS ENUM ('draft', 'saved')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"JournalStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'JournalStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"JournalStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.MoaProposalKind",
@@ -556,15 +964,32 @@
         "name": "MoaProposalKind"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"MoaProposalKind\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'MoaProposalKind') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"MoaProposalKind\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"MoaProposalKind\"",
-        "sql": "CREATE TYPE \"public\".\"MoaProposalKind\" AS ENUM ('revision', 'company_terms')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"MoaProposalKind\" AS ENUM ('revision', 'company_terms')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"MoaProposalKind\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'MoaProposalKind') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"MoaProposalKind\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.MoaProposalStatus",
@@ -578,15 +1003,32 @@
         "name": "MoaProposalStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"MoaProposalStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'MoaProposalStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"MoaProposalStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"MoaProposalStatus\"",
-        "sql": "CREATE TYPE \"public\".\"MoaProposalStatus\" AS ENUM ('submitted', 'approved', 'rejected')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"MoaProposalStatus\" AS ENUM ('submitted', 'approved', 'rejected')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"MoaProposalStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'MoaProposalStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"MoaProposalStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.NotificationType",
@@ -600,15 +1042,32 @@
         "name": "NotificationType"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"NotificationType\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'NotificationType') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"NotificationType\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"NotificationType\"",
-        "sql": "CREATE TYPE \"public\".\"NotificationType\" AS ENUM ('account_activation', 'correction_request', 'company_verification', 'employer_claim', 'posting_review', 'application', 'offer', 'external_placement', 'document_review', 'time_record_review', 'deadline', 'announcement', 'deployment', 'termination', 'completion', 'new_message', 'company_suspension', 'weekly_report_review')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"NotificationType\" AS ENUM ('account_activation', 'correction_request', 'company_verification', 'employer_claim', 'posting_review', 'application', 'offer', 'external_placement', 'document_review', 'time_record_review', 'deadline', 'announcement', 'deployment', 'termination', 'completion', 'new_message', 'company_suspension', 'weekly_report_review')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"NotificationType\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'NotificationType') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"NotificationType\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.OfferExtensionStatus",
@@ -622,15 +1081,32 @@
         "name": "OfferExtensionStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"OfferExtensionStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'OfferExtensionStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"OfferExtensionStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"OfferExtensionStatus\"",
-        "sql": "CREATE TYPE \"public\".\"OfferExtensionStatus\" AS ENUM ('pending', 'approved', 'denied', 'superseded')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"OfferExtensionStatus\" AS ENUM ('pending', 'approved', 'denied', 'superseded')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"OfferExtensionStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'OfferExtensionStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"OfferExtensionStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.OfferStatus",
@@ -644,15 +1120,32 @@
         "name": "OfferStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"OfferStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'OfferStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"OfferStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"OfferStatus\"",
-        "sql": "CREATE TYPE \"public\".\"OfferStatus\" AS ENUM ('pending', 'accepted', 'declined', 'expired', 'withdrawn')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"OfferStatus\" AS ENUM ('pending', 'accepted', 'declined', 'expired', 'withdrawn')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"OfferStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'OfferStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"OfferStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.OvertimeAuthorizationStatus",
@@ -666,15 +1159,32 @@
         "name": "OvertimeAuthorizationStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"OvertimeAuthorizationStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'OvertimeAuthorizationStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"OvertimeAuthorizationStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"OvertimeAuthorizationStatus\"",
-        "sql": "CREATE TYPE \"public\".\"OvertimeAuthorizationStatus\" AS ENUM ('pending', 'approved', 'denied')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"OvertimeAuthorizationStatus\" AS ENUM ('pending', 'approved', 'denied')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"OvertimeAuthorizationStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'OvertimeAuthorizationStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"OvertimeAuthorizationStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.ParticipantRole",
@@ -688,15 +1198,32 @@
         "name": "ParticipantRole"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"ParticipantRole\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ParticipantRole') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"ParticipantRole\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"ParticipantRole\"",
-        "sql": "CREATE TYPE \"public\".\"ParticipantRole\" AS ENUM ('requester', 'reviewer', 'adviser', 'company_representative', 'student', 'auditor', 'admin')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"ParticipantRole\" AS ENUM ('requester', 'reviewer', 'adviser', 'company_representative', 'student', 'auditor', 'admin')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"ParticipantRole\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ParticipantRole') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"ParticipantRole\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.PlacementHoldSource",
@@ -710,15 +1237,32 @@
         "name": "PlacementHoldSource"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"PlacementHoldSource\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PlacementHoldSource') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"PlacementHoldSource\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"PlacementHoldSource\"",
-        "sql": "CREATE TYPE \"public\".\"PlacementHoldSource\" AS ENUM ('school', 'company')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"PlacementHoldSource\" AS ENUM ('school', 'company')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"PlacementHoldSource\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PlacementHoldSource') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"PlacementHoldSource\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.PlacementHoldStatus",
@@ -732,15 +1276,32 @@
         "name": "PlacementHoldStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"PlacementHoldStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PlacementHoldStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"PlacementHoldStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"PlacementHoldStatus\"",
-        "sql": "CREATE TYPE \"public\".\"PlacementHoldStatus\" AS ENUM ('active', 'released')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"PlacementHoldStatus\" AS ENUM ('active', 'released')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"PlacementHoldStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PlacementHoldStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"PlacementHoldStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.PlacementRequestStatus",
@@ -754,15 +1315,32 @@
         "name": "PlacementRequestStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"PlacementRequestStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PlacementRequestStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"PlacementRequestStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"PlacementRequestStatus\"",
-        "sql": "CREATE TYPE \"public\".\"PlacementRequestStatus\" AS ENUM ('pending', 'under_review', 'approved', 'rejected', 'cancelled')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"PlacementRequestStatus\" AS ENUM ('pending', 'under_review', 'approved', 'rejected', 'cancelled')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"PlacementRequestStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PlacementRequestStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"PlacementRequestStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.PlacementRequestType",
@@ -776,15 +1354,32 @@
         "name": "PlacementRequestType"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"PlacementRequestType\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PlacementRequestType') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"PlacementRequestType\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"PlacementRequestType\"",
-        "sql": "CREATE TYPE \"public\".\"PlacementRequestType\" AS ENUM ('cancellation', 'termination', 'transfer', 'detail_correction')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"PlacementRequestType\" AS ENUM ('cancellation', 'termination', 'transfer', 'detail_correction')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"PlacementRequestType\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PlacementRequestType') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"PlacementRequestType\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.PlacementSource",
@@ -798,15 +1393,32 @@
         "name": "PlacementSource"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"PlacementSource\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PlacementSource') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"PlacementSource\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"PlacementSource\"",
-        "sql": "CREATE TYPE \"public\".\"PlacementSource\" AS ENUM ('internal', 'external')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"PlacementSource\" AS ENUM ('internal', 'external')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"PlacementSource\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PlacementSource') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"PlacementSource\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.PlacementStatus",
@@ -820,15 +1432,32 @@
         "name": "PlacementStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"PlacementStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PlacementStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"PlacementStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"PlacementStatus\"",
-        "sql": "CREATE TYPE \"public\".\"PlacementStatus\" AS ENUM ('pending_requirements', 'pending_deployment', 'active', 'inactive', 'pending_completion_review', 'completed', 'cancelled', 'terminated')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"PlacementStatus\" AS ENUM ('pending_requirements', 'pending_deployment', 'active', 'inactive', 'pending_completion_review', 'completed', 'cancelled', 'terminated')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"PlacementStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PlacementStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"PlacementStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.PolicyType",
@@ -842,15 +1471,32 @@
         "name": "PolicyType"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"PolicyType\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PolicyType') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"PolicyType\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"PolicyType\"",
-        "sql": "CREATE TYPE \"public\".\"PolicyType\" AS ENUM ('terms_and_conditions', 'data_privacy_notice')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"PolicyType\" AS ENUM ('terms_and_conditions', 'data_privacy_notice')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"PolicyType\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PolicyType') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"PolicyType\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.PostingSkillType",
@@ -864,15 +1510,32 @@
         "name": "PostingSkillType"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"PostingSkillType\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PostingSkillType') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"PostingSkillType\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"PostingSkillType\"",
-        "sql": "CREATE TYPE \"public\".\"PostingSkillType\" AS ENUM ('required', 'preferred')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"PostingSkillType\" AS ENUM ('required', 'preferred')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"PostingSkillType\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PostingSkillType') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"PostingSkillType\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.PostingStatus",
@@ -886,15 +1549,32 @@
         "name": "PostingStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"PostingStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PostingStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"PostingStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"PostingStatus\"",
-        "sql": "CREATE TYPE \"public\".\"PostingStatus\" AS ENUM ('draft', 'pending_review', 'needs_revision', 'approved', 'published', 'rejected', 'closed', 'inactive', 'archived')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"PostingStatus\" AS ENUM ('draft', 'pending_review', 'needs_revision', 'approved', 'published', 'rejected', 'closed', 'inactive', 'archived')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"PostingStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PostingStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"PostingStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.PrivacyRequestStatus",
@@ -908,15 +1588,32 @@
         "name": "PrivacyRequestStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"PrivacyRequestStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PrivacyRequestStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"PrivacyRequestStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"PrivacyRequestStatus\"",
-        "sql": "CREATE TYPE \"public\".\"PrivacyRequestStatus\" AS ENUM ('pending', 'under_review', 'approved', 'rejected', 'fulfilled')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"PrivacyRequestStatus\" AS ENUM ('pending', 'under_review', 'approved', 'rejected', 'fulfilled')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"PrivacyRequestStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PrivacyRequestStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"PrivacyRequestStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.PrivacyRequestType",
@@ -930,15 +1627,32 @@
         "name": "PrivacyRequestType"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"PrivacyRequestType\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PrivacyRequestType') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"PrivacyRequestType\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"PrivacyRequestType\"",
-        "sql": "CREATE TYPE \"public\".\"PrivacyRequestType\" AS ENUM ('access', 'correction', 'objection', 'erasure_blocking', 'portability', 'consent_withdrawal')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"PrivacyRequestType\" AS ENUM ('access', 'correction', 'objection', 'erasure_blocking', 'portability', 'consent_withdrawal')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"PrivacyRequestType\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'PrivacyRequestType') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"PrivacyRequestType\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.ProgramStatus",
@@ -952,15 +1666,32 @@
         "name": "ProgramStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"ProgramStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ProgramStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"ProgramStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"ProgramStatus\"",
-        "sql": "CREATE TYPE \"public\".\"ProgramStatus\" AS ENUM ('active', 'inactive', 'archived')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"ProgramStatus\" AS ENUM ('active', 'inactive', 'archived')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"ProgramStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ProgramStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"ProgramStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.ProtectedChangeStatus",
@@ -974,15 +1705,32 @@
         "name": "ProtectedChangeStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"ProtectedChangeStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ProtectedChangeStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"ProtectedChangeStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"ProtectedChangeStatus\"",
-        "sql": "CREATE TYPE \"public\".\"ProtectedChangeStatus\" AS ENUM ('pending', 'under_review', 'approved', 'rejected', 'cancelled', 'superseded')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"ProtectedChangeStatus\" AS ENUM ('pending', 'under_review', 'approved', 'rejected', 'cancelled', 'superseded')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"ProtectedChangeStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ProtectedChangeStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"ProtectedChangeStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.RepresentativeStatus",
@@ -996,15 +1744,32 @@
         "name": "RepresentativeStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"RepresentativeStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'RepresentativeStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"RepresentativeStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"RepresentativeStatus\"",
-        "sql": "CREATE TYPE \"public\".\"RepresentativeStatus\" AS ENUM ('active', 'replaced')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"RepresentativeStatus\" AS ENUM ('active', 'replaced')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"RepresentativeStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'RepresentativeStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"RepresentativeStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.RequirementFrequency",
@@ -1018,15 +1783,32 @@
         "name": "RequirementFrequency"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"RequirementFrequency\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'RequirementFrequency') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"RequirementFrequency\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"RequirementFrequency\"",
-        "sql": "CREATE TYPE \"public\".\"RequirementFrequency\" AS ENUM ('once', 'daily', 'weekly')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"RequirementFrequency\" AS ENUM ('once', 'daily', 'weekly')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"RequirementFrequency\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'RequirementFrequency') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"RequirementFrequency\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.RequirementStage",
@@ -1040,15 +1822,32 @@
         "name": "RequirementStage"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"RequirementStage\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'RequirementStage') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"RequirementStage\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"RequirementStage\"",
-        "sql": "CREATE TYPE \"public\".\"RequirementStage\" AS ENUM ('pre_deployment', 'during', 'completion')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"RequirementStage\" AS ENUM ('pre_deployment', 'during', 'completion')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"RequirementStage\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'RequirementStage') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"RequirementStage\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.RequirementStatus",
@@ -1062,15 +1861,32 @@
         "name": "RequirementStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"RequirementStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'RequirementStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"RequirementStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"RequirementStatus\"",
-        "sql": "CREATE TYPE \"public\".\"RequirementStatus\" AS ENUM ('active', 'archived')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"RequirementStatus\" AS ENUM ('active', 'archived')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"RequirementStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'RequirementStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"RequirementStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.RequirementSubmissionMode",
@@ -1084,15 +1900,32 @@
         "name": "RequirementSubmissionMode"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"RequirementSubmissionMode\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'RequirementSubmissionMode') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"RequirementSubmissionMode\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"RequirementSubmissionMode\"",
-        "sql": "CREATE TYPE \"public\".\"RequirementSubmissionMode\" AS ENUM ('physical', 'digital', 'both', 'either')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"RequirementSubmissionMode\" AS ENUM ('physical', 'digital', 'both', 'either')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"RequirementSubmissionMode\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'RequirementSubmissionMode') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"RequirementSubmissionMode\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.ScanStatus",
@@ -1106,15 +1939,32 @@
         "name": "ScanStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"ScanStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ScanStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"ScanStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"ScanStatus\"",
-        "sql": "CREATE TYPE \"public\".\"ScanStatus\" AS ENUM ('pending', 'clean', 'infected')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"ScanStatus\" AS ENUM ('pending', 'clean', 'infected')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"ScanStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ScanStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"ScanStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.SectionStatus",
@@ -1128,15 +1978,32 @@
         "name": "SectionStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"SectionStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'SectionStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"SectionStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"SectionStatus\"",
-        "sql": "CREATE TYPE \"public\".\"SectionStatus\" AS ENUM ('active', 'archived')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"SectionStatus\" AS ENUM ('active', 'archived')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"SectionStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'SectionStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"SectionStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.Semester",
@@ -1150,15 +2017,32 @@
         "name": "Semester"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"Semester\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'Semester') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"Semester\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"Semester\"",
-        "sql": "CREATE TYPE \"public\".\"Semester\" AS ENUM ('first', 'second', 'summer')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"Semester\" AS ENUM ('first', 'second', 'summer')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"Semester\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'Semester') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"Semester\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.TermStatus",
@@ -1172,15 +2056,32 @@
         "name": "TermStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"TermStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'TermStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"TermStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"TermStatus\"",
-        "sql": "CREATE TYPE \"public\".\"TermStatus\" AS ENUM ('upcoming', 'active', 'closed', 'archived')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"TermStatus\" AS ENUM ('upcoming', 'active', 'closed', 'archived')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"TermStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'TermStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"TermStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.ThreadStatus",
@@ -1194,15 +2095,32 @@
         "name": "ThreadStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"ThreadStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ThreadStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"ThreadStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"ThreadStatus\"",
-        "sql": "CREATE TYPE \"public\".\"ThreadStatus\" AS ENUM ('open', 'closed', 'archived')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"ThreadStatus\" AS ENUM ('open', 'closed', 'archived')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"ThreadStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ThreadStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"ThreadStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.ThreadSubjectType",
@@ -1216,15 +2134,32 @@
         "name": "ThreadSubjectType"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"ThreadSubjectType\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ThreadSubjectType') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"ThreadSubjectType\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"ThreadSubjectType\"",
-        "sql": "CREATE TYPE \"public\".\"ThreadSubjectType\" AS ENUM ('document_submission', 'company_verification', 'internship_application', 'time_record', 'account_correction', 'company_complaint', 'placement_request', 'external_placement_request', 'employer_claim', 'posting', 'weekly_report', 'announcement')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"ThreadSubjectType\" AS ENUM ('document_submission', 'company_verification', 'internship_application', 'time_record', 'account_correction', 'company_complaint', 'placement_request', 'external_placement_request', 'employer_claim', 'posting', 'weekly_report', 'announcement')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"ThreadSubjectType\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'ThreadSubjectType') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"ThreadSubjectType\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.TimeRecordStatus",
@@ -1238,15 +2173,32 @@
         "name": "TimeRecordStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"TimeRecordStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'TimeRecordStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"TimeRecordStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"TimeRecordStatus\"",
-        "sql": "CREATE TYPE \"public\".\"TimeRecordStatus\" AS ENUM ('draft', 'submitted', 'needs_revision', 'approved', 'rejected', 'voided')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"TimeRecordStatus\" AS ENUM ('draft', 'submitted', 'needs_revision', 'approved', 'rejected', 'voided')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"TimeRecordStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'TimeRecordStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"TimeRecordStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.UserRole",
@@ -1260,15 +2212,32 @@
         "name": "UserRole"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"UserRole\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'UserRole') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"UserRole\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"UserRole\"",
-        "sql": "CREATE TYPE \"public\".\"UserRole\" AS ENUM ('admin', 'auditor', 'company_representative', 'student', 'adviser')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"UserRole\" AS ENUM ('admin', 'auditor', 'company_representative', 'student', 'adviser')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"UserRole\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'UserRole') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"UserRole\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.UserStatus",
@@ -1282,15 +2251,32 @@
         "name": "UserStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"UserStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'UserStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"UserStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"UserStatus\"",
-        "sql": "CREATE TYPE \"public\".\"UserStatus\" AS ENUM ('pending_activation', 'active', 'deactivated', 'archived')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"UserStatus\" AS ENUM ('pending_activation', 'active', 'deactivated', 'archived')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"UserStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'UserStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"UserStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.VerificationDecision",
@@ -1304,15 +2290,32 @@
         "name": "VerificationDecision"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"VerificationDecision\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'VerificationDecision') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"VerificationDecision\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"VerificationDecision\"",
-        "sql": "CREATE TYPE \"public\".\"VerificationDecision\" AS ENUM ('approved', 'rejected', 'revision_requested', 'suspended', 'reactivated')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"VerificationDecision\" AS ENUM ('approved', 'rejected', 'revision_requested', 'suspended', 'reactivated')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"VerificationDecision\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'VerificationDecision') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"VerificationDecision\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.VerificationKind",
@@ -1326,15 +2329,32 @@
         "name": "VerificationKind"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"VerificationKind\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'VerificationKind') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"VerificationKind\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"VerificationKind\"",
-        "sql": "CREATE TYPE \"public\".\"VerificationKind\" AS ENUM ('registration', 'proposal', 'claim', 'replacement', 'change', 'renewal')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"VerificationKind\" AS ENUM ('registration', 'proposal', 'claim', 'replacement', 'change', 'renewal')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"VerificationKind\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'VerificationKind') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"VerificationKind\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.VerificationState",
@@ -1348,15 +2368,32 @@
         "name": "VerificationState"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"VerificationState\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'VerificationState') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"VerificationState\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"VerificationState\"",
-        "sql": "CREATE TYPE \"public\".\"VerificationState\" AS ENUM ('submitted', 'reviewing', 'revision', 'resubmitted', 'approved', 'rejected', 'withdrawn')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"VerificationState\" AS ENUM ('submitted', 'reviewing', 'revision', 'resubmitted', 'approved', 'rejected', 'withdrawn')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"VerificationState\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'VerificationState') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"VerificationState\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.WeeklyReportStatus",
@@ -1370,15 +2407,32 @@
         "name": "WeeklyReportStatus"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"WeeklyReportStatus\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'WeeklyReportStatus') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"WeeklyReportStatus\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"WeeklyReportStatus\"",
-        "sql": "CREATE TYPE \"public\".\"WeeklyReportStatus\" AS ENUM ('draft', 'submitted', 'needs_revision', 'approved', 'rejected')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"WeeklyReportStatus\" AS ENUM ('draft', 'submitted', 'needs_revision', 'approved', 'rejected')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"WeeklyReportStatus\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'WeeklyReportStatus') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"WeeklyReportStatus\""
+        }
+      }
+    ]
   },
   {
     "id": "createNativeEnumType.WorkArrangement",
@@ -1392,15 +2446,32 @@
         "name": "WorkArrangement"
       }
     },
-    "precheck": [],
+    "precheck": [
+      {
+        "description": "ensure enum type \"WorkArrangement\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'WorkArrangement') AS \"result\"",
+        "expectation": {
+          "expects": "absent",
+          "object": "type \"WorkArrangement\""
+        }
+      }
+    ],
     "execute": [
       {
         "description": "create enum type \"WorkArrangement\"",
-        "sql": "CREATE TYPE \"public\".\"WorkArrangement\" AS ENUM ('onsite')",
-        "params": []
+        "sql": "CREATE TYPE \"public\".\"WorkArrangement\" AS ENUM ('onsite')"
       }
     ],
-    "postcheck": []
+    "postcheck": [
+      {
+        "description": "verify enum type \"WorkArrangement\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM \"pg_type\" AS \"t\" JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE \"n\".\"nspname\" = 'public' AND \"t\".\"typname\" = 'WorkArrangement') AS \"result\"",
+        "expectation": {
+          "expects": "present",
+          "object": "type \"WorkArrangement\""
+        }
+      }
+    ]
   },
   {
     "id": "table.academic_terms",
