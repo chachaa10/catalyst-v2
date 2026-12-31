@@ -1,6 +1,6 @@
 # Frontend architecture plan
 
-Status: Phases 1-5 complete.
+Status: Phases 1-5 complete. Final cleanup and verification completed 31 December 2026.
 
 | Phase | Status | Deliverable |
 | --- | --- | --- |
@@ -526,13 +526,29 @@ Added two layers of enforcement:
   - Final reruns of posting-takedown, registration and auditor-continuity: all tests passed, including all three Auditor continuity tests and the credential tests.
 - Manual visual review at mobile, tablet and desktop widths, dark and light modes, 200% zoom and screen reader checks remains for the portal owners. Automated browser coverage did not include a full visual comparison.
 
+### Continuation record (31 December 2026)
+
+Subsequent slices completed:
+
+- **Domain feature modules:** extracted `applications`, `companies`, `documents`, `jobs`, `reports` and `users` under `apps/web/src/lib/features/`. The OJT module was created earlier. Admin presentation helpers moved to `lib/features/admin`.
+- **Architecture rules:** the Oxlint plugin and repository check now share rule data from `oxlint/plugins/frontend-architecture-config.js` and its declaration file.
+- **Confirmation dialogs:** all confirmation dialogs now use shared `ConfirmDialog`. The six remaining `ui/dialog` files are edit or selection forms: Admin course editor, Company Representative bulk decision and offer reissue, Student reschedule request, and saved-search rename/update forms.
+- **Forms:** `FormField` adoption now covers onboarding, applications, offers, external requests, work records, journals, time records, WAR, MOA, overtime, documents, Admin setup, Admin operations, authentication forms, posts, company registration and profile settings. Remaining Field primitives are mainly custom controls, file pickers, checkbox or radio groups, filter controls and fields with custom error ids.
+- **Flash:** the Company Representative layout reads posting flash once and renders it through shared `AppFlash`. The role shells accept optional flash for future producers. Adviser and Auditor have no flash producers yet.
+- **Tests:** added navigation behavior tests, FormField tests, extended ConfirmDialog tests and architecture rule tests. Fixed pre-existing e2e fixture isolation problems found during validation where they blocked affected specs.
+
 ### Remaining gaps and recommended next steps
 
-- Domain feature modules (`applications`, `jobs`, `companies`, `documents`, `ojt`, `reports`, `users`) were not created as empty folders. Role folders remain. Move files into domain modules when a page is next touched or a second role needs the same component.
-- Admin presentation helpers remain under `lib/admin`. Move them to `features/admin` or a domain module over time.
-- Many feature dialogs still use `ui/dialog` or `ui/alert-dialog` directly. Migrate them to `ConfirmDialog` in later slices and update their e2e selectors.
-- Most forms still use `Field` primitives directly. Adopt `FormField` on a page when it is next edited.
-- Employer, Adviser and Auditor layouts still do not load flash or header notice counts. Add them only when the layout server loads expose real data.
-- No cross-role rule covers server imports in role route pages because existing pages import shared server bridges across role directories.
-- The architecture rule lists exist in both the oxlint plugin and the check script. Keep both lists in sync when adding shells or retiring paths.
-- Manual visual review at mobile, tablet and desktop widths, both color modes, 200% zoom and assistive technology remains. Automated e2e checks cover the tested viewports only.
+- A small set of fields remains outside `FormField` because of custom error ids, file upload state, grouped controls or filter layouts. Move them when a form is next edited, or extend `FormField` with an explicit custom error id when required.
+- Non-confirmation dialogs remain on `ui/dialog` because they are data-entry forms rather than confirmations. Keep `ConfirmDialog` for confirmation and keep form dialogs distinct.
+- Adviser and Auditor shells accept flash, but their layout loads do not expose flash or notice counts yet. Add those only when the route actions produce that feedback.
+- Cross-role server bridge imports remain in some route server files. A future server transport slice can move shared bridges into common server modules and add a route-group rule.
+- Browser specs that seed overlapping student or enrollment data can collide when unrelated specs run in the same database with two workers. Run affected specs individually or isolate fixtures before grouping them.
+- Manual visual and assistive-technology review at mobile, tablet and desktop widths, dark and light modes, 200% zoom and screen reader use remains for portal owners.
+
+### Final validation summary (31 December 2026)
+
+- `bun run check` passed after the final changes.
+- Unit suite: 90 files and 843 tests passed.
+- Component suite: 16 files and 67 tests passed.
+- Browser suites verified after the refactor include the Admin review group, role shell checks, confirm-dialog flows, Admin forms, Adviser work records, Employer posting/registration flows and focused Student forms. Run the affected specs individually when their fixtures share seeded enrollment data.
