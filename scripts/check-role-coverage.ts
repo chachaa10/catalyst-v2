@@ -1,10 +1,23 @@
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
+import type { Readable } from "node:stream";
 
 import { Data, Effect } from "effect";
 
 const root = path.resolve(import.meta.dirname, "..");
+
+const readStream = async (stream: Readable) => {
+  stream.setEncoding("utf-8");
+
+  let text = "";
+
+  for await (const chunk of stream) {
+    text += String(chunk);
+  }
+
+  return text;
+};
 
 class CoverageFailure extends Data.TaggedError("CoverageFailure")<{
   readonly message: string;
@@ -19,27 +32,24 @@ const listTests = (env: Record<string, string>) =>
       new CoverageFailure({
         message: `Could not list Playwright tests: ${String(cause)}`,
       }),
-    try: () =>
-      new Promise<string>((resolve, reject) => {
-        execFile(
-          "bunx",
-          ["playwright", "test", "--list"],
-          {
-            cwd: root,
-            encoding: "utf-8",
-            env: { ...process.env, ...env },
-          },
-          (error, stdout) => {
-            if (error !== null) {
-              reject(error);
+    try: async () => {
+      const child = spawn("bunx", ["playwright", "test", "--list"], {
+        cwd: root,
+        env: { ...process.env, ...env },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
 
-              return;
-            }
+      const [stdout, stderr] = await Promise.all([
+        readStream(child.stdout),
+        readStream(child.stderr),
+      ]);
 
-            resolve(stdout);
-          }
-        );
-      }),
+      if (!stdout.includes("Total:")) {
+        throw new Error(`Playwright test listing failed: ${stderr}`);
+      }
+
+      return stdout;
+    },
   });
 
 interface ListedTest {
@@ -160,6 +170,7 @@ const program = Effect.gen(function* program() {
     ],
     { concurrency: 3 }
   );
+
   const full = parseList(fullOutput);
   const app = parseList(appOutput);
   const credentials = parseList(credentialsOutput);
