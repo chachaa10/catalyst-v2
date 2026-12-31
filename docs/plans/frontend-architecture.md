@@ -534,21 +534,34 @@ Subsequent slices completed:
 - **Architecture rules:** the Oxlint plugin and repository check now share rule data from `oxlint/plugins/frontend-architecture-config.js` and its declaration file.
 - **Confirmation dialogs:** all confirmation dialogs now use shared `ConfirmDialog`. The six remaining `ui/dialog` files are edit or selection forms: Admin course editor, Company Representative bulk decision and offer reissue, Student reschedule request, and saved-search rename/update forms.
 - **Forms:** `FormField` adoption now covers onboarding, applications, offers, external requests, work records, journals, time records, WAR, MOA, overtime, documents, Admin setup, Admin operations, authentication forms, posts, company registration and profile settings. Remaining Field primitives are mainly custom controls, file pickers, checkbox or radio groups, filter controls and fields with custom error ids.
-- **Flash:** the Company Representative layout reads posting flash once and renders it through shared `AppFlash`. The role shells accept optional flash for future producers. Adviser and Auditor have no flash producers yet.
+- **Flash:** the Company Representative layout reads posting flash once and renders it through shared `AppFlash`. The Adviser and Auditor layouts now read `adviser_flash` and `auditor_flash` into their role shells. Auditor evidence approvals, evidence corrections and registration decisions use `setAuditorFlash`; the queue-local `registration-result` cookie and page toast were removed. The Adviser layout has no redirect action producer yet.
+- **Shared server bridges:** moved account security, communication inbox/form and download helpers out of role server directories into common modules. Moved the Representative placement loader to `lib/server/representative/placements.server.ts` and shared work pagination to `lib/server/work-page.server.ts`. The cross-role server rule now checks every role route file, not only layout server files.
+- **Browser fixture isolation:** application and student work-record fixtures use per-seed run keys for students, enrollments, postings, placements, sections, advisers and files. Posting takedown and student onboarding test 1 use dedicated student accounts. Admin governance health-alert tests change only their own setting row.
+- **Visual and accessibility remediation:** shared light-mode muted and destructive contrast was adjusted, dark-mode primary text gets an accessible ink token, destructive button and badge text uses the danger ink token, mobile DataTable layout constrains grid columns and wraps long cell text, and heading order was corrected on Auditor evidence, Student postings and Student profile sections.
 - **Tests:** added navigation behavior tests, FormField tests, extended ConfirmDialog tests and architecture rule tests. Fixed pre-existing e2e fixture isolation problems found during validation where they blocked affected specs.
 
 ### Remaining gaps and recommended next steps
 
 - A small set of fields remains outside `FormField` because of custom error ids, file upload state, grouped controls or filter layouts. Move them when a form is next edited, or extend `FormField` with an explicit custom error id when required.
 - Non-confirmation dialogs remain on `ui/dialog` because they are data-entry forms rather than confirmations. Keep `ConfirmDialog` for confirmation and keep form dialogs distinct.
-- Adviser and Auditor shells accept flash, but their layout loads do not expose flash or notice counts yet. Add those only when the route actions produce that feedback.
-- Cross-role server bridge imports remain in some route server files. A future server transport slice can move shared bridges into common server modules and add a route-group rule.
-- Browser specs that seed overlapping student or enrollment data can collide when unrelated specs run in the same database with two workers. Run affected specs individually or isolate fixtures before grouping them.
-- Manual visual and assistive-technology review at mobile, tablet and desktop widths, dark and light modes, 200% zoom and screen reader use remains for portal owners.
+- The Adviser layout consumes role flash, but no Adviser route action redirects with feedback yet. Add producers only when an Adviser workflow needs redirect feedback.
+- Shared server bridges are now in common modules and the route-group rule blocks cross-role role-server imports. Continue keeping shared server helpers outside role directories.
+- Most overlapping student and enrollment fixtures are isolated, but some specs still mutate shared global state and should run individually: student-onboarding test 2 changes current policy rows, auditor-continuity test 3 deactivates other active Auditors, admin-record-actions and admin-operations change shared base assignments, and evidence deletes global evidence rows.
+- Automated viewport, theme, 200% zoom, overflow and targeted accessibility checks now run in the browser audit. Manual screen-reader, physical-device and final visual sign-off at mobile, tablet and desktop widths remains for portal owners.
 
 ### Final validation summary (31 December 2026)
 
 - `bun run check` passed after the final changes.
-- Unit suite: 90 files and 843 tests passed.
+- Unit suite: 90 files and 853 tests passed.
 - Component suite: 16 files and 67 tests passed.
-- Browser suites verified after the refactor include the Admin review group, role shell checks, confirm-dialog flows, Admin forms, Adviser work records, Employer posting/registration flows and focused Student forms. Run the affected specs individually when their fixtures share seeded enrollment data.
+- Browser suites verified after the refactor include the Admin review group, role shell checks, confirm-dialog flows, Admin forms, Adviser work records, Employer posting/registration flows and focused Student forms.
+- Follow-up verification: `evidence.e2e.spec.ts` and `registration.e2e.spec.ts` passed with the shared Auditor flash. Ten browser tests across `application-submission`, `application-review`, `application-conversation`, `interview-rounds`, `offer-lifecycle` and `posting-takedown` passed with two workers after fixture isolation. The automated role audit covered 390, 768 and 1440 pixel widths, light and dark themes and 200% zoom with zero overflow or axe findings after the fixes. Run specs that mutate shared policy, Auditor guard or base assignment state individually.
+
+### Follow-up gaps (31 December 2026)
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Adviser and Auditor flash | completed | Adviser and Auditor layouts read role flash. Auditor redirect decisions use the shared flash cookie instead of a page-local cookie toast. |
+| Cross-role server bridge imports | completed | Shared server bridges moved to common server modules and role route groups are checked for cross-role server imports. |
+| Browser fixture isolation | completed | Overlapping student and enrollment fixtures use run-scoped data; residual global-state specs are listed under remaining gaps. |
+| Visual and assistive-technology review | automated checks completed | Automated responsive, theme, zoom, overflow and targeted axe checks completed. Manual portal-owner screen-reader and visual sign-off remains. |
