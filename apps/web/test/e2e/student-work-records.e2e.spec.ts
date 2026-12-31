@@ -1,3 +1,7 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
 import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
@@ -29,11 +33,32 @@ const pdfBytes = Buffer.from(
   "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< >>\n%%EOF\n"
 );
 
+const pdfNames = [
+  "signed-overtime-letter.pdf",
+  "evaluated.pdf",
+  "draft.pdf",
+  "revised.pdf",
+] as const;
+
+let pdfDirectory: string;
+
+test.beforeAll(async () => {
+  pdfDirectory = await mkdtemp(path.join(tmpdir(), "catalyst-e2e-pdf-"));
+
+  await Promise.all(
+    pdfNames.map(async (name) => {
+      await writeFile(path.join(pdfDirectory, name), pdfBytes);
+    })
+  );
+});
+
+test.afterAll(async () => {
+  await rm(pdfDirectory, { force: true, recursive: true });
+});
+
 test("student checks credit, reads holds and sees template variants", async ({
   page,
 }) => {
-  test.setTimeout(180_000);
-
   const { credentials, placementSlug } =
     await seedStudentWorkRecordsFixture(e2eDatabaseUrl());
 
@@ -136,8 +161,6 @@ test("student checks credit, reads holds and sees template variants", async ({
 });
 
 test("student submits a signed overtime letter", async ({ page }) => {
-  test.setTimeout(180_000);
-
   const { credentials, placementSlug } =
     await seedStudentWorkRecordsFixture(e2eDatabaseUrl());
 
@@ -165,11 +188,9 @@ test("student submits a signed overtime letter", async ({ page }) => {
     page.getByText("Choose the signed overtime letter PDF.").first()
   ).toBeVisible();
 
-  await page.getByLabel("Signed overtime letter PDF").setInputFiles({
-    buffer: pdfBytes,
-    mimeType: "application/pdf",
-    name: "signed-overtime-letter.pdf",
-  });
+  await page
+    .getByLabel("Signed overtime letter PDF")
+    .setInputFiles(path.join(pdfDirectory, "signed-overtime-letter.pdf"));
   await page.getByRole("button", { name: "Submit overtime letter" }).click();
 
   await expect(
@@ -222,8 +243,6 @@ test("student submits a signed overtime letter", async ({ page }) => {
 test("student saves Ledger details and proposes non-covering MOA terms", async ({
   page,
 }) => {
-  test.setTimeout(180_000);
-
   const { credentials, placementSlug } =
     await seedStudentWorkRecordsFixture(e2eDatabaseUrl());
 
@@ -355,8 +374,6 @@ test("adviser records physical delivery and student prepares final evidence at t
   page,
   browser,
 }) => {
-  test.setTimeout(180_000);
-
   const { credentials, moaRequirementSlug, placementSlug, runKey } =
     await seedStudentWorkRecordsFixture(e2eDatabaseUrl());
 
@@ -398,11 +415,9 @@ test("adviser records physical delivery and student prepares final evidence at t
     student.getByRole("link", { name: "View printable PEF" })
   ).toBeVisible();
   await gotoSettled(student, studentPef);
-  await student.getByLabel("Evaluated PEF scan").setInputFiles({
-    name: "evaluated.pdf",
-    mimeType: "application/pdf",
-    buffer: pdfBytes,
-  });
+  await student
+    .getByLabel("Evaluated PEF scan")
+    .setInputFiles(path.join(pdfDirectory, "evaluated.pdf"));
   await student.getByRole("button", { name: "Submit scan" }).click();
   await expect(student.getByText(/awaiting Adviser review/u)).toBeVisible();
   await gotoSettled(adviser, evaluations);
@@ -447,20 +462,12 @@ test("adviser records physical delivery and student prepares final evidence at t
     .click();
   await expect(download).toBeEnabled();
   const upload = student.getByLabel("Narrative PDF");
-  await upload.setInputFiles({
-    name: "draft.pdf",
-    mimeType: "application/pdf",
-    buffer: pdfBytes,
-  });
+  await upload.setInputFiles(path.join(pdfDirectory, "draft.pdf"));
   await student.getByRole("button", { name: "Save draft" }).click();
   await expect(
     student.getByRole("link", { name: "Preview PDF" })
   ).toBeVisible();
-  await upload.setInputFiles({
-    name: "revised.pdf",
-    mimeType: "application/pdf",
-    buffer: pdfBytes,
-  });
+  await upload.setInputFiles(path.join(pdfDirectory, "revised.pdf"));
   await student.getByRole("button", { name: "Replace draft" }).click();
   await expect(
     student.getByText("revised.pdf", { exact: false }).first()
