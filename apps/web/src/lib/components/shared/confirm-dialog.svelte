@@ -4,8 +4,18 @@
 
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
+	import type { ButtonSize, ButtonVariant } from "#lib/components/ui/button/index.js";
 	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
+
+	interface DialogActionResult {
+		data?: unknown;
+		error?: unknown;
+		location?: string;
+		status?: number;
+		type: "success" | "failure" | "redirect" | "error";
+	}
 
 	interface Props {
 		action?: string | undefined;
@@ -15,15 +25,30 @@
 		error?: string | undefined;
 		fields?: Record<string, string>;
 		label?: string | undefined;
+		novalidate?: boolean;
 		onConfirm?: (() => void | Promise<void>) | undefined;
+		onOpenChange?: ((open: boolean) => void) | undefined;
+		onResult?: ((context: {
+			close: () => void;
+			result: DialogActionResult;
+			update: (options?: { invalidateAll?: boolean; reset?: boolean }) => Promise<void>;
+		}) => void | Promise<void>) | undefined;
+		onSubmit?: (() => void) | undefined;
 		open?: boolean;
 		pendingLabel?: string;
+		pendingSpinner?: boolean;
+		pendingSpinnerLabel?: string;
 		reasonLabel?: string | undefined;
 		reasonName?: string;
 		reasonPlaceholder?: string;
 		reasonRequired?: boolean;
 		submitLabel: string;
 		title: string;
+		triggerAriaLabel?: string | undefined;
+		triggerClass?: string | undefined;
+		triggerIcon?: Snippet | undefined;
+		triggerSize?: ButtonSize | undefined;
+		triggerVariant?: ButtonVariant | undefined;
 		variant?: "default" | "destructive";
 	}
 
@@ -35,15 +60,26 @@
 		error,
 		fields = {},
 		label,
+		novalidate = true,
 		onConfirm,
+		onOpenChange,
+		onResult,
+		onSubmit,
 		open = $bindable(false),
 		pendingLabel = "Submitting…",
+		pendingSpinner = false,
+		pendingSpinnerLabel,
 		reasonLabel,
 		reasonName = "reason",
 		reasonPlaceholder,
 		reasonRequired = false,
 		submitLabel,
 		title,
+		triggerAriaLabel,
+		triggerClass,
+		triggerIcon,
+		triggerSize,
+		triggerVariant,
 		variant = "default",
 	}: Props = $props();
 
@@ -59,7 +95,7 @@
 			: undefined
 	);
 
-	const triggerClass = $derived(
+	const defaultTriggerClass = $derived(
 		variant === "destructive"
 			? "inline-flex min-h-11 items-center rounded-lg border border-state-danger-ink/40 bg-state-danger-soft px-4 text-sm font-medium text-state-danger-ink transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 			: "inline-flex min-h-11 items-center rounded-lg border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors duration-150 ease-out hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -71,9 +107,18 @@
 			: "inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors duration-150 ease-out hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
 	);
 
+	const setOpen = (next: boolean) => {
+		if (open === next) {
+			return;
+		}
+
+		open = next;
+		onOpenChange?.(next);
+	};
+
 	const confirmControlled = async () => {
 		if (onConfirm === undefined) {
-			open = false;
+			setOpen(false);
 
 			return;
 		}
@@ -83,7 +128,7 @@
 
 		try {
 			await onConfirm();
-			open = false;
+			setOpen(false);
 		} catch (error_) {
 			localError =
 				error_ instanceof Error && error_.message.length > 0
@@ -95,11 +140,38 @@
 	};
 </script>
 
-<AlertDialog.Root bind:open>
+<AlertDialog.Root
+	bind:open
+	onOpenChange={(next) => {
+		onOpenChange?.(next);
+	}}
+>
 	{#if action !== undefined && label !== undefined}
 		<AlertDialog.Trigger>
 			{#snippet child({ props })}
-				<Button type="button" class={triggerClass} {...props}>{label}</Button>
+				{#if triggerVariant !== undefined}
+					<Button
+						type="button"
+						variant={triggerVariant}
+						size={triggerSize}
+						class={triggerClass ?? "min-h-11"}
+						aria-label={triggerAriaLabel}
+						{...props}
+					>
+						{@render triggerIcon?.()}
+						{label}
+					</Button>
+				{:else}
+					<Button
+						type="button"
+						class={triggerClass ?? defaultTriggerClass}
+						aria-label={triggerAriaLabel}
+						{...props}
+					>
+						{@render triggerIcon?.()}
+						{label}
+					</Button>
+				{/if}
 			{/snippet}
 		</AlertDialog.Trigger>
 	{/if}
@@ -122,17 +194,38 @@
 		{/if}
 		{#if action !== undefined}
 			<form
-				novalidate
+				{novalidate}
 				method="POST"
 				{action}
 				class="flex flex-col gap-4"
-				use:enhance={() =>
-					({ update }) => {
+				use:enhance={() => {
+					busy = true;
+
+					return async ({ result, update }) => {
+						if (onResult !== undefined) {
+							try {
+								await onResult({
+									close: () => {
+										setOpen(false);
+									},
+									result,
+									update,
+								});
+							} finally {
+								busy = false;
+							}
+
+							return;
+						}
+
 						busy = false;
-						open = false;
+						setOpen(false);
+
 						return update();
-					}}
+					};
+				}}
 				onsubmitcapture={() => {
+					onSubmit?.();
 					busy = true;
 				}}
 			>
@@ -162,6 +255,9 @@
 						disabled={busy}
 						aria-busy={busy}
 					>
+						{#if busy && pendingSpinner}
+							<Spinner data-icon="inline-start" aria-label={pendingSpinnerLabel} />
+						{/if}
 						{busy ? pendingLabel : submitLabel}
 					</Button>
 				</div>
@@ -180,6 +276,9 @@
 						aria-busy={busy}
 						onclick={confirmControlled}
 					>
+						{#if busy && pendingSpinner}
+							<Spinner data-icon="inline-start" aria-label={pendingSpinnerLabel} />
+						{/if}
 						{busy ? pendingLabel : submitLabel}
 					</Button>
 				</div>

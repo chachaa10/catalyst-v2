@@ -2,9 +2,9 @@
 	import { enhance } from "$app/forms";
 
 	import { actionErrorOf, isActionRecord } from "#lib/action-payload.ts";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import * as Dialog from "#lib/components/ui/dialog/index.js";
 
 	import type { RequirementDetailView } from "./types.ts";
 
@@ -23,8 +23,6 @@
 	}: Props = $props();
 
 	let submitBusy = $state(false);
-	let removeOpen = $state(false);
-	let removeBusy = $state(false);
 	let removeError = $state<string | null>(null);
 
 	const showPanel = $derived(
@@ -115,94 +113,46 @@
 			{/if}
 
 			{#if detail.canRemove}
-				<Dialog.Root bind:open={removeOpen}>
-					<Dialog.Trigger>
-						{#snippet child({ props })}
-							<Button
-								type="button"
-								variant="outline"
-								class="min-h-11"
-								{...props}
-							>
-								Remove draft
-							</Button>
-						{/snippet}
-					</Dialog.Trigger>
-					<Dialog.Content
-						showCloseButton={false}
-						class="w-full max-w-md rounded-[14px] border border-border bg-card p-5 text-card-foreground shadow-lg"
-					>
-						<Dialog.Title class="text-base font-semibold">
-							Remove draft for {detail.name}?
-						</Dialog.Title>
-						<Dialog.Description class="mt-1 text-sm text-muted-foreground">
-							{removeDescription}
-						</Dialog.Description>
+				<ConfirmDialog
+					action="?/remove"
+					cancelLabel="Cancel"
+					description={removeDescription}
+					fields={{ requirementSlug: detail.slug }}
+					label="Remove draft"
+					onResult={async ({ close, result, update }) => {
+						if (result.type === "failure") {
+							const payload = isActionRecord(result.data)
+								? result.data
+								: undefined;
 
-						{#if removeError}
-							<Alert.Root variant="destructive" class="mt-3">
-								<Alert.Title>We could not remove the draft</Alert.Title>
-								<Alert.Description>{removeError}</Alert.Description>
-							</Alert.Root>
-						{/if}
+							removeError =
+								actionErrorOf(payload) ??
+								"We could not remove the draft. Try again.";
+							await update({ reset: false });
 
-						<form
-							method="POST"
-							action="?/remove"
-							novalidate
-							class="mt-4 flex flex-col gap-4"
-							use:enhance={() => {
-								removeBusy = true;
-								removeError = null;
+							return;
+						}
 
-								return async ({ result, update }) => {
-									try {
-										if (result.type === "failure") {
-											const payload = isActionRecord(result.data)
-												? result.data
-												: undefined;
-
-											removeError =
-												actionErrorOf(payload) ??
-												"We could not remove the draft. Try again.";
-											await update({ reset: false });
-										} else {
-											removeOpen = false;
-											await update();
-										}
-									} finally {
-										removeBusy = false;
-									}
-								};
-							}}
-						>
-							<input type="hidden" name="requirementSlug" value={detail.slug} />
-							<div class="flex flex-wrap justify-end gap-2">
-								<Dialog.Close>
-									{#snippet child({ props })}
-										<Button
-											type="button"
-											variant="outline"
-											class="min-h-11"
-											{...props}
-										>
-											Cancel
-										</Button>
-									{/snippet}
-								</Dialog.Close>
-								<Button
-									type="submit"
-									variant="destructive"
-									class="min-h-11"
-									disabled={removeBusy}
-									aria-busy={removeBusy}
-								>
-									{removeBusy ? "Removing draft…" : "Remove draft"}
-								</Button>
-							</div>
-						</form>
-					</Dialog.Content>
-				</Dialog.Root>
+						close();
+						await update();
+					}}
+					onSubmit={() => {
+						removeError = null;
+					}}
+					pendingLabel="Removing draft…"
+					submitLabel="Remove draft"
+					title={`Remove draft for ${detail.name}?`}
+					triggerClass="min-h-11"
+					triggerVariant="outline"
+					variant="destructive"
+				>
+					{#if removeError}
+						<Alert.Root variant="destructive" class="mt-3">
+							<Alert.Title>We could not remove the draft</Alert.Title>
+							<Alert.Description>{removeError}</Alert.Description>
+						</Alert.Root>
+					{/if}
+				</ConfirmDialog>
 			{/if}
 		</div>
 	</section>

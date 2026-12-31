@@ -299,7 +299,7 @@ test("Auditor takes down a posting and the representative corrects and republish
     await auditorPage
       .getByRole("button", { name: "Take down posting", exact: true })
       .click();
-    const takeDownDialog = auditorPage.getByRole("dialog");
+    const takeDownDialog = auditorPage.getByRole("alertdialog");
     await expect(
       takeDownDialog.getByRole("heading", { name: "Take down this posting?" })
     ).toBeVisible();
@@ -472,7 +472,7 @@ test("mobile Auditor can take down a posting from the review page", async ({
     await page
       .getByRole("button", { name: "Take down posting", exact: true })
       .click();
-    const takeDownDialog = page.getByRole("dialog");
+    const takeDownDialog = page.getByRole("alertdialog");
     await takeDownDialog
       .getByRole("combobox", { name: "Category", exact: true })
       .click();

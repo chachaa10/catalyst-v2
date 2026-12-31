@@ -6,12 +6,12 @@
 		actionStringOf,
 		isActionRecord,
 	} from "#lib/action-payload.ts";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
 	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
-	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
@@ -1390,92 +1390,62 @@
 			</Card.Content>
 		</Card.Root>
 
-		<Dialog.Root
-			open={releaseHold !== null}
+		<ConfirmDialog
+			action="?/releaseHold"
+			cancelLabel="Cancel"
+			description={releaseHold
+				? `Release the ${releaseHold.sourceLabel} hold that started on ${formatAdviserDate(releaseHold.startsOn)}. Attendance opens again on those dates unless another hold applies.`
+				: ""}
+			fields={{ holdId: releaseHold?.key ?? "" }}
 			onOpenChange={(open) => {
 				if (!open) {
 					releaseHoldKey = null;
 				}
 			}}
-		>
-			<Dialog.Content class="max-w-md">
-				<Dialog.Header>
-					<Dialog.Title>Release this hold?</Dialog.Title>
-					<Dialog.Description>
-						{releaseHold
-							? `Release the ${releaseHold.sourceLabel} hold that started on ${formatAdviserDate(releaseHold.startsOn)}. Attendance opens again on those dates unless another hold applies.`
-							: ""}
-					</Dialog.Description>
-				</Dialog.Header>
-				{#if releaseHold}
-					<form
-						method="POST"
-						action="?/releaseHold"
-						novalidate
-						class="mt-4 flex flex-col gap-4"
-						use:enhance={() => {
-							startForm(`release-hold-${releaseHold.key}`);
-							return async ({ result, update }) => {
-								try {
-									await update({ reset: false });
+			onResult={async ({ close, result, update }) => {
+				try {
+					await update({ reset: false });
 
-									if (result.type === "success") {
-										releaseHoldKey = null;
-									}
-								} finally {
-									stopForm();
-								}
-							};
-						}}
+					if (result.type === "success") {
+						close();
+					}
+				} finally {
+					stopForm();
+				}
+			}}
+			onSubmit={() => {
+				if (releaseHold !== null) {
+					startForm(`release-hold-${releaseHold.key}`);
+				}
+			}}
+			open={releaseHold !== null}
+			pendingLabel="Releasing hold…"
+			submitLabel="Release hold"
+			title="Release this hold?"
+		>
+			{#if releaseHold}
+				{#if actionError("releaseHold", releaseHold.key)}
+					<p
+						role="alert"
+						class="rounded-md border border-destructive/40 p-3 text-sm"
 					>
-						<input type="hidden" name="holdId" value={releaseHold.key} />
-						{#if actionError("releaseHold", releaseHold.key)}
-							<p
-								role="alert"
-								class="rounded-md border border-destructive/40 p-3 text-sm"
-							>
-								{actionError("releaseHold", releaseHold.key)}
-							</p>
-						{/if}
-						<Field.Field
-							data-invalid={Boolean(fieldError("releaseHold", releaseHold.key, "reason"))}
-						>
-							<Field.FieldLabel for="release-hold-reason">
-								Release reason
-							</Field.FieldLabel>
-							<Textarea id="release-hold-reason" name="reason" rows={3} />
-							{#if fieldError("releaseHold", releaseHold.key, "reason")}
-								<Field.FieldError>
-									{fieldError("releaseHold", releaseHold.key, "reason")}
-								</Field.FieldError>
-							{/if}
-						</Field.Field>
-						<div class="flex justify-end gap-2">
-							<Dialog.Close>
-								{#snippet child({ props })}
-									<Button
-										type="button"
-										variant="outline"
-										disabled={busyKey === `release-hold-${releaseHold.key}`}
-										{...props}
-									>
-										Cancel
-									</Button>
-								{/snippet}
-							</Dialog.Close>
-							<Button
-								type="submit"
-								disabled={busyKey !== ""}
-								aria-busy={busyKey === `release-hold-${releaseHold.key}`}
-							>
-								{busyKey === `release-hold-${releaseHold.key}`
-									? "Releasing hold…"
-									: "Release hold"}
-							</Button>
-						</div>
-					</form>
+						{actionError("releaseHold", releaseHold.key)}
+					</p>
 				{/if}
-			</Dialog.Content>
-		</Dialog.Root>
+				<Field.Field
+					data-invalid={Boolean(fieldError("releaseHold", releaseHold.key, "reason"))}
+				>
+					<Field.FieldLabel for="release-hold-reason">
+						Release reason
+					</Field.FieldLabel>
+					<Textarea id="release-hold-reason" name="reason" rows={3} />
+					{#if fieldError("releaseHold", releaseHold.key, "reason")}
+						<Field.FieldError>
+							{fieldError("releaseHold", releaseHold.key, "reason")}
+						</Field.FieldError>
+					{/if}
+				</Field.Field>
+			{/if}
+		</ConfirmDialog>
 	{/if}
 </div>

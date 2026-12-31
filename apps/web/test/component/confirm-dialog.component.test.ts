@@ -12,10 +12,16 @@ type Snippet = (anchor: Comment, arg?: () => SnippetArg) => void;
 interface DialogProps {
   child?: Snippet;
   children?: Snippet;
+  onOpenChange?: (open: boolean) => void;
   open?: boolean;
 }
 
+type SubmittedResult =
+  | { location: string; status: number; type: "failure" }
+  | { location: string; status: number; type: "success" };
+
 type ResultCallback = (info: {
+  result?: SubmittedResult;
   update: () => Promise<void>;
 }) => Promise<void> | void;
 
@@ -61,7 +67,7 @@ vi.mock(import("$app/forms"), () => ({
 
     const wrapped: SubmitFunction | undefined = submitHandler
       ? () =>
-          async ({ update }) => {
+          async ({ result, update }) => {
             const action = new URL(node.action, "http://localhost/");
             const formData = new FormData(node);
 
@@ -78,7 +84,7 @@ vi.mock(import("$app/forms"), () => ({
               action,
               formData,
               formElement: node,
-              result: { location: "/", status: 200, type: "success" },
+              result: result ?? { location: "/", status: 200, type: "success" },
               update,
             });
           }
@@ -232,6 +238,85 @@ describe("ConfirmDialog pending feedback", () => {
     await tick();
 
     expectSubmitState(submit, { busy: false, label: props.submitLabel });
+    expect([harness.rootProps?.open]).toStrictEqual([false]);
+  });
+});
+
+describe("ConfirmDialog extensions", () => {
+  beforeEach(() => {
+    harness.callback = undefined;
+    harness.rootProps = undefined;
+    harness.setOpen = undefined;
+  });
+
+  it("forwards open changes through onOpenChange", async () => {
+    const onOpenChange = vi.fn<(open: boolean) => void>();
+
+    render(ConfirmDialog, { props: { ...props, onOpenChange } });
+    await fireEvent.click(screen.getByRole("button", { name: props.label }));
+    harness.rootProps?.onOpenChange?.(false);
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("calls onSubmit and keeps the dialog open when onResult handles a failure", async () => {
+    const onSubmit = vi.fn<() => void>();
+    const onResult = vi.fn<(context: { close: () => void }) => void>();
+
+    render(ConfirmDialog, { props: { ...props, onResult, onSubmit } });
+    await fireEvent.click(screen.getByRole("button", { name: props.label }));
+    const submit = screen.getByRole("button", { name: props.submitLabel });
+
+    if (!(submit instanceof HTMLButtonElement)) {
+      throw new TypeError("submit button not found");
+    }
+
+    const submitHandler = await startSubmit(submit);
+
+    expect(onSubmit).toHaveBeenCalledOnce();
+
+    await submitHandler({
+      result: {
+        location: "/",
+        status: 400,
+        type: "failure",
+      },
+      update: async () => {
+        await tick();
+      },
+    });
+    await tick();
+
+    expect(onResult).toHaveBeenCalledOnce();
+    expectSubmitState(submit, { busy: false, label: props.submitLabel });
+    expect([harness.rootProps?.open]).toStrictEqual([true]);
+  });
+
+  it("lets onResult close the dialog on success", async () => {
+    const onResult = vi.fn<(context: { close: () => void }) => void>(
+      (context) => {
+        context.close();
+      }
+    );
+
+    render(ConfirmDialog, { props: { ...props, onResult } });
+    await fireEvent.click(screen.getByRole("button", { name: props.label }));
+    const submit = screen.getByRole("button", { name: props.submitLabel });
+
+    if (!(submit instanceof HTMLButtonElement)) {
+      throw new TypeError("submit button not found");
+    }
+
+    const submitHandler = await startSubmit(submit);
+
+    await submitHandler({
+      update: async () => {
+        await tick();
+      },
+    });
+    await tick();
+
+    expect(onResult).toHaveBeenCalledOnce();
     expect([harness.rootProps?.open]).toStrictEqual([false]);
   });
 });

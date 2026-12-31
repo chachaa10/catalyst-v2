@@ -5,19 +5,19 @@
 	import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
 	import { toast } from "svelte-sonner";
 
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
 	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import {
 		Alert,
 		AlertDescription,
 		AlertTitle,
 	} from "#lib/components/ui/alert/index.js";
-	import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
+	import { Button } from "#lib/components/ui/button/index.js";
 	import {
 		Card,
 		CardContent,
 		CardHeader,
 	} from "#lib/components/ui/card/index.js";
-	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import {
 		Field,
 		FieldDescription,
@@ -174,87 +174,80 @@
 					<h2 class="text-lg leading-6 font-semibold">Take down this posting</h2>
 				</CardHeader>
 				<CardContent>
-					<Dialog.Root bind:open={takeDownOpen}>
-						<Dialog.Trigger class={buttonVariants({ variant: "destructive" })}>
-							Take down posting
-						</Dialog.Trigger>
-						<Dialog.Content class="w-full max-w-lg rounded-xl border border-border bg-card p-5">
-							<Dialog.Title class="text-base font-semibold">Take down this posting?</Dialog.Title>
-							<Dialog.Description class="mt-1 text-sm text-muted-foreground">
-								The posting is hidden. New applications and offers stop, pending offer acceptance is blocked, and upcoming interviews are cancelled. The student receives a generic notice without the category or explanation.
-							</Dialog.Description>
-							<form
-								class="mt-4 grid gap-4"
-								method="POST"
-								action="?/takeDown"
-								use:enhance={() => {
-									pendingAction = "takeDown";
+					<Button
+						variant="destructive"
+						onclick={() => {
+							takeDownOpen = true;
+						}}
+					>
+						Take down posting
+					</Button>
+					<ConfirmDialog
+						action="?/takeDown"
+						cancelLabel="Cancel"
+						description="The posting is hidden. New applications and offers stop, pending offer acceptance is blocked, and upcoming interviews are cancelled. The student receives a generic notice without the category or explanation."
+						novalidate={false}
+						onOpenChange={(open) => {
+							takeDownOpen = open;
+						}}
+						onResult={async ({ close, update }) => {
+							const outcome = await settle(() => update({ reset: false }));
 
-									return async ({ update }) => {
-										const outcome = await settle(() => update({ reset: false }));
-										pendingAction = "";
+							pendingAction = "";
 
-										if (outcome.ok) {
-											takeDownOpen = false;
-										} else {
-											toast.error("The posting could not be taken down.");
-										}
-									};
-								}}
+							if (outcome.ok) {
+								close();
+							} else {
+								toast.error("The posting could not be taken down.");
+							}
+						}}
+						onSubmit={() => {
+							pendingAction = "takeDown";
+						}}
+						open={takeDownOpen}
+						pendingLabel="Taking down…"
+						submitLabel="Take down posting"
+						title="Take down this posting?"
+						variant="destructive"
+					>
+						<Field>
+							<FieldLabel for="takedown-category">Category</FieldLabel>
+							<Select.Root
+								type="single"
+								name="category"
+								required
+								bind:value={selectedCategory}
+								items={data.categories}
 							>
-								<Field>
-									<FieldLabel for="takedown-category">Category</FieldLabel>
-									<Select.Root
-										type="single"
-										name="category"
-										required
-										bind:value={selectedCategory}
-										items={data.categories}
-									>
-										<Select.Trigger id="takedown-category" class="h-9 w-full justify-between">
-											<Select.Value placeholder="Choose a category" />
-										</Select.Trigger>
-										<Select.Content>
-											<Select.Group>
-												{#each data.categories as category (category.value)}
-													<Select.Item value={category.value} label={category.label}>
-														{category.label}
-													</Select.Item>
-												{/each}
-											</Select.Group>
-										</Select.Content>
-									</Select.Root>
-								</Field>
-								<Field>
-									<FieldLabel for="takedown-explanation">Written explanation</FieldLabel>
-									<Textarea
-										id="takedown-explanation"
-										name="explanation"
-										required
-										minlength={5}
-										maxlength={2000}
-										rows={3}
-									/>
-									<FieldDescription>
-										The representative receives this explanation and the category.
-									</FieldDescription>
-								</Field>
-								<div class="flex flex-wrap justify-end gap-2">
-									<Dialog.Close>
-										<Button type="button" variant="outline">Cancel</Button>
-									</Dialog.Close>
-									<Button
-										type="submit"
-										variant="destructive"
-										disabled={pendingAction !== ""}
-										aria-busy={pendingAction === "takeDown"}
-									>
-										{pendingAction === "takeDown" ? "Taking down…" : "Take down posting"}
-									</Button>
-								</div>
-							</form>
-						</Dialog.Content>
-					</Dialog.Root>
+								<Select.Trigger id="takedown-category" class="h-9 w-full justify-between">
+									<Select.Value placeholder="Choose a category" />
+								</Select.Trigger>
+								<Select.Content>
+									<Select.Group>
+										{#each data.categories as category (category.value)}
+											<Select.Item value={category.value} label={category.label}>
+												{category.label}
+											</Select.Item>
+										{/each}
+									</Select.Group>
+								</Select.Content>
+							</Select.Root>
+						</Field>
+						<Field>
+							<FieldLabel for="takedown-explanation">Written explanation</FieldLabel>
+							<Textarea
+								id="takedown-explanation"
+								name="explanation"
+								required
+								minlength={5}
+								maxlength={2000}
+								rows={3}
+							/>
+							<FieldDescription>
+								The representative receives this explanation and the category.
+							</FieldDescription>
+						</Field>
+					</ConfirmDialog>
 				</CardContent>
 			</Card>
 		{/if}
