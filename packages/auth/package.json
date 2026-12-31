@@ -7,7 +7,7 @@
     "./password-policy": "./src/password-policy.ts"
   },
   "scripts": {
-    "typecheck": "bun check --no-script"
+    "typecheck": "bun check --no-script -i"
   },
   "dependencies": {
     "@catalyst-v2/db": "workspace:*",

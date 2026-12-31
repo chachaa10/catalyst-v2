@@ -10,7 +10,7 @@
     "./rate-limit": "./src/rate-limit.ts"
   },
   "scripts": {
-    "typecheck": "bun check --no-script -p tsconfig.seed.json",
+    "typecheck": "bun check --no-script -i -p tsconfig.seed.json",
     "db:generate": "prisma contract emit",
     "db:migrate": "bun scripts/apply-pre-baseline.ts && prisma db update && bun scripts/apply-hand-sql.ts",
     "db:migrate:prod": "bun ../../scripts/migrate-prod.ts",
