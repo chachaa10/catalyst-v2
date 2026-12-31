@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
@@ -75,47 +75,65 @@
 			}}
 			class="mt-5 flex flex-col gap-4"
 		>
-			<Field>
-				<FieldLabel for="programCode">Program</FieldLabel>
-				<Select.Root type="single" name="programCode" bind:value={selectedProgramCode} items={data.programs}>
-					<Select.Trigger id="programCode" aria-label="Program">
-						<Select.Value />
-					</Select.Trigger>
-					<Select.Content>
-						{#each data.programs as option (option.value)}
-							<Select.Item value={option.value}>{option.label}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</Field>
+			<FormField id="programCode" label="Program">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Select.Root type="single" name="programCode" bind:value={selectedProgramCode} items={data.programs}>
+						<Select.Trigger
+							{id}
+							aria-label="Program"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						>
+							<Select.Value />
+						</Select.Trigger>
+						<Select.Content>
+							{#each data.programs as option (option.value)}
+								<Select.Item value={option.value}>{option.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				{/snippet}
+			</FormField>
 
-			<Field>
-				<FieldLabel for="termCode">Term</FieldLabel>
-				<Select.Root type="single" name="termCode" bind:value={selectedTermCode} items={data.terms}>
-					<Select.Trigger id="termCode" aria-label="Term">
-						<Select.Value />
-					</Select.Trigger>
-					<Select.Content>
-						{#each data.terms as option (option.value)}
-							<Select.Item value={option.value}>{option.label}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</Field>
+			<FormField id="termCode" label="Term">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Select.Root type="single" name="termCode" bind:value={selectedTermCode} items={data.terms}>
+						<Select.Trigger
+							{id}
+							aria-label="Term"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						>
+							<Select.Value />
+						</Select.Trigger>
+						<Select.Content>
+							{#each data.terms as option (option.value)}
+								<Select.Item value={option.value}>{option.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				{/snippet}
+			</FormField>
 
-			<Field>
-				<FieldLabel for="adviserId">Adviser</FieldLabel>
-				<Select.Root type="single" name="adviserId" bind:value={selectedAdviserId} items={data.advisers}>
-					<Select.Trigger id="adviserId" aria-label="Adviser">
-						<Select.Value />
-					</Select.Trigger>
-					<Select.Content>
-						{#each data.advisers as option (option.value)}
-							<Select.Item value={option.value}>{option.label}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</Field>
+			<FormField id="adviserId" label="Adviser">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Select.Root type="single" name="adviserId" bind:value={selectedAdviserId} items={data.advisers}>
+						<Select.Trigger
+							{id}
+							aria-label="Adviser"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						>
+							<Select.Value />
+						</Select.Trigger>
+						<Select.Content>
+							{#each data.advisers as option (option.value)}
+								<Select.Item value={option.value}>{option.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				{/snippet}
+			</FormField>
 
 			<div class="border-t border-border pt-4">
 				<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>

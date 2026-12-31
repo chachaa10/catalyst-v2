@@ -3,7 +3,7 @@
 	import { resolve } from "$app/paths";
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
@@ -118,10 +118,19 @@
 				}}
 				class="mt-5 flex max-w-xl flex-col gap-4"
 			>
-				<Field>
-					<FieldLabel for="code">Section code</FieldLabel>
-					<Input id="code" name="code" type="text" required value={section.code} />
-				</Field>
+				<FormField id="code" label="Section code">
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="code"
+							type="text"
+							required
+							value={section.code}
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 
 				<div class="border-t border-border pt-4">
 					<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
