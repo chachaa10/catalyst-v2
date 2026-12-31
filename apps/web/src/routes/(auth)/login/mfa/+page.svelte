@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import { resolve } from "$app/paths";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldError, FieldLabel } from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 
 	import AuthAlert from "#lib/auth/auth-alert.svelte";
@@ -80,24 +80,22 @@
 				};
 			}}
 		>
-			<Field data-invalid={codeError ? true : undefined}>
-				<FieldLabel for="recovery-code">Recovery code</FieldLabel>
-				<Input
-					id="recovery-code"
-					name="code"
-					autocomplete="off"
-					spellcheck={false}
-					required
-					bind:value={codeValue}
-					placeholder="XXXXX-XXXXX"
-					aria-invalid={codeError ? true : undefined}
-					aria-describedby={codeError ? "code-error" : undefined}
-					class="h-10 font-mono text-base uppercase md:text-base"
-				/>
-				{#if codeError}
-					<FieldError id="code-error">{codeError}</FieldError>
-				{/if}
-			</Field>
+			<FormField error={codeError} id="recovery-code" label="Recovery code">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="code"
+						autocomplete="off"
+						spellcheck={false}
+						required
+						bind:value={codeValue}
+						placeholder="XXXXX-XXXXX"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+						class="h-10 font-mono text-base uppercase md:text-base"
+					/>
+				{/snippet}
+			</FormField>
 			<Button type="submit" disabled={verifying} aria-busy={verifying} class="h-11 w-full text-base">
 				{verifying ? "Verifying…" : "Verify recovery code"}
 			</Button>
@@ -121,25 +119,23 @@
 				};
 			}}
 		>
-			<Field data-invalid={codeError ? true : undefined}>
-				<FieldLabel for="totp-code">Authenticator code</FieldLabel>
-				<Input
-					id="totp-code"
-					name="code"
-					inputmode="numeric"
-					autocomplete="one-time-code"
-					maxlength={6}
-					required
-					bind:value={codeValue}
-					placeholder="6-digit code"
-					aria-invalid={codeError ? true : undefined}
-					aria-describedby={codeError ? "code-error" : undefined}
-					class="h-10 text-base md:text-base"
-				/>
-				{#if codeError}
-					<FieldError id="code-error">{codeError}</FieldError>
-				{/if}
-			</Field>
+			<FormField error={codeError} id="totp-code" label="Authenticator code">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="code"
+						inputmode="numeric"
+						autocomplete="one-time-code"
+						maxlength={6}
+						required
+						bind:value={codeValue}
+						placeholder="6-digit code"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+						class="h-10 text-base md:text-base"
+					/>
+				{/snippet}
+			</FormField>
 			<Button type="submit" disabled={verifying} aria-busy={verifying} class="h-11 w-full text-base">
 				{verifying ? "Verifying…" : "Verify authenticator code"}
 			</Button>
@@ -163,25 +159,23 @@
 				};
 			}}
 		>
-			<Field data-invalid={codeError ? true : undefined}>
-				<FieldLabel for="otp-code">Verification code</FieldLabel>
-				<Input
-					id="otp-code"
-					name="code"
-					inputmode="numeric"
-					autocomplete="one-time-code"
-					maxlength={6}
-					required
-					bind:value={codeValue}
-					placeholder="6-digit code"
-					aria-invalid={codeError ? true : undefined}
-					aria-describedby={codeError ? "code-error" : undefined}
-					class="h-10 text-base md:text-base"
-				/>
-				{#if codeError}
-					<FieldError id="code-error">{codeError}</FieldError>
-				{/if}
-			</Field>
+			<FormField error={codeError} id="otp-code" label="Verification code">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="code"
+						inputmode="numeric"
+						autocomplete="one-time-code"
+						maxlength={6}
+						required
+						bind:value={codeValue}
+						placeholder="6-digit code"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+						class="h-10 text-base md:text-base"
+					/>
+				{/snippet}
+			</FormField>
 			<Button type="submit" disabled={verifying} aria-busy={verifying} class="h-11 w-full text-base">
 				{verifying ? "Verifying…" : "Verify email code"}
 			</Button>
