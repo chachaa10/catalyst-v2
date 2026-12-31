@@ -8,11 +8,11 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import type { LibraryWorkspaceView } from "@catalyst-v2/core/documents";
 
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import * as Empty from "#lib/components/ui/empty/index.js";
-	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { settle } from "#lib/settle.ts";
@@ -138,23 +138,24 @@
 					};
 				}}
 			>
-				<Field.Field data-invalid={resumeFieldError !== undefined}>
-					<Field.FieldLabel for="resume-file">Resume PDF (optional)</Field.FieldLabel>
-					<Input
-						id="resume-file"
-						name="resume"
-						type="file"
-						accept=".pdf,application/pdf"
-						aria-invalid={resumeFieldError !== undefined}
-					/>
-					<Field.FieldDescription>
-						PDF up to {formatBytes(library.maxResumeBytes)}. Replacing your resume keeps the
-						earlier version in your library.
-					</Field.FieldDescription>
-					{#if resumeFieldError}
-						<Field.FieldError>{resumeFieldError}</Field.FieldError>
-					{/if}
-				</Field.Field>
+				<FormField
+					error={resumeFieldError}
+					hint={`PDF up to ${formatBytes(library.maxResumeBytes)}. Replacing your resume keeps the earlier version in your library.`}
+					id="resume-file"
+					label="Resume PDF"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="resume"
+							type="file"
+							accept=".pdf,application/pdf"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 				<div>
 					<Button type="submit" class="min-h-11" disabled={resumeBusy} aria-busy={resumeBusy}>
 						{#if resumeBusy}
@@ -244,24 +245,24 @@
 					};
 				}}
 			>
-				<Field.Field data-invalid={supportingFieldError !== undefined}>
-					<Field.FieldLabel for="supporting-file">
-						Supporting document (optional)
-					</Field.FieldLabel>
-					<Input
-						id="supporting-file"
-						name="supporting"
-						type="file"
-						accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-						aria-invalid={supportingFieldError !== undefined}
-					/>
-					<Field.FieldDescription>
-						PDF, JPG or PNG up to {formatBytes(library.maxSupportingBytes)}.
-					</Field.FieldDescription>
-					{#if supportingFieldError}
-						<Field.FieldError>{supportingFieldError}</Field.FieldError>
-					{/if}
-				</Field.Field>
+				<FormField
+					error={supportingFieldError}
+					hint={`PDF, JPG or PNG up to ${formatBytes(library.maxSupportingBytes)}.`}
+					id="supporting-file"
+					label="Supporting document"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="supporting"
+							type="file"
+							accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 				<div>
 					<Button
 						type="submit"

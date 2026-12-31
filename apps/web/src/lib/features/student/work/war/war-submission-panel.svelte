@@ -9,6 +9,7 @@
 	import Upload01Icon from "@hugeicons/core-free-icons/Upload01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
@@ -300,25 +301,24 @@
 				<input type="hidden" name="weekStart" value={week.weekStart} />
 				<input type="hidden" name="contentHash" value={week.contentHash} />
 
-				<Field.Field data-invalid={signedFileError !== undefined}>
-					<Field.FieldLabel for="war-signed-file">Signed weekly report PDF</Field.FieldLabel>
-					<Input
-						id="war-signed-file"
-						name="signedFile"
-						type="file"
-						accept=".pdf,application/pdf"
-						class="min-h-11"
-						aria-invalid={signedFileError !== undefined}
-						aria-describedby="war-signed-file-help"
-					/>
-					<Field.FieldDescription id="war-signed-file-help">
-						PDF only, up to 10 MB. Print the summary, collect your supervisor's signature,
-						scan or photograph the signed copy, then upload it here.
-					</Field.FieldDescription>
-					{#if signedFileError}
-						<Field.FieldError>{signedFileError}</Field.FieldError>
-					{/if}
-				</Field.Field>
+				<FormField
+					error={signedFileError}
+					hint="PDF only, up to 10 MB. Print the summary, collect your supervisor's signature, scan or photograph the signed copy, then upload it here."
+					id="war-signed-file"
+					label="Signed weekly report PDF"
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="signedFile"
+							type="file"
+							accept=".pdf,application/pdf"
+							class="min-h-11"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 
 				<div
 					class="flex items-start gap-3 rounded-lg border px-3 py-3 {acknowledgmentError !==

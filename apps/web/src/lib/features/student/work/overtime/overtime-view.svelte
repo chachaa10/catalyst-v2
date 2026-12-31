@@ -7,6 +7,7 @@
 	import Upload01Icon from "@hugeicons/core-free-icons/Upload01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -298,95 +299,90 @@
 
 					<Field.FieldGroup>
 						<div class="grid gap-4 sm:grid-cols-2">
-							<Field.Field data-invalid={Boolean(coveredFromError)}>
-								<Field.FieldLabel for="overtime-covered-from">
-									Coverage start date
-								</Field.FieldLabel>
-								<Input
-									id="overtime-covered-from"
-									name="coveredFrom"
-									type="date"
-									required
-									bind:value={coveredFrom}
-									class="min-h-11"
-									aria-invalid={Boolean(coveredFromError)}
-									aria-describedby="overtime-covered-from-help"
-								/>
-								<Field.FieldDescription id="overtime-covered-from-help">
-									The letter covers overtime from this date.
-								</Field.FieldDescription>
-								{#if coveredFromError}
-									<Field.FieldError>{coveredFromError}</Field.FieldError>
-								{/if}
-							</Field.Field>
+							<FormField
+								error={coveredFromError}
+								hint="The letter covers overtime from this date."
+								id="overtime-covered-from"
+								label="Coverage start date"
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="coveredFrom"
+										type="date"
+										required
+										bind:value={coveredFrom}
+										class="min-h-11"
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+									/>
+								{/snippet}
+							</FormField>
 
-							<Field.Field data-invalid={Boolean(coveredUntilError)}>
-								<Field.FieldLabel for="overtime-covered-until">
-									Coverage end date (optional)
-								</Field.FieldLabel>
-								<Input
-									id="overtime-covered-until"
-									name="coveredUntil"
-									type="date"
-									bind:value={coveredUntil}
-									class="min-h-11"
-									aria-invalid={Boolean(coveredUntilError)}
-									aria-describedby="overtime-covered-until-help"
-								/>
-								<Field.FieldDescription id="overtime-covered-until-help">
-									Leave blank for placement-wide coverage.
-								</Field.FieldDescription>
-								{#if coveredUntilError}
-									<Field.FieldError>{coveredUntilError}</Field.FieldError>
-								{/if}
-							</Field.Field>
+							<FormField
+								error={coveredUntilError}
+								hint="Leave blank for placement-wide coverage."
+								id="overtime-covered-until"
+								label="Coverage end date"
+								optional
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="coveredUntil"
+										type="date"
+										bind:value={coveredUntil}
+										class="min-h-11"
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+									/>
+								{/snippet}
+							</FormField>
 						</div>
 
-						<Field.Field data-invalid={Boolean(maxMinutesError)}>
-							<Field.FieldLabel for="overtime-max-minutes">
-								Maximum overtime minutes (optional)
-							</Field.FieldLabel>
-							<Input
-								id="overtime-max-minutes"
-								name="maxMinutes"
-								type="number"
-								min="1"
-								step="1"
-								inputmode="numeric"
-								bind:value={maxMinutes}
-								class="min-h-11 tabular-nums"
-								aria-invalid={Boolean(maxMinutesError)}
-								aria-describedby="overtime-max-minutes-help"
-							/>
-							<Field.FieldDescription id="overtime-max-minutes-help">
-								Whole minutes. Leave blank if the letter states no limit.
-							</Field.FieldDescription>
-							{#if maxMinutesError}
-								<Field.FieldError>{maxMinutesError}</Field.FieldError>
-							{/if}
-						</Field.Field>
+						<FormField
+							error={maxMinutesError}
+							hint="Whole minutes. Leave blank if the letter states no limit."
+							id="overtime-max-minutes"
+							label="Maximum overtime minutes"
+							optional
+						>
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Input
+									{id}
+									name="maxMinutes"
+									type="number"
+									min="1"
+									step="1"
+									inputmode="numeric"
+									bind:value={maxMinutes}
+									class="min-h-11 tabular-nums"
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								/>
+							{/snippet}
+						</FormField>
 
-						<Field.Field data-invalid={Boolean(conditionsError)}>
-							<Field.FieldLabel for="overtime-conditions">
-								Conditions or limits (optional)
-							</Field.FieldLabel>
-							<Textarea
-								id="overtime-conditions"
-								name="conditions"
-								rows={3}
-								maxlength={1000}
-								bind:value={conditions}
-								class="min-h-11"
-								aria-invalid={Boolean(conditionsError)}
-								aria-describedby="overtime-conditions-help"
-							/>
-							<Field.FieldDescription id="overtime-conditions-help">
-								Include any conditions stated in the signed letter. Up to 1000 characters.
-							</Field.FieldDescription>
-							{#if conditionsError}
-								<Field.FieldError>{conditionsError}</Field.FieldError>
-							{/if}
-						</Field.Field>
+						<FormField
+							error={conditionsError}
+							hint="Include any conditions stated in the signed letter. Up to 1000 characters."
+							id="overtime-conditions"
+							label="Conditions or limits"
+							optional
+						>
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Textarea
+									{id}
+									name="conditions"
+									rows={3}
+									maxlength={1000}
+									bind:value={conditions}
+									class="min-h-11"
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								/>
+							{/snippet}
+						</FormField>
 
 						<Field.Field data-invalid={Boolean(signedFileError)}>
 							<Field.FieldLabel for="overtime-signed-file">

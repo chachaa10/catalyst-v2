@@ -5,9 +5,9 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
 	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
-	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { formatStudentDate } from "#lib/features/student/format.ts";
 	import { cn } from "#lib/utils.js";
@@ -56,40 +56,42 @@
 		{/if}
 
 		<form method="GET" action="/student/journal" novalidate class="flex flex-col gap-2">
-			<Field.Field>
-				<Field.FieldLabel for="journal-date">Entry date</Field.FieldLabel>
-				<Input
-					id="journal-date"
-					name="date"
-					type="date"
-					value={selectedDate}
-					max={today}
-					class="h-11"
-					onchange={(event) => {
-						event.currentTarget.form?.requestSubmit();
-					}}
-				/>
-				{#if query.length > 0}
-					<input type="hidden" name="q" value={query} />
-				{/if}
-			</Field.Field>
+			<FormField id="journal-date" label="Entry date">
+				{#snippet children({ id })}
+					<Input
+						{id}
+						name="date"
+						type="date"
+						value={selectedDate}
+						max={today}
+						class="h-11"
+						onchange={(event) => {
+							event.currentTarget.form?.requestSubmit();
+						}}
+					/>
+				{/snippet}
+			</FormField>
+			{#if query.length > 0}
+				<input type="hidden" name="q" value={query} />
+			{/if}
 			<Button type="submit" variant="outline" class="min-h-11 w-full justify-center">
 				Open date
 			</Button>
 		</form>
 
 		<form method="GET" action="/student/journal" novalidate class="flex flex-col gap-2">
-			<Field.Field>
-				<Field.FieldLabel for="journal-search">Search entries (optional)</Field.FieldLabel>
-				<Input
-					id="journal-search"
-					name="q"
-					type="search"
-					value={query}
-					placeholder="Search your notes"
-					class="h-11"
-				/>
-			</Field.Field>
+			<FormField id="journal-search" label="Search entries" optional>
+				{#snippet children({ id })}
+					<Input
+						{id}
+						name="q"
+						type="search"
+						value={query}
+						placeholder="Search your notes"
+						class="h-11"
+					/>
+				{/snippet}
+			</FormField>
 			<input type="hidden" name="date" value={selectedDate} />
 			<div class="flex flex-wrap gap-2">
 				<Button type="submit" variant="outline" class="min-h-11">

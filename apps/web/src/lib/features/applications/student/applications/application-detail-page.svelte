@@ -17,6 +17,7 @@
 		isActionRecord,
 	} from "#lib/action-payload.ts";
 	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Badge } from "#lib/components/ui/badge/index.js";
@@ -720,28 +721,41 @@
 									<Alert.Description>{rescheduleError}</Alert.Description>
 								</Alert.Root>
 							{/if}
-							<Field.Field data-invalid={rescheduleFieldError !== null}>
-								<Field.FieldLabel for={rescheduleReasonId}>Reason for reschedule</Field.FieldLabel>
-								<Textarea
-									id={rescheduleReasonId}
-									name="reason"
-									rows={3}
-									maxlength={500}
-									aria-invalid={rescheduleFieldError !== null}
-									placeholder="Explain the conflict with the scheduled time."
-								/>
-								{#if rescheduleFieldError}
-									<Field.FieldError>{rescheduleFieldError}</Field.FieldError>
-								{/if}
-							</Field.Field>
-							<Field.Field>
-								<Field.FieldLabel for={`reschedule-alternative-${rescheduleReasonId}`}>Suggested alternative time (optional)</Field.FieldLabel>
-								<Input id={`reschedule-alternative-${rescheduleReasonId}`} name="proposedStartsAt" type="datetime-local" />
-							</Field.Field>
-							<Field.Field>
-								<Field.FieldLabel for={`reschedule-duration-${rescheduleReasonId}`}>Alternative duration in minutes (optional)</Field.FieldLabel>
-								<Input id={`reschedule-duration-${rescheduleReasonId}`} name="proposedDurationMinutes" type="number" min={5} max={480} />
-							</Field.Field>
+							<FormField
+								error={rescheduleFieldError ?? undefined}
+								id={rescheduleReasonId}
+								label="Reason for reschedule"
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Textarea
+										{id}
+										name="reason"
+										rows={3}
+										maxlength={500}
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+										placeholder="Explain the conflict with the scheduled time."
+									/>
+								{/snippet}
+							</FormField>
+							<FormField
+								id={`reschedule-alternative-${rescheduleReasonId}`}
+								label="Suggested alternative time"
+								optional
+							>
+								{#snippet children({ id })}
+									<Input id={id} name="proposedStartsAt" type="datetime-local" />
+								{/snippet}
+							</FormField>
+							<FormField
+								id={`reschedule-duration-${rescheduleReasonId}`}
+								label="Alternative duration in minutes"
+								optional
+							>
+								{#snippet children({ id })}
+									<Input id={id} name="proposedDurationMinutes" type="number" min={5} max={480} />
+								{/snippet}
+							</FormField>
 							<div class="flex flex-wrap justify-end gap-2">
 								<Dialog.Close>
 									{#snippet child({ props })}

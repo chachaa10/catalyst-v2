@@ -10,6 +10,7 @@
 	import SaveIcon from "@hugeicons/core-free-icons/SaveIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
@@ -206,29 +207,26 @@
 			<input type="hidden" name="entryId" value={entryId ?? ""} />
 
 			<Field.FieldGroup>
-				<Field.Field data-invalid={bodyError !== undefined || dateError !== undefined}>
-					<Field.FieldLabel for="journal-body">What did you work on?</Field.FieldLabel>
-					<Textarea
-						id="journal-body"
-						name="body"
-						bind:ref={textareaRef}
-						bind:value={body}
-						rows={14}
-						class="min-h-64 text-sm leading-6"
-						placeholder="Describe your tasks, what you learned, and what you want to remember."
-						aria-invalid={bodyError !== undefined || dateError !== undefined}
-						aria-describedby="journal-body-help"
-					/>
-					<Field.FieldDescription id="journal-body-help">
-						Plain text up to 4,000 characters. One entry per date. Report edits never change
-						this journal.
-					</Field.FieldDescription>
-					{#if bodyError}
-						<Field.FieldError>{bodyError}</Field.FieldError>
-					{:else if dateError}
-						<Field.FieldError>{dateError}</Field.FieldError>
-					{/if}
-				</Field.Field>
+				<FormField
+					error={bodyError ?? dateError}
+					hint="Plain text up to 4,000 characters. One entry per date. Report edits never change this journal."
+					id="journal-body"
+					label="What did you work on?"
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Textarea
+							{id}
+							name="body"
+							bind:ref={textareaRef}
+							bind:value={body}
+							rows={14}
+							class="min-h-64 text-sm leading-6"
+							placeholder="Describe your tasks, what you learned, and what you want to remember."
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 			</Field.FieldGroup>
 
 			<div class="flex flex-wrap items-center justify-between gap-2">
