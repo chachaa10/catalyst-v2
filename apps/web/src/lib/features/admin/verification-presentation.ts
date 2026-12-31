@@ -1,4 +1,4 @@
-import { formatStatus } from "#lib/admin/format.ts";
+import { formatStatus } from "#lib/features/admin/format.ts";
 
 const reviewStatusLabels = new Map([
   ["approved", "Approved"],

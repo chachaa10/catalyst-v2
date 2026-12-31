@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { reviewStatusLabel } from "@/lib/admin/verification-presentation";
+import { reviewStatusLabel } from "@/lib/features/admin/verification-presentation";
 
 describe("verification assignment presentation", () => {
   it("labels review statuses and falls back to the shared formatter", () => {

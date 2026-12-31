@@ -18,7 +18,7 @@
 		termCreateSubmitLabel,
 		termFormModel,
 		termSemesterOptions,
-	} from "#lib/admin/terms-presentation.ts";
+	} from "#lib/features/admin/terms-presentation.ts";
 
 	import type { PageData } from "./$types";
 

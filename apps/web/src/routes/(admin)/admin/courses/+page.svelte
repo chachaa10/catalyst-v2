@@ -22,7 +22,7 @@
 		courseEditorView,
 		courseSettingsOutcome,
 		courseSettingsSubmitLabel,
-	} from "#lib/admin/courses-presentation.ts";
+	} from "#lib/features/admin/courses-presentation.ts";
 
 	import type { ActionData, PageData } from "./$types";
 

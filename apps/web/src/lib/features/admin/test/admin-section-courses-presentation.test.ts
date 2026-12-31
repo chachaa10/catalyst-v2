@@ -16,11 +16,11 @@ import {
   sectionCourseListColumns,
   sectionCourseListResultLabel,
   sectionCourseReassignSubmitLabel,
-} from "@/lib/admin/section-courses-presentation";
+} from "@/lib/features/admin/section-courses-presentation";
 import type {
   SectionCourseDetailFact,
   SectionCourseListRow,
-} from "@/lib/admin/section-courses-presentation";
+} from "@/lib/features/admin/section-courses-presentation";
 
 const courseOf: (
   overrides?: Partial<SectionCourseListRow>

@@ -27,7 +27,7 @@
 		sectionCourseDetailStudentColumns,
 		sectionCourseDetailSummary,
 		sectionCourseReassignSubmitLabel,
-	} from "#lib/admin/section-courses-presentation.ts";
+	} from "#lib/features/admin/section-courses-presentation.ts";
 
 	import type { ActionData, PageData } from "./$types";
 

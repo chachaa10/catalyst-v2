@@ -6,7 +6,7 @@ import type {
 } from "@catalyst-v2/core/reporting";
 import { describe, expect, it } from "vite-plus/test";
 
-import { formatDate, formatDateTime } from "@/lib/admin/format";
+import { formatDate, formatDateTime } from "@/lib/features/admin/format";
 import {
   reportDetailCell,
   reportDetailExportHref,
@@ -27,11 +27,11 @@ import {
   ojtSummaryCards,
   ojtTermCell,
   ojtTermColumns,
-} from "@/lib/admin/reports-presentation";
+} from "@/lib/features/admin/reports-presentation";
 import type {
   ReportListInput,
   ReportDetailInput,
-} from "@/lib/admin/reports-presentation";
+} from "@/lib/features/admin/reports-presentation";
 
 const programRowOf: (overrides?: Partial<OjtProgramRow>) => OjtProgramRow = (
   overrides = {}

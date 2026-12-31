@@ -16,8 +16,8 @@
 		archiveListView,
 		archiveRowKey,
 		syncArchiveFilterValues,
-	} from "#lib/admin/archive-presentation.ts";
-	import type { ArchiveRow } from "#lib/admin/archive-presentation.ts";
+	} from "#lib/features/admin/archive-presentation.ts";
+	import type { ArchiveRow } from "#lib/features/admin/archive-presentation.ts";
 	import DataTable from "#lib/components/shared/data-table.svelte";
 	import Calendar01Icon from "@hugeicons/core-free-icons/Calendar01Icon";
 	import FolderArchiveIcon from "@hugeicons/core-free-icons/FolderArchiveIcon";

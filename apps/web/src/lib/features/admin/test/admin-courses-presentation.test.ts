@@ -7,8 +7,8 @@ import {
   courseEditorView,
   courseSettingsOutcome,
   courseSettingsSubmitLabel,
-} from "@/lib/admin/courses-presentation";
-import type { CourseListRow } from "@/lib/admin/courses-presentation";
+} from "@/lib/features/admin/courses-presentation";
+import type { CourseListRow } from "@/lib/features/admin/courses-presentation";
 
 const courseOf: (overrides?: Partial<CourseListRow>) => CourseListRow = (
   overrides = {}

@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { formatStatus } from "@/lib/admin/format";
+import { formatStatus } from "@/lib/features/admin/format";
 import {
   formatClassification,
   importCell,
   importColumns,
   importRowKey,
   studentImportView,
-} from "@/lib/admin/student-import-presentation";
-import type { StudentImportRow } from "@/lib/admin/student-import-presentation";
+} from "@/lib/features/admin/student-import-presentation";
+import type { StudentImportRow } from "@/lib/features/admin/student-import-presentation";
 
 const createdRow: StudentImportRow = {
   classification: "new",

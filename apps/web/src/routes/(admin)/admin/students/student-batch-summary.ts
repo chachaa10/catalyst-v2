@@ -1,4 +1,4 @@
-import { formatCount } from "@/lib/admin/format.ts";
+import { formatCount } from "@/lib/features/admin/format.ts";
 
 interface StudentBatchCounts {
   readonly created: number;

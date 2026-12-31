@@ -23,13 +23,13 @@ import {
   sectionNextLetter,
   sectionUpdateSubmitLabel,
   syncSectionListFilterValues,
-} from "@/lib/admin/sections-presentation";
+} from "@/lib/features/admin/sections-presentation";
 import type {
   SectionCreateModelInput,
   SectionDetailCourseRow,
   SectionDetailFact,
   SectionListRow,
-} from "@/lib/admin/sections-presentation";
+} from "@/lib/features/admin/sections-presentation";
 
 const sectionOf: (overrides?: Partial<SectionListRow>) => SectionListRow = (
   overrides = {}

@@ -5,7 +5,7 @@ import { listPlacements } from "@catalyst-v2/core/placements";
 import { listReviewRequests } from "@catalyst-v2/core/verification";
 import { Effect } from "effect";
 
-import type { AdminTermFact } from "#lib/admin/home.js";
+import type { AdminTermFact } from "#lib/features/admin/home.js";
 import { runServerEffect } from "@/lib/server/effect-result.server.js";
 
 interface BlockedStaffRow {

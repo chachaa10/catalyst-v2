@@ -5,7 +5,7 @@ import {
   formatDate,
   formatDateTime,
   formatStatus,
-} from "@/lib/admin/format";
+} from "@/lib/features/admin/format";
 import {
   hasTermListFilters,
   initialTermCreateValues,
@@ -28,12 +28,12 @@ import {
   termStateFilterOptions,
   termStateSubmitLabel,
   termUpdateSubmitLabel,
-} from "@/lib/admin/terms-presentation";
+} from "@/lib/features/admin/terms-presentation";
 import type {
   TermDetailFact,
   TermFormValues,
   TermListRow,
-} from "@/lib/admin/terms-presentation";
+} from "@/lib/features/admin/terms-presentation";
 
 const termOf: (overrides?: Partial<TermListRow>) => TermListRow = (
   overrides = {}

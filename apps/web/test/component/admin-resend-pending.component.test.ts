@@ -10,8 +10,11 @@ import { SvelteComponent, tick } from "svelte";
 import type { ComponentInternals } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import type { AdminSetupFacts, AdminTermFact } from "#lib/admin/home.ts";
 import type PageHeaderComponent from "#lib/features/admin/components/admin-page-header.svelte";
+import type {
+  AdminSetupFacts,
+  AdminTermFact,
+} from "#lib/features/admin/home.ts";
 
 interface ReadFailure {
   message: string;

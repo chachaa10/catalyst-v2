@@ -21,7 +21,7 @@
 		termListResultLabel,
 		termListView,
 		syncTermFilterValues,
-	} from "#lib/admin/terms-presentation.ts";
+	} from "#lib/features/admin/terms-presentation.ts";
 
 	import type { ActionData, PageData } from "./$types";
 

@@ -12,13 +12,13 @@ import {
   archiveTypeOptions,
   hasArchiveFilters,
   syncArchiveFilterValues,
-} from "@/lib/admin/archive-presentation";
+} from "@/lib/features/admin/archive-presentation";
 import type {
   ArchiveListInput,
   ArchiveRecordData,
   ArchiveRow,
-} from "@/lib/admin/archive-presentation";
-import { formatDateTime, formatStatus } from "@/lib/admin/format";
+} from "@/lib/features/admin/archive-presentation";
+import { formatDateTime, formatStatus } from "@/lib/features/admin/format";
 
 const rowOf: (overrides?: Partial<ArchiveRow>) => ArchiveRow = (
   overrides = {}

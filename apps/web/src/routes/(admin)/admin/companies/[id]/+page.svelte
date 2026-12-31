@@ -8,7 +8,7 @@
 	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import DataTable from "#lib/components/shared/data-table.svelte";
-	import { formatCount, formatDateTime, formatStatus } from "#lib/admin/format.ts";
+	import { formatCount, formatDateTime, formatStatus } from "#lib/features/admin/format.ts";
 
 	import type { PageData } from "./$types";
 

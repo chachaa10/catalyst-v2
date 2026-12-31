@@ -7,16 +7,16 @@ import MailXIcon from "@hugeicons/core-free-icons/MailXIcon";
 import TriangleAlertIcon from "@hugeicons/core-free-icons/TriangleAlertIcon";
 import { describe, expect, it } from "vite-plus/test";
 
-import { formatDateTime } from "@/lib/admin/format";
-import type { AdminSetupFacts, AdminTermFact } from "@/lib/admin/home";
+import { formatDateTime } from "@/lib/features/admin/format";
+import type { AdminSetupFacts, AdminTermFact } from "@/lib/features/admin/home";
 import {
   adminDashboardModel,
   failedNoticeCell,
   failedNoticeColumns,
   nextActionIcon,
   queueVisual,
-} from "@/lib/admin/home-presentation";
-import type { FailedNoticeRow } from "@/lib/admin/home-presentation";
+} from "@/lib/features/admin/home-presentation";
+import type { FailedNoticeRow } from "@/lib/features/admin/home-presentation";
 
 const termOf: (state: string) => AdminTermFact = (state) => ({
   code: "2026-2027-1",

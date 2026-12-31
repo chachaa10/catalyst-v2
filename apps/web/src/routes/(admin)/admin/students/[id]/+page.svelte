@@ -5,7 +5,7 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
-	import { studentDetailView } from "#lib/admin/student-form-presentation.ts";
+	import { studentDetailView } from "#lib/features/admin/student-form-presentation.ts";
 
 	import StudentForm from "@/routes/(admin)/admin/students/student-form.svelte";
 

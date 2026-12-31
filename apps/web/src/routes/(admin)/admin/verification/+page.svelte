@@ -5,7 +5,7 @@
 	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import VerificationAssignmentForm from "#lib/features/admin/components/verification-assignment-form.svelte";
-	import { reviewStatusLabel } from "#lib/admin/verification-presentation.ts";
+	import { reviewStatusLabel } from "#lib/features/admin/verification-presentation.ts";
 
 	import type { ActionData, PageData } from "./$types";
 

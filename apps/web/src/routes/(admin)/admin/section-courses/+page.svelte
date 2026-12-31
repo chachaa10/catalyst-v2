@@ -27,7 +27,7 @@
 		sectionCourseListCell,
 		sectionCourseListColumns,
 		sectionCourseListResultLabel,
-	} from "#lib/admin/section-courses-presentation.ts";
+	} from "#lib/features/admin/section-courses-presentation.ts";
 
 	import type { PageData } from "./$types";
 

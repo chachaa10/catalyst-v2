@@ -14,7 +14,7 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
-	import { formatStatus } from "#lib/admin/format.ts";
+	import { formatStatus } from "#lib/features/admin/format.ts";
 	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
 	import { deviceLabel } from "#lib/features/student/account/security/helpers.ts";
 	import { formatStudentDateTime } from "#lib/features/student/format.ts";

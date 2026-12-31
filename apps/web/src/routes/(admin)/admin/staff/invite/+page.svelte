@@ -10,7 +10,7 @@
 	import MailPlusIcon from "@hugeicons/core-free-icons/MailPlusIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
-	import { formatStatus } from "#lib/admin/format.ts";
+	import { formatStatus } from "#lib/features/admin/format.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import type { ActionData, PageData } from "./$types";

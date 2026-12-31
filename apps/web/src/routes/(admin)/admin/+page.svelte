@@ -24,8 +24,8 @@
 		failedNoticeCell,
 		failedNoticeColumns,
 		queueVisual,
-	} from "#lib/admin/home-presentation.ts";
-	import type { FailedNoticeRow } from "#lib/admin/home-presentation.ts";
+	} from "#lib/features/admin/home-presentation.ts";
+	import type { FailedNoticeRow } from "#lib/features/admin/home-presentation.ts";
 
 	import type { ActionData, PageData } from "./$types";
 

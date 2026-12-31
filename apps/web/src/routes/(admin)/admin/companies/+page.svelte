@@ -8,7 +8,7 @@
 	import Pager from "#lib/components/shared/pager.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import DataTable from "#lib/components/shared/data-table.svelte";
-	import { formatCount, formatStatus, matchCount } from "#lib/admin/format.ts";
+	import { formatCount, formatStatus, matchCount } from "#lib/features/admin/format.ts";
 
 	import type { PageData } from "./$types";
 

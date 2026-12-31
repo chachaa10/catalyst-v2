@@ -10,12 +10,12 @@ import {
   auditTargetTypeOptions,
   hasAuditFilters,
   syncAuditFilterValues,
-} from "@/lib/admin/audit-presentation";
+} from "@/lib/features/admin/audit-presentation";
 import type {
   AuditListInput,
   AuditRecord,
-} from "@/lib/admin/audit-presentation";
-import { formatDateTime, formatStatus } from "@/lib/admin/format";
+} from "@/lib/features/admin/audit-presentation";
+import { formatDateTime, formatStatus } from "@/lib/features/admin/format";
 
 const recordOf: (overrides?: Partial<AuditRecord>) => AuditRecord = (
   overrides = {}

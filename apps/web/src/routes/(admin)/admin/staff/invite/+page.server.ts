@@ -7,7 +7,7 @@ import {
 import { fail } from "@sveltejs/kit";
 import { Schema } from "effect";
 
-import { formatStatus } from "#lib/admin/format.ts";
+import { formatStatus } from "#lib/features/admin/format.ts";
 import { failWith, textOf } from "#lib/server/admin-load.server.ts";
 import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";

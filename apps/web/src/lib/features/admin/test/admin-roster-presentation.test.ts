@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { formatStatus } from "@/lib/admin/format";
+import { formatStatus } from "@/lib/features/admin/format";
 import {
   rosterColumns,
   rosterListView,
@@ -10,11 +10,11 @@ import {
   studentRosterCell,
   studentRowKey,
   studentSelectable,
-} from "@/lib/admin/roster-presentation";
+} from "@/lib/features/admin/roster-presentation";
 import type {
   RosterListInput,
   StudentRow,
-} from "@/lib/admin/roster-presentation";
+} from "@/lib/features/admin/roster-presentation";
 
 const studentOf: (overrides?: Partial<StudentRow>) => StudentRow = (
   overrides = {}

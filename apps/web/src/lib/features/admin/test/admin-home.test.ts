@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { adminSetupChecks, nextAdminAction } from "@/lib/admin/home";
+import { adminSetupChecks, nextAdminAction } from "@/lib/features/admin/home";
 import type {
   AdminSetupFacts,
   AdminSetupInput,
   AdminTermFact,
-} from "@/lib/admin/home";
+} from "@/lib/features/admin/home";
 
 const termOf: (state: string) => AdminTermFact = (state) => ({
   code: "2026-2027-1",

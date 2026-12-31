@@ -16,8 +16,8 @@
 		auditListView,
 		auditRowKey,
 		syncAuditFilterValues,
-	} from "#lib/admin/audit-presentation.ts";
-	import type { AuditRecord } from "#lib/admin/audit-presentation.ts";
+	} from "#lib/features/admin/audit-presentation.ts";
+	import type { AuditRecord } from "#lib/features/admin/audit-presentation.ts";
 	import DataTable from "#lib/components/shared/data-table.svelte";
 	import Activity01Icon from "@hugeicons/core-free-icons/Activity01Icon";
 	import ArchiveIcon from "@hugeicons/core-free-icons/ArchiveIcon";

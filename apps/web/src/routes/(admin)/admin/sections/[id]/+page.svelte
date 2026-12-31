@@ -28,7 +28,7 @@
 		sectionDetailStudentColumns,
 		sectionDetailSummary,
 		sectionUpdateSubmitLabel,
-	} from "#lib/admin/sections-presentation.ts";
+	} from "#lib/features/admin/sections-presentation.ts";
 
 	import type { ActionData, PageData } from "./$types";
 
