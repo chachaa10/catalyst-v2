@@ -4,6 +4,45 @@ import type { AnnouncementRow } from "@core/modules/placements/domain/announceme
 import { Context } from "effect";
 import type { Effect } from "effect";
 
+export interface BroadcastAttachmentInput {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  storageKey: string;
+}
+
+export interface BroadcastFiltersInput {
+  programId?: string | undefined;
+  sectionId?: string | undefined;
+  termId?: string | undefined;
+  yearLevel?: number | undefined;
+}
+
+export interface BroadcastFileRow {
+  fileName: string;
+  fileSlug: string;
+  sizeBytes: number;
+}
+
+export interface BroadcastRow {
+  archiveReason: string | null;
+  archivedAt: string | null;
+  audience: string;
+  audienceLabel: string;
+  body: string;
+  edited: boolean;
+  files: BroadcastFileRow[];
+  important: boolean;
+  programId: string | null;
+  publishAt: string;
+  sectionId: string | null;
+  slug: string;
+  status: "archived" | "draft" | "published";
+  termId: string | null;
+  title: string;
+  yearLevel: number | null;
+}
+
 export interface DueBroadcast {
   slug: string;
   title: string;
@@ -12,9 +51,16 @@ export interface DueBroadcast {
   authorId: bigint;
   scheduledAudience: string | null;
   publishAt: Date;
+  yearLevel: number | null;
+  programId: bigint | null;
+  sectionId: bigint | null;
+  termId: bigint | null;
 }
 
 export interface BroadcastInput {
+  attachments?: readonly BroadcastAttachmentInput[] | undefined;
+  draft?: boolean | undefined;
+  filters?: BroadcastFiltersInput | undefined;
   publishAt?: Date | undefined;
   scheduledSlug?: string | undefined;
   actorId: string;
@@ -24,6 +70,25 @@ export interface BroadcastInput {
   audience: string;
   important: boolean;
   slug?: string | undefined;
+}
+
+export interface BroadcastOptionsResult {
+  audiences: { id: string; label: string }[];
+  posts: BroadcastRow[];
+  drafts: BroadcastRow[];
+  scheduled: BroadcastRow[];
+  archived: BroadcastRow[];
+  filterOptions: {
+    programs: { id: string; label: string }[];
+    terms: { id: string; label: string }[];
+    sections: {
+      id: string;
+      label: string;
+      programId: string;
+      termId: string;
+      yearLevel: number;
+    }[];
+  };
 }
 
 export interface AnnouncementRepositoryContract {
@@ -54,20 +119,12 @@ export interface AnnouncementRepositoryContract {
   readonly broadcastOptions: (input: {
     actorId: string;
     role: "admin" | "adviser";
-  }) => Effect.Effect<
-    {
-      audiences: { id: string; label: string }[];
-      posts: {
-        slug: string;
-        title: string;
-        body: string;
-        important: boolean;
-        audience: string;
-        edited: boolean;
-      }[];
-    },
-    PlacementError
-  >;
+  }) => Effect.Effect<BroadcastOptionsResult, PlacementError>;
+  readonly archiveBroadcast: (input: {
+    actorId: string;
+    reason: string;
+    slug: string;
+  }) => Effect.Effect<boolean, PlacementError>;
   readonly setBroadcastEmail: (input: {
     actorId: string;
     enabled: boolean;

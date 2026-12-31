@@ -18,6 +18,7 @@ import type {
   WorkflowResult,
 } from "@core/modules/verification/application/ports/verification-workflow-repository";
 import type { Actor } from "@core/shared/actor";
+import { resolveInstitutionId } from "@core/shared/institution";
 
 import { readEvidenceReminders } from "./workflow-evidence-sweep";
 
@@ -395,13 +396,19 @@ export const updateVerification = async (
   const { actor, command, now } = input;
   const user = await principal(db, actor);
 
-  if (!user || user.institutionId === null) {
+  if (!user) {
+    return emptyUpdate();
+  }
+
+  const institutionId = await resolveInstitutionId(db, user);
+
+  if (institutionId === null) {
     return emptyUpdate();
   }
 
   const row = await db.orm.public.VerificationRequest.where({
     completedAt: null,
-    institutionId: user.institutionId,
+    institutionId,
     reference: command.reference,
   }).first();
 
@@ -765,14 +772,22 @@ export const adminVerificationAssignments = async (
 ) => {
   const admin = await principal(db, input.actor);
 
-  if (!admin || admin.institutionId === null) {
+  if (!admin) {
     return {
       auditors: [],
       requests: [],
     } satisfies AdminVerificationAssignments;
   }
 
-  const { institutionId } = admin;
+  const institutionId = await resolveInstitutionId(db, admin);
+
+  if (institutionId === null) {
+    return {
+      auditors: [],
+      requests: [],
+    } satisfies AdminVerificationAssignments;
+  }
+
   const search = input.search ?? "";
 
   const auditors = await db.orm.public.User.select("id", "name")

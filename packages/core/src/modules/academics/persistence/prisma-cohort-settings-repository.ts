@@ -777,15 +777,114 @@ const settingUpsertDataFor = (setting: SettingRow, actorId: bigint) => ({
   updatedById: actorId,
 });
 
+interface CopySettingsInput {
+  actor: { id: bigint };
+  sourceSettings: readonly SettingRow[];
+  target: TermRecord;
+  targetSettings: readonly SettingRow[];
+  actorRole: string;
+}
+
+interface CopyProgram {
+  abbreviation: string;
+  id: bigint;
+  requiredHoursDefault: number;
+}
+
+const defaultCopiedSettingData = (
+  existing: SettingRow | undefined,
+  program: CopyProgram,
+  actorId: bigint
+) => ({
+  creditCeilingHours: existing?.creditCeilingHours ?? null,
+  overrideById: existing?.overrideById ?? null,
+  overrideJustification: existing?.overrideJustification ?? null,
+  pefThresholdHours: existing?.pefThresholdHours ?? 1,
+  requiredHours: existing?.requiredHours ?? program.requiredHoursDefault,
+  updatedById: actorId,
+});
+
+const adviserOwnsCopiedLimits = async (
+  db: Tx,
+  input: CopySettingsInput,
+  existing: SettingRow | undefined,
+  hasSource: boolean
+) => {
+  if (!hasSource || existing === undefined || existing.overrideById === null) {
+    return false;
+  }
+
+  if (input.actorRole !== "admin") {
+    return false;
+  }
+
+  const owner = await db.orm.public.AdviserAssignment.where((x) =>
+    and(
+      x.programId.eq(existing.programId),
+      x.status.eq("active"),
+      x.termId.eq(input.target.id)
+    )
+  ).first();
+
+  return owner !== null && owner.adviserId === existing.overrideById;
+};
+
+const copySettingForProgram: (
+  db: Tx,
+  input: CopySettingsInput,
+  program: CopyProgram,
+  source: SettingRow | undefined,
+  existing: SettingRow | undefined
+) => Promise<Result.Result<void, CohortError>> = async (
+  db,
+  input,
+  program,
+  source,
+  existing
+) => {
+  if (existing !== undefined && existing.lockedAt !== null) {
+    return source === undefined
+      ? Result.succeed(undefined)
+      : failWith(
+          cohortConflictError(
+            "Locked cohort hours cannot be changed through a term copy."
+          )
+        );
+  }
+
+  if (
+    await adviserOwnsCopiedLimits(db, input, existing, source !== undefined)
+  ) {
+    return failWith(
+      cohortConflictError(
+        "The assigned Adviser owns these cohort limits. Ask the Adviser to update the copied values."
+      )
+    );
+  }
+
+  const data =
+    source === undefined
+      ? defaultCopiedSettingData(existing, program, input.actor.id)
+      : settingUpsertDataFor(source, input.actor.id);
+
+  await (existing === undefined
+    ? db.orm.public.ProgramCohortSettings.create({
+        ...data,
+        createdById: input.actor.id,
+        programId: program.id,
+        slug: `${input.target.code}:${program.abbreviation}:${randomUUID()}`,
+        termId: input.target.id,
+      })
+    : db.orm.public.ProgramCohortSettings.where((x) =>
+        x.id.eq(existing.id)
+      ).updateFirst(data));
+
+  return Result.succeed(undefined);
+};
+
 const copySettingsIntoTarget: (
   db: Tx,
-  input: {
-    actor: { id: bigint };
-    sourceSettings: readonly SettingRow[];
-    target: TermRecord;
-    targetSettings: readonly SettingRow[];
-    actorRole: string;
-  }
+  input: CopySettingsInput
 ) => Promise<Result.Result<number, CohortError>> = async (db, input) => {
   const targetByProgram = new Map(
     input.targetSettings.map((setting) => [setting.programId, setting])
@@ -796,55 +895,23 @@ const copySettingsIntoTarget: (
   const outcome = await sequentialResult(
     input.sourceSettings,
     async (setting) => {
-      const existing = targetByProgram.get(setting.programId);
+      const result = await copySettingForProgram(
+        db,
+        input,
+        {
+          abbreviation: setting.program?.abbreviation ?? "",
+          id: setting.programId,
+          requiredHoursDefault: setting.requiredHours,
+        },
+        setting,
+        targetByProgram.get(setting.programId)
+      );
 
-      if (existing !== undefined && existing.lockedAt !== null) {
-        return failWith(
-          cohortConflictError(
-            "Locked cohort hours cannot be changed through a term copy."
-          )
-        );
+      if (Result.isSuccess(result)) {
+        copied += 1;
       }
 
-      if (
-        existing !== undefined &&
-        existing.overrideById !== null &&
-        input.actorRole === "admin"
-      ) {
-        const owner = await db.orm.public.AdviserAssignment.where((x) =>
-          and(
-            x.programId.eq(existing.programId),
-            x.status.eq("active"),
-            x.termId.eq(input.target.id)
-          )
-        ).first();
-
-        if (owner !== null && owner.adviserId === existing.overrideById) {
-          return failWith(
-            cohortConflictError(
-              "The assigned Adviser owns these cohort limits. Ask the Adviser to update the copied values."
-            )
-          );
-        }
-      }
-
-      const data = settingUpsertDataFor(setting, input.actor.id);
-
-      await (existing === undefined
-        ? db.orm.public.ProgramCohortSettings.create({
-            ...data,
-            createdById: input.actor.id,
-            programId: setting.programId,
-            slug: `${input.target.code}:${setting.program?.abbreviation ?? ""}:${randomUUID()}`,
-            termId: input.target.id,
-          })
-        : db.orm.public.ProgramCohortSettings.where((x) =>
-            x.id.eq(existing.id)
-          ).updateFirst(data));
-
-      copied += 1;
-
-      return Result.succeed(undefined);
+      return result;
     }
   );
 
@@ -946,43 +1013,24 @@ const excludedCountsFor = async (db: Tx, sourceTermId: bigint) => {
 };
 
 const previewSettingsFor = (
-  programs: readonly {
-    abbreviation: string;
-    id: bigint;
-    requiredHoursDefault: number;
-    slug: string;
-  }[],
   sourceSettings: readonly SettingRow[],
   targetSettings: readonly SettingRow[]
 ) => {
-  const sourceByProgram = new Map(
-    sourceSettings.map((setting) => [setting.programId, setting])
-  );
-
   const targetByProgram = new Map(
     targetSettings.map((setting) => [setting.programId, setting])
   );
 
-  return programs.map((program) => {
-    const source = sourceByProgram.get(program.id);
-    const target = targetByProgram.get(program.id);
+  return sourceSettings.map((source) => {
+    const target = targetByProgram.get(source.programId);
 
     return {
-      creditCeilingHours:
-        source?.creditCeilingHours ?? target?.creditCeilingHours ?? null,
+      creditCeilingHours: source.creditCeilingHours,
       locked: target?.lockedAt !== null && target?.lockedAt !== undefined,
-      overrideJustification:
-        source?.overrideJustification ?? target?.overrideJustification ?? null,
-      pefThresholdHours:
-        source?.pefThresholdHours ??
-        target?.pefThresholdHours ??
-        program.requiredHoursDefault,
-      programCode: program.abbreviation,
-      programId: program.slug,
-      requiredHours:
-        source?.requiredHours ??
-        target?.requiredHours ??
-        program.requiredHoursDefault,
+      overrideJustification: source.overrideJustification,
+      pefThresholdHours: source.pefThresholdHours,
+      programCode: source.program?.abbreviation ?? "",
+      programId: source.program?.slug ?? "",
+      requiredHours: source.requiredHours,
     };
   });
 };
@@ -1623,11 +1671,7 @@ const createRepository: () => CohortSettingsRepositoryContract = () => ({
             targetSections,
             programs
           ),
-          settings: previewSettingsFor(
-            programs,
-            sourceSettings,
-            targetSettings
-          ),
+          settings: previewSettingsFor(sourceSettings, targetSettings),
           sourceTermCode: source.code,
           targetTermCode: target.code,
         } satisfies TermCopyPreview);

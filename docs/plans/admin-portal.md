@@ -4,6 +4,8 @@ Use the [cross-role specification](../specification/SYSTEM_OVERVIEW.md) for shar
 
 All eight interview rounds are complete through Q69. The [work breakdown](admin-portal-wbs.md) and [gap tracker](admin-portal-open-gaps.md) describe future work. No implementation is approved.
 
+The [Admin manual walkthrough](../reviews/admin-manual-walkthrough-2026-12-31.md) records the tested local state and follow-up fixes as of 1 January 2027. Admin photo editing was excluded by product decision. The release hold for real data remains in force.
+
 ## Purpose
 
 Admin prepares LCC accounts and academic records, assigns staff and resolves administrative requests. Students should know who their Adviser is and which requirements apply before starting OJT.

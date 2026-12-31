@@ -2,6 +2,10 @@
 
 Planning only. Follow the [confirmed scope](admin-portal.md#round-8-decisions). Reuse the existing Admin routes where they fit.
 
+## Manual walkthrough status · 1 January 2027
+
+The [Admin manual walkthrough](../reviews/admin-manual-walkthrough-2026-12-31.md) recorded a realistic walkthrough and follow-up fixes. Communications work now includes Admin announcement audiences, drafts, scheduling, attachments, editing, Edited labels, and archiving in the UI. Settings now includes Profile contact number and Email configuration. Announcements, Archive, and Settings appear in the Admin sidebar. Admin photo editing was excluded by product decision. The acceptance checks below remain the planning reference and are not all automated or manually certified for release.
+
 | Work | Depends on | Acceptance example |
 | --- | --- | --- |
 | 1. Staff identity and recovery | Q1–2 | Enforce the selected Admin limit at invitation and activation, require TOTP and reject self-deactivation. |

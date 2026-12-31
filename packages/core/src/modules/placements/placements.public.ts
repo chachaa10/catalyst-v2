@@ -31,6 +31,12 @@ export type {
 export type AnnouncementRepositoryContract =
   typeof AnnouncementRepository.Service;
 
+export type {
+  BroadcastAttachmentInput,
+  BroadcastFiltersInput,
+  BroadcastRow,
+} from "./application/ports/announcement-repository";
+
 export type OjtTemplateRepositoryContract =
   typeof OjtTemplateRepository.Service;
 
@@ -366,6 +372,7 @@ export { confirmedPlacementCountForBranch } from "./persistence/internal-confirm
 export {
   staffBroadcasts,
   dispatchBroadcasts,
+  archiveBroadcast,
   broadcastOptions,
   broadcastSchema,
   publishBroadcast,

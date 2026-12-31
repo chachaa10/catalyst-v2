@@ -108,7 +108,14 @@ test.describe("admin operations", () => {
       page.getByRole("status").filter({ hasText: "Scheduled “Future notice”" })
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Future notice" })
+      page
+        .getByRole("region", { name: "Scheduled announcements" })
+        .getByRole("heading", { name: "Future notice", exact: true })
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Published announcements" })
+        .getByRole("heading", { name: "Future notice", exact: true })
     ).toHaveCount(0);
   });
 

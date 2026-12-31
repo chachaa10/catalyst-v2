@@ -11,7 +11,15 @@ import {
 import type { RoleKey } from "@/lib/navigation/work-nav";
 
 const specLabels: Record<RoleKey, string[]> = {
-  admin: ["Home", "School setup", "People", "Companies", "Records"],
+  admin: [
+    "Home",
+    "School setup",
+    "People",
+    "Companies",
+    "Communication",
+    "Records",
+    "Settings",
+  ],
   adviser: ["Home", "Reviews", "Students", "School forms", "Hours targets"],
   auditor: ["Home", "Reviews"],
   company_representative: [
@@ -90,8 +98,20 @@ describe("the role navigation for issue 42", () => {
           href.startsWith("/terms-and-conditions"),
           `${href} is a utility`
         ).toBeFalsy();
-        expect(href, `${href} is a utility`).not.toContain("/settings");
       }
+
+      expect(
+        hrefs.filter((href) => href.includes("/settings")),
+        "settings destinations belong to Admin only"
+      ).toStrictEqual(
+        role === "admin"
+          ? [
+              "/admin/settings/profile",
+              "/admin/settings/security",
+              "/admin/settings/email",
+            ]
+          : []
+      );
     }
   });
 

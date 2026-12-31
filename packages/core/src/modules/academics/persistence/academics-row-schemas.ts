@@ -52,6 +52,7 @@ const institutionSchema = Schema.Struct({
 
 export const termRecordSchema = Schema.Struct({
   _count: Schema.Struct({
+    courses: Schema.Finite,
     enrollments: Schema.Finite,
     sections: Schema.Finite,
   }),

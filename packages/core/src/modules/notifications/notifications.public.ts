@@ -277,6 +277,8 @@ export {
 
 export {
   readActiveAlerts,
+  readEmailSettings,
+  updateEmailSettings,
   observeSystemHealth,
   readSystemHealth,
 } from "./application/system-health";

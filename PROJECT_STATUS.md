@@ -1,5 +1,9 @@
 # Catalyst project status
 
+## Admin manual walkthrough update (1 January 2027)
+
+The [Admin manual walkthrough](docs/reviews/admin-manual-walkthrough-2026-12-31.md) tested the seeded Admin workflow with `playwright-cli` and recorded fixes made afterwards. That pass added Admin contact number editing, Admin Email configuration, sidebar links for Announcements, Archive, and Settings, and the announcement workflow UI for school-wide, role, and filtered student audiences with drafts, scheduling, attachments, publishing, editing, Edited labels, and archiving. It also fixed the dashboard setup read, verification reassignment, cohort setup and copy behavior, term assignments and pagination, import template downloads, student validation wording, seeded correction approval, password policy feedback, and MFA recovery links. The release hold for real data remains in force. Admin photo editing was excluded by product decision. See the [Admin gaps tracker](docs/plans/admin-portal-open-gaps.md) for remaining checks.
+
 ## Prisma ORM 8 migration (31 December 2026)
 
 Branch `prisma-8` completed the Prisma 7 -> 8 rewrite with `bun run check` green, unit 792/792, integration 462/462, integration-mocked 57/57, `test:e2e:review` 18/18, Worker size 16.67 MiB against 64 MiB, and `prisma db sign`/`db verify` passing. All Prisma 7 runtime code, dependencies and legacy migration chain were removed; a custom `catalyst-architecture/no-prisma-7` lint rule prevents regressions. Prisma 8-native migration rollback and recovery rehearsal tests remain deferred to a future phase (package 8.6). **Real-data rollout remains on hold** pending the school approvals below.

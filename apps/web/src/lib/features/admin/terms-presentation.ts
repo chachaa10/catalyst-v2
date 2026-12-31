@@ -541,6 +541,7 @@ export const termStateSubmitLabel = (busy: boolean) =>
   busy ? "Setting state…" : "Set state";
 
 export interface CohortSettingFact {
+  readonly configured?: boolean;
   readonly creditCeilingHours: number | null;
   readonly id: string;
   readonly locked: boolean;
@@ -555,7 +556,9 @@ export const cohortLockLabel = (locked: boolean) =>
   locked ? "Locked" : "Unlocked";
 
 export const cohortHoursSummary = (setting: CohortSettingFact) =>
-  `${setting.programCode}: PEF ${setting.pefThresholdHours}, required ${setting.requiredHours}, ceiling ${setting.creditCeilingHours ?? "none"}`;
+  setting.configured === false
+    ? `${setting.programCode}: not configured yet`
+    : `${setting.programCode}: PEF ${setting.pefThresholdHours}, required ${setting.requiredHours}, ceiling ${setting.creditCeilingHours ?? "none"}`;
 
 export const termTransitionSubmitLabel = (busy: boolean) =>
   busy ? "Saving schedule…" : "Save schedule";

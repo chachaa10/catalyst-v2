@@ -114,11 +114,11 @@
 		</p>
 
 		<div class="mt-3 flex flex-wrap gap-2">
-			<Button href="?/template&format=csv" variant="outline" size="sm" data-sveltekit-reload>
+			<Button href="/admin/students/import/template?format=csv" variant="outline" size="sm" data-sveltekit-reload>
 				<HugeiconsIcon icon={Download01Icon} data-icon="inline-start" aria-hidden="true" />
 				Download CSV template
 			</Button>
-			<Button href="?/template&format=xlsx" variant="outline" size="sm" data-sveltekit-reload>
+			<Button href="/admin/students/import/template?format=xlsx" variant="outline" size="sm" data-sveltekit-reload>
 				<HugeiconsIcon icon={Download01Icon} data-icon="inline-start" aria-hidden="true" />
 				Download XLSX template
 			</Button>

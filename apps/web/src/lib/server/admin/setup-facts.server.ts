@@ -1,8 +1,7 @@
 import { listSectionCourses } from "@catalyst-v2/core/academics";
 import type { Actor } from "@catalyst-v2/core/identity";
 import { listStaffAccounts } from "@catalyst-v2/core/identity";
-import { listPlacements } from "@catalyst-v2/core/placements";
-import { listReviewRequests } from "@catalyst-v2/core/verification";
+import { adminVerificationAssignments } from "@catalyst-v2/core/verification";
 import { Effect } from "effect";
 
 import type { AdminTermFact } from "#lib/features/admin/home.js";
@@ -26,12 +25,7 @@ const readSources = async (actor: Actor) =>
     Effect.all(
       {
         courses: listSectionCourses({ actor, search: "" }),
-        placements: listPlacements({
-          actor,
-          search: "",
-          status: "active",
-        }),
-        reviews: listReviewRequests({ actor, openOnly: true }),
+        reviews: adminVerificationAssignments({ actor }),
         staff: listStaffAccounts({ actor }),
       },
       { concurrency: "unbounded" }
@@ -52,11 +46,10 @@ const idsOf = <T extends { id: string }>(
 
 const blockedRowOf = (input: {
   courses: SetupSources["courses"];
-  placements: SetupSources["placements"];
   reviews: SetupSources["reviews"];
   row: SetupStaffRow;
 }) => {
-  const { courses, placements, reviews, row } = input;
+  const { courses, reviews, row } = input;
   const role = row.role === "auditor" ? "auditor" : "adviser";
 
   if (row.role !== "adviser" && row.role !== "auditor") {
@@ -72,14 +65,13 @@ const blockedRowOf = (input: {
       ? idsOf(courses, (course) => course.adviserId === row.id)
       : [];
 
-  const placementIds =
-    role === "adviser"
-      ? idsOf(placements, (placement) => placement.adviserId === row.id)
-      : [];
+  const placementIds: string[] = [];
 
   const reviewRequestIds =
     role === "auditor"
-      ? idsOf(reviews, (review) => review.company_managerId === row.id)
+      ? reviews.requests.flatMap((review) =>
+          review.assignedAuditorId === row.id ? [review.reference] : []
+        )
       : [];
 
   if (courseIds.length + placementIds.length + reviewRequestIds.length === 0) {
@@ -125,14 +117,9 @@ export const readAdminSetup = async (input: {
       ? liveCourses.filter((course) => course.termCode === termCode)
       : [];
 
-  const openReviews = result.value.reviews.filter(
-    (review) => review.closedAt === null
-  );
-
   const blocked = blockedRowsOf({
     ...result.value,
     courses: liveCourses,
-    reviews: openReviews,
   });
 
   return {

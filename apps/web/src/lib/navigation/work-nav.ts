@@ -142,7 +142,6 @@ export const roleConfig: Record<RoleKey, WorkRoleConfig> = {
         ],
       },
       {
-        aliases: ["/admin/settings"],
         href: "/admin/students",
         icon: "users",
         id: "people",
@@ -168,6 +167,17 @@ export const roleConfig: Record<RoleKey, WorkRoleConfig> = {
         ],
       },
       {
+        href: "/admin/announcements",
+        icon: "megaphone",
+        id: "communication",
+        label: "Communication",
+        pages: [
+          navPage("/admin/announcements", "Announcements", {
+            icon: "megaphone",
+          }),
+        ],
+      },
+      {
         href: "/admin/audit",
         icon: "clipboard-list",
         id: "records",
@@ -176,6 +186,24 @@ export const roleConfig: Record<RoleKey, WorkRoleConfig> = {
           navPage("/admin/audit", "Audit trail", { icon: "history" }),
           navPage("/admin/system-health", "System Health", {
             icon: "shield-check",
+          }),
+          navPage("/admin/archive", "Archive", { icon: "archive" }),
+        ],
+      },
+      {
+        href: "/admin/settings/profile",
+        icon: "user-round",
+        id: "settings",
+        label: "Settings",
+        pages: [
+          navPage("/admin/settings/profile", "Profile", {
+            icon: "user-round",
+          }),
+          navPage("/admin/settings/security", "Account security", {
+            icon: "lock-keyhole",
+          }),
+          navPage("/admin/settings/email", "Email configuration", {
+            icon: "inbox",
           }),
         ],
       },

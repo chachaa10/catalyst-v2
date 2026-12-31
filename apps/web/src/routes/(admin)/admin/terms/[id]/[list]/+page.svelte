@@ -65,10 +65,10 @@
 	<div class="flex flex-wrap items-center gap-3 text-sm">
 		<span>{data.total} records · Page {data.page} of {data.pageCount}</span>
 		{#if data.page > 1}
-			<Button variant="outline" href={"?" + query + "&page=" + (data.page - 1)}>Previous</Button>
+			<Button variant="outline" href={data.path + "?" + query + "&page=" + (data.page - 1)}>Previous</Button>
 		{/if}
 		{#if data.page < data.pageCount}
-			<Button variant="outline" href={"?" + query + "&page=" + (data.page + 1)}>Next</Button>
+			<Button variant="outline" href={data.path + "?" + query + "&page=" + (data.page + 1)}>Next</Button>
 		{/if}
 	</div>
 </div>

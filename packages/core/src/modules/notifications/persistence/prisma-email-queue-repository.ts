@@ -455,6 +455,19 @@ const resolveDailyLimitImpl = (db: DatabaseClient, override?: number) => {
   });
 };
 
+const setDailyLimitImpl = (db: DatabaseClient, limit: number) =>
+  dbCall("queue_notice", async () => {
+    const normalized = normalizedEmailDailyBulkLimit(limit);
+
+    await db.orm.public.SystemSetting.upsert({
+      create: { settingKey: "email.daily_limit", settingValue: normalized },
+      update: { settingValue: normalized },
+      conflictOn: ["settingKey"],
+    });
+
+    return normalized;
+  });
+
 const reminderPayload = Schema.Struct({
   recipientUserId: Schema.String,
   roundSlug: Schema.String,
@@ -776,4 +789,6 @@ export const createPrismaEmailQueueRepository = () =>
       withActiveDatabase((db) => releaseClaimedImpl(db, input)),
     resolveDailyLimit: (override) =>
       withActiveDatabase((db) => resolveDailyLimitImpl(db, override)),
+    setDailyLimit: (limit) =>
+      withActiveDatabase((db) => setDailyLimitImpl(db, limit)),
   }) satisfies EmailQueueRepositoryContract;

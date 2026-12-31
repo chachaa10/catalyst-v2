@@ -18,8 +18,8 @@ describe("active navigation matching", () => {
     expect([
       activePage("admin", "/admin")?.href,
       activePage("admin", "/admin/terms")?.href,
-      activePage("admin", "/admin/settings/profile"),
-    ]).toStrictEqual(["/admin", "/admin/terms", null]);
+      activePage("admin", "/admin/settings/profile")?.href,
+    ]).toStrictEqual(["/admin", "/admin/terms", "/admin/settings/profile"]);
   });
 
   it("matches Student aliases to their page and section", () => {
@@ -112,9 +112,9 @@ describe("shared breadcrumbs", () => {
     ).toStrictEqual([
       ["Admin"],
       ["Admin", "School setup", "Terms"],
-      ["Admin", "People"],
+      ["Admin", "Settings", "Profile"],
       ["Admin", "People", "Staff accounts"],
-      ["Admin"],
+      ["Admin", "Records", "Archive"],
       ["Admin", "People", "Students", "BSIS3A"],
     ]);
   });
