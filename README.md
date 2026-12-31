@@ -57,7 +57,7 @@ APP_ENV=production bun run deploy:prod
 
 Set `BETTER_AUTH_URL` to the deployed HTTPS origin. The R2 binding is local during `bun run dev`. `bun run --cwd apps/web preview` runs the built Worker locally with `varlock-wrangler dev`. Run `bun run cf:typegen` after changing [wrangler.jsonc](apps/web/wrangler.jsonc) or the web env schema.
 
-Pushes to `main` deploy production through the [Check workflow](.github/workflows/check.yml) after static checks, the Worker size guard, unit and integration tests, role browser shards and credential browser journeys pass. The deploy job builds without the shared task cache, applies pending production migrations and deploys with `varlock-wrangler deploy`. Keep Cloudflare Workers Builds disconnected from this repository. Pull requests and feature branches run CI only. Production deployment belongs to the main-branch deploy job only.
+Pushes to `main` deploy production through the [Check workflow](.github/workflows/check.yml) after static checks, the Worker size guard, unit and integration tests, role browser shards and credential browser journeys pass. The deploy job builds without the shared task cache, applies pending production migrations and deploys with `varlock-wrangler deploy`. Keep Cloudflare Workers Builds disconnected from this repository, including its saved GitHub repository connection. Pull requests and feature branches run CI only. Production deployment belongs to the main-branch deploy job only.
 
 Add these GitHub Actions secrets before the first automatic deploy:
 
