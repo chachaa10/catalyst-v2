@@ -34,7 +34,7 @@ Write the brief with six named parts.
 - Observable validation lists `bun run check` scoped to the brief, the browser passes at the widths and modes in scope, and the keyboard, dialog and reduced motion passes where the change touches those behaviours.
 - Return evidence lists changed files, check output, screenshots for the states exercised and unresolved risks with coverage gaps named.
 
-Fill the brief from the workflow in `SKILL.md`. Cite real paths for components such as `#lib/components/app/flexible-table.svelte` and real tokens from `apps/web/src/app.css`. A brief with invented paths fails review before work starts.
+Fill the brief from the workflow in `SKILL.md`. Cite real paths for components such as `#lib/components/shared/data-table.svelte` and real tokens from `apps/web/src/app.css`. A brief with invented paths fails review before work starts.
 
 ## Completion checks
 

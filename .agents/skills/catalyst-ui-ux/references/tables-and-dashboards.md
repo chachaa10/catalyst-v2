@@ -1,8 +1,8 @@
 # Tables and dashboards
 
-## FlexibleTable contract
+## DataTable contract
 
-Import the shared table from `#lib/components/app/flexible-table.svelte`. The component file lives at `apps/web/src/lib/components/app/flexible-table.svelte`.
+Import the shared table from `#lib/components/shared/data-table.svelte`. The component file lives at `apps/web/src/lib/components/shared/data-table.svelte`.
 
 Required props are `rows`, `columns`, `rowKey`, `cell` and `label`. Optional props are `manual`, `statusColumn`, `selectable`, `selectionName` and `locked`.
 
@@ -20,19 +20,19 @@ Sorting scope in local mode covers every filtered row. Verify sorting by changin
 
 ## Manual mode
 
-Manual mode passes `manual` and feeds one server page through `rows`. The server owns search, status filtering, sorting parameters and page selection. Existing manual screens include students, companies, sections, terms, staff, holidays, audit, placements, verification, memberships, data requests, archive and section courses under `apps/web/src/routes/(admin)/admin/`.
+Manual mode passes `manual` and feeds one server page through `rows`. The server owns search, status filtering, sorting parameters and page selection. Existing manual screens include students, companies, sections, terms, staff, audit, verification, archive, section courses and announcements under `apps/web/src/routes/(admin)/admin/`.
 
 The component labels a manual table with the text `current page` appended to the label and shows the note `Sort applies to this page` once a sort is active. Surfacing that scope in the interface prevents a false belief that page order describes the full set.
 
-Manual mode hides the built in global filter controls. Pair manual tables with the shared filter bar and pager components under `apps/web/src/lib/admin/components/`. The pager at `apps/web/src/lib/admin/components/pager.svelte` builds page links from `basePath`, `search`, `status`, current `page` and `pageCount`.
+Manual mode hides the built in global filter controls. Pair manual tables with the shared filter bar and pager components under `apps/web/src/lib/components/shared/`. The pager at `apps/web/src/lib/components/shared/pager.svelte` builds page links from `basePath`, `search`, `status`, current `page` and `pageCount`.
 
 Keep totals beside the table. The students screen prints a match count from the loader total and renders the pager outside the table component. List screens repeat the pattern of a count line, the table and the pager.
 
 ## Locked mode
 
-Locked mode passes `locked` and holds the full set in fixed order. The component turns off sorting, filtering controls, pagination, column reordering, pinning and hiding. The permissions screen uses locked mode for the permission matrix at `apps/web/src/routes/(admin)/admin/permissions/+page.svelte`.
+Locked mode passes `locked` and holds the full set in fixed order. The component turns off sorting, filtering controls, pagination, column reordering, pinning and hiding.
 
-Use locked mode where row order carries meaning and where the user must compare every row on one surface. Give every cell an accessible name that states the fact, following the permissions screen pattern of naming the role, action and group for each checkbox.
+Use locked mode where row order carries meaning and where the user must compare every row on one surface. Give every cell an accessible name that states the fact.
 
 ## Selection
 
@@ -50,7 +50,7 @@ Lead each row with the human name. Stack a quiet identifier under the name where
 
 Align numeric columns to the right and render figures with tabular numbers. Existing cells use the `tabular-nums` class for counts, years and hours.
 
-Carry status through `StatusBadge` under `apps/web/src/lib/admin/components/status-badge.svelte`. The badge renders a text label with a semantic tone drawn from the state tokens in `apps/web/src/app.css`. A program chip uses the matching program token pair for soft fill and ink together with the program code as text. Token pairs exist for light mode and dark mode in `apps/web/src/app.css`.
+Carry status through `StatusBadge` under `apps/web/src/lib/components/shared/status-badge.svelte`. The badge renders a text label with a semantic tone drawn from the state tokens in `apps/web/src/app.css`. A program chip uses the matching program token pair for soft fill and ink together with the program code as text. Token pairs exist for light mode and dark mode in `apps/web/src/app.css`.
 
 Keep one action per row where the row decision is single. Name row actions with the entity in the accessible label, following the pattern of an edit button labelled with the course name. Do not duplicate the same row action in two cells. A linked name and an edit button that open the same destination force the user to choose between identical paths. Pick one path. Use a linked name for a view decision and a labelled button for an edit decision. Keep the other cell as plain text. Keep two row actions only where each action does a different job, and label each with its verb and entity.
 
@@ -64,7 +64,7 @@ Pinning changes display order only. The column menu offers Pin to start and Pin 
 
 ## Dashboard composition
 
-Lead a dashboard with the next decision. The admin home screen resolves one next action through `nextAdminAction` in `apps/web/src/lib/admin/home.ts` and renders that action in the banner region of `apps/web/src/routes/(admin)/admin/+page.svelte`.
+Lead a dashboard with the next decision. The admin home screen resolves one next action through `nextAdminAction` in `apps/web/src/lib/features/admin/home.ts` and renders that action in `apps/web/src/routes/(admin)/admin/+page.svelte`.
 
 Follow the next action with setup state. The admin home setup panel lists each check as a link row with a state icon, a label, a value and a status badge, plus a segmented progress bar with an accessible value text.
 

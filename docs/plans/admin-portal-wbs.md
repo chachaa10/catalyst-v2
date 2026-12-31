@@ -1,10 +1,16 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Admin implementation plan
 
 Planning only. Follow the [confirmed scope](admin-portal.md#round-8-decisions). Reuse the existing Admin routes where they fit.
 
 ## Manual walkthrough status · 1 January 2027
 
-The [Admin manual walkthrough](../reviews/admin-manual-walkthrough-2026-12-31.md) recorded a realistic walkthrough and follow-up fixes. Communications work now includes Admin announcement audiences, drafts, scheduling, attachments, editing, Edited labels, and archiving in the UI. Settings now includes Profile contact number and Email configuration. Announcements, Archive, and Settings appear in the Admin sidebar. Admin photo editing was excluded by product decision. The acceptance checks below remain the planning reference and are not all automated or manually certified for release.
+The [Admin gaps tracker](admin-portal-open-gaps.md#manual-walkthrough-update--1-january-2027) records the 1 January 2027 walkthrough and follow-up fixes. Communications work includes Admin announcement audiences, drafts, scheduling, attachments, editing, Edited labels and archiving. Settings includes Profile contact number and Email configuration. Announcements, Archive and Settings appear in the Admin sidebar. Admin photo editing was excluded by product decision. The acceptance checks below remain the planning reference and are not all automated or manually certified for release.
 
 | Work | Depends on | Acceptance example |
 | --- | --- | --- |

@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Catalyst
 
 Catalyst is the La Concepcion College internship and OJT portal. One deployable application serves one school. The app is a Bun and Vite+ monorepo with SvelteKit presentation in `apps/web` and Effect services in `packages/core`.
@@ -76,6 +82,6 @@ The production seed is a separate minimum bootstrap, not the development seed. R
 - [System overview](docs/specification/SYSTEM_OVERVIEW.md) indexes the shared specifications. Use the [audit decisions](docs/specification/DECISION_REGISTER.md) to resolve conflicts with earlier interviews.
 - [Glossary](GLOSSARY.md), [domain model](docs/specification/DOMAIN_MODEL.md) and [permissions](docs/specification/ROLE_PERMISSIONS.md) define ownership and access. Some paths still use legacy names.
 - [Architecture decisions](docs/adr/0002-six-layer-slices.md) cover module boundaries. See also [schema sync](docs/adr/0001-incremental-schema-sync.md) and the [design system](docs/adr/0003-design-system.md).
-- [Agent guidance](AGENTS.md) covers development conventions, [issue tracking](docs/agents/issue-tracker.md) and [triage](docs/agents/triage-labels.md).
+- [Agent guidance](AGENTS.md) covers development conventions, [issue tracking and triage](docs/agents/issue-tracker.md).
 
 The [archived policy drafts](docs/requirements/archive) are stale. Use synthetic data for rehearsals. Confirm school-approved policies and operational ownership before live use.

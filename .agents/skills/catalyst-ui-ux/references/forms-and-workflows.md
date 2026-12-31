@@ -24,7 +24,7 @@ Set a busy flag from the `use:enhance` lifecycle at submit time. Disable the sub
 
 Clear the busy flag on every outcome path. A stuck disabled control after an error blocks recovery and fails review.
 
-Use the shared `ConfirmAction` component under `apps/web/src/lib/admin/components/confirm-action.svelte` for consequential actions. The component sets busy state on submit capture, disables the confirm control and closes the dialog on update.
+Use the shared `ConfirmDialog` component under `apps/web/src/lib/components/shared/confirm-dialog.svelte` for consequential actions. The component sets busy state on submit capture, disables the confirm control and closes the dialog on update.
 
 ## Errors and recovery
 
@@ -34,7 +34,7 @@ Keep the dialog open on failure. The courses dialog tracks the failing course id
 
 Offer a retry path from error states through `FeedbackState` with a link back to the screen, as list screens do for failed reads.
 
-State the consequence of a destructive action in the confirmation description. Archive and restore flows in the section detail screen use `ConfirmAction` with a reason field, and the archive variant requires the reason.
+State the consequence of a destructive action in the confirmation description. Archive and restore flows in the section detail screen use `ConfirmDialog` with a reason field, and the archive variant requires the reason.
 
 ## Undo and confirmation choices
 
@@ -56,7 +56,7 @@ Show errors to keyboard users through the alert region and move focus to the fir
 
 Carry the object identity into every step. Dialog titles name the entity and descriptions repeat the stable identifier, following the courses dialog pattern.
 
-Keep the surrounding page context visible behind dialogs. Breadcrumbs from `apps/web/src/lib/admin/navigation.ts` hold the section and page trail on admin detail screens.
+Keep the surrounding page context visible behind dialogs. Breadcrumbs from `apps/web/src/lib/navigation/role-breadcrumbs.ts` hold the section and page trail on detail screens.
 
 Confirm success with a flash message naming the saved fact. The courses actions flash distinct messages for a changed save and an unchanged save, so the user learns whether data moved.
 
@@ -64,9 +64,9 @@ Close multi step flows back at the list or detail screen holding the updated fac
 
 ## Filter forms
 
-Search and filter forms use method GET and keep state in the URL. The shared `FilterBar` under `apps/web/src/lib/admin/components/filter-bar.svelte` and the pager preserve `search` and `status` parameters across pages.
+Search and filter forms use method GET and keep state in the URL. The shared `FilterBar` under `apps/web/src/lib/components/shared/filter-bar.svelte` and the pager preserve `search` and `status` parameters across pages.
 
-Label GET forms with the field they control. The permissions screen labels the resource group select and describes the save scope beside the control.
+Label each GET filter with the field it controls. Icon-only filter triggers carry the value in tooltip and aria-label.
 
 ## Completion checks
 

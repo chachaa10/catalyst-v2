@@ -1,4 +1,10 @@
-## Philippine host evidence
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
+# Philippine host evidence
 
 Use these as review options. The sources do not establish one mandatory checklist for every internship program.
 

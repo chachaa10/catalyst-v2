@@ -2,17 +2,17 @@
 
 ## Reading the role map
 
-Role navigation lives in `apps/web/src/lib/navigation/work-nav.ts`. The planned labels for the five roles are Admin, OJT Adviser, Company Auditor, Company Representative and Student.
+Role navigation lives in `apps/web/src/lib/navigation/work-nav.ts`. The five roles are Admin, OJT Adviser, Company Auditor, Company Representative and Student.
 
 Admin pages exist under `apps/web/src/routes/(admin)/admin/`. Confirm route files before treating a nav entry as a live screen. The role guard in `apps/web/src/lib/server/role-guard.ts` maps each role to a home route and enforces the actor role on the server.
 
 Design each role screen around the decision that role owns in the navigation map.
 
-- Admin owns school setup, people, companies, placements, audit and reports. The primary decisions are configuring the school and clearing queues.
-- OJT Adviser owns a review queue, section courses, school forms, announcements and program hours targets. The primary decision is reviewing student submissions for assigned sections.
-- Company Auditor owns a review request queue. The primary decision is clearing incoming requests for a company.
+- Admin owns school setup, people, companies, verification reassignment, announcements, archive, audit, System Health and settings. The primary decisions are configuring the school and clearing administrative queues.
+- OJT Adviser owns assigned-program placements, weekly report review, cohorts, school forms, announcements and questions. The primary decision is reviewing student submissions for assigned programs.
+- Company Auditor owns verification and evidence review queues. The primary decision is clearing verification and evidence requests.
 - Company Representative owns the company record, internship postings, applications and interns. The primary decision is managing internship postings and applicant flow.
-- Student owns open postings, personal applications, the initial folder, weekly reports, journal and OJT records. The primary decision is progressing the personal placement folder.
+- Student owns open postings, applications, placement, requirements, weekly reports, journal and OJT records. The primary decision is progressing the personal placement folder.
 
 ## Pair A courses as one entity
 
@@ -30,7 +30,7 @@ Return focus to the row edit button after save or cancel. Keep the error alert i
 
 Watch for a symptom where equal stat cards compete across the top of a dashboard and the user must scan every card to find the urgent queue.
 
-Move to one strongest next action region first. The admin home resolves the next action through `nextAdminAction` in `apps/web/src/lib/admin/home.ts` and renders the action with a labelled button in `apps/web/src/routes/(admin)/admin/+page.svelte`.
+Move to one strongest next action region first. The admin home resolves the next action through `nextAdminAction` in `apps/web/src/lib/features/admin/home.ts` and renders the action through `home-presentation.ts` in `apps/web/src/routes/(admin)/admin/+page.svelte`.
 
 Place setup checks beside the next action as linked rows. Each row carries a state icon, a check label, the current value and a status badge. A segmented progress bar carries an accessible count of completed checks.
 

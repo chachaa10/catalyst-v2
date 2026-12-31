@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Issue tracker: GitHub
 
 Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
@@ -15,6 +21,18 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Close:** comment the reason, then run `gh issue close <n>`.
 
 Infer the repo from `git remote -v`. `gh` does this inside a clone. File issues only into the own repo. Never file into `mattpocock/skills` unless the user owns it. In a fork, `gh` can default to the upstream parent. Before the first `gh issue create` in a session, run `gh repo view --json nameWithOwner`. Confirm the target with the user if it is not their repo.
+
+## Triage labels
+
+Use these label strings when a skill refers to a triage role.
+
+| Label | Meaning |
+| --- | --- |
+| `needs-triage` | Maintainer needs to evaluate this issue |
+| `needs-info` | Waiting on reporter for more information |
+| `ready-for-agent` | Fully specified, ready for an AFK agent |
+| `ready-for-human` | Needs human implementation |
+| `wontfix` | Will not be actioned |
 
 ## Pull requests as a triage surface
 

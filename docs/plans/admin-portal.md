@@ -1,10 +1,16 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # Admin portal
 
 Use the [cross-role specification](../specification/SYSTEM_OVERVIEW.md) for shared behavior. [Audit D1–D22](../specification/DECISION_REGISTER.md) supersede conflicting interview answers.
 
 All eight interview rounds are complete through Q69. The [work breakdown](admin-portal-wbs.md) and [gap tracker](admin-portal-open-gaps.md) describe future work. No implementation is approved.
 
-The [Admin manual walkthrough](../reviews/admin-manual-walkthrough-2026-12-31.md) records the tested local state and follow-up fixes as of 1 January 2027. Admin photo editing was excluded by product decision. The release hold for real data remains in force.
+The [Admin gaps tracker](admin-portal-open-gaps.md#manual-walkthrough-update--1-january-2027) records the 1 January 2027 walkthrough fixes and remaining checks. Admin photo editing was excluded by product decision. The release hold for real data remains in force.
 
 ## Purpose
 

@@ -36,7 +36,7 @@ Limit verification and state coverage to affected branches in both modes. A mino
    - Done when the sketch or the audit notes name scan order, regions, the strongest cue per region and the primary action.
 
 3. Build inside the existing system, or specify the fix
-   - Compose screens from `PageHeader`, `FeedbackState`, `StatusBadge` and `ConfirmAction` under `apps/web/src/lib/admin/components/`, falling back to route-local patterns where a screen already establishes one.
+   - Compose screens from `PageHeader`, `FeedbackState`, `StatusBadge` and `ConfirmDialog` under `apps/web/src/lib/components/shared/`, falling back to route-local patterns where a screen already establishes one.
    - Import interface parts from the part index file. The button part shows the pattern at `#lib/components/ui/button/index.js`. Keep IBM Plex Sans for text and IBM Plex Mono for counts and identifiers through the theme tokens. Add no new font family.
    - Use Hugeicons for every interface icon. Render icons with `HugeiconsIcon` from `@hugeicons/svelte`. Import each icon as a per-icon default import from `@hugeicons/core-free-icons/<IconName>` and select a name that matches the live catalog. Type a dynamically selected icon as `IconSvgElement` from `@hugeicons/svelte`. Set `aria-hidden="true"` on decorative icons. Give every icon-only button a meaningful accessible label.
    - Map rows and fields to loader facts. Show a missing fact as an em dash or `Not set`, following existing cell patterns. Keep permission checks and validation on the server.

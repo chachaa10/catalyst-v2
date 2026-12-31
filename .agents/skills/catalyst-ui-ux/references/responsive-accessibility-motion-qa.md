@@ -34,7 +34,7 @@ Tab through the full screen in visual order. Operate table column menus, select 
 
 Open each dialog by keyboard, confirm the first focus lands inside the dialog, press Escape and confirm focus returns to the trigger. The courses screen restores focus to the row edit button after close and serves as the reference pattern.
 
-Reorder table columns from the keyboard where headers are movable. The shared table accepts arrow key moves on reorderable headers and announces the capability in the header label.
+Reorder table columns from the keyboard where headers are movable. `DataTable` accepts arrow key moves on reorderable headers and announces the capability in the header label.
 
 Confirm the primary action activates with Enter and Space where the control semantics require activation.
 
@@ -44,7 +44,7 @@ Hover changed controls with a pointer device where one is available and judge th
 
 - Enabled clickable targets show `pointer`. Cover links, buttons, row actions and checkboxes.
 - Disabled controls sit outside the pointer expectation. A disabled control shows no pointer. Read-only fields also sit outside the pointer expectation. Editable text fields show `text`.
-- Drag handles show `grab` at rest and `grabbing` during a drag. Reorderable FlexibleTable headers carry the grab cursor and turn to grabbing while dragged. A header that cannot reorder shows no grab cursor.
+- Drag handles show `grab` at rest and `grabbing` during a drag. Reorderable `DataTable` headers carry the grab cursor and turn to grabbing while dragged. A header that cannot reorder shows no grab cursor.
 - Menu content renders in a portal outside the table container. Open each menu under review, such as a column menu, the status facet menu or the View menu. Inspect the portalled content where it lands in the document body. Hover its items there and confirm hover feedback, keyboard focus and no clipping by the table frame. A check on the closed trigger proves nothing about the items inside.
 
 Aim primary actions, bulk actions and standalone row actions at a comfortable 44 pixel target. Treat 44 pixels as a design aim rather than a blanket pass or fail rule. Dense repeated controls, such as table checkboxes and column menu buttons, can stay smaller where spacing prevents mis-taps and keyboard reach stays intact. Judge the sole path to a decision at a small width by mis-tap risk in practice.

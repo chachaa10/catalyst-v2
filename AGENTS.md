@@ -1,3 +1,9 @@
+---
+status: active
+updated: 2027-01-01
+updated_at: 2027-01-01T02:48:36+08:00
+---
+
 # catalyst-v2
 
 ## Repository map
@@ -108,13 +114,9 @@ Use simplified technical English. Keep sentences short. Use active voice. Do not
 
 ## Agent skills
 
-### Issue tracker
+### Issue tracker and triage
 
-The repo tracks issues as GitHub issues. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-The repo uses the default five-label vocabulary. See `docs/agents/triage-labels.md`.
+The repo tracks issues as GitHub issues. See `docs/agents/issue-tracker.md` for issue operations and the five triage labels.
 
 ### Domain docs
 
