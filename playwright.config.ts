@@ -29,7 +29,7 @@ const projects = (() => {
     return [credentialProject];
   }
 
-  return [{ ...appProject, teardown: "admin-credential" }, credentialProject];
+  return [appProject, credentialProject];
 })();
 
 export default defineConfig({
