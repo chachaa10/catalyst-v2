@@ -24,6 +24,7 @@ test.afterAll(async () => {
     .first();
 
   if (stale !== null) {
+    await db.orm.public.AuditLog.where({ actorId: stale.id }).deleteAll();
     await db.orm.public.PolicyAcceptance.where({
       userId: stale.id,
     }).deleteAll();
