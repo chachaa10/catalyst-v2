@@ -1,6 +1,6 @@
 <script lang="ts">
 	import PageHeader from "#lib/components/shared/page-header.svelte";
-	import CompanyProfileSettings from "#lib/features/account/company-profile-settings.svelte";
+	import CompanyProfileSettings from "#lib/features/companies/company-profile-settings.svelte";
 	import ProfileSettings from "#lib/features/account/profile-settings.svelte";
 	import { accountPathsFor } from "#lib/navigation/work-nav.ts";
 

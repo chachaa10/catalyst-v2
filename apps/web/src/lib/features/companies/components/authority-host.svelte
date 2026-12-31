@@ -11,7 +11,7 @@
     authorityChange,
     authorityFieldOptions,
     authorityValueLimit,
-  } from "#lib/features/role-home/authority-presentation.ts";
+  } from "#lib/features/companies/authority-presentation.ts";
   import { settle } from "#lib/settle.ts";
 
   interface Host {

@@ -20,7 +20,7 @@
 	import {
 		optionLabel,
 		postingStatusText,
-	} from "#lib/features/company/postings/presentation.ts";
+	} from "#lib/features/jobs/presentation.ts";
 
 	import type { PageData } from "./$types";
 

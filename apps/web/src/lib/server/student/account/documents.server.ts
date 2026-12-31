@@ -14,7 +14,7 @@ import type {
   DocumentActionData,
   DocumentChangeData,
   DocumentSavedData,
-} from "#lib/features/student/account/documents/types.ts";
+} from "#lib/features/documents/types.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { privateFileLink } from "#lib/server/ojt/private-download.server.ts";

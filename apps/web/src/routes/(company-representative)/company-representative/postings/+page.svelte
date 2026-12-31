@@ -20,7 +20,7 @@
 		postingNextAction,
 		postingStatusText,
 		postingTakedownDisplayed,
-	} from "#lib/features/company/postings/presentation.ts";
+	} from "#lib/features/jobs/presentation.ts";
 	import { actionToast } from "#lib/feedback/action-toast.ts";
 
 	import type { PageData } from "./$types";

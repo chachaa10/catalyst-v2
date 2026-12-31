@@ -6,7 +6,7 @@ import {
 import { error, fail } from "@sveltejs/kit";
 import { Schema } from "effect";
 
-import { reviewFailure } from "#lib/features/company/verification/review-feedback.server.ts";
+import { reviewFailure } from "#lib/features/companies/verification/review-feedback.server.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";

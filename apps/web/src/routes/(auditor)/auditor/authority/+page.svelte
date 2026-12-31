@@ -4,7 +4,7 @@
 	import type { SubmitFunction } from "$app/forms";
 
 	import PageHeader from "#lib/components/shared/page-header.svelte";
-	import { authorityFieldLabel } from "#lib/features/role-home/authority-presentation.ts";
+	import { authorityFieldLabel } from "#lib/features/companies/authority-presentation.ts";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";

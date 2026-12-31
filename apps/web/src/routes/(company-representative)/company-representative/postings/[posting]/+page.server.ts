@@ -27,7 +27,7 @@ import {
 import { error, fail, redirect } from "@sveltejs/kit";
 import { Effect, Schema } from "effect";
 
-import { postingFormChanges } from "#lib/features/company/postings/presentation.ts";
+import { postingFormChanges } from "#lib/features/jobs/presentation.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";

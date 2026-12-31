@@ -1,5 +1,5 @@
 <script lang="ts">
-	import OfferComparePage from "#lib/features/student/recruitment/offers/offer-compare-page.svelte";
+	import OfferComparePage from "#lib/features/applications/student/offers/offer-compare-page.svelte";
 
 	import type { PageData } from "./$types";
 

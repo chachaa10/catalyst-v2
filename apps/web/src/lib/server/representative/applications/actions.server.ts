@@ -28,7 +28,7 @@ import { fail } from "@sveltejs/kit";
 import type { RequestEvent } from "@sveltejs/kit";
 import { Option, Schema } from "effect";
 
-import type { ApplicationsBulkResultView } from "#lib/features/company/applications/types.ts";
+import type { ApplicationsBulkResultView } from "#lib/features/applications/company/types.ts";
 import {
   formatManilaDateTime,
   manilaDateTimeToIso,

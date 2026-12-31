@@ -23,7 +23,7 @@ import {
   companyStatusTone,
   formatManilaDateTime,
   restorationDescription,
-} from "#lib/features/company/company-lifecycle-view.ts";
+} from "#lib/features/companies/company-lifecycle-view.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";

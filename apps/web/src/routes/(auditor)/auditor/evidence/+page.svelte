@@ -22,7 +22,7 @@
 		evidencePreviewHref,
 		evidenceStatusLabel,
 		ruleOptionsFrom,
-	} from "#lib/features/company/evidence/presentation.ts";
+	} from "#lib/features/companies/evidence/presentation.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import type { PageProps } from "./$types";

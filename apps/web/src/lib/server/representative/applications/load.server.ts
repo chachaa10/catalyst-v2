@@ -13,7 +13,7 @@ import type {
   ApplicationComparePageData,
   ApplicationDetailPageData,
   ApplicationsPageData,
-} from "#lib/features/company/applications/types.ts";
+} from "#lib/features/applications/company/types.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";

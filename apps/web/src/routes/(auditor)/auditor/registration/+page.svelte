@@ -21,7 +21,7 @@ import {
   registrationPreviewHref,
   reviewDateFormatter,
   verificationStatusLabel,
-} from "#lib/features/company/verification/registration-review.ts";
+} from "#lib/features/companies/verification/registration-review.ts";
 import PageHeader from "#lib/components/shared/page-header.svelte";
 import { settle } from "#lib/settle.ts";
 

@@ -4,7 +4,7 @@
 
 	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import ApplicationDetailPage from "#lib/features/company/applications/application-detail-page.svelte";
+	import ApplicationDetailPage from "#lib/features/applications/company/application-detail-page.svelte";
 
 	import type { PageProps } from "./$types";
 

@@ -23,13 +23,13 @@
 		postingNextAction,
 		postingStatusText,
 		postingTakedownDisplayed,
-	} from "#lib/features/company/postings/presentation.ts";
+	} from "#lib/features/jobs/presentation.ts";
 	import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
-  import PublicationDraft from "#lib/features/company/postings/publication-draft.svelte";
-  import PublicationPreview from "#lib/features/company/postings/publication-preview.svelte";
-  import PostingFields from "#lib/features/company/postings/posting-fields.svelte";
+  import PublicationDraft from "#lib/features/jobs/publication-draft.svelte";
+  import PublicationPreview from "#lib/features/jobs/publication-preview.svelte";
+  import PostingFields from "#lib/features/jobs/posting-fields.svelte";
 	import { actionToast } from "#lib/feedback/action-toast.ts";
 	import { settle } from "#lib/settle.ts";
 

@@ -16,7 +16,7 @@
   queueReviewAction,
   queueStatusLabel,
   queueViews,
- } from '#lib/features/company/verification/queue-presentation.ts';
+ } from '#lib/features/companies/verification/queue-presentation.ts';
  import { settle } from '#lib/settle.ts';
  import type { PageProps } from './$types';
 

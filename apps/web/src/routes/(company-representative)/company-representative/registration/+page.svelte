@@ -13,7 +13,7 @@
 		isRegistrationWaiting,
 		registrationFormValues,
 		registrationStatusLabel,
-	} from "#lib/features/company/verification/registration-review.ts";
+	} from "#lib/features/companies/verification/registration-review.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import type { PageProps } from "./$types";

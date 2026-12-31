@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ApplyPage from "#lib/features/student/recruitment/apply/apply-page.svelte";
+	import ApplyPage from "#lib/features/applications/student/apply/apply-page.svelte";
 
 	import type { PageData } from "./$types";
 

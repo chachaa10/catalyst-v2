@@ -30,7 +30,7 @@
 		postingCapabilities,
 		postingStatusText,
 		postingTakedownDisplayed,
-	} from "#lib/features/company/postings/presentation.ts";
+	} from "#lib/features/jobs/presentation.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import type { PageProps } from "./$types";

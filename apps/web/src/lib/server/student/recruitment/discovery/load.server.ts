@@ -15,12 +15,12 @@ import type {
   PostingDetailData,
   SavedPageData,
   SavedSearchListItem,
-} from "#lib/features/student/recruitment/discovery/types.ts";
+} from "#lib/features/jobs/types.ts";
 import {
   buildPostingsHref,
   buildPostingsQuery,
   buildSavedSearchRerunHref,
-} from "#lib/features/student/recruitment/discovery/view.ts";
+} from "#lib/features/jobs/view.ts";
 import { discoveredPostingWithCopy } from "#lib/features/student/recruitment/shared/application-copy.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
