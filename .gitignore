@@ -12,6 +12,7 @@ build
 apps/web/src/routeTree.gen.ts
 local.db
 local.db-*
+packages/db/prisma/generated8/
 
 # Environment variables
 .env
