@@ -14,9 +14,9 @@ const program = Effect.gen(function* runRecruitmentSweep() {
 
   const db = yield* Effect.acquireRelease(
     Effect.sync(() => createPrismaClient({ DATABASE_URL: url })),
-    (client: { $disconnect: () => Promise<void> }) =>
+    (client: { close: () => Promise<void> }) =>
       Effect.promise(async () => {
-        await client.$disconnect();
+        await client.close();
       })
   );
 
