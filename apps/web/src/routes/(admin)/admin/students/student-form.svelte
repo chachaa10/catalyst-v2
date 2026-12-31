@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldDescription, FieldLabel } from "#lib/components/ui/field/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Separator } from "#lib/components/ui/separator/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
@@ -155,56 +155,100 @@
 	<fieldset>
 		<legend class="text-base font-semibold">Personal details</legend>
 		<div class="mt-4 grid gap-4 sm:grid-cols-2">
-			<Field>
-				<FieldLabel for="studentId">Student ID</FieldLabel>
-				{#if fieldErrors?.["studentId"]}<p class="text-sm text-destructive">{fieldErrors["studentId"]}</p>{/if}
-				<Input
-					id="studentId"
-					name="studentId"
-					value={values.studentId}
-					required
-					placeholder="00000000"
-					autocomplete="off"
-				/>
-			</Field>
+			<FormField error={fieldErrors?.["studentId"]} id="studentId" label="Student ID">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="studentId"
+						value={values.studentId}
+						required
+						placeholder="00000000"
+						autocomplete="off"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
 
-			<Field>
-				<FieldLabel for="firstName">First name</FieldLabel>
-				{#if fieldErrors?.["firstName"]}<p class="text-sm text-destructive">{fieldErrors["firstName"]}</p>{/if}
-				<Input id="firstName" name="firstName" value={values.firstName} required autocomplete="off" />
-			</Field>
+			<FormField error={fieldErrors?.["firstName"]} id="firstName" label="First name">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="firstName"
+						value={values.firstName}
+						required
+						autocomplete="off"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
 
-			<Field>
-				<FieldLabel for="middleName">Middle name (optional)</FieldLabel>
-				{#if fieldErrors?.["middleName"]}<p class="text-sm text-destructive">{fieldErrors["middleName"]}</p>{/if}
-				<Input id="middleName" name="middleName" value={values.middleName} autocomplete="off" />
-			</Field>
+			<FormField
+				error={fieldErrors?.["middleName"]}
+				id="middleName"
+				label="Middle name"
+				optional
+			>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="middleName"
+						value={values.middleName}
+						autocomplete="off"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
 
-			<Field>
-				<FieldLabel for="surname">Surname</FieldLabel>
-				{#if fieldErrors?.["surname"]}<p class="text-sm text-destructive">{fieldErrors["surname"]}</p>{/if}
-				<Input id="surname" name="surname" value={values.surname} required autocomplete="off" />
-			</Field>
+			<FormField error={fieldErrors?.["surname"]} id="surname" label="Surname">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="surname"
+						value={values.surname}
+						required
+						autocomplete="off"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
 
-			<Field>
-				<FieldLabel for="extensionName">Extension name (optional)</FieldLabel>
-				{#if fieldErrors?.["extensionName"]}<p class="text-sm text-destructive">
-						{fieldErrors["extensionName"]}
-					</p>{/if}
-				<Input
-					id="extensionName"
-					name="extensionName"
-					value={values.extensionName}
-					placeholder="Jr., Sr., III"
-					autocomplete="off"
-				/>
-			</Field>
+			<FormField
+				error={fieldErrors?.["extensionName"]}
+				id="extensionName"
+				label="Extension name"
+				optional
+			>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="extensionName"
+						value={values.extensionName}
+						placeholder="Jr., Sr., III"
+						autocomplete="off"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
 
-			<Field>
-				<FieldLabel for="email">Email</FieldLabel>
-				{#if fieldErrors?.["email"]}<p class="text-sm text-destructive">{fieldErrors["email"]}</p>{/if}
-				<Input id="email" name="email" type="email" value={values.email} required autocomplete="off" />
-			</Field>
+			<FormField error={fieldErrors?.["email"]} id="email" label="Email">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="email"
+						type="email"
+						value={values.email}
+						required
+						autocomplete="off"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
 		</div>
 	</fieldset>
 
@@ -214,35 +258,45 @@
 		<fieldset>
 			<legend class="text-base font-semibold">Correction record</legend>
 			<div class="mt-4 grid gap-4">
-				<Field>
-					<FieldLabel for="source">Source</FieldLabel>
-					{#if fieldErrors?.["source"]}<p class="text-sm text-destructive">{fieldErrors["source"]}</p>{/if}
-					<Input
-						id="source"
-						name="source"
-						value={source ?? ""}
-						required
-						maxlength={200}
-						autocomplete="off"
-						aria-invalid={fieldErrors?.["source"] ? true : undefined}
-					/>
-					<FieldDescription>Name the school record used to check the correction.</FieldDescription>
-				</Field>
+				<FormField
+					error={fieldErrors?.["source"]}
+					hint="Name the school record used to check the correction."
+					id="source"
+					label="Source"
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="source"
+							value={source ?? ""}
+							required
+							maxlength={200}
+							autocomplete="off"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 
-				<Field>
-					<FieldLabel for="reason">Reason</FieldLabel>
-					{#if fieldErrors?.["reason"]}<p class="text-sm text-destructive">{fieldErrors["reason"]}</p>{/if}
-					<Textarea
-						id="reason"
-						name="reason"
-						value={reason ?? ""}
-						rows={2}
-						required
-						maxlength={1000}
-						aria-invalid={fieldErrors?.["reason"] ? true : undefined}
-					/>
-					<FieldDescription>Explain the school entry error and the correction.</FieldDescription>
-				</Field>
+				<FormField
+					error={fieldErrors?.["reason"]}
+					hint="Explain the school entry error and the correction."
+					id="reason"
+					label="Reason"
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Textarea
+							{id}
+							name="reason"
+							value={reason ?? ""}
+							rows={2}
+							required
+							maxlength={1000}
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 			</div>
 		</fieldset>
 	{/if}
@@ -252,119 +306,144 @@
 	<fieldset>
 		<legend class="text-base font-semibold">Academic details</legend>
 		<div class="mt-4 grid gap-4 sm:grid-cols-2">
-			<Field>
-				<FieldLabel for="yearLevel">Year level</FieldLabel>
-				{#if fieldErrors?.["yearLevel"]}<p class="text-sm text-destructive">{fieldErrors["yearLevel"]}</p>{/if}
-				<Select.Root
-					type="single"
-					name="yearLevel"
-					bind:value={selectedYearLevel}
-					onValueChange={handleYearLevelChange}
-					items={yearItems}
-				>
-					<Select.Trigger id="yearLevel" aria-label="Year level">
-						<Select.Value placeholder="Choose a year level" />
-					</Select.Trigger>
-					<Select.Content>
-						{#each yearItems as year (year.value)}
-							<Select.Item value={year.value}>{year.label}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</Field>
-
-			<Field>
-				<FieldLabel for="programId">Program</FieldLabel>
-				{#if fieldErrors?.["programId"]}<p class="text-sm text-destructive">{fieldErrors["programId"]}</p>{/if}
-				<Select.Root
-					type="single"
-					name="programId"
-					bind:value={selectedProgramId}
-					onValueChange={handleProgramChange}
-					disabled={!selectedYearLevel}
-					items={visiblePrograms}
-				>
-					<Select.Trigger
-						id="programId"
-						aria-label="Program"
-						aria-describedby={selectedYearLevel ? undefined : "programId-hint"}
+			<FormField error={fieldErrors?.["yearLevel"]} id="yearLevel" label="Year level">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Select.Root
+						type="single"
+						name="yearLevel"
+						bind:value={selectedYearLevel}
+						onValueChange={handleYearLevelChange}
+						items={yearItems}
 					>
-						<Select.Value
-							placeholder={selectedYearLevel ? "Choose a program" : "Choose a year level first"}
-						/>
-					</Select.Trigger>
-					<Select.Content>
-						{#each visiblePrograms as program (program.value)}
-							<Select.Item value={program.value}>{program.label}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-				{#if !selectedYearLevel}
-					<FieldDescription id="programId-hint">Choose a year level first.</FieldDescription>
-				{/if}
-			</Field>
+						<Select.Trigger
+							{id}
+							aria-label="Year level"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						>
+							<Select.Value placeholder="Choose a year level" />
+						</Select.Trigger>
+						<Select.Content>
+							{#each yearItems as year (year.value)}
+								<Select.Item value={year.value}>{year.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				{/snippet}
+			</FormField>
 
-			<Field class="sm:col-span-2">
-				<FieldLabel for="sectionCourseId">Section course</FieldLabel>
-				{#if fieldErrors?.["sectionCourseId"]}<p class="text-sm text-destructive">
-						{fieldErrors["sectionCourseId"]}
-					</p>{/if}
-				<Select.Root
-					type="single"
-					name="sectionCourseId"
-					bind:value={selectedSectionCourseId}
-					disabled={!selectedProgramId}
-					items={visibleSectionCourses}
-				>
-					<Select.Trigger
-						id="sectionCourseId"
-						aria-label="Section course"
-						aria-describedby={selectedProgramId ? undefined : "sectionCourseId-hint"}
+			<FormField
+				error={fieldErrors?.["programId"]}
+				hint={selectedYearLevel ? undefined : "Choose a year level first."}
+				id="programId"
+				label="Program"
+			>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Select.Root
+						type="single"
+						name="programId"
+						bind:value={selectedProgramId}
+						onValueChange={handleProgramChange}
+						disabled={!selectedYearLevel}
+						items={visiblePrograms}
 					>
-						<Select.Value
-							placeholder={selectedProgramId ? "Choose a section course" : "Choose a program first"}
-						/>
-					</Select.Trigger>
-					<Select.Content>
-						{#each visibleSectionCourses as section (section.value)}
-							<Select.Item value={section.value}>{section.label}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-				{#if !selectedProgramId}
-					<FieldDescription id="sectionCourseId-hint">Choose a program first.</FieldDescription>
-				{/if}
-			</Field>
+						<Select.Trigger
+							{id}
+							aria-label="Program"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						>
+							<Select.Value
+								placeholder={selectedYearLevel ? "Choose a program" : "Choose a year level first"}
+							/>
+						</Select.Trigger>
+						<Select.Content>
+							{#each visiblePrograms as program (program.value)}
+								<Select.Item value={program.value}>{program.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				{/snippet}
+			</FormField>
 
-			<Field class="sm:col-span-2">
-				<FieldLabel for="status">Enrollment status</FieldLabel>
-				{#if fieldErrors?.["status"]}<p class="text-sm text-destructive">{fieldErrors["status"]}</p>{/if}
-				<Select.Root type="single" name="status" bind:value={selectedStatus} items={statusItems}>
-					<Select.Trigger id="status" aria-label="Enrollment status">
-						<Select.Value placeholder="Choose an enrollment status" />
-					</Select.Trigger>
-					<Select.Content>
-						{#each statusItems as item (item.value)}
-							<Select.Item value={item.value}>{item.label}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</Field>
+			<FormField
+				class="sm:col-span-2"
+				error={fieldErrors?.["sectionCourseId"]}
+				hint={selectedProgramId ? undefined : "Choose a program first."}
+				id="sectionCourseId"
+				label="Section course"
+			>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Select.Root
+						type="single"
+						name="sectionCourseId"
+						bind:value={selectedSectionCourseId}
+						disabled={!selectedProgramId}
+						items={visibleSectionCourses}
+					>
+						<Select.Trigger
+							{id}
+							aria-label="Section course"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						>
+							<Select.Value
+								placeholder={selectedProgramId ? "Choose a section course" : "Choose a program first"}
+							/>
+						</Select.Trigger>
+						<Select.Content>
+							{#each visibleSectionCourses as section (section.value)}
+								<Select.Item value={section.value}>{section.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				{/snippet}
+			</FormField>
+
+			<FormField
+				class="sm:col-span-2"
+				error={fieldErrors?.["status"]}
+				id="status"
+				label="Enrollment status"
+			>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Select.Root type="single" name="status" bind:value={selectedStatus} items={statusItems}>
+						<Select.Trigger
+							{id}
+							aria-label="Enrollment status"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						>
+							<Select.Value placeholder="Choose an enrollment status" />
+						</Select.Trigger>
+						<Select.Content>
+							{#each statusItems as item (item.value)}
+								<Select.Item value={item.value}>{item.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				{/snippet}
+			</FormField>
 			{#if selectedStatus === "graduated"}
-				<Field class="sm:col-span-2">
-					<FieldLabel for="graduationDate">Official graduation date</FieldLabel>
-					{#if fieldErrors?.["graduationDate"]}<p class="text-sm text-destructive">
-							{fieldErrors["graduationDate"]}
-						</p>{/if}
-					<Input
-						id="graduationDate"
-						name="graduationDate"
-						type="date"
-						required
-						value={graduationDate ?? ""}
-					/>
-					<FieldDescription>Use the date on the official graduation record.</FieldDescription>
-				</Field>
+				<FormField
+					class="sm:col-span-2"
+					error={fieldErrors?.["graduationDate"]}
+					hint="Use the date on the official graduation record."
+					id="graduationDate"
+					label="Official graduation date"
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="graduationDate"
+							type="date"
+							required
+							value={graduationDate ?? ""}
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 			{/if}
 		</div>
 	</fieldset>
