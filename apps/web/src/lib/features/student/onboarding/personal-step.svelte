@@ -12,6 +12,7 @@
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
@@ -89,73 +90,101 @@
 				};
 			}}
 		>
-			<Field.FieldGroup class="grid gap-4 sm:grid-cols-2">{#if !profile.birthday}
-<Field.Field data-invalid={fieldErrors["birthday"] !== undefined}>
-<Field.FieldLabel for="onboarding-birthday">Birthday</Field.FieldLabel>
-<Input id="onboarding-birthday" name="birthday" type="date" bind:value={birthday} required aria-invalid={fieldErrors["birthday"] !== undefined}/>
-{#if fieldErrors["birthday"]}<Field.FieldError>{fieldErrors["birthday"]}</Field.FieldError>{/if}
-</Field.Field>
-{/if}
-{#if !profile.gender}
-<Field.Field data-invalid={fieldErrors["gender"] !== undefined}>
-<Field.FieldLabel for="onboarding-gender">Gender</Field.FieldLabel>
-<Input id="onboarding-gender" name="gender" type="text" bind:value={gender} required aria-invalid={fieldErrors["gender"] !== undefined}/>
-{#if fieldErrors["gender"]}<Field.FieldError>{fieldErrors["gender"]}</Field.FieldError>{/if}
-</Field.Field>
-{/if}
-				<Field.Field
+			<Field.FieldGroup class="grid gap-4 sm:grid-cols-2">
+				{#if !profile.birthday}
+					<FormField
+						error={fieldErrors["birthday"]}
+						id="onboarding-birthday"
+						label="Birthday"
+					>
+						{#snippet children({ ariaInvalid, describedBy, id })}
+							<Input
+								{id}
+								name="birthday"
+								type="date"
+								bind:value={birthday}
+								required
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							/>
+						{/snippet}
+					</FormField>
+				{/if}
+				{#if !profile.gender}
+					<FormField
+						error={fieldErrors["gender"]}
+						id="onboarding-gender"
+						label="Gender"
+					>
+						{#snippet children({ ariaInvalid, describedBy, id })}
+							<Input
+								{id}
+								name="gender"
+								type="text"
+								bind:value={gender}
+								required
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							/>
+						{/snippet}
+					</FormField>
+				{/if}
+				<FormField
 					class="sm:col-span-2"
-					data-invalid={fieldErrors["phoneNumber"] !== undefined}
+					error={fieldErrors["phoneNumber"]}
+					hint="Required. Use 7 to 15 digits. You can include spaces, parentheses or a plus sign."
+					id="onboarding-phone"
+					label="Phone number"
 				>
-					<Field.FieldLabel for="onboarding-phone">Phone number</Field.FieldLabel>
-					<Input
-						id="onboarding-phone"
-						name="phoneNumber"
-						type="tel"
-						bind:value={phoneNumber}
-						autocomplete="tel"
-						required
-						aria-invalid={fieldErrors["phoneNumber"] !== undefined}
-					/>
-					<Field.FieldDescription>
-						Required. Use 7 to 15 digits. You can include spaces, parentheses or a plus sign.
-					</Field.FieldDescription>
-					{#if fieldErrors["phoneNumber"]}
-						<Field.FieldError>{fieldErrors["phoneNumber"]}</Field.FieldError>
-					{/if}
-				</Field.Field>
-				<Field.Field
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="phoneNumber"
+							type="tel"
+							bind:value={phoneNumber}
+							autocomplete="tel"
+							required
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField
 					class="sm:col-span-2"
-					data-invalid={fieldErrors["address"] !== undefined}
+					error={fieldErrors["address"]}
+					id="onboarding-address"
+					label="Address"
+					optional
 				>
-					<Field.FieldLabel for="onboarding-address">Address (optional)</Field.FieldLabel>
-					<Input
-						id="onboarding-address"
-						name="address"
-						bind:value={address}
-						autocomplete="street-address"
-						aria-invalid={fieldErrors["address"] !== undefined}
-					/>
-					{#if fieldErrors["address"]}
-						<Field.FieldError>{fieldErrors["address"]}</Field.FieldError>
-					{/if}
-				</Field.Field>
-				<Field.Field data-invalid={fieldErrors["postalCode"] !== undefined}>
-					<Field.FieldLabel for="onboarding-postal">
-						Postal code (optional)
-					</Field.FieldLabel>
-					<Input
-						id="onboarding-postal"
-						name="postalCode"
-						bind:value={postalCode}
-						autocomplete="postal-code"
-						maxlength={10}
-						aria-invalid={fieldErrors["postalCode"] !== undefined}
-					/>
-					{#if fieldErrors["postalCode"]}
-						<Field.FieldError>{fieldErrors["postalCode"]}</Field.FieldError>
-					{/if}
-				</Field.Field>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="address"
+							bind:value={address}
+							autocomplete="street-address"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField
+					error={fieldErrors["postalCode"]}
+					id="onboarding-postal"
+					label="Postal code"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="postalCode"
+							bind:value={postalCode}
+							autocomplete="postal-code"
+							maxlength={10}
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 			</Field.FieldGroup>
 
 			<Alert.Root class="border-state-info-ink/25 bg-state-info-soft text-state-info-ink">

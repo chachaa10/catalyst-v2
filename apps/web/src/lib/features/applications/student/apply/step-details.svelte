@@ -1,5 +1,4 @@
 <script lang="ts">
-	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import Calendar03Icon from "@hugeicons/core-free-icons/Calendar03Icon";
 	import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
 	import MapPinIcon from "@hugeicons/core-free-icons/MapPinIcon";
@@ -8,6 +7,7 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
 	import * as Alert from "#lib/components/ui/alert/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Badge } from "#lib/components/ui/badge/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
 	import * as RadioGroup from "#lib/components/ui/radio-group/index.js";
@@ -212,29 +212,27 @@
 			Optional. Explain why this role fits you. Your message is saved privately to your application draft.
 		</p>
 		<Field.FieldGroup class="mt-4">
-			<Field.Field data-invalid={error !== null && error !== undefined}>
-				<Field.FieldLabel for="apply-cover-note">Message to the employer (optional)</Field.FieldLabel>
-				<Textarea
-					id="apply-cover-note"
-					name="coverNote"
-					rows={5}
-					maxlength={1000}
-					placeholder="Share relevant experience, availability or motivation."
-					bind:value={coverNote}
-					aria-invalid={error !== null && error !== undefined}
-					aria-describedby="apply-cover-note-help"
-					oninput={() => onChange?.()}
-				/>
-				<Field.FieldDescription id="apply-cover-note-help">
-					{coverNote.trim().length} of 1,000 characters. Included in the review before you submit.
-				</Field.FieldDescription>
-				{#if error}
-					<Field.FieldError>
-						<HugeiconsIcon icon={AlertCircleIcon} class="size-3.5" aria-hidden="true" />
-						{error}
-					</Field.FieldError>
-				{/if}
-			</Field.Field>
+			<FormField
+				error={error ?? undefined}
+				hint={`${coverNote.trim().length} of 1,000 characters. Included in the review before you submit.`}
+				id="apply-cover-note"
+				label="Message to the employer"
+				optional
+			>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Textarea
+						{id}
+						name="coverNote"
+						rows={5}
+						maxlength={1000}
+						placeholder="Share relevant experience, availability or motivation."
+						bind:value={coverNote}
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+						oninput={() => onChange?.()}
+					/>
+				{/snippet}
+			</FormField>
 		</Field.FieldGroup>
 		{#if posting.responsibilities || posting.qualifications}
 			<Alert.Root class="mt-4">
