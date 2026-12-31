@@ -1,7 +1,7 @@
 <script lang="ts">
  import {enhance} from "$app/forms";
  import {Button} from "#lib/components/ui/button/index.js";
- import {Field,FieldLabel} from "#lib/components/ui/field/index.js";
+ import FormField from "#lib/components/shared/form-field.svelte";
  import {Textarea} from "#lib/components/ui/textarea/index.js";
  import {settle} from "#lib/settle.ts";
  import type {loadCorrections} from "#lib/server/correction-review.server.ts";
@@ -41,11 +41,11 @@
 </dl>
 <form class="grid gap-4" method="POST" novalidate use:enhance={()=>{pending=item.slug;return async({update})=>{const result=await settle(()=>update());pending="";if(!result.ok){throw result.error;}};}}>
 <input type="hidden" name="slug" value={item.slug} />
-<Field>
-<FieldLabel for={item.slug}>Explanation for the account holder</FieldLabel>
-<Textarea id={item.slug} name="reason" required minlength={10} maxlength={1000} aria-invalid={form?.slug===item.slug && Boolean(form.error)} />
-{#if form?.slug===item.slug && form.error}<p class="text-sm text-state-danger-ink">{form.error}</p>{/if}
-</Field>
+<FormField error={form?.slug===item.slug ? form.error : undefined} id={item.slug} label="Explanation for the account holder">
+{#snippet children({ariaInvalid,describedBy,id})}
+<Textarea {id} name="reason" required minlength={10} maxlength={1000} aria-invalid={ariaInvalid} aria-describedby={describedBy} />
+{/snippet}
+</FormField>
 <div class="flex flex-wrap gap-2">
 {#each [{label:"Approve",value:"approved"},{label:"Ask for clarification",value:"under_review"},{label:"Reject",value:"rejected"}] as option (option.value)}
 <Button type="submit" name="decision" value={option.value} disabled={pending!==""} aria-busy={pending===item.slug} variant={option.value==="approved"?"default":"outline"}>{pending===item.slug?"Recording…":option.label}</Button>

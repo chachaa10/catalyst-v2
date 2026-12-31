@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { settle } from "#lib/settle.ts";
 
@@ -49,28 +49,31 @@
 >
 	<input type="hidden" name="reference" value={reference} />
 	<div class="flex flex-wrap items-end gap-3">
-		<Field>
-			<FieldLabel for={selectId}>New Company Auditor for {companyName}</FieldLabel>
-			<Select.Root
-				type="single"
-				name="company_manager_id"
-				required
-				bind:value={selected}
-				{items}
-			>
-				<Select.Trigger
-					id={selectId}
-					aria-label={`New Company Auditor for ${companyName}`}
+		<FormField id={selectId} label={`New Company Auditor for ${companyName}`}>
+			{#snippet children({ ariaInvalid, describedBy, id })}
+				<Select.Root
+					type="single"
+					name="company_manager_id"
+					required
+					bind:value={selected}
+					{items}
 				>
-					<Select.Value placeholder="Choose a Company Auditor" />
-				</Select.Trigger>
-				<Select.Content>
-					{#each auditors as auditor (auditor.id)}
-						<Select.Item value={auditor.id}>{auditor.name}</Select.Item>
-					{/each}
-				</Select.Content>
-			</Select.Root>
-		</Field>
+					<Select.Trigger
+						{id}
+						aria-label={`New Company Auditor for ${companyName}`}
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					>
+						<Select.Value placeholder="Choose a Company Auditor" />
+					</Select.Trigger>
+					<Select.Content>
+						{#each auditors as auditor (auditor.id)}
+							<Select.Item value={auditor.id}>{auditor.name}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			{/snippet}
+		</FormField>
 		<Button type="submit" variant="outline" disabled={busy} aria-busy={busy}>
 			{busy ? "Reassigning…" : "Reassign request"}
 		</Button>

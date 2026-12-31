@@ -3,7 +3,8 @@
 	import { resolve } from "$app/paths";
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldError, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { FieldError } from "#lib/components/ui/field/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
@@ -146,30 +147,38 @@
 					</div>
 					<div class="mt-5 flex flex-col gap-4">
 						<div class="grid gap-4 lg:grid-cols-2">
-							<Field>
-								<FieldLabel for="adviserId">Adviser</FieldLabel>
-								<Select.Root type="single" name="adviserId" bind:value={selectedAdviser} items={data.adviserOptions}>
-									<Select.Trigger id="adviserId" aria-label="Adviser">
-										<Select.Value />
-									</Select.Trigger>
-									<Select.Content>
-										{#each data.adviserOptions as option (option.value)}
-											<Select.Item value={option.value}>{option.label}</Select.Item>
-										{/each}
-									</Select.Content>
-								</Select.Root>
-								{#if bulkErrors.adviserId}
-									<FieldError>{bulkErrors.adviserId}</FieldError>
-								{/if}
-							</Field>
+							<FormField error={bulkErrors.adviserId} id="adviserId" label="Adviser">
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Select.Root type="single" name="adviserId" bind:value={selectedAdviser} items={data.adviserOptions}>
+										<Select.Trigger
+											{id}
+											aria-label="Adviser"
+											aria-invalid={ariaInvalid}
+											aria-describedby={describedBy}
+										>
+											<Select.Value />
+										</Select.Trigger>
+										<Select.Content>
+											{#each data.adviserOptions as option (option.value)}
+												<Select.Item value={option.value}>{option.label}</Select.Item>
+											{/each}
+										</Select.Content>
+									</Select.Root>
+								{/snippet}
+							</FormField>
 
-							<Field>
-								<FieldLabel for="reason">Reason (optional)</FieldLabel>
-								<Textarea id="reason" name="reason" rows={2} placeholder="Reason for the handoff" />
-								{#if bulkErrors.reason}
-									<FieldError>{bulkErrors.reason}</FieldError>
-								{/if}
-							</Field>
+							<FormField error={bulkErrors.reason} id="reason" label="Reason" optional>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Textarea
+										{id}
+										name="reason"
+										rows={2}
+										placeholder="Reason for the handoff"
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+									/>
+								{/snippet}
+							</FormField>
 						</div>
 
 						<div class="border-t border-border pt-4">
