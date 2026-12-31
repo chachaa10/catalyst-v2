@@ -1,9 +1,5 @@
 <script lang="ts">
-	import {
-		Field,
-		FieldDescription,
-		FieldLabel,
-	} from "#lib/components/ui/field/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
@@ -36,129 +32,166 @@
 </script>
 
 <div class="grid gap-4 sm:grid-cols-2">
-	<Field class="sm:col-span-2">
-		<FieldLabel for="posting-title">Position title</FieldLabel>
-		<Input
-			id="posting-title"
-			name="title"
-			required
-			minlength={3}
-			maxlength={140}
-			value={values.title}
-		/>
-	</Field>
+	<FormField class="sm:col-span-2" id="posting-title" label="Position title">
+		{#snippet children({ ariaInvalid, describedBy, id })}
+			<Input
+				{id}
+				name="title"
+				required
+				minlength={3}
+				maxlength={140}
+				value={values.title}
+				aria-invalid={ariaInvalid}
+				aria-describedby={describedBy}
+			/>
+		{/snippet}
+	</FormField>
 
-	<Field>
-		<FieldLabel for="posting-program">Program</FieldLabel>
-		<NativeSelect.Root
-			id="posting-program"
-			name="programId"
-			required
-			class="w-full"
-			value={values.programId}
-		>
-			{#each programs as program (program.id)}
-				<NativeSelect.Option value={program.id}>
-					{program.code} — {program.name}
-				</NativeSelect.Option>
-			{/each}
-		</NativeSelect.Root>
-	</Field>
+	<FormField id="posting-program" label="Program">
+		{#snippet children({ ariaInvalid, describedBy, id })}
+			<NativeSelect.Root
+				{id}
+				name="programId"
+				required
+				class="w-full"
+				value={values.programId}
+				aria-invalid={ariaInvalid}
+				aria-describedby={describedBy}
+			>
+				{#each programs as program (program.id)}
+					<NativeSelect.Option value={program.id}>
+						{program.code} — {program.name}
+					</NativeSelect.Option>
+				{/each}
+			</NativeSelect.Root>
+		{/snippet}
+	</FormField>
 
-	<Field>
-		<FieldLabel for="posting-location">Work location</FieldLabel>
-		<Input
-			id="posting-location"
-			name="location"
-			required
-			maxlength={160}
-			value={values.location}
-		/>
-	</Field>
+	<FormField id="posting-location" label="Work location">
+		{#snippet children({ ariaInvalid, describedBy, id })}
+			<Input
+				{id}
+				name="location"
+				required
+				maxlength={160}
+				value={values.location}
+				aria-invalid={ariaInvalid}
+				aria-describedby={describedBy}
+			/>
+		{/snippet}
+	</FormField>
 
-	<Field>
-		<FieldLabel for="posting-slots">Slots</FieldLabel>
-		<Input
-			id="posting-slots"
-			name="slots"
-			type="number"
-			required
-			min={1}
-			max={500}
-			value={values.slots}
-		/>
-	</Field>
+	<FormField id="posting-slots" label="Slots">
+		{#snippet children({ ariaInvalid, describedBy, id })}
+			<Input
+				{id}
+				name="slots"
+				type="number"
+				required
+				min={1}
+				max={500}
+				value={values.slots}
+				aria-invalid={ariaInvalid}
+				aria-describedby={describedBy}
+			/>
+		{/snippet}
+	</FormField>
 
-	<Field>
-		<FieldLabel for="posting-work-mode">Work arrangement</FieldLabel>
-		<NativeSelect.Root
-			id="posting-work-mode"
-			name="workMode"
-			required
-			class="w-full"
-			value={values.workMode}
-		>
-			<NativeSelect.Option value="onsite">Onsite</NativeSelect.Option>
-		</NativeSelect.Root>
-	</Field>
+	<FormField id="posting-work-mode" label="Work arrangement">
+		{#snippet children({ ariaInvalid, describedBy, id })}
+			<NativeSelect.Root
+				{id}
+				name="workMode"
+				required
+				class="w-full"
+				value={values.workMode}
+				aria-invalid={ariaInvalid}
+				aria-describedby={describedBy}
+			>
+				<NativeSelect.Option value="onsite">Onsite</NativeSelect.Option>
+			</NativeSelect.Root>
+		{/snippet}
+	</FormField>
 
-	<Field>
-		<FieldLabel for="posting-deadline">Application deadline</FieldLabel>
-		<Input
-			id="posting-deadline"
-			name="applicationDeadline"
-			type="date"
-			required
-			value={values.applicationDeadline}
-		/>
-	</Field>
+	<FormField id="posting-deadline" label="Application deadline">
+		{#snippet children({ ariaInvalid, describedBy, id })}
+			<Input
+				{id}
+				name="applicationDeadline"
+				type="date"
+				required
+				value={values.applicationDeadline}
+				aria-invalid={ariaInvalid}
+				aria-describedby={describedBy}
+			/>
+		{/snippet}
+	</FormField>
 
-	<Field>
-		<FieldLabel for="posting-starts">Start date</FieldLabel>
-		<Input
-			id="posting-starts"
-			name="startsAt"
-			type="date"
-			required
-			value={values.startsAt}
-		/>
-	</Field>
+	<FormField id="posting-starts" label="Start date">
+		{#snippet children({ ariaInvalid, describedBy, id })}
+			<Input
+				{id}
+				name="startsAt"
+				type="date"
+				required
+				value={values.startsAt}
+				aria-invalid={ariaInvalid}
+				aria-describedby={describedBy}
+			/>
+		{/snippet}
+	</FormField>
 
-	<Field>
-		<FieldLabel for="posting-ends">End date</FieldLabel>
-		<Input
-			id="posting-ends"
-			name="endsAt"
-			type="date"
-			required
-			value={values.endsAt}
-		/>
-	</Field>
+	<FormField id="posting-ends" label="End date">
+		{#snippet children({ ariaInvalid, describedBy, id })}
+			<Input
+				{id}
+				name="endsAt"
+				type="date"
+				required
+				value={values.endsAt}
+				aria-invalid={ariaInvalid}
+				aria-describedby={describedBy}
+			/>
+		{/snippet}
+	</FormField>
 
-	<Field class="sm:col-span-2">
-		<FieldLabel for="posting-description">Description</FieldLabel>
-		<Textarea
-			id="posting-description"
-			name="description"
-			required
-			minlength={20}
-			maxlength={4000}
-			rows={4}
-			value={values.description}
-		/>
-		<FieldDescription>
-			Describe the internship role, duties and expectations.
-		</FieldDescription>
-	</Field>
+	<FormField
+		class="sm:col-span-2"
+		hint="Describe the internship role, duties and expectations."
+		id="posting-description"
+		label="Description"
+	>
+		{#snippet children({ ariaInvalid, describedBy, id })}
+			<Textarea
+				{id}
+				name="description"
+				required
+				minlength={20}
+				maxlength={4000}
+				rows={4}
+				value={values.description}
+				aria-invalid={ariaInvalid}
+				aria-describedby={describedBy}
+			/>
+		{/snippet}
+	</FormField>
 
-	<Field class="sm:col-span-2">
-		<FieldLabel for="posting-conditions">Conditions (optional)</FieldLabel>
-		<Textarea
-			id="posting-conditions"
-			name="conditions"
-			maxlength={2000}
-			rows={2}
-			value={values.conditions}
-		/>
-	</Field>
+	<FormField
+		class="sm:col-span-2"
+		id="posting-conditions"
+		label="Conditions"
+		optional
+	>
+		{#snippet children({ ariaInvalid, describedBy, id })}
+			<Textarea
+				{id}
+				name="conditions"
+				maxlength={2000}
+				rows={2}
+				value={values.conditions}
+				aria-invalid={ariaInvalid}
+				aria-describedby={describedBy}
+			/>
+		{/snippet}
+	</FormField>
 </div>

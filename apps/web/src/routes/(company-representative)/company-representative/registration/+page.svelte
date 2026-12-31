@@ -2,6 +2,7 @@
 	import { enhance } from "$app/forms";
 	import { resolve } from "$app/paths";
 
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
@@ -24,7 +25,11 @@
 	const correcting = $derived(isRegistrationCorrecting(request?.status));
 	const waiting = $derived(isRegistrationWaiting(request?.status));
 	const values = $derived(registrationFormValues(desk));
-	const fieldErrors = $derived(form && "fieldErrors" in form ? form.fieldErrors : {});
+
+	const fieldErrors: Record<string, string> = $derived(
+		form && "fieldErrors" in form && form.fieldErrors ? form.fieldErrors : {}
+	);
+
 	let pending = $state(false);
 	let actionError = $state("");
 </script>
@@ -76,8 +81,19 @@
 	{#if !desk.blocked && request?.status !== "approved"}
 		{#if !correcting && !waiting}
 			<form method="GET" class="grid gap-2">
-				<Label for="search">Search the company directory first</Label>
-				<Input id="search" name="search" required minlength={2} value={desk.search} />
+				<FormField id="search" label="Search the company directory first">
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="search"
+							required
+							minlength={2}
+							value={desk.search}
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 				<Button type="submit">Search companies</Button>
 			</form>
 			{#if desk.search.length >= 2}
@@ -127,16 +143,22 @@
 				{#each Object.entries(data.labels) as [key, label] (key)}
 					{#if !correcting || request?.history.at(-1)?.text[key]}
 						<div class="grid min-w-0 gap-2">
-							<Label for={key}>{label}</Label>
 							{#if key === "branches"}
-								<Textarea
-									id={key}
-									name={key}
-									required
-									value={values[key] ?? ""}
-									placeholder="One branch address per line"
-								/>
+								<FormField error={fieldErrors[key]} id={key} label={label}>
+									{#snippet children({ ariaInvalid, describedBy, id })}
+										<Textarea
+											{id}
+											name={key}
+											required
+											value={values[key] ?? ""}
+											placeholder="One branch address per line"
+											aria-invalid={ariaInvalid}
+											aria-describedby={describedBy}
+										/>
+									{/snippet}
+								</FormField>
 							{:else if key === "business" || key === "authority"}
+								<Label for={key}>{label}</Label>
 								<p class="text-sm text-muted-foreground">
 									{key === "business"
 										? "Registration certificate or establishing authority"
@@ -153,20 +175,26 @@
 									accept="image/jpeg"
 									required={!waiting && !desk.savedFiles.includes(key)}
 								/>
+								{#each Object.entries(fieldErrors ?? {}) as [field, text] (field)}
+									{#if field === key}
+										<p role="alert" class="text-sm text-state-danger-ink">{text}</p>
+									{/if}
+								{/each}
 							{:else}
-								<Input
-									id={key}
-									name={key}
-									type={key === "contactEmail" ? "email" : "text"}
-									required
-									value={values[key] ?? (key === "companyName" ? desk.search : "")}
-								/>
+								<FormField error={fieldErrors[key]} id={key} label={label}>
+									{#snippet children({ ariaInvalid, describedBy, id })}
+										<Input
+											{id}
+											name={key}
+											type={key === "contactEmail" ? "email" : "text"}
+											required
+											value={values[key] ?? (key === "companyName" ? desk.search : "")}
+											aria-invalid={ariaInvalid}
+											aria-describedby={describedBy}
+										/>
+									{/snippet}
+								</FormField>
 							{/if}
-							{#each Object.entries(fieldErrors ?? {}) as [field, text] (field)}
-								{#if field === key}
-									<p role="alert" class="text-sm text-state-danger-ink">{text}</p>
-								{/if}
-							{/each}
 						</div>
 					{/if}
 				{/each}
