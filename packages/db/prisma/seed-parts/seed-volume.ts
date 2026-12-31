@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import { pointsToLocalDatabase } from "@db/index";
-import type { Database } from "@db/index";
+import type { Database, DatabaseClient } from "@db/index";
 import { Cause, Effect, Exit } from "effect";
 
 export interface DemoSeedStatus {
@@ -16,8 +16,6 @@ export interface SeedState {
 }
 
 type Fail<E> = (cause: unknown) => E;
-
-type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
 
 const DEMO_DIRECTORY = new URL("../demo/", import.meta.url);
 
@@ -34,9 +32,6 @@ const DEMO_PLACEMENT_PREFIX = "demo10-placement-";
 const EXPECTED_MARKER_COUNT = 1;
 const EXPECTED_STUDENT_COUNT = 500;
 const EXPECTED_PLACEMENT_COUNT = 200;
-
-const DEMO_SEED_LOCK =
-  "SELECT pg_advisory_xact_lock(hashtext('catalyst-v2-demo-seed'), 1701)";
 
 const STATEMENT_START = /^(?<statement>INSERT|WITH|UPDATE)\b/u;
 
@@ -158,6 +153,18 @@ const readDemoStatements = <E>(fail: Fail<E>) =>
     return perFile.flat();
   });
 
+const rawStatementPlan = (client: Pick<DatabaseClient, "raw">, sql: string) => {
+  const template: TemplateStringsArray = Object.assign([sql], { raw: [sql] });
+
+  return client.raw.sql(template).affectedCount().build();
+};
+
+const countWhere = async (query: PromiseLike<{ total: number }>) => {
+  const row = await query;
+
+  return row.total;
+};
+
 const tryCount = <E>(count: PromiseLike<number>, fail: Fail<E>) =>
   Effect.tryPromise({
     catch: fail,
@@ -184,11 +191,21 @@ const readDemoStatusFromCounts = <E>(
 
 const readDemoStatus = <E>(db: Database, fail: Fail<E>) =>
   readDemoStatusFromCounts(
-    db.user.count({ where: { slug: DEMO_STUDENT_MARKER } }),
-    db.user.count({ where: { slug: { startsWith: DEMO_STUDENT_PREFIX } } }),
-    db.placement.count({
-      where: { slug: { startsWith: DEMO_PLACEMENT_PREFIX } },
-    }),
+    countWhere(
+      db.orm.public.User.where({ slug: DEMO_STUDENT_MARKER }).aggregate(
+        (a) => ({ total: a.count() })
+      )
+    ),
+    countWhere(
+      db.orm.public.User.where((u) =>
+        u.slug.like(`${DEMO_STUDENT_PREFIX}%`)
+      ).aggregate((a) => ({ total: a.count() }))
+    ),
+    countWhere(
+      db.orm.public.Placement.where((p) =>
+        p.slug.like(`${DEMO_PLACEMENT_PREFIX}%`)
+      ).aggregate((a) => ({ total: a.count() }))
+    ),
     fail
   );
 
@@ -217,39 +234,71 @@ export const failOnPartialDemo = <E>(status: DemoSeedStatus, fail: Fail<E>) =>
     return "ok" as const;
   });
 
-const isCompleteBase = <E>(client: Database, fail: Fail<E>) =>
+const isCompleteBase = <E>(client: DatabaseClient, fail: Fail<E>) =>
   Effect.gen(function* checkBaseSeed() {
     const checks = [
       yield* tryCount(
-        client.user.count({ where: { slug: "seed-admin" } }),
+        countWhere(
+          client.orm.public.User.where({ slug: "seed-admin" }).aggregate(
+            (a) => ({ total: a.count() })
+          )
+        ),
         fail
       ),
       yield* tryCount(
-        client.user.count({ where: { slug: "seed-adviser" } }),
+        countWhere(
+          client.orm.public.User.where({ slug: "seed-adviser" }).aggregate(
+            (a) => ({ total: a.count() })
+          )
+        ),
         fail
       ),
       yield* tryCount(
-        client.user.count({ where: { slug: "scenario-adviser" } }),
+        countWhere(
+          client.orm.public.User.where({ slug: "scenario-adviser" }).aggregate(
+            (a) => ({ total: a.count() })
+          )
+        ),
         fail
       ),
       yield* tryCount(
-        client.user.count({ where: { slug: "scenario-student" } }),
+        countWhere(
+          client.orm.public.User.where({ slug: "scenario-student" }).aggregate(
+            (a) => ({ total: a.count() })
+          )
+        ),
         fail
       ),
       yield* tryCount(
-        client.institution.count({ where: { slug: "main" } }),
+        countWhere(
+          client.orm.public.Institution.where({ slug: "main" }).aggregate(
+            (a) => ({ total: a.count() })
+          )
+        ),
         fail
       ),
       yield* tryCount(
-        client.academicTerm.count({ where: { slug: "seed-term" } }),
+        countWhere(
+          client.orm.public.AcademicTerm.where({ slug: "seed-term" }).aggregate(
+            (a) => ({ total: a.count() })
+          )
+        ),
         fail
       ),
       yield* tryCount(
-        client.company.count({ where: { slug: "scenario-company" } }),
+        countWhere(
+          client.orm.public.Company.where({
+            slug: "scenario-company",
+          }).aggregate((a) => ({ total: a.count() }))
+        ),
         fail
       ),
       yield* tryCount(
-        client.posting.count({ where: { slug: "scenario-posting" } }),
+        countWhere(
+          client.orm.public.Posting.where({
+            slug: "scenario-posting",
+          }).aggregate((a) => ({ total: a.count() }))
+        ),
         fail
       ),
     ];
@@ -289,24 +338,38 @@ export const isLocalVolumeDatabase = (connectionString: string) => {
 };
 
 const applyDemoStatements = <E>(
-  tx: TransactionClient,
+  tx: DatabaseClient,
   statements: readonly string[],
   fail: Fail<E>
 ) =>
   Effect.gen(function* applyDemoSql() {
     yield* Effect.tryPromise({
       catch: fail,
-      try: async () => await tx.$executeRawUnsafe(DEMO_SEED_LOCK),
+      try: async () =>
+        await tx.execute(
+          tx.raw
+            .sql`SELECT pg_advisory_xact_lock(hashtext('catalyst-v2-demo-seed'), 1701)`
+            .affectedCount()
+            .build()
+        ),
     });
 
     const before = yield* readDemoStatusFromCounts(
-      tx.user.count({ where: { slug: DEMO_STUDENT_MARKER } }),
-      tx.user.count({
-        where: { slug: { startsWith: DEMO_STUDENT_PREFIX } },
-      }),
-      tx.placement.count({
-        where: { slug: { startsWith: DEMO_PLACEMENT_PREFIX } },
-      }),
+      countWhere(
+        tx.orm.public.User.where({ slug: DEMO_STUDENT_MARKER }).aggregate(
+          (a) => ({ total: a.count() })
+        )
+      ),
+      countWhere(
+        tx.orm.public.User.where((u) =>
+          u.slug.like(`${DEMO_STUDENT_PREFIX}%`)
+        ).aggregate((a) => ({ total: a.count() }))
+      ),
+      countWhere(
+        tx.orm.public.Placement.where((p) =>
+          p.slug.like(`${DEMO_PLACEMENT_PREFIX}%`)
+        ).aggregate((a) => ({ total: a.count() }))
+      ),
       fail
     );
 
@@ -321,18 +384,26 @@ const applyDemoStatements = <E>(
     for (const statement of statements) {
       yield* Effect.tryPromise({
         catch: fail,
-        try: async () => await tx.$executeRawUnsafe(statement),
+        try: async () => await tx.execute(rawStatementPlan(tx, statement)),
       });
     }
 
     const after = yield* readDemoStatusFromCounts(
-      tx.user.count({ where: { slug: DEMO_STUDENT_MARKER } }),
-      tx.user.count({
-        where: { slug: { startsWith: DEMO_STUDENT_PREFIX } },
-      }),
-      tx.placement.count({
-        where: { slug: { startsWith: DEMO_PLACEMENT_PREFIX } },
-      }),
+      countWhere(
+        tx.orm.public.User.where({ slug: DEMO_STUDENT_MARKER }).aggregate(
+          (a) => ({ total: a.count() })
+        )
+      ),
+      countWhere(
+        tx.orm.public.User.where((u) =>
+          u.slug.like(`${DEMO_STUDENT_PREFIX}%`)
+        ).aggregate((a) => ({ total: a.count() }))
+      ),
+      countWhere(
+        tx.orm.public.Placement.where((p) =>
+          p.slug.like(`${DEMO_PLACEMENT_PREFIX}%`)
+        ).aggregate((a) => ({ total: a.count() }))
+      ),
       fail
     );
 
@@ -367,7 +438,7 @@ export const seedVolume = <E>(db: Database, fail: Fail<E>) =>
     return yield* Effect.tryPromise({
       catch: fail,
       try: async () =>
-        await db.$transaction(
+        await db.transaction(
           async (tx) => {
             const txExit = await Effect.runPromiseExitWith(context)(
               applyDemoStatements(tx, statements, fail)

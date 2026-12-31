@@ -1,7 +1,5 @@
-import type { ApplicationStatus as DbApplicationStatus } from "@catalyst-v2/db/generated";
 import type { ApplicationAuditEvent } from "@core/modules/applications/application/ports/applications-ports";
-import { decodeRowResult } from "@core/shared/persistence-row";
-import { Result } from "effect";
+import { Schema, Result } from "effect";
 
 import {
   competingApplicationRowSchema,
@@ -10,15 +8,7 @@ import {
 import { cancelFutureInterviewsWithClient } from "./interview-rounds";
 import { cancelOfferReminderJobs } from "./offer-reminder-jobs";
 import type { TransactionClient } from "./student-shared";
-
-export const ongoingApplicationStatuses: DbApplicationStatus[] = [
-  "submitted",
-  "under_review",
-  "shortlisted",
-  "offered",
-  "offer_declined",
-  "expired",
-];
+import { ongoingApplicationStatuses } from "./student-shared";
 
 export const closeCompetingRecordsFor = async (
   tx: TransactionClient,
@@ -30,29 +20,25 @@ export const closeCompetingRecordsFor = async (
     studentId: bigint;
   }
 ) => {
-  const competingApplicationInputs = await tx.application.findMany({
-    orderBy: { appliedAt: "desc" },
-    select: {
-      id: true,
-      posting: {
-        select: {
-          company: { select: { registeredName: true } },
-          positionTitle: true,
-        },
-      },
-      slug: true,
-      status: true,
-    },
-    where: {
-      id: { not: input.excludeApplicationId ?? 0n },
-      status: { in: ongoingApplicationStatuses },
-      studentId: input.studentId,
-    },
-  });
+  const competingApplicationInputs = await tx.orm.public.Application.select(
+    "id",
+    "slug",
+    "status"
+  )
+    .include("posting", (posting) =>
+      posting
+        .select("positionTitle")
+        .include("company", (company) => company.select("registeredName"))
+    )
+    .where((x) => x.id.neq(input.excludeApplicationId ?? 0n))
+    .where((x) => x.status.in([...ongoingApplicationStatuses]))
+    .where({ studentId: input.studentId })
+    .orderBy((x) => x.appliedAt.desc())
+    .all();
 
   const decodedCompetitors = Result.all(
     competingApplicationInputs.map((row) =>
-      decodeRowResult(competingApplicationRowSchema, row)
+      Schema.decodeUnknownResult(competingApplicationRowSchema)(row)
     )
   );
 
@@ -67,31 +53,25 @@ export const closeCompetingRecordsFor = async (
   const pendingCompetingOfferInputs =
     competingIds.length === 0
       ? []
-      : await tx.offer.findMany({
-          select: {
-            application: {
-              select: {
-                posting: {
-                  select: {
-                    company: { select: { registeredName: true } },
-                    positionTitle: true,
-                  },
-                },
-                slug: true,
-              },
-            },
-            id: true,
-            slug: true,
-          },
-          where: {
-            applicationId: { in: competingIds },
-            status: "pending",
-          },
-        });
+      : await tx.orm.public.Offer.select("id", "slug")
+          .include("application", (application) =>
+            application
+              .select("slug")
+              .include("posting", (posting) =>
+                posting
+                  .select("positionTitle")
+                  .include("company", (company) =>
+                    company.select("registeredName")
+                  )
+              )
+          )
+          .where((x) => x.applicationId.in(competingIds))
+          .where({ status: "pending" })
+          .all();
 
   const decodedPendingOffers = Result.all(
     pendingCompetingOfferInputs.map((row) =>
-      decodeRowResult(pendingCompetingOfferRowSchema, row)
+      Schema.decodeUnknownResult(pendingCompetingOfferRowSchema)(row)
     )
   );
 
@@ -104,32 +84,26 @@ export const closeCompetingRecordsFor = async (
   if (pendingCompetingOffers.length > 0) {
     const competingOfferIds = pendingCompetingOffers.map((row) => row.id);
 
-    await tx.offer.updateMany({
-      data: {
+    await tx.orm.public.Offer.where((x) => x.id.in(competingOfferIds))
+      .where({ status: "pending" })
+      .updateAndCount({
         respondedAt: input.now,
         resolvedById: input.studentId,
         status: "withdrawn",
         withdrawnReason:
           "This student is no longer available for this internship.",
-      },
-      where: {
-        id: { in: competingOfferIds },
-        status: "pending",
-      },
-    });
+      });
 
-    await tx.offerExtensionRequest.updateMany({
-      data: {
+    await tx.orm.public.OfferExtensionRequest.where((x) =>
+      x.offerId.in(competingOfferIds)
+    )
+      .where({ status: "pending" })
+      .updateAndCount({
         decidedAt: input.now,
         decisionReason:
           "This student is no longer available for this internship.",
         status: "superseded",
-      },
-      where: {
-        offerId: { in: competingOfferIds },
-        status: "pending",
-      },
-    });
+      });
 
     await Promise.all(
       pendingCompetingOffers.map(async (pendingOffer) => {
@@ -154,13 +128,9 @@ export const closeCompetingRecordsFor = async (
   }
 
   if (competingApplications.length > 0) {
-    await tx.application.updateMany({
-      data: { decidedAt: input.now, status: "closed" },
-      where: {
-        id: { in: competingIds },
-        status: { in: ongoingApplicationStatuses },
-      },
-    });
+    await tx.orm.public.Application.where((x) => x.id.in(competingIds))
+      .where((x) => x.status.in([...ongoingApplicationStatuses]))
+      .updateAndCount({ decidedAt: input.now, status: "closed" });
 
     for (const competing of competingApplications) {
       input.events.push({

@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-import type { Prisma } from "@catalyst-v2/db/generated";
+import { and, or } from "@catalyst-v2/db";
+import type { ModelAccessor } from "@catalyst-v2/db";
+import type { Contract } from "@catalyst-v2/db/generated8";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
   documentDatabaseError,
@@ -36,7 +38,7 @@ import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect, pipe, Predicate, Result } from "effect";
+import { Effect, pipe, Predicate, Result, Schema } from "effect";
 
 import {
   companyDocumentOwnerRowSchema,
@@ -59,16 +61,16 @@ import { getUploadOwner } from "./prisma-upload-owner.js";
 
 type DocumentsRepositoryContract = typeof DocumentsRepository.Service;
 
-const fileSelect = {
-  id: true,
-  mimeType: true,
-  originalFilename: true,
-  scanStatus: true,
-  sizeBytes: true,
-  slug: true,
-  storageKey: true,
-  uploadedById: true,
-} as const;
+const fileSelectFields = [
+  "id",
+  "mimeType",
+  "originalFilename",
+  "scanStatus",
+  "sizeBytes",
+  "slug",
+  "storageKey",
+  "uploadedById",
+] as const;
 
 interface FileRecord {
   id: bigint;
@@ -101,10 +103,11 @@ type OwnerDerivation = (
 ) => Promise<Result.Result<DerivedOwner | null, RowDecodeError>>;
 
 const fromStudentProfile: OwnerDerivation = async (db, fileId) => {
-  const profileRow = await db.studentProfile.findFirst({
-    select: { userId: true },
-    where: { resumeFileId: fileId },
-  });
+  const profileRow = await db.orm.public.StudentProfile.where((x) =>
+    x.resumeFileId.eq(fileId)
+  )
+    .select("userId")
+    .first();
 
   if (profileRow === null) {
     return Result.succeed(null);
@@ -124,10 +127,11 @@ const fromStudentProfile: OwnerDerivation = async (db, fileId) => {
 };
 
 const fromApplication: OwnerDerivation = async (db, fileId) => {
-  const applicationRow = await db.application.findFirst({
-    select: { slug: true },
-    where: { resumeFileId: fileId },
-  });
+  const applicationRow = await db.orm.public.Application.where((x) =>
+    x.resumeFileId.eq(fileId)
+  )
+    .select("slug")
+    .first();
 
   if (applicationRow === null) {
     return Result.succeed(null);
@@ -147,10 +151,12 @@ const fromApplication: OwnerDerivation = async (db, fileId) => {
 };
 
 const fromCompanyDocument: OwnerDerivation = async (db, fileId) => {
-  const documentRow = await db.companyDocument.findFirst({
-    select: { company: { select: { slug: true } }, documentType: true },
-    where: { fileId },
-  });
+  const documentRow = await db.orm.public.CompanyDocument.where((x) =>
+    x.fileId.eq(fileId)
+  )
+    .select("documentType")
+    .include("company", (r) => r.select("slug"))
+    .first();
 
   if (documentRow === null) {
     return Result.succeed(null);
@@ -175,10 +181,11 @@ const fromCompanyDocument: OwnerDerivation = async (db, fileId) => {
 };
 
 const fromCompanyLogo: OwnerDerivation = async (db, fileId) => {
-  const companyRow = await db.company.findFirst({
-    select: { slug: true },
-    where: { logoFileId: fileId },
-  });
+  const companyRow = await db.orm.public.Company.where((x) =>
+    x.logoFileId.eq(fileId)
+  )
+    .select("slug")
+    .first();
 
   if (companyRow === null) {
     return Result.succeed(null);
@@ -198,18 +205,23 @@ const fromCompanyLogo: OwnerDerivation = async (db, fileId) => {
 };
 
 const fromSubmissionVersion: OwnerDerivation = async (db, fileId) => {
-  const versionRow = await db.documentSubmissionVersion.findFirst({
-    select: {
-      submission: { select: { placement: { select: { slug: true } } } },
-    },
-    where: { fileId },
-  });
+  const versionRow = await db.orm.public.DocumentSubmissionVersion.where((x) =>
+    x.fileId.eq(fileId)
+  )
+    .include("submission", (submission) =>
+      submission.include("placement", (placement) => placement.select("slug"))
+    )
+    .first();
 
   if (versionRow === null) {
     return Result.succeed(null);
   }
 
-  const decoded = decodeRowResult(submissionVersionOwnerRowSchema, versionRow);
+  const decoded = decodeRowResult(submissionVersionOwnerRowSchema, {
+    submission: {
+      placement: { slug: versionRow.submission?.placement?.slug ?? "" },
+    },
+  });
 
   if (Result.isFailure(decoded)) {
     return Result.fail(decoded.failure);
@@ -223,10 +235,11 @@ const fromSubmissionVersion: OwnerDerivation = async (db, fileId) => {
 };
 
 const fromRequirementTemplate: OwnerDerivation = async (db, fileId) => {
-  const templateRow = await db.requirementTemplate.findFirst({
-    select: { slug: true },
-    where: { fileId },
-  });
+  const templateRow = await db.orm.public.RequirementTemplate.where((x) =>
+    x.fileId.eq(fileId)
+  )
+    .select("slug")
+    .first();
 
   if (templateRow === null) {
     return Result.succeed(null);
@@ -246,16 +259,19 @@ const fromRequirementTemplate: OwnerDerivation = async (db, fileId) => {
 };
 
 const fromWeeklyReport: OwnerDerivation = async (db, fileId) => {
-  const reportRow = await db.weeklyReport.findFirst({
-    select: { placement: { select: { slug: true } } },
-    where: { supportingFileId: fileId },
-  });
+  const reportRow = await db.orm.public.WeeklyReport.where((x) =>
+    x.supportingFileId.eq(fileId)
+  )
+    .include("placement", (r) => r.select("slug"))
+    .first();
 
   if (reportRow === null) {
     return Result.succeed(null);
   }
 
-  const decoded = decodeRowResult(placementSlugRowSchema, reportRow);
+  const decoded = decodeRowResult(placementSlugRowSchema, {
+    placement: { slug: reportRow.placement?.slug ?? "" },
+  });
 
   if (Result.isFailure(decoded)) {
     return Result.fail(decoded.failure);
@@ -269,16 +285,19 @@ const fromWeeklyReport: OwnerDerivation = async (db, fileId) => {
 };
 
 const fromTimeRecord: OwnerDerivation = async (db, fileId) => {
-  const recordRow = await db.timeRecord.findFirst({
-    select: { placement: { select: { slug: true } } },
-    where: { supportingEvidenceFileId: fileId },
-  });
+  const recordRow = await db.orm.public.TimeRecord.where((x) =>
+    x.supportingEvidenceFileId.eq(fileId)
+  )
+    .include("placement", (r) => r.select("slug"))
+    .first();
 
   if (recordRow === null) {
     return Result.succeed(null);
   }
 
-  const decoded = decodeRowResult(placementSlugRowSchema, recordRow);
+  const decoded = decodeRowResult(placementSlugRowSchema, {
+    placement: { slug: recordRow.placement?.slug ?? "" },
+  });
 
   if (Result.isFailure(decoded)) {
     return Result.fail(decoded.failure);
@@ -292,10 +311,11 @@ const fromTimeRecord: OwnerDerivation = async (db, fileId) => {
 };
 
 const fromOffer: OwnerDerivation = async (db, fileId) => {
-  const offerRow = await db.offer.findFirst({
-    select: { slug: true },
-    where: { companyPdfFileId: fileId },
-  });
+  const offerRow = await db.orm.public.Offer.where((x) =>
+    x.companyPdfFileId.eq(fileId)
+  )
+    .select("slug")
+    .first();
 
   if (offerRow === null) {
     return Result.succeed(null);
@@ -309,21 +329,20 @@ const fromOffer: OwnerDerivation = async (db, fileId) => {
 };
 
 const fromThreadMessageFile: OwnerDerivation = async (db, fileId) => {
-  const link = await db.threadMessageFile.findFirst({
-    select: {
-      message: {
-        select: { thread: { select: { slug: true } } },
-      },
-    },
-    where: { fileId },
-  });
+  const link = await db.orm.public.ThreadMessageFile.where((x) =>
+    x.fileId.eq(fileId)
+  )
+    .include("message", (message) =>
+      message.include("thread", (thread) => thread.select("slug"))
+    )
+    .first();
 
   if (link === null) {
     return Result.succeed(null);
   }
 
   return Result.succeed({
-    ownerId: link.message.thread.slug,
+    ownerId: link.message?.thread?.slug ?? "",
     ownerType: "thread_message",
     type: "other",
   } satisfies DerivedOwner);
@@ -424,14 +443,13 @@ const terminalPlacementStatuses = [
   "terminated",
 ] as const;
 
-const threadPlacementSelect = {
-  adviserId: true,
-  enrollment: { select: { termId: true } },
-  programId: true,
-  section: { select: { termId: true } },
-  sectionId: true,
-  studentId: true,
-} as const;
+const threadPlacementFragment = (db: DatabaseClient) =>
+  db.orm.public.Placement.fragment((placement) =>
+    placement
+      .select("adviserId", "programId", "sectionId", "studentId")
+      .include("enrollment", (r) => r.select("termId"))
+      .include("section", (r) => r.select("termId"))
+  );
 
 interface ThreadPlacement {
   adviserId: bigint | null;
@@ -456,25 +474,24 @@ const adviserHasActiveAssignment = async (
     termId: bigint | null;
   }
 ) => {
-  const conditions: Prisma.AdviserAssignmentWhereInput[] = [
-    { OR: [{ programId: input.programId }, { programId: null }] },
-    { revokedAt: null },
-  ];
+  const { termId, sectionId } = input;
 
-  if (input.termId !== null) {
-    conditions.push({ termId: input.termId });
-  }
-
-  if (input.sectionId !== null) {
-    conditions.push({
-      OR: [{ sectionId: input.sectionId }, { sectionId: null }],
-    });
-  }
-
-  const assignment = await db.adviserAssignment.findFirst({
-    select: { id: true },
-    where: { adviserId: actorId, AND: conditions, status: "active" },
-  });
+  const assignment = await db.orm.public.AdviserAssignment.where((x) =>
+    and(
+      x.adviserId.eq(actorId),
+      x.status.eq("active"),
+      x.revokedAt.eq(null),
+      or(x.programId.eq(input.programId), x.programId.eq(null))
+    )
+  )
+    .with((q) => termId !== null && q.where((x) => x.termId.eq(termId)))
+    .with(
+      (q) =>
+        sectionId !== null &&
+        q.where((x) => or(x.sectionId.eq(sectionId), x.sectionId.eq(null)))
+    )
+    .select("id")
+    .first();
 
   return assignment !== null;
 };
@@ -499,55 +516,37 @@ const studentEnrollmentForRequirements = async (
   db: DatabaseClient,
   studentId: bigint
 ) => {
-  const placement = await db.placement.findFirst({
-    orderBy: { confirmedAt: "desc" },
-    select: {
-      enrollment: {
-        select: {
-          programId: true,
-          sectionId: true,
-          termId: true,
-          yearLevel: true,
-        },
-      },
-    },
-    where: {
-      status: {
-        in: [...ongoingPlacementStatuses, ...terminalPlacementStatuses],
-      },
-      studentId,
-    },
-  });
+  const placement = await db.orm.public.Placement.where((x) =>
+    and(
+      x.status.in([...ongoingPlacementStatuses, ...terminalPlacementStatuses]),
+      x.studentId.eq(studentId)
+    )
+  )
+    .include("enrollment", (r) =>
+      r.select("programId", "sectionId", "termId", "yearLevel")
+    )
+    .orderBy((x) => x.confirmedAt.desc())
+    .first();
 
   if (placement?.enrollment) {
     return placement.enrollment;
   }
 
-  const enrolled = await db.enrollment.findFirst({
-    orderBy: [{ enrolledAt: "desc" }, { id: "desc" }],
-    select: {
-      programId: true,
-      sectionId: true,
-      termId: true,
-      yearLevel: true,
-    },
-    where: { status: "enrolled", studentId },
-  });
+  const enrolled = await db.orm.public.Enrollment.where((x) =>
+    and(x.status.eq("enrolled"), x.studentId.eq(studentId))
+  )
+    .select("programId", "sectionId", "termId", "yearLevel")
+    .orderBy([(x) => x.enrolledAt.desc(), (x) => x.id.desc()])
+    .first();
 
   if (enrolled !== null) {
     return enrolled;
   }
 
-  return await db.enrollment.findFirst({
-    orderBy: [{ enrolledAt: "desc" }, { id: "desc" }],
-    select: {
-      programId: true,
-      sectionId: true,
-      termId: true,
-      yearLevel: true,
-    },
-    where: { studentId },
-  });
+  return await db.orm.public.Enrollment.where({ studentId })
+    .select("programId", "sectionId", "termId", "yearLevel")
+    .orderBy([(x) => x.enrolledAt.desc(), (x) => x.id.desc()])
+    .first();
 };
 
 const requirementAppliesToEnrollment = (
@@ -648,22 +647,21 @@ const requirementTemplateAllows = async (
   actorId: bigint,
   templateSlug: string
 ) => {
-  const template = await db.requirementTemplate.findFirst({
-    select: {
-      id: true,
-      requirement: {
-        select: {
-          isCurrent: true,
-          scopeProgramId: true,
-          scopeSectionId: true,
-          scopeTermId: true,
-          scopeYearLevel: true,
-          status: true,
-        },
-      },
-    },
-    where: { slug: templateSlug },
-  });
+  const template = await db.orm.public.RequirementTemplate.where({
+    slug: templateSlug,
+  })
+    .select("id")
+    .include("requirement", (r) =>
+      r.select(
+        "isCurrent",
+        "scopeProgramId",
+        "scopeSectionId",
+        "scopeTermId",
+        "scopeYearLevel",
+        "status"
+      )
+    )
+    .first();
 
   if (template === null) {
     return false;
@@ -671,7 +669,11 @@ const requirementTemplateAllows = async (
 
   const { requirement } = template;
 
-  if (!requirement.isCurrent || requirement.status !== "active") {
+  if (
+    requirement === null ||
+    !requirement.isCurrent ||
+    requirement.status !== "active"
+  ) {
     return false;
   }
 
@@ -685,25 +687,22 @@ const requirementTemplateAllows = async (
       return true;
     }
 
-    const assigned = await db.documentSubmission.findFirst({
-      select: { id: true },
-      where: { requirementTemplateId: template.id, studentId: actorId },
-    });
+    const assigned = await db.orm.public.DocumentSubmission.where((x) =>
+      and(x.requirementTemplateId.eq(template.id), x.studentId.eq(actorId))
+    )
+      .select("id")
+      .first();
 
     return assigned !== null;
   }
 
   if (actor.role === "adviser") {
-    const assignments = await db.adviserAssignment.findMany({
-      select: {
-        programId: true,
-        section: { select: { programId: true } },
-        sectionId: true,
-        termId: true,
-        yearLevel: true,
-      },
-      where: { adviserId: actorId, revokedAt: null, status: "active" },
-    });
+    const assignments = await db.orm.public.AdviserAssignment.where((x) =>
+      and(x.adviserId.eq(actorId), x.revokedAt.eq(null), x.status.eq("active"))
+    )
+      .select("programId", "sectionId", "termId", "yearLevel")
+      .include("section", (r) => r.select("programId"))
+      .all();
 
     return assignments.some((assignment) =>
       requirementAppliesToAssignment(requirement, assignment)
@@ -714,29 +713,33 @@ const requirementTemplateAllows = async (
 };
 
 const activeThreadUser = async (db: DatabaseClient, actorId: bigint) =>
-  (await db.user.findFirst({
-    select: { id: true },
-    where: {
-      archivedAt: null,
-      banned: false,
-      id: actorId,
-      status: "active",
-    },
-  })) !== null;
+  (await db.orm.public.User.where((x) =>
+    and(
+      x.archivedAt.eq(null),
+      x.banned.eq(false),
+      x.id.eq(actorId),
+      x.status.eq("active")
+    )
+  )
+    .select("id")
+    .first()) !== null;
 
 const studentOrPlacementAdviserAllows = async (
   db: DatabaseClient,
   actor: ActorLike,
   actorId: bigint,
   studentId: bigint,
-  placement: ThreadPlacement
+  placement: ThreadPlacement | null
 ) => {
   if (actor.role === "student") {
-    return studentId === actorId || placement.studentId === actorId;
+    return studentId === actorId || placement?.studentId === actorId;
   }
 
   if (actor.role === "adviser") {
-    return await adviserAssignedToPlacement(db, actorId, placement);
+    return (
+      placement !== null &&
+      (await adviserAssignedToPlacement(db, actorId, placement))
+    );
   }
 
   return false;
@@ -794,10 +797,11 @@ type ThreadSubjectAuthorizer = (
 
 const threadSubjectAuthorizers = {
   account_correction: async (db, actor, actorId, subjectId) => {
-    const request = await db.accountCorrectionRequest.findUnique({
-      select: { requesterId: true, targetUserId: true },
-      where: { id: subjectId },
-    });
+    const request = await db.orm.public.AccountCorrectionRequest.where({
+      id: subjectId,
+    })
+      .select("requesterId", "targetUserId")
+      .first();
 
     if (request === null) {
       return false;
@@ -815,31 +819,32 @@ const threadSubjectAuthorizers = {
   },
 
   announcement: async (db, actor, actorId, subjectId) => {
-    const announcement = await db.announcement.findUnique({
-      select: {
-        announcementReceipts: {
-          select: { id: true },
-          where: { userId: actorId },
-        },
-        archivedAt: true,
-        audienceResolved: true,
-        author: {
-          select: { archivedAt: true, banned: true, role: true, status: true },
-        },
-        authorId: true,
-        programId: true,
-        publishAt: true,
-        scopeType: true,
-        sectionId: true,
-        status: true,
-        termId: true,
-        yearLevel: true,
-      },
-      where: { id: subjectId },
-    });
+    const announcement = await db.orm.public.Announcement.where({
+      id: subjectId,
+    })
+      .select(
+        "archivedAt",
+        "audienceResolved",
+        "authorId",
+        "programId",
+        "publishAt",
+        "scopeType",
+        "sectionId",
+        "status",
+        "termId",
+        "yearLevel"
+      )
+      .include("author", (r) =>
+        r.select("archivedAt", "banned", "role", "status")
+      )
+      .include("announcementReceipts", (r) =>
+        r.where((x) => x.userId.eq(actorId)).select("id")
+      )
+      .first();
 
     if (
       announcement === null ||
+      announcement.author === null ||
       announcement.author.role !== "adviser" ||
       announcement.author.status !== "active" ||
       announcement.author.archivedAt !== null ||
@@ -859,18 +864,21 @@ const threadSubjectAuthorizers = {
       return false;
     }
 
-    const authorAssigned = await db.adviserAssignment.findFirst({
-      select: { id: true },
-      where: {
-        adviserId: announcement.authorId,
-        programId: announcement.programId,
-        revokedAt: null,
-        sectionId: null,
-        status: "active",
-        termId: announcement.termId,
-        yearLevel: null,
-      },
-    });
+    const { programId, termId } = announcement;
+
+    const authorAssigned = await db.orm.public.AdviserAssignment.where((x) =>
+      and(
+        x.adviserId.eq(announcement.authorId),
+        x.programId.eq(programId),
+        x.revokedAt.eq(null),
+        x.sectionId.eq(null),
+        x.status.eq("active"),
+        x.termId.eq(termId),
+        x.yearLevel.eq(null)
+      )
+    )
+      .select("id")
+      .first();
 
     if (authorAssigned === null) {
       return false;
@@ -891,15 +899,11 @@ const threadSubjectAuthorizers = {
       return false;
     }
 
-    const enrollments = await db.enrollment.findMany({
-      select: {
-        programId: true,
-        sectionId: true,
-        termId: true,
-        yearLevel: true,
-      },
-      where: { studentId: actorId },
-    });
+    const enrollments = await db.orm.public.Enrollment.where({
+      studentId: actorId,
+    })
+      .select("programId", "sectionId", "termId", "yearLevel")
+      .all();
 
     return enrollments.some((enrollment) =>
       announcementEnrollmentMatches(announcement, enrollment)
@@ -907,14 +911,12 @@ const threadSubjectAuthorizers = {
   },
 
   company_complaint: async (db, actor, actorId, subjectId) => {
-    const complaint = await db.companyComplaint.findUnique({
-      select: {
-        companyId: true,
-        complainantId: true,
-        placement: { select: threadPlacementSelect },
-      },
-      where: { id: subjectId },
-    });
+    const complaint = await db.orm.public.CompanyComplaint.where({
+      id: subjectId,
+    })
+      .select("companyId", "complainantId")
+      .include("placement", (r) => r.with(threadPlacementFragment(db)))
+      .first();
 
     if (complaint === null) {
       return false;
@@ -941,13 +943,12 @@ const threadSubjectAuthorizers = {
   },
 
   document_submission: async (db, actor, actorId, subjectId) => {
-    const submission = await db.documentSubmission.findUnique({
-      select: {
-        placement: { select: threadPlacementSelect },
-        studentId: true,
-      },
-      where: { id: subjectId },
-    });
+    const submission = await db.orm.public.DocumentSubmission.where({
+      id: subjectId,
+    })
+      .select("studentId")
+      .include("placement", (r) => r.with(threadPlacementFragment(db)))
+      .first();
 
     if (submission === null) {
       return false;
@@ -963,22 +964,15 @@ const threadSubjectAuthorizers = {
   },
 
   external_placement_request: async (db, actor, actorId, subjectId) => {
-    const request = await db.externalPlacementRequest.findUnique({
-      select: {
-        enrollment: {
-          select: {
-            programId: true,
-            sectionId: true,
-            termId: true,
-            yearLevel: true,
-          },
-        },
-        placement: { select: threadPlacementSelect },
-        reviewedByAdviserId: true,
-        studentId: true,
-      },
-      where: { id: subjectId },
-    });
+    const request = await db.orm.public.ExternalPlacementRequest.where({
+      id: subjectId,
+    })
+      .select("reviewedByAdviserId", "studentId")
+      .include("enrollment", (r) =>
+        r.select("programId", "sectionId", "termId", "yearLevel")
+      )
+      .include("placement", (r) => r.with(threadPlacementFragment(db)))
+      .first();
 
     if (request === null) {
       return false;
@@ -1011,15 +1005,14 @@ const threadSubjectAuthorizers = {
   },
 
   placement_request: async (db, actor, actorId, subjectId) => {
-    const request = await db.placementChangeRequest.findUnique({
-      select: {
-        placement: { select: threadPlacementSelect },
-        requestedById: true,
-      },
-      where: { id: subjectId },
-    });
+    const request = await db.orm.public.PlacementChangeRequest.where({
+      id: subjectId,
+    })
+      .select("requestedById")
+      .include("placement", (r) => r.with(threadPlacementFragment(db)))
+      .first();
 
-    if (request === null) {
+    if (request === null || request.placement === null) {
       return false;
     }
 
@@ -1038,13 +1031,10 @@ const threadSubjectAuthorizers = {
   },
 
   time_record: async (db, actor, actorId, subjectId) => {
-    const record = await db.timeRecord.findUnique({
-      select: {
-        placement: { select: threadPlacementSelect },
-        studentId: true,
-      },
-      where: { id: subjectId },
-    });
+    const record = await db.orm.public.TimeRecord.where({ id: subjectId })
+      .select("studentId")
+      .include("placement", (r) => r.with(threadPlacementFragment(db)))
+      .first();
 
     if (record === null) {
       return false;
@@ -1060,13 +1050,10 @@ const threadSubjectAuthorizers = {
   },
 
   weekly_report: async (db, actor, actorId, subjectId) => {
-    const report = await db.weeklyReport.findUnique({
-      select: {
-        placement: { select: threadPlacementSelect },
-        studentId: true,
-      },
-      where: { id: subjectId },
-    });
+    const report = await db.orm.public.WeeklyReport.where({ id: subjectId })
+      .select("studentId")
+      .include("placement", (r) => r.with(threadPlacementFragment(db)))
+      .first();
 
     if (report === null) {
       return false;
@@ -1099,19 +1086,24 @@ const studentAllows = async (
   }
 
   if (owner.ownerType === "placement") {
-    const placement = await db.placement.findFirst({
-      select: { id: true },
-      where: { slug: owner.ownerId, studentId: actorId },
-    });
+    const placement = await db.orm.public.Placement.where((x) =>
+      and(x.slug.eq(owner.ownerId), x.studentId.eq(actorId))
+    )
+      .select("id")
+      .first();
 
     return placement !== null;
   }
 
   if (owner.ownerType === "offer") {
-    const offer = await db.offer.findFirst({
-      select: { id: true },
-      where: { application: { studentId: actorId }, slug: owner.ownerId },
-    });
+    const offer = await db.orm.public.Offer.where((x) =>
+      and(
+        x.application.some((r) => r.studentId.eq(actorId)),
+        x.slug.eq(owner.ownerId)
+      )
+    )
+      .select("id")
+      .first();
 
     return offer !== null;
   }
@@ -1138,10 +1130,13 @@ const adviserAllows = async (
   owner: DerivedOwner
 ) => {
   if (owner.ownerType === "placement") {
-    const placement = await db.placement.findFirst({
-      select: threadPlacementSelect,
-      where: { slug: owner.ownerId },
-    });
+    const placement = await db.orm.public.Placement.where((x) =>
+      x.slug.eq(owner.ownerId)
+    )
+      .select("adviserId", "programId", "sectionId", "studentId")
+      .include("enrollment", (r) => r.select("termId"))
+      .include("section", (r) => r.select("termId"))
+      .first();
 
     return (
       placement !== null &&
@@ -1163,19 +1158,22 @@ const adviserAllows = async (
 
 const revokedApplicationStatuses = ["rejected", "withdrawn", "closed"] as const;
 
-const snapshotDocumentIds = (value: Prisma.JsonValue) => {
-  if (!Predicate.isObject(value)) {
+const isJsonRecord = (value: Schema.Json): value is Schema.JsonObject =>
+  Schema.is(Schema.JsonObject)(value);
+
+const snapshotDocumentIds = (value: Schema.Json) => {
+  if (!isJsonRecord(value)) {
     return [];
   }
 
   const { entries } = value;
 
-  if (!Array.isArray(entries)) {
+  if (!Schema.is(Schema.Array(Schema.Json))(entries)) {
     return [];
   }
 
   return entries.flatMap((entry) => {
-    if (!Predicate.isObject(entry)) {
+    if (!isJsonRecord(entry)) {
       return [];
     }
 
@@ -1186,26 +1184,25 @@ const snapshotDocumentIds = (value: Prisma.JsonValue) => {
 };
 
 const accessibleCompanyIdsFor = async (db: DatabaseClient, actorId: bigint) => {
-  const companies = await db.company.findMany({
-    select: { id: true, slug: true },
-    where: {
-      companyRepresentatives: {
-        some: {
-          isAuthorizedRepresentative: true,
-          status: "active",
-          userId: actorId,
-        },
-      },
-      OR: [
-        { employerUserId: actorId },
-        {
-          employerClaims: {
-            some: { claimantId: actorId, status: "approved" },
-          },
-        },
-      ],
-    },
-  });
+  const companies = await db.orm.public.Company.where((x) =>
+    and(
+      x.companyRepresentatives.some((r) =>
+        and(
+          r.isAuthorizedRepresentative.eq(true),
+          r.status.eq("active"),
+          r.userId.eq(actorId)
+        )
+      ),
+      or(
+        x.employerUserId.eq(actorId),
+        x.employerClaims.some((r) =>
+          and(r.claimantId.eq(actorId), r.status.eq("approved"))
+        )
+      )
+    )
+  )
+    .select("id", "slug")
+    .all();
 
   return companies;
 };
@@ -1236,34 +1233,33 @@ const employerAllows = async (
   const companyIds = companies.map((company) => company.id);
 
   if (owner.ownerType === "offer") {
-    const offer = await db.offer.findFirst({
-      select: { id: true },
-      where: {
-        application: {
-          posting: { companyId: { in: companyIds } },
-          status: { notIn: [...revokedApplicationStatuses] },
-        },
-        reissuedOffers: { none: {} },
-        slug: owner.ownerId,
-        status: { not: "withdrawn" },
-      },
-    });
+    const offer = await db.orm.public.Offer.where((x) =>
+      and(
+        x.application.some((r) =>
+          and(
+            r.posting.some((p) => p.companyId.in(companyIds)),
+            r.status.notIn([...revokedApplicationStatuses])
+          )
+        ),
+        x.reissuedOffers.none(),
+        x.slug.eq(owner.ownerId),
+        x.status.neq("withdrawn")
+      )
+    )
+      .select("id")
+      .first();
 
     return offer !== null;
   }
 
-  const applications = await db.application.findMany({
-    select: {
-      documentsSnapshot: true,
-      endorsementFileId: true,
-      resumeFileId: true,
-      slug: true,
-    },
-    where: {
-      posting: { companyId: { in: companyIds } },
-      status: { notIn: [...revokedApplicationStatuses] },
-    },
-  });
+  const applications = await db.orm.public.Application.where((x) =>
+    and(
+      x.posting.some((r) => r.companyId.in(companyIds)),
+      x.status.notIn([...revokedApplicationStatuses])
+    )
+  )
+    .select("documentsSnapshot", "endorsementFileId", "resumeFileId", "slug")
+    .all();
 
   return applications.some(
     (application) =>
@@ -1273,12 +1269,12 @@ const employerAllows = async (
   );
 };
 
-const conversationUserSelect = {
-  archivedAt: true,
-  banned: true,
-  id: true,
-  status: true,
-} as const;
+const conversationUserSelectFields = [
+  "archivedAt",
+  "banned",
+  "id",
+  "status",
+] as const;
 
 const activeConversationUser = (
   user: {
@@ -1298,45 +1294,50 @@ const applicationThreadAllows = async (
   actor: ActorLike,
   subjectId: bigint
 ) => {
-  const application = await db.application.findUnique({
-    select: {
-      posting: {
-        select: {
-          company: {
-            select: {
-              archivedAt: true,
-              companyRepresentatives: {
-                select: { user: { select: conversationUserSelect } },
-                where: {
-                  isAuthorizedRepresentative: true,
-                  status: "active",
-                  userId: { not: null },
-                },
-              },
-              employerClaims: {
-                select: { claimant: { select: conversationUserSelect } },
-                where: { status: "approved" },
-              },
-              employerUser: { select: conversationUserSelect },
-              employerUserId: true,
-              status: true,
-              vacantAt: true,
-            },
-          },
-          takedownStatus: true,
-        },
-      },
-      status: true,
-      studentId: true,
-    },
-    where: { id: subjectId },
-  });
+  const application = await db.orm.public.Application.where((x) =>
+    x.id.eq(subjectId)
+  )
+    .select("status", "studentId")
+    .include("posting", (posting) =>
+      posting.select("takedownStatus").include("company", (company) =>
+        company
+          .select("archivedAt", "employerUserId", "status", "vacantAt")
+          .include("companyRepresentatives", (representatives) =>
+            representatives
+              .where((x) =>
+                and(
+                  x.isAuthorizedRepresentative.eq(true),
+                  x.status.eq("active"),
+                  x.userId.neq(null)
+                )
+              )
+              .include("user", (representativeUser) =>
+                representativeUser.select(...conversationUserSelectFields)
+              )
+          )
+          .include("employerClaims", (claims) =>
+            claims
+              .where((x) => x.status.eq("approved"))
+              .include("claimant", (claimant) =>
+                claimant.select(...conversationUserSelectFields)
+              )
+          )
+          .include("employerUser", (employerUser) =>
+            employerUser.select(...conversationUserSelectFields)
+          )
+      )
+    )
+    .first();
 
   if (application === null) {
     return false;
   }
 
-  const { company } = application.posting;
+  const { company } = application.posting ?? {};
+
+  if (company === undefined || company === null) {
+    return false;
+  }
 
   const employerUser =
     company.employerUser !== null &&
@@ -1369,7 +1370,7 @@ const applicationThreadAllows = async (
     company: companyFacts,
     status: application.status,
     studentId: String(application.studentId),
-    takedownStatus: application.posting.takedownStatus,
+    takedownStatus: application.posting?.takedownStatus ?? null,
   };
 
   const access = applicationConversationAccessFor({
@@ -1411,14 +1412,11 @@ const threadMessageAllows = async (
     return false;
   }
 
-  const thread = await db.communicationThread.findFirst({
-    select: {
-      id: true,
-      subjectId: true,
-      subjectType: true,
-    },
-    where: { slug: threadSlug },
-  });
+  const thread = await db.orm.public.CommunicationThread.where({
+    slug: threadSlug,
+  })
+    .select("id", "subjectId", "subjectType")
+    .first();
 
   if (thread === null || !(await activeThreadUser(db, actorId))) {
     return false;
@@ -1528,14 +1526,14 @@ const toLibraryFile = (
       }) satisfies LibraryFileRow
   );
 
-const libraryFileSelect = {
-  createdAt: true,
-  mimeType: true,
-  originalFilename: true,
-  scanStatus: true,
-  sizeBytes: true,
-  slug: true,
-} as const;
+const libraryFileSelectFields = [
+  "createdAt",
+  "mimeType",
+  "originalFilename",
+  "scanStatus",
+  "sizeBytes",
+  "slug",
+] as const;
 
 const libraryDocumentTypes = (kind: LibraryFileKind) =>
   kind === "supporting" || kind === "previous_resume" ? "other" : "resume";
@@ -1550,12 +1548,17 @@ const emptyLibrary = () =>
 const auditEntitySlugs = async (
   db: DatabaseClient,
   userId: bigint,
-  action: NonNullable<Prisma.AuditLogWhereInput["action"]>
+  actions: readonly string[]
 ) => {
-  const rows = await db.auditLog.findMany({
-    select: { entitySlug: true },
-    where: { action, actorId: userId, entityType: "file" },
-  });
+  const rows = await db.orm.public.AuditLog.where((x) =>
+    and(
+      x.action.in([...actions]),
+      x.actorId.eq(userId),
+      x.entityType.eq("file")
+    )
+  )
+    .select("entitySlug")
+    .all();
 
   return Result.all(
     rows.map((row) => decodeRowResult(entitySlugRowSchema, row))
@@ -1572,21 +1575,17 @@ const libraryPreviousFiles = async (
     return Result.succeed([]);
   }
 
-  const where: Prisma.FileWhereInput = {
-    uploadedById: userId,
-    visibility: "private",
-    slug: { in: [...previousSlugs] },
-  };
-
-  if (photoSlugs.size > 0) {
-    where.slug = { in: [...previousSlugs], notIn: [...photoSlugs] };
-  }
-
-  const rows = await db.file.findMany({
-    orderBy: { createdAt: "desc" },
-    select: libraryFileSelect,
-    where,
-  });
+  const rows = await db.orm.public.File.where((x) =>
+    and(
+      x.uploadedById.eq(userId),
+      x.visibility.eq("private"),
+      x.slug.in([...previousSlugs]),
+      ...(photoSlugs.size > 0 ? [x.slug.notIn([...photoSlugs])] : [])
+    )
+  )
+    .select(...libraryFileSelectFields)
+    .orderBy([(x) => x.createdAt.desc()])
+    .all();
 
   return Result.all(
     rows.map((row) => decodeRowResult(libraryFileRowSchema, row))
@@ -1598,66 +1597,47 @@ const librarySupportingFiles = async (
   userId: bigint,
   excludedSlugs: readonly string[]
 ) => {
-  const where: Prisma.FileWhereInput = {
-    accountCorrectionRequests: { none: {} },
-    announcementFiles: { none: {} },
-    applications: { none: {} },
-    companies: { none: {} },
-    companyChangeRequests: { none: {} },
-    companyDocuments: { none: {} },
-    documentSubmissionVersions: { none: {} },
-    pefEvent: null,
-    narrativeDraft: null,
-    employerClaims: { none: {} },
-    externalPlacementRequests: { none: {} },
-    offerCompanyPdfs: { none: {} },
-    requirementTemplates: { none: {} },
-    studentProfiles: { none: {} },
-    threadMessageFiles: { none: {} },
-    timeRecords: { none: {} },
-    uploadedById: userId,
-    visibility: "private",
-    weeklyReports: { none: {} },
-  };
-
-  if (excludedSlugs.length > 0) {
-    where.slug = { notIn: [...excludedSlugs] };
-  }
-
-  const rows = await db.file.findMany({
-    orderBy: { createdAt: "desc" },
-    select: libraryFileSelect,
-    where,
-  });
+  const rows = await db.orm.public.File.where((x) =>
+    and(
+      unreferencedFile(x),
+      x.pefEvent.none(),
+      x.uploadedById.eq(userId),
+      x.visibility.eq("private"),
+      ...(excludedSlugs.length > 0 ? [x.slug.notIn([...excludedSlugs])] : [])
+    )
+  )
+    .select(...libraryFileSelectFields)
+    .orderBy([(x) => x.createdAt.desc()])
+    .all();
 
   return Result.all(
     rows.map((row) => decodeRowResult(libraryFileRowSchema, row))
   );
 };
 
-const expiredUnreferencedWhere = (now: Date) => {
-  const where = {
-    accountCorrectionRequests: { none: {} },
-    announcementFiles: { none: {} },
-    applications: { none: {} },
-    companies: { none: {} },
-    companyChangeRequests: { none: {} },
-    companyDocuments: { none: {} },
-    documentSubmissionVersions: { none: {} },
-    narrativeDraft: null,
-    employerClaims: { none: {} },
-    externalPlacementRequests: { none: {} },
-    offerCompanyPdfs: { none: {} },
-    requirementTemplates: { none: {} },
-    retentionExpiresAt: { lte: now },
-    studentProfiles: { none: {} },
-    threadMessageFiles: { none: {} },
-    timeRecords: { none: {} },
-    weeklyReports: { none: {} },
-  } satisfies Prisma.FileWhereInput;
+const unreferencedFile = (x: ModelAccessor<Contract, "File", "public">) =>
+  and(
+    x.accountCorrectionRequests.none(),
+    x.announcementFiles.none(),
+    x.applications.none(),
+    x.companies.none(),
+    x.companyChangeRequests.none(),
+    x.companyDocuments.none(),
+    x.documentSubmissionVersions.none(),
+    x.narrativeDraft.none(),
+    x.employerClaims.none(),
+    x.externalPlacementRequests.none(),
+    x.offerCompanyPdfs.none(),
+    x.requirementTemplates.none(),
+    x.studentProfiles.none(),
+    x.threadMessageFiles.none(),
+    x.timeRecords.none(),
+    x.weeklyReports.none()
+  );
 
-  return where;
-};
+const expiredUnreferencedWhere =
+  (now: Date) => (x: ModelAccessor<Contract, "File", "public">) =>
+    and(unreferencedFile(x), x.retentionExpiresAt.lte(now));
 
 interface ResumeState {
   profile: {
@@ -1724,14 +1704,11 @@ const libraryStudentFor = async (db: DatabaseClient, actorId: string) => {
     throw notFoundError("student_record");
   }
 
-  const user = await db.user.findFirst({
-    select: { id: true },
-    where: {
-      archivedAt: null,
-      id: userId,
-      role: "student",
-    },
-  });
+  const user = await db.orm.public.User.where((x) =>
+    and(x.archivedAt.eq(null), x.id.eq(userId), x.role.eq("student"))
+  )
+    .select("id")
+    .first();
 
   if (user === null) {
     throw notFoundError("student_record");
@@ -1756,13 +1733,12 @@ const libraryResumeState: (
     } satisfies ResumeState);
   }
 
-  const profileRow = await db.studentProfile.findUnique({
-    select: {
-      id: true,
-      resumeFile: { select: libraryFileSelect },
-    },
-    where: { userId },
-  });
+  const profileRow = await db.orm.public.StudentProfile.where((x) =>
+    x.userId.eq(userId)
+  )
+    .select("id")
+    .include("resumeFile", (r) => r.select(...libraryFileSelectFields))
+    .first();
 
   const profileResult =
     profileRow === null
@@ -1805,12 +1781,11 @@ const loadLibraryWorkspace = async (db: DatabaseClient, actorId: string) => {
     return Result.succeed(emptyLibrary());
   }
 
-  const profileRow = await db.studentProfile.findUnique({
-    select: {
-      resumeFile: { select: libraryFileSelect },
-    },
-    where: { userId },
-  });
+  const profileRow = await db.orm.public.StudentProfile.where((x) =>
+    x.userId.eq(userId)
+  )
+    .include("resumeFile", (r) => r.select(...libraryFileSelectFields))
+    .first();
 
   if (profileRow === null) {
     return Result.succeed(emptyLibrary());
@@ -1824,15 +1799,14 @@ const loadLibraryWorkspace = async (db: DatabaseClient, actorId: string) => {
 
   const profile = profileResult.success;
 
-  const photoLogsResult = await auditEntitySlugs(db, userId, {
-    in: ["profile.photo.update", "profile.photo.remove"],
-  });
+  const photoLogsResult = await auditEntitySlugs(db, userId, [
+    "profile.photo.update",
+    "profile.photo.remove",
+  ]);
 
-  const replacementsResult = await auditEntitySlugs(
-    db,
-    userId,
-    "document.library_replace"
-  );
+  const replacementsResult = await auditEntitySlugs(db, userId, [
+    "document.library_replace",
+  ]);
 
   const logs = Result.all({
     photoLogs: photoLogsResult,
@@ -1937,18 +1911,23 @@ const createLibraryFileInRepository = async (
 
   const createdResult = decodeRowResult(
     libraryCreatedFileRowSchema,
-    await db.file.create({
-      data: {
-        mimeType: input.mimeType,
-        originalFilename: input.fileName,
-        scanStatus: "pending",
-        sizeBytes: BigInt(input.sizeBytes),
-        slug: randomUUID(),
-        storageKey: input.storageKey,
-        uploadedById: decodedUser.id,
-        visibility: "private",
-      },
-      select: { ...libraryFileSelect, id: true },
+    await db.orm.public.File.select(
+      "createdAt",
+      "id",
+      "mimeType",
+      "originalFilename",
+      "scanStatus",
+      "sizeBytes",
+      "slug"
+    ).create({
+      mimeType: input.mimeType,
+      originalFilename: input.fileName,
+      scanStatus: "pending",
+      sizeBytes: BigInt(input.sizeBytes),
+      slug: randomUUID(),
+      storageKey: input.storageKey,
+      uploadedById: decodedUser.id,
+      visibility: "private",
     })
   );
 
@@ -1959,10 +1938,9 @@ const createLibraryFileInRepository = async (
   const created = createdResult.success;
 
   if (input.kind === "resume" && profile !== null) {
-    await db.studentProfile.update({
-      data: { resumeFileId: created.id },
-      where: { id: profile.id },
-    });
+    await db.orm.public.StudentProfile.where((x) =>
+      x.id.eq(profile.id)
+    ).updateFirst({ resumeFileId: created.id });
   }
 
   const auditEvents: AuditInput[] = [];
@@ -2014,9 +1992,8 @@ const createLibraryFileInRepository = async (
 const companyIdentityWhere = (value: string) => {
   const id = toBigIntId(value);
 
-  return (
-    id === null ? { slug: value } : { OR: [{ slug: value }, { id }] }
-  ) satisfies Prisma.CompanyWhereInput;
+  return (x: ModelAccessor<Contract, "Company", "public">) =>
+    id === null ? x.slug.eq(value) : or(x.slug.eq(value), x.id.eq(id));
 };
 
 const createDocumentsRepositoryFor = (db: DatabaseClient) =>
@@ -2035,28 +2012,27 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
           return Result.succeed(false);
         }
 
-        const company = await db.company.findFirst({
-          select: { id: true, slug: true },
-          where: {
-            ...companyIdentityWhere(input.companyId),
-            archivedAt: null,
-            companyRepresentatives: {
-              some: {
-                isAuthorizedRepresentative: true,
-                status: "active",
-                userId: actorId,
-              },
-            },
-            OR: [
-              { employerUserId: actorId },
-              {
-                employerClaims: {
-                  some: { claimantId: actorId, status: "approved" },
-                },
-              },
-            ],
-          },
-        });
+        const company = await db.orm.public.Company.where((x) =>
+          and(
+            companyIdentityWhere(input.companyId)(x),
+            x.archivedAt.eq(null),
+            x.companyRepresentatives.some((r) =>
+              and(
+                r.isAuthorizedRepresentative.eq(true),
+                r.status.eq("active"),
+                r.userId.eq(actorId)
+              )
+            ),
+            or(
+              x.employerUserId.eq(actorId),
+              x.employerClaims.some((r) =>
+                and(r.claimantId.eq(actorId), r.status.eq("approved"))
+              )
+            )
+          )
+        )
+          .select("id", "slug")
+          .first();
 
         return Result.succeed(
           company !== null &&
@@ -2069,35 +2045,36 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
       dbResultCall("record_file", async () => {
         const actorId = toBigIntId(input.actorId) ?? 0n;
 
-        const company = await db.company.findFirst({
-          select: { id: true },
-          where: {
-            ...companyIdentityWhere(input.companyId),
-            archivedAt: null,
-          },
-        });
+        const companyId = toBigIntId(input.companyId);
+
+        const company = await db.orm.public.Company.where((x) =>
+          and(
+            x.archivedAt.eq(null),
+            companyId === null
+              ? x.slug.eq(input.companyId)
+              : or(x.slug.eq(input.companyId), x.id.eq(companyId))
+          )
+        )
+          .select("id")
+          .first();
 
         if (company === null) {
           throw documentForbiddenError("upload_scope");
         }
 
-        const row = await db.file.create({
-          data: {
-            mimeType: input.mimeType,
-            originalFilename: input.fileName,
-            scanStatus: "clean",
-            sizeBytes: BigInt(input.sizeBytes),
-            slug: randomUUID(),
-            storageKey: input.storageKey,
-            uploadedById: actorId,
-            visibility: "public",
-          },
-          select: { id: true, slug: true },
+        const row = await db.orm.public.File.select("id", "slug").create({
+          mimeType: input.mimeType,
+          originalFilename: input.fileName,
+          scanStatus: "clean",
+          sizeBytes: BigInt(input.sizeBytes),
+          slug: randomUUID(),
+          storageKey: input.storageKey,
+          uploadedById: actorId,
+          visibility: "public",
         });
 
-        await db.company.update({
-          data: { logoFileId: row.id },
-          where: { id: company.id },
+        await db.orm.public.Company.where({ id: company.id }).updateFirst({
+          logoFileId: row.id,
         });
 
         return Result.succeed({ id: String(row.id), slug: row.slug });
@@ -2123,17 +2100,14 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
 
         const createdResult = decodeRowResult(
           createdFileRowSchema,
-          await db.file.create({
-            data: {
-              mimeType: input.detectedType ?? input.declaredType,
-              originalFilename: input.fileName,
-              scanStatus: input.scanStatus ?? "pending",
-              sizeBytes: BigInt(input.sizeBytes),
-              slug: randomUUID(),
-              storageKey: input.storageKey,
-              uploadedById,
-            },
-            select: { scanStatus: true, slug: true },
+          await db.orm.public.File.select("scanStatus", "slug").create({
+            mimeType: input.detectedType ?? input.declaredType,
+            originalFilename: input.fileName,
+            scanStatus: input.scanStatus ?? "pending",
+            sizeBytes: BigInt(input.sizeBytes),
+            slug: randomUUID(),
+            storageKey: input.storageKey,
+            uploadedById,
           })
         );
 
@@ -2162,10 +2136,9 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
 
     findFile: (id) =>
       dbResultCall("read_file", async () => {
-        const record = await db.file.findUnique({
-          select: fileSelect,
-          where: { slug: id },
-        });
+        const record = await db.orm.public.File.where((x) => x.slug.eq(id))
+          .select(...fileSelectFields)
+          .first();
 
         if (record === null) {
           return Result.succeed(null);
@@ -2188,10 +2161,11 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
 
     resolveAccess: (input) =>
       dbResultCall<AccessResult>("check_file", async () => {
-        const record = await db.file.findUnique({
-          select: fileSelect,
-          where: { slug: input.documentId },
-        });
+        const record = await db.orm.public.File.where((x) =>
+          x.slug.eq(input.documentId)
+        )
+          .select(...fileSelectFields)
+          .first();
 
         if (record === null) {
           return Result.succeed({
@@ -2206,10 +2180,11 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
 
     resolveAccessByStorageKey: (input) =>
       dbResultCall<AccessResult | null>("check_file", async () => {
-        const record = await db.file.findFirst({
-          select: fileSelect,
-          where: { storageKey: input.storageKey },
-        });
+        const record = await db.orm.public.File.where((x) =>
+          x.storageKey.eq(input.storageKey)
+        )
+          .select(...fileSelectFields)
+          .first();
 
         if (record === null) {
           return Result.succeed(null);
@@ -2220,26 +2195,28 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
 
     isPublicCompanyLogo: (storageKey) =>
       dbResultCall("check_file", async () => {
-        const logo = await db.company.findFirst({
-          select: { id: true },
-          where: {
-            logoFile: {
-              scanStatus: { not: "infected" },
-              storageKey,
-              visibility: "public",
-            },
-          },
-        });
+        const logo = await db.orm.public.Company.where((x) =>
+          x.logoFile.some((r) =>
+            and(
+              r.scanStatus.neq("infected"),
+              r.storageKey.eq(storageKey),
+              r.visibility.eq("public")
+            )
+          )
+        )
+          .select("id")
+          .first();
 
         return Result.succeed(logo !== null);
       }),
 
     isVerificationEvidence: (storageKey) =>
       dbResultCall("check_file", async () => {
-        const evidence = await db.companyDocument.findFirst({
-          select: { id: true },
-          where: { file: { storageKey } },
-        });
+        const evidence = await db.orm.public.CompanyDocument.where((x) =>
+          x.file.some((r) => r.storageKey.eq(storageKey))
+        )
+          .select("id")
+          .first();
 
         return Result.succeed(evidence !== null);
       }),
@@ -2261,34 +2238,38 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
         const id = toBigIntId(userId) ?? -1n;
 
         if (lock) {
-          await db.$queryRaw`SELECT id FROM users WHERE id = ${id} FOR UPDATE`;
+          await db.orm.public.User.where({ id })
+            .forUpdate()
+            .select("id")
+            .first();
         }
 
-        const row = await db.file.aggregate({
-          where: { uploadedById: id },
-          _sum: { sizeBytes: true },
-        });
+        const row = await db.orm.public.File.where((x) =>
+          x.uploadedById.eq(id)
+        ).aggregate((a) => ({ sum: a.sum("sizeBytes") }));
 
-        return Result.succeed(Number(row._sum.sizeBytes ?? 0n));
+        return Result.succeed(Number(row.sum ?? 0n));
       }),
     sumStoredBytes: dbResultCall("load_documents", async () => {
-      const row = await db.file.aggregate({
-        _sum: { sizeBytes: true },
-      });
+      const row = await db.orm.public.File.aggregate((a) => ({
+        sum: a.sum("sizeBytes"),
+      }));
 
-      return Result.map(decodeRowResult(storedBytesRowSchema, row), (decoded) =>
-        Number(decoded._sum.sizeBytes ?? 0n)
+      return Result.map(
+        decodeRowResult(storedBytesRowSchema, { _sum: { sizeBytes: row.sum } }),
+        (decoded) => Number(decoded._sum.sizeBytes ?? 0n)
       );
     }),
 
     listExpiredUnreferencedFiles: (input) =>
       dbResultCall("load_documents", async () => {
-        const rows = await db.file.findMany({
-          orderBy: [{ retentionExpiresAt: "asc" }, { id: "asc" }],
-          select: { slug: true, storageKey: true },
-          take: Math.max(0, Math.trunc(input.limit)),
-          where: expiredUnreferencedWhere(input.now),
-        });
+        const rows = await db.orm.public.File.where(
+          expiredUnreferencedWhere(input.now)
+        )
+          .select("slug", "storageKey")
+          .orderBy([(x) => x.retentionExpiresAt.asc(), (x) => x.id.asc()])
+          .limit(Math.max(0, Math.trunc(input.limit)))
+          .all();
 
         return Result.map(
           Result.all(
@@ -2306,14 +2287,11 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
 
     deleteExpiredUnreferencedFile: (input) =>
       dbResultCall("check_file", async () => {
-        const deleted = await db.file.deleteMany({
-          where: {
-            ...expiredUnreferencedWhere(input.now),
-            slug: input.id,
-          },
-        });
+        const deleted = await db.orm.public.File.where((x) =>
+          x.slug.eq(input.id)
+        ).deleteAndCount();
 
-        return Result.succeed(deleted.count === 1);
+        return Result.succeed(deleted === 1);
       }),
   }) satisfies DocumentsRepositoryContract;
 

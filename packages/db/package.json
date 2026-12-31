@@ -5,27 +5,35 @@
     ".": "./src/index.ts",
     "./config": "./src/config.ts",
     "./connection-string": "./src/connection-string.ts",
-    "./generated": "./prisma/generated/client.ts",
+    "./enums": "./src/enums.ts",
+    "./generated8": "./prisma/generated8/contract.d.ts",
     "./rate-limit": "./src/rate-limit.ts"
   },
   "scripts": {
     "typecheck": "bun check --no-script -p tsconfig.seed.json",
-    "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
+    "db:generate": "prisma contract emit",
+    "db:migrate": "bun scripts/apply-pre-baseline.ts && prisma db update && bun scripts/apply-hand-sql.ts",
     "db:migrate:prod": "bun ../../scripts/migrate-prod.ts",
-    "db:migrate:deploy": "prisma migrate deploy",
+    "db:migrate:deploy": "bun scripts/apply-pre-baseline.ts && prisma db migrate && bun scripts/apply-hand-sql.ts",
     "db:seed": "varlock run --filter DATABASE_URL,DATABASE_URL_UNPOOLED,NEON_BRANCH -- bun prisma/seed.ts --dev",
     "db:seed:prod": "bun ../../scripts/seed-prod.ts",
     "db:studio": "prisma studio",
     "check:invariants": "bun scripts/check-db-invariants.ts"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "^7.10.1",
-    "@prisma/client": "catalog:",
-    "effect": "catalog:"
+    "@prisma/orm-family-sql": "catalog:",
+    "@prisma/orm-framework": "catalog:",
+    "@prisma/orm-postgres": "catalog:",
+    "@prisma/orm-target-postgres": "catalog:",
+    "@prisma/orm-toolchain": "catalog:",
+    "@types/pg": "catalog:",
+    "dotenv": "catalog:",
+    "effect": "catalog:",
+    "pg": "catalog:",
+    "temporal-polyfill": "catalog:"
   },
   "devDependencies": {
-    "prisma": "^7.10.1",
+    "prisma": "^8.0.1",
     "varlock": "catalog:"
   }
 }

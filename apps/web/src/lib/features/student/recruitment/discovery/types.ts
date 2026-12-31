@@ -7,6 +7,7 @@ import type {
   SavedBookmarksResult,
   SavedSearchView,
 } from "@catalyst-v2/core/internships";
+import type { Schema } from "effect";
 
 import type { DiscoveredPostingView } from "#lib/features/student/recruitment/shared/application-copy.ts";
 
@@ -44,7 +45,7 @@ export interface PostingsFeedPayload {
   result: DiscoveryResult;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+const isRecord = (value: unknown): value is Record<string, Schema.Json> =>
   typeof value === "object" && value !== null;
 
 export const isPostingsFeedPayload = (

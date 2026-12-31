@@ -1,12 +1,16 @@
 import { PASSWORD_POLICY_MESSAGE } from "@catalyst-v2/auth/password-policy";
 import {
+  activateUser,
   acknowledgeTerms,
+  deleteUser,
+  hasUserWithEmail,
   termsAcknowledgement,
+  userSlugById,
 } from "@catalyst-v2/core/identity";
 import { registerEmployer } from "@catalyst-v2/core/organizations";
 import { fail, redirect } from "@sveltejs/kit";
 import type { Actions, ServerLoad } from "@sveltejs/kit";
-import { Data, Effect, Schema } from "effect";
+import { Schema } from "effect";
 
 import { signUpSchema } from "#lib/auth/forms.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
@@ -24,12 +28,6 @@ const CREATION_FAILED = "We could not create the account. Try again later.";
 const COMPANY_FAILED =
   "We could not create the company record. Try again later.";
 
-class OrphanUserRemovalFailure extends Data.TaggedError(
-  "OrphanUserRemovalFailure"
-)<{
-  readonly cause: unknown;
-}> {}
-
 const valueOf = (formData: FormData, name: string) => {
   const value = formData.get(name);
 
@@ -37,25 +35,16 @@ const valueOf = (formData: FormData, name: string) => {
 };
 
 const removeOrphanUser = async (userId: string) => {
-  await runServerEffect(
-    Effect.tryPromise({
-      catch: (cause) => new OrphanUserRemovalFailure({ cause }),
-      try: async () => await db.user.delete({ where: { id: BigInt(userId) } }),
-    })
-  );
+  await settle(async () => {
+    await deleteUser(db, userId);
+  });
 };
 
 const recordSignupTerms = async (input: {
   companyId: string;
   userId: string;
 }) => {
-  const user = await settle(
-    async () =>
-      await db.user.findUnique({
-        select: { slug: true },
-        where: { id: BigInt(input.userId) },
-      })
-  );
+  const user = await settle(async () => await userSlugById(db, input.userId));
 
   if (!user.ok || user.value === null) {
     return;
@@ -70,7 +59,7 @@ const recordSignupTerms = async (input: {
   await runServerEffect(
     acknowledgeTerms({
       actor: {
-        assignmentId: user.value.slug,
+        assignmentId: user.value,
         role: "company_representative",
         scopeId: input.companyId,
         scopeType: "company",
@@ -156,10 +145,7 @@ export const actions = {
     }
 
     const existingUser = await settle(
-      async () =>
-        await db.user.findFirst({
-          where: { email: { equals: values.email, mode: "insensitive" } },
-        })
+      async () => await hasUserWithEmail(db, values.email)
     );
 
     if (!existingUser.ok) {
@@ -171,7 +157,7 @@ export const actions = {
       });
     }
 
-    if (existingUser.value !== null) {
+    if (existingUser.value) {
       return fail(422, {
         error: undefined,
         errors: {
@@ -255,15 +241,9 @@ export const actions = {
 
     const userId = decoded.value.user.id;
 
-    const activated = await settle(
-      async () =>
-        await db.user.update({
-          data: { status: "active" },
-          where: { id: BigInt(userId) },
-        })
-    );
+    const activated = await settle(async () => await activateUser(db, userId));
 
-    if (!activated.ok) {
+    if (!activated.ok || !activated.value) {
       await removeOrphanUser(userId);
 
       return fail(503, {

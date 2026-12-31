@@ -1,3 +1,4 @@
+import { and } from "@catalyst-v2/db";
 import { identityDatabaseError } from "@core/modules/identity/application/identity-errors";
 import type { InvitationDeliveryRepositoryContract } from "@core/modules/identity/application/ports/invitation-delivery-repository";
 import { withActiveDatabase } from "@core/shared/transaction";
@@ -17,10 +18,9 @@ export const invitationDeliveryRepository: InvitationDeliveryRepositoryContract 
   {
     findSubject: (email) =>
       run(async (db) => {
-        const target = await db.user.findUnique({
-          where: { email },
-          select: { id: true },
-        });
+        const target = await db.orm.public.User.where({ email })
+          .select("id")
+          .first();
 
         return target === null ? null : { subjectId: target.id };
       }),
@@ -28,67 +28,67 @@ export const invitationDeliveryRepository: InvitationDeliveryRepositoryContract 
     findEligibleRecipient: (userId) =>
       run(
         async (db) =>
-          await db.user.findFirst({
-            where: {
-              id: userId,
-              archivedAt: null,
-              banned: false,
-              status: "pending_activation",
-              role: { in: ["student", "adviser", "auditor"] },
-              accounts: { none: {} },
-            },
-            select: {
-              email: true,
-              invitationTokenExpiresAt: true,
-              invitationTokenHash: true,
-            },
-          })
+          await db.orm.public.User.select(
+            "email",
+            "invitationTokenExpiresAt",
+            "invitationTokenHash"
+          )
+            .where((u) =>
+              and(
+                u.id.eq(userId),
+                u.archivedAt.eq(null),
+                u.banned.eq(false),
+                u.status.eq("pending_activation"),
+                u.role.in(["student", "adviser", "auditor"]),
+                u.accounts.none()
+              )
+            )
+            .first()
       ),
 
     storeToken: (input) =>
       run(async (db) => {
-        await db.user.update({
-          where: {
-            id: input.userId,
-            status: "pending_activation",
-            email: input.email,
-            banned: false,
-            archivedAt: null,
-          },
-          data: {
-            invitationTokenHash: input.hash,
-            invitationTokenExpiresAt: input.expiresAt,
-          },
+        await db.orm.public.User.where((u) =>
+          and(
+            u.id.eq(input.userId),
+            u.status.eq("pending_activation"),
+            u.email.eq(input.email),
+            u.banned.eq(false),
+            u.archivedAt.eq(null)
+          )
+        ).updateFirst({
+          invitationTokenHash: input.hash,
+          invitationTokenExpiresAt: input.expiresAt,
         });
       }),
 
     clearRefusedToken: (input) =>
       run(async (db) => {
-        const ownedJob = await db.job.findUnique({
-          where: {
-            id: input.jobId,
-            leaseExpiresAt: input.leaseExpiresAt,
-            status: "processing",
-          },
-          select: { id: true },
-        });
+        const ownedJob = await db.orm.public.Job.where((j) =>
+          and(
+            j.id.eq(input.jobId),
+            j.leaseExpiresAt.eq(input.leaseExpiresAt),
+            j.status.eq("processing")
+          )
+        )
+          .select("id")
+          .first();
 
         if (ownedJob === null) {
           return;
         }
 
-        await db.user.updateMany({
-          where: {
-            id: input.userId,
-            email: input.email,
-            status: "pending_activation",
-            invitationTokenHash: input.hash,
-            invitationTokenExpiresAt: input.expiresAt,
-          },
-          data: {
-            invitationTokenHash: null,
-            invitationTokenExpiresAt: null,
-          },
+        await db.orm.public.User.where((u) =>
+          and(
+            u.id.eq(input.userId),
+            u.email.eq(input.email),
+            u.status.eq("pending_activation"),
+            u.invitationTokenHash.eq(input.hash),
+            u.invitationTokenExpiresAt.eq(input.expiresAt)
+          )
+        ).updateAndCount({
+          invitationTokenHash: null,
+          invitationTokenExpiresAt: null,
         });
       }),
   };

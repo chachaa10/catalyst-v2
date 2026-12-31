@@ -18,6 +18,7 @@ import {
 import type { Database } from "@catalyst-v2/db";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
+import { all } from "../orm-client";
 import {
   closeTestDatabase,
   outcomeOf,
@@ -30,90 +31,76 @@ const now = new Date("2026-06-01T12:00:00.000Z");
 const seedStudentContext = async (db: Database) => {
   const { actor: admin, institutionId } = await seedAdmin(db);
 
-  const student = await db.user.create({
-    data: {
-      email: "sofia@test.local",
-      givenName: "Sofia",
-      institutionId: BigInt(institutionId),
-      name: "Sofia Student",
-      role: "student",
-      slug: "audit-student",
-      status: "active",
-      surname: "Student",
-    },
+  const student = await db.orm.public.User.create({
+    email: "sofia@test.local",
+    givenName: "Sofia",
+    institutionId: BigInt(institutionId),
+    name: "Sofia Student",
+    role: "student",
+    slug: "audit-student",
+    status: "active",
+    surname: "Student",
   });
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2026-1",
-      endDate: new Date("2026-12-18"),
-      institutionId: BigInt(institutionId),
-      name: "2026-2027 First Semester",
-      semester: "first",
-      slug: "audit-term",
-      startDate: new Date("2026-08-16"),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2026-1",
+    endDate: "2026-12-18",
+    institutionId: BigInt(institutionId),
+    name: "2026-2027 First Semester",
+    semester: "first",
+    slug: "audit-term",
+    startDate: "2026-08-16",
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId: BigInt(institutionId),
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: "audit-program",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId: BigInt(institutionId),
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: "audit-program",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "audit-section",
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "audit-section",
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  await db.enrollment.create({
-    data: {
-      programId: program.id,
-      sectionId: section.id,
-      slug: "audit-enrollment",
-      status: "enrolled",
-      studentId: student.id,
-      termId: term.id,
-      yearLevel: 3,
-    },
+  await db.orm.public.Enrollment.create({
+    programId: program.id,
+    sectionId: section.id,
+    slug: "audit-enrollment",
+    status: "enrolled",
+    studentId: student.id,
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  await db.announcement.create({
-    data: {
-      authorId: BigInt(admin.userId),
-      body: "Announcement body",
-      publishAt: new Date("2026-05-01T00:00:00.000Z"),
-      scopeType: "system_wide",
-      slug: "audit-announcement",
-      status: "published",
-      title: "Audit announcement",
-    },
+  await db.orm.public.Announcement.create({
+    authorId: BigInt(admin.userId),
+    body: "Announcement body",
+    publishAt: new Date("2026-05-01T00:00:00.000Z"),
+    scopeType: "system_wide",
+    slug: "audit-announcement",
+    status: "published",
+    title: "Audit announcement",
   });
 
-  await db.accountCorrectionRequest.create({
-    data: {
-      proposedChanges: { givenName: "Sofia" },
-      reason: "Name correction",
-      recordVersion: 1,
-      requesterId: student.id,
-      reviewerId: BigInt(admin.userId),
-      slug: "audit-correction",
-      targetUserId: student.id,
-    },
+  await db.orm.public.AccountCorrectionRequest.create({
+    proposedChanges: { givenName: "Sofia" },
+    reason: "Name correction",
+    recordVersion: 1,
+    requesterId: student.id,
+    reviewerId: BigInt(admin.userId),
+    slug: "audit-correction",
+    targetUserId: student.id,
   });
 
   const studentActor: Actor = {
@@ -128,32 +115,28 @@ const seedStudentContext = async (db: Database) => {
 };
 
 const seedFailedNotice = async (db: Database, recipientId: string) => {
-  const notification = await db.notification.create({
-    data: {
-      body: "Notice body text",
-      notificationType: "deadline",
-      recipientId: BigInt(recipientId),
-      slug: "audit-retry-source",
-      title: "Notice subject",
-    },
+  const notification = await db.orm.public.Notification.create({
+    body: "Notice body text",
+    notificationType: "deadline",
+    recipientId: BigInt(recipientId),
+    slug: "audit-retry-source",
+    title: "Notice subject",
   });
 
-  await db.job.create({
-    data: {
-      attempts: 5,
-      idempotencyKey: "notification:audit-retry-source",
-      jobType: "email_notification",
-      lastError: "permanent failure",
-      payload: {
-        recipientEmail: "admin@test.local",
-        template: "admin_data_request",
-        variables: {},
-      },
-      status: "failed",
-      subjectId: notification.id,
-      subjectSlug: notification.slug,
-      subjectType: "notification",
+  await db.orm.public.Job.create({
+    attempts: 5,
+    idempotencyKey: "notification:audit-retry-source",
+    jobType: "email_notification",
+    lastError: "permanent failure",
+    payload: {
+      recipientEmail: "admin@test.local",
+      template: "admin_data_request",
+      variables: {},
     },
+    status: "failed",
+    subjectId: notification.id,
+    subjectSlug: notification.slug,
+    subjectType: "notification",
   });
 
   return notification;
@@ -178,46 +161,52 @@ describe("notification audit writes replayed by use cases", () => {
           body: "Please check the new timetable.",
         });
 
-      await db.user.create({
-        data: {
-          role: "company_representative",
-          email: "outside@test.local",
-          slug: "external-rep",
-          name: "Outside",
-          givenName: "A",
-          surname: "B",
-          status: "active",
-          institutionId: BigInt(admin.scopeId ?? 0),
-          announcementEmail: true,
-        },
+      await db.orm.public.User.create({
+        role: "company_representative",
+        email: "outside@test.local",
+        slug: "external-rep",
+        name: "Outside",
+        givenName: "A",
+        surname: "B",
+        status: "active",
+        institutionId: BigInt(admin.scopeId ?? 0),
+        announcementEmail: true,
       });
       const denied = await run(outcomeOf(publish(studentActor, true)));
 
       await run(publish(admin, false));
 
-      const notifications = await db.notification.count({
-        where: { recipientId: studentId },
-      });
+      const notificationsRows = await db.orm.public.Notification.where({
+        recipientId: studentId,
+      }).aggregate((a) => ({ total: a.count() }));
 
-      const jobsBeforeEmail = await db.job.count();
+      const notifications = notificationsRows.total;
+
+      const jobsBeforeEmailRows = await db.orm.public.Job.aggregate((a) => ({
+        total: a.count(),
+      }));
+
+      const jobsBeforeEmail = jobsBeforeEmailRows.total;
 
       await run(publish(admin, true));
 
-      const jobsAfterEnabled = await db.job.count();
+      const jobsAfterEnabledRows = await db.orm.public.Job.aggregate((a) => ({
+        total: a.count(),
+      }));
+
+      const jobsAfterEnabled = jobsAfterEnabledRows.total;
 
       await run(setBroadcastEmail(studentActor, true));
 
-      const representative = await db.user.create({
-        data: {
-          email: "broadcast-rep@test.local",
-          givenName: "Rina",
-          institutionId: BigInt(admin.scopeId ?? 0),
-          name: "Rina Representative",
-          role: "company_representative",
-          slug: "broadcast-rep",
-          status: "active",
-          surname: "Representative",
-        },
+      const representative = await db.orm.public.User.create({
+        email: "broadcast-rep@test.local",
+        givenName: "Rina",
+        institutionId: BigInt(admin.scopeId ?? 0),
+        name: "Rina Representative",
+        role: "company_representative",
+        slug: "broadcast-rep",
+        status: "active",
+        surname: "Representative",
       });
 
       const representativeOutcome = await run(
@@ -237,11 +226,15 @@ describe("notification audit writes replayed by use cases", () => {
 
       await run(publish(admin, false));
 
+      const jobsFinalRows = await db.orm.public.Job.aggregate((a) => ({
+        total: a.count(),
+      }));
+
       expect({
         deniedOk: denied.code === "ok",
         jobsAfterEnabled,
         jobsBeforeEmail,
-        jobsFinal: await db.job.count(),
+        jobsFinal: jobsFinalRows.total,
         notifications,
         representativeCode: representativeOutcome.code,
       }).toStrictEqual({
@@ -259,17 +252,15 @@ describe("notification audit writes replayed by use cases", () => {
     await withTestDatabase(async ({ db, run }) => {
       const { admin } = await seedStudentContext(db);
 
-      const user = await db.user.create({
-        data: {
-          role: "adviser",
-          email: "mentor@test.local",
-          slug: "mentor",
-          name: "Mentor",
-          givenName: "A",
-          surname: "B",
-          status: "active",
-          institutionId: BigInt(admin.scopeId ?? 0),
-        },
+      const user = await db.orm.public.User.create({
+        role: "adviser",
+        email: "mentor@test.local",
+        slug: "mentor",
+        name: "Mentor",
+        givenName: "A",
+        surname: "B",
+        status: "active",
+        institutionId: BigInt(admin.scopeId ?? 0),
       });
 
       const actor: Actor = {
@@ -278,15 +269,13 @@ describe("notification audit writes replayed by use cases", () => {
         userId: String(user.id),
       };
 
-      const enrollment = await db.enrollment.findFirstOrThrow();
-      await db.adviserAssignment.create({
-        data: {
-          slug: "assigned",
-          adviserId: user.id,
-          assignedById: BigInt(admin.userId),
-          termId: enrollment.termId,
-          programId: enrollment.programId,
-        },
+      const enrollment = await db.orm.public.Enrollment.firstOrThrow();
+      await db.orm.public.AdviserAssignment.create({
+        slug: "assigned",
+        adviserId: user.id,
+        assignedById: BigInt(admin.userId),
+        termId: enrollment.termId,
+        programId: enrollment.programId,
       });
 
       const input = {
@@ -303,7 +292,11 @@ describe("notification audit writes replayed by use cases", () => {
 
       await run(publishBroadcast({ ...input, important: false }));
       expect(denied.code).not.toBe("ok");
-      await expect(db.job.count()).resolves.toBe(0);
+      await expect(
+        db.orm.public.Job.aggregate((a) => ({ total: a.count() })).then(
+          (r) => r.total
+        )
+      ).resolves.toBe(0);
       const post = await run(publishBroadcast(input));
       await run(
         publishBroadcast({
@@ -314,17 +307,27 @@ describe("notification audit writes replayed by use cases", () => {
       );
       const publishAt = new Date(Date.now() + 60_000);
       await run(publishBroadcast({ ...input, publishAt }));
-      await db.adviserAssignment.updateMany({
-        data: { revokedAt: new Date() },
+      await db.orm.public.AdviserAssignment.where(all()).updateAndCount({
+        revokedAt: new Date(),
       });
       await run(dispatchBroadcasts(publishAt));
-      await db.adviserAssignment.updateMany({ data: { revokedAt: null } });
+      await db.orm.public.AdviserAssignment.where(all()).updateAndCount({
+        revokedAt: null,
+      });
       const options = await run(broadcastOptions(actor));
       expect(options.posts).toContainEqual(
         expect.objectContaining({ edited: true, title: "Updated schedule" })
       );
-      await expect(db.job.count()).resolves.toBe(1);
-      await expect(db.notification.count()).resolves.toBe(2);
+      await expect(
+        db.orm.public.Job.aggregate((a) => ({ total: a.count() })).then(
+          (r) => r.total
+        )
+      ).resolves.toBe(1);
+      await expect(
+        db.orm.public.Notification.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total)
+      ).resolves.toBe(2);
     });
   });
 
@@ -340,9 +343,13 @@ describe("notification audit writes replayed by use cases", () => {
         audience: "school",
       };
 
-      await db.enrollment.updateMany({ data: { status: "inactive" } });
+      await db.orm.public.Enrollment.where(all()).updateAndCount({
+        status: "inactive",
+      });
       const earlier = await run(publishBroadcast(input));
-      await db.enrollment.updateMany({ data: { status: "enrolled" } });
+      await db.orm.public.Enrollment.where(all()).updateAndCount({
+        status: "enrolled",
+      });
 
       const denied = await run(
         outcomeOf(
@@ -369,51 +376,73 @@ describe("notification audit writes replayed by use cases", () => {
   });
 
   it("claims scheduled broadcasts once and resolves membership at dispatch", async () => {
-    await withTestDatabase(async ({ db, run }) => {
-      const { admin, studentActor } = await seedStudentContext(db);
-      const publishAt = new Date(Date.now() + 60_000);
-      await db.enrollment.updateMany({ data: { status: "inactive" } });
+    await withTestDatabase(
+      async ({ db, run }) => {
+        const { admin, studentActor } = await seedStudentContext(db);
+        const publishAt = new Date(Date.now() + 60_000);
+        await db.orm.public.Enrollment.where(all()).updateAndCount({
+          status: "inactive",
+        });
 
-      const scheduled = await run(
-        publishBroadcast({
-          actor: admin,
-          title: "Upcoming term",
-          body: "Term opens on Monday.",
-          audience: "school",
-          important: true,
-          publishAt,
-        })
-      );
+        const scheduled = await run(
+          publishBroadcast({
+            actor: admin,
+            title: "Upcoming term",
+            body: "Term opens on Monday.",
+            audience: "school",
+            important: true,
+            publishAt,
+          })
+        );
 
-      await db.enrollment.updateMany({ data: { status: "enrolled" } });
-      await run(dispatchBroadcasts(new Date(publishAt.getTime() - 1)));
+        await db.orm.public.Enrollment.where(all()).updateAndCount({
+          status: "enrolled",
+        });
+        await run(dispatchBroadcasts(new Date(publishAt.getTime() - 1)));
 
-      const hidden = await run(
-        outcomeOf(
-          readStudentAnnouncement({ actor: studentActor, slug: scheduled.slug })
-        )
-      );
+        const hidden = await run(
+          outcomeOf(
+            readStudentAnnouncement({
+              actor: studentActor,
+              slug: scheduled.slug,
+            })
+          )
+        );
 
-      expect(hidden.code).not.toBe("ok");
-      await expect(db.notification.count()).resolves.toBe(0);
-      await Promise.all([
-        run(dispatchBroadcasts(publishAt)),
-        run(dispatchBroadcasts(publishAt)),
-      ]);
-      await run(dispatchBroadcasts(publishAt));
-      await expect(db.notification.count()).resolves.toBe(1);
-      await expect(db.job.count()).resolves.toBe(1);
+        expect(hidden.code).not.toBe("ok");
+        await expect(
+          db.orm.public.Notification.aggregate((a) => ({
+            total: a.count(),
+          })).then((r) => r.total)
+        ).resolves.toBe(0);
+        await Promise.all([
+          run(dispatchBroadcasts(publishAt)),
+          run(dispatchBroadcasts(publishAt)),
+        ]);
+        await run(dispatchBroadcasts(publishAt));
+        await expect(
+          db.orm.public.Notification.aggregate((a) => ({
+            total: a.count(),
+          })).then((r) => r.total)
+        ).resolves.toBe(1);
+        await expect(
+          db.orm.public.Job.aggregate((a) => ({ total: a.count() })).then(
+            (r) => r.total
+          )
+        ).resolves.toBe(1);
 
-      const visible = await run(
-        readStudentAnnouncement({
-          actor: studentActor,
-          slug: scheduled.slug,
-          now: publishAt,
-        })
-      );
+        const visible = await run(
+          readStudentAnnouncement({
+            actor: studentActor,
+            slug: scheduled.slug,
+            now: publishAt,
+          })
+        );
 
-      expect(visible.title).toContain("Upcoming term");
-    });
+        expect(visible.title).toContain("Upcoming term");
+      },
+      { isolation: "truncate" }
+    );
   });
 
   it("retries a failed audience write without duplicate deliveries", async () => {
@@ -432,20 +461,31 @@ describe("notification audit writes replayed by use cases", () => {
         })
       );
 
-      const row = await db.announcement.findUniqueOrThrow({
-        where: { slug: scheduled.slug },
-      });
+      const row = await db.orm.public.Announcement.where({
+        slug: scheduled.slug,
+      }).firstOrThrow();
 
-      const conflict = await db.announcementReceipt.create({
-        data: { announcementId: row.id, userId: BigInt(studentActor.userId) },
+      const conflict = await db.orm.public.AnnouncementReceipt.create({
+        announcementId: row.id,
+        userId: BigInt(studentActor.userId),
       });
 
       const failed = await run(outcomeOf(dispatchBroadcasts(publishAt)));
       expect(failed.code).not.toBe("ok");
-      await expect(db.notification.count()).resolves.toBe(0);
-      await db.announcementReceipt.delete({ where: { id: conflict.id } });
+      await expect(
+        db.orm.public.Notification.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total)
+      ).resolves.toBe(0);
+      await db.orm.public.AnnouncementReceipt.where({
+        id: conflict.id,
+      }).deleteFirst();
       await expect(run(dispatchBroadcasts(publishAt))).resolves.toBe(1);
-      await expect(db.job.count()).resolves.toBe(1);
+      await expect(
+        db.orm.public.Job.aggregate((a) => ({ total: a.count() })).then(
+          (r) => r.total
+        )
+      ).resolves.toBe(1);
     });
   });
 
@@ -453,31 +493,32 @@ describe("notification audit writes replayed by use cases", () => {
     await withTestDatabase(async ({ db, run }) => {
       const { admin, studentActor } = await seedStudentContext(db);
 
-      const mentor = await db.user.create({
-        data: {
-          email: "mentor@example.test",
-          role: "adviser",
-          slug: "mentor",
-          givenName: "M",
-          surname: "Teacher",
-          name: "M Teacher",
-          institutionId: BigInt(admin.scopeId ?? 0),
-          status: "active",
-        },
+      const mentor = await db.orm.public.User.create({
+        email: "mentor@example.test",
+        role: "adviser",
+        slug: "mentor",
+        givenName: "M",
+        surname: "Teacher",
+        name: "M Teacher",
+        institutionId: BigInt(admin.scopeId ?? 0),
+        status: "active",
       });
 
-      const { termId, programId } = await db.enrollment.findFirstOrThrow();
-      await db.adviserAssignment.create({
-        data: {
-          slug: "mentor-assignment",
-          adviserId: mentor.id,
-          assignedById: BigInt(admin.userId),
-          termId,
-          programId,
-        },
+      const { termId, programId } =
+        await db.orm.public.Enrollment.firstOrThrow();
+
+      await db.orm.public.AdviserAssignment.create({
+        slug: "mentor-assignment",
+        adviserId: mentor.id,
+        assignedById: BigInt(admin.userId),
+        termId,
+        programId,
       });
-      await db.announcement.updateMany({
-        data: { authorId: mentor.id, scopeType: "program", termId, programId },
+      await db.orm.public.Announcement.where(all()).updateAndCount({
+        authorId: mentor.id,
+        scopeType: "program",
+        termId,
+        programId,
       });
 
       const started = await run(
@@ -536,12 +577,11 @@ describe("notification audit writes replayed by use cases", () => {
 
       expect(reply.duplicate).toBeFalsy();
 
-      const rows = await db.auditLog.findMany({
-        orderBy: { id: "asc" },
-        where: {
-          action: { in: ["inbox.thread.start", "inbox.message.send"] },
-        },
-      });
+      const rows = await db.orm.public.AuditLog.where((x) =>
+        x.action.in(["inbox.thread.start", "inbox.message.send"])
+      )
+        .orderBy((x) => x.id.asc())
+        .all();
 
       expect(
         rows.map((row) => ({
@@ -668,9 +708,9 @@ describe("notification audit writes replayed by use cases", () => {
 
       expect(retried.status).toBe("queued");
 
-      const rows = await db.auditLog.findMany({
-        where: { action: "notice.resend" },
-      });
+      const rows = await db.orm.public.AuditLog.where({
+        action: "notice.resend",
+      }).all();
 
       expect(rows).toHaveLength(1);
 

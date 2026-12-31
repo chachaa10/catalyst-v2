@@ -138,15 +138,15 @@ describe(humanizeError, () => {
     ).toBe("The term runs in Mid Year.");
   });
 
-  it("hides a Prisma shaped error and logs the original", () => {
+  it("hides a database driver error and logs the original", () => {
     const logged = vi.spyOn(console, "error");
 
     try {
       const cause = {
-        code: "P2002",
+        sqlState: "23505",
         message:
-          'Unique constraint failed on the fields: (`code`) at ["semester"]',
-        name: "PrismaClientKnownRequestError",
+          'duplicate key value violates unique constraint "term_code_key" at ["semester"]',
+        name: "DatabaseError",
       };
 
       expect(humanizeError(cause)).toBe(
@@ -171,7 +171,7 @@ describe(humanizeError, () => {
       expect(
         humanizeError({
           code: "DATABASE",
-          message: "Could not read the term. PrismaClient SELECT failed",
+          message: "Could not read the term. SELECT * FROM terms failed",
         })
       ).toBe("We could not complete that request. Try again.");
       expect(logged).toHaveBeenCalledWith(

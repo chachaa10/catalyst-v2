@@ -12,5 +12,5 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await truncateTestDatabase(db);
-  await db.$disconnect();
+  await db.close();
 });

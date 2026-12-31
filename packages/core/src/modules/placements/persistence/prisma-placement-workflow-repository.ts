@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
+import type {
+  Database,
+  DatabaseClient,
+  Condition,
+  CreateInput,
+  ModelAccessor,
+} from "@catalyst-v2/db";
+import { and, or } from "@catalyst-v2/db";
+import type { Contract } from "@catalyst-v2/db/generated8";
 import { studentNoticeTemplates } from "@core/modules/notifications/notifications.public";
 import {
   placementConflictError,
@@ -40,8 +47,7 @@ import { toBigIntId } from "@core/shared/keys";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
-import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect, Result } from "effect";
+import { Effect, Result, Schema } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
 import {
@@ -126,6 +132,44 @@ const optionalDate = (value: string | null) => {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
 
+interface PlacementDateRow {
+  readonly officialCompletionDate: string | Date | null;
+  readonly officialStartDate: string | Date | null;
+}
+
+const parseDate = (value: string | Date | null | undefined) => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  if (value instanceof Date) {
+    return value;
+  }
+
+  return Schema.is(Schema.String)(value)
+    ? new Date(`${value}T00:00:00.000Z`)
+    : null;
+};
+
+const dateKeyOf = (value: string | Date) =>
+  value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);
+
+const normalizePlacementDates = <T extends PlacementDateRow>(row: T) => ({
+  ...row,
+  officialCompletionDate: parseDate(row.officialCompletionDate),
+  officialStartDate: parseDate(row.officialStartDate),
+});
+
+const normalizeSubmissionDates = <
+  T extends { placement: PlacementDateRow | null },
+>(
+  row: T
+) => ({
+  ...row,
+  placement:
+    row.placement === null ? null : normalizePlacementDates(row.placement),
+});
+
 const placementStatusToDomain: (status: string) => PlacementStatusView = (
   status
 ) => {
@@ -148,23 +192,25 @@ const ongoingStatuses = [
   "pending_completion_review",
 ] as const;
 
-const fileSelect = {
-  checksumSha256: true,
-  id: true,
-  originalFilename: true,
-  scanStatus: true,
-  sizeBytes: true,
-  slug: true,
-  uploadedById: true,
-} as const;
+const fileSelect = [
+  "checksumSha256",
+  "id",
+  "originalFilename",
+  "scanStatus",
+  "sizeBytes",
+  "slug",
+  "uploadedById",
+] as const;
 
-type FileRecord = Prisma.FileGetPayload<{ select: typeof fileSelect }>;
+const fileQuery = (client: TransactionClient) =>
+  client.orm.public.File.select(...fileSelect);
+
+type FileRecord = Schema.Schema.Type<typeof workflowFileRowSchema>;
 
 const resolveFile = async (client: TransactionClient, slug: string) => {
-  const file = await client.file.findUnique({
-    select: fileSelect,
-    where: { slug },
-  });
+  const file = await fileQuery(client)
+    .where((x) => x.slug.eq(slug))
+    .first();
 
   if (file === null) {
     throw validationError("evidence_file_invalid");
@@ -199,64 +245,64 @@ const requireOwnedCleanFile: (
   return Result.succeed(file);
 };
 
-const placementCoreSelect = {
-  adviser: { select: { id: true, name: true } },
-  adviserId: true,
-  application: { select: { slug: true } },
-  applicationId: true,
-  carryOverMinutes: true,
-  company: { select: { registeredName: true, slug: true } },
-  companyId: true,
-  confirmedAt: true,
-  enrollment: {
-    select: {
-      id: true,
-      programId: true,
-      sectionId: true,
-      termId: true,
-    },
-  },
-  enrollmentId: true,
-  externalRequestId: true,
-  id: true,
-  officialCompletionDate: true,
-  officialStartDate: true,
-  program: {
-    select: {
-      abbreviation: true,
-      id: true,
-      institutionId: true,
-      requiredHoursDefault: true,
-    },
-  },
-  programId: true,
-  requiredHoursSnapshot: true,
-  section: { select: { generatedName: true, id: true, termId: true } },
-  sectionId: true,
-  slug: true,
-  source: true,
-  status: true,
-  student: { select: { email: true, id: true, name: true } },
-  studentId: true,
-  supervisorName: true,
-} as const;
-
-type PlacementRecord = Prisma.PlacementGetPayload<{
-  select: typeof placementCoreSelect;
-}>;
+const placementCoreQuery = (client: TransactionClient) =>
+  client.orm.public.Placement.select(
+    "adviserId",
+    "applicationId",
+    "carryOverMinutes",
+    "companyId",
+    "confirmedAt",
+    "enrollmentId",
+    "externalRequestId",
+    "id",
+    "officialCompletionDate",
+    "officialStartDate",
+    "programId",
+    "requiredHoursSnapshot",
+    "sectionId",
+    "slug",
+    "source",
+    "status",
+    "studentId",
+    "supervisorName"
+  )
+    .include("adviser", (adviser) => adviser.select("id", "name"))
+    .include("application", (application) => application.select("slug"))
+    .include("company", (company) => company.select("registeredName", "slug"))
+    .include("enrollment", (enrollment) =>
+      enrollment.select("id", "programId", "sectionId", "termId")
+    )
+    .include("program", (program) =>
+      program.select(
+        "abbreviation",
+        "id",
+        "institutionId",
+        "requiredHoursDefault"
+      )
+    )
+    .include("section", (section) =>
+      section.select("generatedName", "id", "termId")
+    )
+    .include("student", (student) => student.select("email", "id", "name"));
 
 const readPlacementBySlug = async (client: TransactionClient, slug: string) => {
-  const placement = await client.placement.findUnique({
-    select: placementCoreSelect,
-    where: { slug },
-  });
+  const placement = await placementCoreQuery(client)
+    .where((x) => x.slug.eq(slug))
+    .first();
 
   if (placement === null) {
     throw notFoundError("placement");
   }
 
-  return decodeRowResult(placementCoreRecordSchema, placement);
+  return decodeRowResult(
+    placementCoreRecordSchema,
+    normalizePlacementDates(placement)
+  );
 };
+
+type PlacementRecord = Result.Result.Success<
+  Awaited<ReturnType<typeof readPlacementBySlug>>
+>;
 
 const approvedMinutesFor: (
   client: TransactionClient,
@@ -265,10 +311,9 @@ const approvedMinutesFor: (
   client: TransactionClient,
   placement: PlacementRecord
 ) => {
-  const timeRows = await client.timeRecord.findMany({
-    select: { renderedMinutes: true },
-    where: { placementId: placement.id, status: "approved" },
-  });
+  const timeRows = await client.orm.public.TimeRecord.select("renderedMinutes")
+    .where({ placementId: placement.id, status: "approved" })
+    .all();
 
   const rowsResult = Result.all(
     timeRows.map((row) => decodeRowResult(placementMinutesRowSchema, row))
@@ -292,22 +337,21 @@ const targetMinutesOf = (placement: PlacementRecord) =>
     ? placement.requiredHoursSnapshot * 60
     : null;
 
+const enrollmentQuery = (client: TransactionClient) =>
+  client.orm.public.Enrollment.select("id", "programId", "sectionId", "termId")
+    .include("program", (program) =>
+      program.select("institutionId", "requiredHoursDefault")
+    )
+    .include("student", (student) => student.select("email"));
+
 const latestEnrollmentFor = async (
   client: TransactionClient,
   studentId: bigint
 ) => {
-  const enrollment = await client.enrollment.findFirst({
-    orderBy: { enrolledAt: "desc" },
-    select: {
-      id: true,
-      program: { select: { institutionId: true, requiredHoursDefault: true } },
-      programId: true,
-      sectionId: true,
-      student: { select: { email: true } },
-      termId: true,
-    },
-    where: { status: "enrolled", studentId },
-  });
+  const enrollment = await enrollmentQuery(client)
+    .where({ status: "enrolled", studentId })
+    .orderBy((x) => x.enrolledAt.desc())
+    .first();
 
   if (enrollment === null) {
     throw conflictError("student_no_active_enrollment");
@@ -320,23 +364,26 @@ type DecodedEnrollment = Result.Result.Success<
   Awaited<ReturnType<typeof latestEnrollmentFor>>
 >;
 
+type AdviserAssignmentPredicate = (
+  x: ModelAccessor<Contract, "AdviserAssignment", "public">
+) => Condition<Contract>;
+
 const adviserScopeWhere = (input: {
   programId: bigint | null;
   sectionId: bigint | null;
   termId: bigint | null;
 }) => {
-  const ors: Prisma.AdviserAssignmentWhereInput[] = [];
+  const { programId, sectionId, termId } = input;
+  const ors: AdviserAssignmentPredicate[] = [];
 
-  if (input.programId !== null && input.termId !== null) {
-    ors.push({
-      programId: input.programId,
-      sectionId: null,
-      termId: input.termId,
-    });
+  if (programId !== null && termId !== null) {
+    ors.push((x) =>
+      and(x.programId.eq(programId), x.sectionId.eq(null), x.termId.eq(termId))
+    );
   }
 
-  if (input.sectionId !== null) {
-    ors.push({ sectionId: input.sectionId });
+  if (sectionId !== null) {
+    ors.push((x) => x.sectionId.eq(sectionId));
   }
 
   return ors;
@@ -356,11 +403,14 @@ const adviserIdForScope = async (
     return Result.succeed<bigint | null>(null);
   }
 
-  const assignment = await client.adviserAssignment.findFirst({
-    orderBy: { createdAt: "desc" },
-    select: { adviserId: true },
-    where: { OR: ors, status: "active" },
-  });
+  const assignment = await client.orm.public.AdviserAssignment.select(
+    "adviserId"
+  )
+    .where((x) =>
+      and(x.status.eq("active"), or(...ors.map((predicate) => predicate(x))))
+    )
+    .orderBy((x) => x.createdAt.desc())
+    .first();
 
   return assignment === null
     ? Result.succeed<bigint | null>(null)
@@ -385,10 +435,15 @@ const adviserHasScopeAssignment = async (
     return false;
   }
 
-  const assignment = await client.adviserAssignment.findFirst({
-    select: { id: true },
-    where: { adviserId: input.adviserId, OR: ors, status: "active" },
-  });
+  const assignment = await client.orm.public.AdviserAssignment.select("id")
+    .where((x) =>
+      and(
+        x.adviserId.eq(input.adviserId),
+        x.status.eq("active"),
+        or(...ors.map((predicate) => predicate(x)))
+      )
+    )
+    .first();
 
   return assignment !== null;
 };
@@ -467,36 +522,32 @@ const ensureRequirement = async (
     termId: bigint | null;
   }
 ) => {
-  const existing = await client.requirement.findUnique({
-    select: { id: true },
-    where: { slug: input.slug },
-  });
+  const existing = await client.orm.public.Requirement.select("id")
+    .where((x) => x.slug.eq(input.slug))
+    .first();
 
   if (existing !== null) {
     return decodeRowResult(idRowSchema, existing);
   }
 
-  const scope: Prisma.RequirementCreateInput = {
-    createdBy: { connect: { id: input.createdById } },
+  const scope: CreateInput<Contract, "Requirement"> = {
+    createdById: input.createdById,
     name: input.name,
+    scopeProgramId: input.placement.programId,
     slug: input.slug,
     stage: input.stage,
   };
 
   if (input.termId !== null) {
-    scope.scopeTerm = { connect: { id: input.termId } };
+    scope.scopeTermId = input.termId;
   }
-
-  scope.scopeProgram = { connect: { id: input.placement.programId } };
 
   if (input.placement.sectionId !== null) {
-    scope.scopeSection = { connect: { id: input.placement.sectionId } };
+    scope.scopeSectionId = input.placement.sectionId;
   }
 
-  const created = await client.requirement.create({
-    data: scope,
-    select: { id: true },
-  });
+  const created =
+    await client.orm.public.Requirement.select("id").create(scope);
 
   return decodeRowResult(idRowSchema, created);
 };
@@ -513,16 +564,16 @@ const appendVersions = async (
     uploadedById: bigint;
   }
 ) => {
-  const latest = await client.documentSubmissionVersion.findFirst({
-    orderBy: { versionNo: "desc" },
-    select: { versionNo: true },
-    where: { submissionId: input.submissionId },
-  });
+  const latest = await client.orm.public.DocumentSubmissionVersion.select(
+    "versionNo"
+  )
+    .where((x) => x.submissionId.eq(input.submissionId))
+    .orderBy((x) => x.versionNo.desc())
+    .first();
 
-  await client.documentSubmissionVersion.updateMany({
-    data: { isCurrent: false },
-    where: { submissionId: input.submissionId },
-  });
+  await client.orm.public.DocumentSubmissionVersion.where((x) =>
+    x.submissionId.eq(input.submissionId)
+  ).updateAndCount({ isCurrent: false });
 
   const baseVersionResult =
     latest === null
@@ -541,15 +592,13 @@ const appendVersions = async (
   await Promise.all(
     input.files.map(
       async (file, index) =>
-        await client.documentSubmissionVersion.create({
-          data: {
-            fileId: file.fileId,
-            slug: randomUUID(),
-            submissionId: input.submissionId,
-            submissionNotes: notesFor({ ...input.notes, kind: file.kind }),
-            uploadedById: input.uploadedById,
-            versionNo: baseVersion + index + 1,
-          },
+        await client.orm.public.DocumentSubmissionVersion.create({
+          fileId: file.fileId,
+          slug: randomUUID(),
+          submissionId: input.submissionId,
+          submissionNotes: notesFor({ ...input.notes, kind: file.kind }),
+          uploadedById: input.uploadedById,
+          versionNo: baseVersion + index + 1,
         })
     )
   );
@@ -557,41 +606,53 @@ const appendVersions = async (
   return Result.succeed(undefined);
 };
 
-const submissionSelect = {
-  createdAt: true,
-  documentSubmissionVersions: {
-    orderBy: { versionNo: "asc" },
-    select: {
-      createdAt: true,
-      file: {
-        select: {
-          originalFilename: true,
-          sizeBytes: true,
-          slug: true,
-        },
-      },
-      fileId: true,
-      id: true,
-      submissionNotes: true,
-      versionNo: true,
-    },
-  },
-  id: true,
-  placement: { select: placementCoreSelect },
-  requirement: { select: { slug: true } },
-  reviewFeedback: true,
-  reviewedAt: true,
-  reviewedById: true,
-  slug: true,
-  status: true,
-  studentId: true,
-  submittedAt: true,
-  updatedAt: true,
-} as const;
+const submissionQuery = (client: TransactionClient) =>
+  client.orm.public.DocumentSubmission.select(
+    "createdAt",
+    "id",
+    "reviewFeedback",
+    "reviewedAt",
+    "reviewedById",
+    "slug",
+    "status",
+    "studentId",
+    "submittedAt",
+    "updatedAt"
+  )
+    .include("documentSubmissionVersions", (version) =>
+      version
+        .select("createdAt", "fileId", "id", "submissionNotes", "versionNo")
+        .orderBy((v) => v.versionNo.asc())
+        .include("file", (file) =>
+          file.select("originalFilename", "sizeBytes", "slug")
+        )
+    )
+    .include("placement", (placement) =>
+      placement
+        .include("adviser", (adviser) => adviser.select("id", "name"))
+        .include("application", (application) => application.select("slug"))
+        .include("company", (company) =>
+          company.select("registeredName", "slug")
+        )
+        .include("enrollment", (enrollment) =>
+          enrollment.select("id", "programId", "sectionId", "termId")
+        )
+        .include("program", (program) =>
+          program.select(
+            "abbreviation",
+            "id",
+            "institutionId",
+            "requiredHoursDefault"
+          )
+        )
+        .include("section", (section) =>
+          section.select("generatedName", "id", "termId")
+        )
+        .include("student", (student) => student.select("email", "id", "name"))
+    )
+    .include("requirement", (requirement) => requirement.select("slug"));
 
-type SubmissionRecord = Prisma.DocumentSubmissionGetPayload<{
-  select: typeof submissionSelect;
-}>;
+type SubmissionRecord = Schema.Schema.Type<typeof submissionRecordSchema>;
 
 type VersionRecord = SubmissionRecord["documentSubmissionVersions"][number];
 
@@ -689,60 +750,76 @@ const clearanceSubmittedAtOf = (
   latest?.group[0]?.createdAt.toISOString() ??
   null;
 
-const toClearanceRow = (recordInput: SubmissionRecord) =>
-  Result.map(decodeRowResult(submissionRecordSchema, recordInput), (record) => {
-    const groups = revisionGroupsOf(record.documentSubmissionVersions);
-    const latest = groups.at(-1);
+interface SubmissionDateInput {
+  readonly placement: PlacementDateRow | null;
+}
 
-    const latestDecision: "in_review" | "returned" | "cleared" | null =
-      clearanceDecisionForStatus(record.status);
+const toClearanceRow = (recordInput: SubmissionDateInput) =>
+  Result.map(
+    decodeRowResult(
+      submissionRecordSchema,
+      normalizeSubmissionDates(recordInput)
+    ),
+    (record) => {
+      const groups = revisionGroupsOf(record.documentSubmissionVersions);
+      const latest = groups.at(-1);
 
-    const status: "pending" | "cleared" | "cancelled" =
-      record.status === "approved" ? "cleared" : "pending";
+      const latestDecision: "in_review" | "returned" | "cleared" | null =
+        clearanceDecisionForStatus(record.status);
 
-    const revisions = clearanceRevisionRows(
-      record,
-      latest?.revision,
-      latestDecision
-    );
+      const status: "pending" | "cleared" | "cancelled" =
+        record.status === "approved" ? "cleared" : "pending";
 
-    return {
-      adviserName: record.placement.adviser?.name ?? null,
-      applicationId: record.placement.application?.slug ?? null,
-      companyId: record.placement.company.slug,
-      companyName: record.placement.company.registeredName,
-      evidence: latest === undefined ? [] : evidenceOf(latest.group),
-      id: record.slug,
-      latestDecision,
-      latestRevision: latest?.revision ?? null,
-      placementId: record.placement.slug,
-      programCode: record.placement.program.abbreviation,
-      returnReason:
-        latestDecision === "returned" ? record.reviewFeedback : null,
-      revisions,
-      status,
-      studentName: record.placement.student.name,
-      submittedAt: clearanceSubmittedAtOf(record, latest),
-    } satisfies ClearanceRow;
-  });
+      const revisions = clearanceRevisionRows(
+        record,
+        latest?.revision,
+        latestDecision
+      );
 
-const outsideOf = (recordInput: SubmissionRecord) =>
-  Result.map(decodeRowResult(submissionRecordSchema, recordInput), (record) => {
-    const groups = revisionGroupsOf(record.documentSubmissionVersions);
-    const latest = groups.at(-1);
-    const [first] = latest?.group ?? [];
-
-    if (first === undefined) {
-      return { outsideCompanyAddress: null, outsideCompanyName: null };
+      return {
+        adviserName: record.placement.adviser?.name ?? null,
+        applicationId: record.placement.application?.slug ?? null,
+        companyId: record.placement.company.slug,
+        companyName: record.placement.company.registeredName,
+        evidence: latest === undefined ? [] : evidenceOf(latest.group),
+        id: record.slug,
+        latestDecision,
+        latestRevision: latest?.revision ?? null,
+        placementId: record.placement.slug,
+        programCode: record.placement.program.abbreviation,
+        returnReason:
+          latestDecision === "returned" ? record.reviewFeedback : null,
+        revisions,
+        status,
+        studentName: record.placement.student.name,
+        submittedAt: clearanceSubmittedAtOf(record, latest),
+      } satisfies ClearanceRow;
     }
+  );
 
-    const params = paramsOf(first.submissionNotes);
+const outsideOf = (recordInput: SubmissionDateInput) =>
+  Result.map(
+    decodeRowResult(
+      submissionRecordSchema,
+      normalizeSubmissionDates(recordInput)
+    ),
+    (record) => {
+      const groups = revisionGroupsOf(record.documentSubmissionVersions);
+      const latest = groups.at(-1);
+      const [first] = latest?.group ?? [];
 
-    return {
-      outsideCompanyAddress: params.get("outsideAddress"),
-      outsideCompanyName: params.get("outsideName"),
-    };
-  });
+      if (first === undefined) {
+        return { outsideCompanyAddress: null, outsideCompanyName: null };
+      }
+
+      const params = paramsOf(first.submissionNotes);
+
+      return {
+        outsideCompanyAddress: params.get("outsideAddress"),
+        outsideCompanyName: params.get("outsideName"),
+      };
+    }
+  );
 
 const toClearanceDetail = (record: SubmissionRecord) =>
   Result.flatMap(toClearanceRow(record), (row) =>
@@ -750,16 +827,18 @@ const toClearanceDetail = (record: SubmissionRecord) =>
   );
 
 const readSubmission = async (client: TransactionClient, slug: string) => {
-  const record = await client.documentSubmission.findUnique({
-    select: submissionSelect,
-    where: { slug },
-  });
+  const record = await submissionQuery(client)
+    .where((x) => x.slug.eq(slug))
+    .first();
 
   if (record === null) {
     throw notFoundError("submission");
   }
 
-  return decodeRowResult(submissionRecordSchema, record);
+  return decodeRowResult(
+    submissionRecordSchema,
+    normalizeSubmissionDates(record)
+  );
 };
 
 type DecodedSubmission = Result.Result.Success<
@@ -770,18 +849,21 @@ const findSubmissionFor = async (
   client: TransactionClient,
   input: { placementId: bigint; requirementSlug: string }
 ) => {
-  const record = await client.documentSubmission.findFirst({
-    orderBy: { createdAt: "desc" },
-    select: submissionSelect,
-    where: {
-      placementId: input.placementId,
-      requirement: { slug: input.requirementSlug },
-    },
-  });
+  const record = await submissionQuery(client)
+    .where((x) =>
+      and(
+        x.placementId.eq(input.placementId),
+        x.requirement.some((requirement) =>
+          requirement.slug.eq(input.requirementSlug)
+        )
+      )
+    )
+    .orderBy((x) => x.createdAt.desc())
+    .first();
 
   return record === null
     ? Result.succeed<DecodedSubmission | null>(null)
-    : decodeRowResult(submissionRecordSchema, record);
+    : decodeRowResult(submissionRecordSchema, normalizeSubmissionDates(record));
 };
 
 const validateEvidence: (
@@ -840,23 +922,14 @@ const createPortalPlacement = async (
   }
 ) => {
   let enrollmentResult: Result.Result<DecodedEnrollment, RowDecodeError>;
+  const { enrollmentId } = input.application;
 
-  if (input.application.enrollmentId === null) {
+  if (enrollmentId === null) {
     enrollmentResult = await latestEnrollmentFor(client, input.studentId);
   } else {
-    const enrollment = await client.enrollment.findUnique({
-      select: {
-        id: true,
-        program: {
-          select: { institutionId: true, requiredHoursDefault: true },
-        },
-        programId: true,
-        sectionId: true,
-        student: { select: { email: true } },
-        termId: true,
-      },
-      where: { id: input.application.enrollmentId },
-    });
+    const enrollment = await enrollmentQuery(client)
+      .where((x) => x.id.eq(enrollmentId))
+      .first();
 
     if (enrollment === null) {
       throw validationError("student_record_missing");
@@ -879,10 +952,11 @@ const createPortalPlacement = async (
     throw validationError("student_record_missing");
   }
 
-  const programRow = await client.program.findUnique({
-    select: { requiredHoursDefault: true },
-    where: { id: programId },
-  });
+  const programRow = await client.orm.public.Program.select(
+    "requiredHoursDefault"
+  )
+    .where((x) => x.id.eq(programId))
+    .first();
 
   if (programRow === null) {
     throw validationError("student_record_missing");
@@ -908,37 +982,30 @@ const createPortalPlacement = async (
 
   const adviserId = adviserIdResult.success;
 
-  const cohortSetting = await client.programCohortSettings.findUnique({
-    where: {
-      termId_programId: {
-        programId,
-        termId: decodedEnrollment.termId,
-      },
-    },
-  });
+  const cohortSetting = await client.orm.public.ProgramCohortSettings.where({
+    programId,
+    termId: decodedEnrollment.termId,
+  }).first();
 
-  const createdRow = await client.placement.create({
-    data: {
-      adviserId,
-      applicationId: input.application.id,
-      companyId: input.application.posting.companyId,
-      creditCeilingHoursSnapshot: cohortSetting?.creditCeilingHours ?? null,
-      enrollmentId: decodedEnrollment.id,
-      pefThresholdHoursSnapshot: cohortSetting?.pefThresholdHours ?? null,
-      positionTitle: input.application.posting.positionTitle,
-      postingId: input.application.posting.id,
-      programId,
-      requiredHoursSnapshot:
-        cohortSetting?.requiredHours ?? program.requiredHoursDefault,
-      schedule: input.application.posting.schedule,
-      slug: randomUUID(),
-      source: "internal",
-      status: "pending_requirements",
-      studentId: input.studentId,
-      workArrangement: input.application.posting.workArrangement,
-      workLocation: input.application.posting.location,
-    },
-    select: { slug: true },
+  const createdRow = await client.orm.public.Placement.select("slug").create({
+    adviserId,
+    applicationId: input.application.id,
+    companyId: input.application.posting.companyId,
+    creditCeilingHoursSnapshot: cohortSetting?.creditCeilingHours ?? null,
+    enrollmentId: decodedEnrollment.id,
+    pefThresholdHoursSnapshot: cohortSetting?.pefThresholdHours ?? null,
+    positionTitle: input.application.posting.positionTitle,
+    postingId: input.application.posting.id,
+    programId,
+    requiredHoursSnapshot:
+      cohortSetting?.requiredHours ?? program.requiredHoursDefault,
+    schedule: input.application.posting.schedule,
+    slug: randomUUID(),
+    source: "internal",
+    status: "pending_requirements",
+    studentId: input.studentId,
+    workArrangement: input.application.posting.workArrangement,
+    workLocation: input.application.posting.location,
   });
 
   const createdResult = decodeRowResult(slugRowSchema, createdRow);
@@ -954,26 +1021,28 @@ const placementForApplication = async (
   client: TransactionClient,
   input: { applicationSlug: string; studentId: bigint }
 ) => {
-  const application = await client.application.findUnique({
-    select: {
-      enrollmentId: true,
-      id: true,
-      posting: {
-        select: {
-          companyId: true,
-          id: true,
-          location: true,
-          positionTitle: true,
-          postingPrograms: { select: { programId: true } },
-          schedule: true,
-          workArrangement: true,
-        },
-      },
-      status: true,
-      studentId: true,
-    },
-    where: { slug: input.applicationSlug },
-  });
+  const application = await client.orm.public.Application.select(
+    "enrollmentId",
+    "id",
+    "status",
+    "studentId"
+  )
+    .include("posting", (posting) =>
+      posting
+        .select(
+          "companyId",
+          "id",
+          "location",
+          "positionTitle",
+          "schedule",
+          "workArrangement"
+        )
+        .include("postingPrograms", (postingProgram) =>
+          postingProgram.select("programId")
+        )
+    )
+    .where((x) => x.slug.eq(input.applicationSlug))
+    .first();
 
   if (application === null) {
     throw notFoundError("application");
@@ -998,13 +1067,15 @@ const placementForApplication = async (
     throw conflictError("placement_offer_not_accepted");
   }
 
-  const existingRow = await client.placement.findUnique({
-    select: placementCoreSelect,
-    where: { applicationId: decodedApplication.id },
-  });
+  const existingRow = await placementCoreQuery(client)
+    .where((x) => x.applicationId.eq(decodedApplication.id))
+    .first();
 
   if (existingRow !== null) {
-    return decodeRowResult(placementCoreRecordSchema, existingRow);
+    return decodeRowResult(
+      placementCoreRecordSchema,
+      normalizePlacementDates(existingRow)
+    );
   }
 
   return await createPortalPlacement(client, {
@@ -1021,18 +1092,22 @@ const placementForOutside = async (
     studentId: bigint;
   }
 ) => {
-  const existingRow = await client.placement.findFirst({
-    orderBy: { confirmedAt: "desc" },
-    select: placementCoreSelect,
-    where: {
-      source: "external",
-      status: { in: [...ongoingStatuses] },
-      studentId: input.studentId,
-    },
-  });
+  const existingRow = await placementCoreQuery(client)
+    .where((x) =>
+      and(
+        x.source.eq("external"),
+        x.status.in([...ongoingStatuses]),
+        x.studentId.eq(input.studentId)
+      )
+    )
+    .orderBy((x) => x.confirmedAt.desc())
+    .first();
 
   if (existingRow !== null) {
-    return decodeRowResult(placementCoreRecordSchema, existingRow);
+    return decodeRowResult(
+      placementCoreRecordSchema,
+      normalizePlacementDates(existingRow)
+    );
   }
 
   const enrollmentResult = await latestEnrollmentFor(client, input.studentId);
@@ -1043,20 +1118,17 @@ const placementForOutside = async (
 
   const enrollment = enrollmentResult.success;
 
-  const companyRow = await client.company.create({
-    data: {
-      address: input.outsideHost.address,
-      contactEmail: enrollment.student.email,
-      contactPhone: "",
-      industry: "Other",
-      institutionId: enrollment.program.institutionId,
-      registeredName: input.outsideHost.name,
-      slug: randomUUID(),
-      source: "student_submitted",
-      status: "draft",
-      submittedById: input.studentId,
-    },
-    select: { id: true },
+  const companyRow = await client.orm.public.Company.select("id").create({
+    address: input.outsideHost.address,
+    contactEmail: enrollment.student.email,
+    contactPhone: "",
+    industry: "Other",
+    institutionId: enrollment.program.institutionId,
+    registeredName: input.outsideHost.name,
+    slug: randomUUID(),
+    source: "student_submitted",
+    status: "draft",
+    submittedById: input.studentId,
   });
 
   const companyResult = decodeRowResult(idRowSchema, companyRow);
@@ -1067,20 +1139,19 @@ const placementForOutside = async (
 
   const company = companyResult.success;
 
-  const externalRow = await client.externalPlacementRequest.create({
-    data: {
-      companyId: company.id,
-      companyReviewStatus: "not_required",
-      enrollmentId: enrollment.id,
-      positionTitle: "On-the-Job Training",
-      proofOfAcceptanceFileId: input.acceptanceFileId,
-      slug: randomUUID(),
-      status: "submitted",
-      studentId: input.studentId,
-      submittedAt: new Date(),
-      workLocation: input.outsideHost.address,
-    },
-    select: { id: true },
+  const externalRow = await client.orm.public.ExternalPlacementRequest.select(
+    "id"
+  ).create({
+    companyId: company.id,
+    companyReviewStatus: "not_required",
+    enrollmentId: enrollment.id,
+    positionTitle: "On-the-Job Training",
+    proofOfAcceptanceFileId: input.acceptanceFileId,
+    slug: randomUUID(),
+    status: "submitted",
+    studentId: input.studentId,
+    submittedAt: new Date(),
+    workLocation: input.outsideHost.address,
   });
 
   const externalResult = decodeRowResult(idRowSchema, externalRow);
@@ -1103,35 +1174,28 @@ const placementForOutside = async (
 
   const adviserId = adviserIdResult.success;
 
-  const cohortSetting = await client.programCohortSettings.findUnique({
-    where: {
-      termId_programId: {
-        programId: enrollment.programId,
-        termId: enrollment.termId,
-      },
-    },
-  });
+  const cohortSetting = await client.orm.public.ProgramCohortSettings.where({
+    programId: enrollment.programId,
+    termId: enrollment.termId,
+  }).first();
 
-  const createdRow = await client.placement.create({
-    data: {
-      adviserId,
-      companyId: company.id,
-      creditCeilingHoursSnapshot: cohortSetting?.creditCeilingHours ?? null,
-      enrollmentId: enrollment.id,
-      externalRequestId: external.id,
-      pefThresholdHoursSnapshot: cohortSetting?.pefThresholdHours ?? null,
-      positionTitle: "On-the-Job Training",
-      programId: enrollment.programId,
-      requiredHoursSnapshot:
-        cohortSetting?.requiredHours ?? enrollment.program.requiredHoursDefault,
-      sectionId: enrollment.sectionId,
-      slug: randomUUID(),
-      source: "external",
-      status: "pending_requirements",
-      studentId: input.studentId,
-      workLocation: input.outsideHost.address,
-    },
-    select: { slug: true },
+  const createdRow = await client.orm.public.Placement.select("slug").create({
+    adviserId,
+    companyId: company.id,
+    creditCeilingHoursSnapshot: cohortSetting?.creditCeilingHours ?? null,
+    enrollmentId: enrollment.id,
+    externalRequestId: external.id,
+    pefThresholdHoursSnapshot: cohortSetting?.pefThresholdHours ?? null,
+    positionTitle: "On-the-Job Training",
+    programId: enrollment.programId,
+    requiredHoursSnapshot:
+      cohortSetting?.requiredHours ?? enrollment.program.requiredHoursDefault,
+    sectionId: enrollment.sectionId,
+    slug: randomUUID(),
+    source: "external",
+    status: "pending_requirements",
+    studentId: input.studentId,
+    workLocation: input.outsideHost.address,
   });
 
   const createdResult = decodeRowResult(slugRowSchema, createdRow);
@@ -1256,30 +1320,19 @@ const submitNewClearance = async (
     studentId: bigint;
   }
 ) => {
-  const createdRow = await tx.documentSubmission.create({
-    data: {
-      placementId: input.placement.id,
-      requirementId: input.requirementId,
-      slug: randomUUID(),
-      status: "submitted",
-      studentId: input.studentId,
-      submittedAt: new Date(),
-    },
-    select: submissionSelect,
+  const createdRow = await tx.orm.public.DocumentSubmission.create({
+    placementId: input.placement.id,
+    requirementId: input.requirementId,
+    slug: randomUUID(),
+    status: "submitted",
+    studentId: input.studentId,
+    submittedAt: new Date(),
   });
-
-  const createdResult = decodeRowResult(submissionRecordSchema, createdRow);
-
-  if (Result.isFailure(createdResult)) {
-    return Result.fail(createdResult.failure);
-  }
-
-  const created = createdResult.success;
 
   const versionsResult = await appendVersions(tx, {
     files: input.files.map((row) => ({ fileId: row.file.id, kind: row.kind })),
     notes: clearanceNotes(input.request, input.revision, input.route),
-    submissionId: created.id,
+    submissionId: createdRow.id,
     uploadedById: input.studentId,
   });
 
@@ -1291,10 +1344,10 @@ const submitNewClearance = async (
     actorId: input.actorId,
     evidenceCount: input.files.length,
     revision: input.revision,
-    slug: created.slug,
+    slug: createdRow.slug,
   });
 
-  const submissionResult = await readSubmission(tx, created.slug);
+  const submissionResult = await readSubmission(tx, createdRow.slug);
 
   if (Result.isFailure(submissionResult)) {
     return Result.fail(submissionResult.failure);
@@ -1325,29 +1378,30 @@ const promoteDraftClearance = async (
     evidenceOf(draftGroup.group).length === input.files.length;
 
   if (matchesDraft) {
-    await tx.documentSubmission.update({
-      data: { status: "submitted", submittedAt: new Date() },
-      where: { id: input.existing.id },
+    await tx.orm.public.DocumentSubmission.where((x) =>
+      x.id.eq(input.existing.id)
+    ).updateFirst({
+      status: "submitted",
+      submittedAt: new Date(),
     });
 
     return;
   }
 
-  await tx.documentSubmissionVersion.deleteMany({
-    where: {
-      id: {
-        in: input.existing.documentSubmissionVersions
-          .filter(
-            (version) =>
-              revisionOfNotes(version.submissionNotes) === input.revision
-          )
-          .map((version) => version.id),
-      },
-    },
-  });
-  await tx.documentSubmission.update({
-    data: { status: "submitted", submittedAt: new Date() },
-    where: { id: input.existing.id },
+  const versionIds = input.existing.documentSubmissionVersions
+    .filter(
+      (version) => revisionOfNotes(version.submissionNotes) === input.revision
+    )
+    .map((version) => version.id);
+
+  await tx.orm.public.DocumentSubmissionVersion.where((x) =>
+    x.id.in(versionIds)
+  ).deleteAndCount();
+  await tx.orm.public.DocumentSubmission.where((x) =>
+    x.id.eq(input.existing.id)
+  ).updateFirst({
+    status: "submitted",
+    submittedAt: new Date(),
   });
   await appendVersions(tx, {
     files: input.files.map((row) => ({ fileId: row.file.id, kind: row.kind })),
@@ -1368,15 +1422,14 @@ const resubmitClearance = async (
     studentId: bigint;
   }
 ) => {
-  await tx.documentSubmission.update({
-    data: {
-      reviewFeedback: null,
-      reviewedAt: null,
-      reviewedById: null,
-      status: "submitted",
-      submittedAt: new Date(),
-    },
-    where: { id: input.existing.id },
+  await tx.orm.public.DocumentSubmission.where((x) =>
+    x.id.eq(input.existing.id)
+  ).updateFirst({
+    reviewFeedback: null,
+    reviewedAt: null,
+    reviewedById: null,
+    status: "submitted",
+    submittedAt: new Date(),
   });
   await appendVersions(tx, {
     files: input.files.map((row) => ({ fileId: row.file.id, kind: row.kind })),
@@ -1556,14 +1609,13 @@ const returnClearanceDecisionTx = async (
     record: SubmissionRecord;
   }
 ) => {
-  await tx.documentSubmission.update({
-    data: {
-      reviewFeedback: input.decided.reason,
-      reviewedAt: input.now,
-      reviewedById: input.actorId,
-      status: "needs_revision",
-    },
-    where: { id: input.record.id },
+  await tx.orm.public.DocumentSubmission.where((x) =>
+    x.id.eq(input.record.id)
+  ).updateFirst({
+    reviewFeedback: input.decided.reason,
+    reviewedAt: input.now,
+    reviewedById: input.actorId,
+    status: "needs_revision",
   });
   events.audits.push({
     action: "clearance.return",
@@ -1610,40 +1662,39 @@ const clearClearanceDecisionTx = async (
   const groups = revisionGroupsOf(input.record.documentSubmissionVersions);
   const latestGroup = groups.at(-1);
   const approvedVersion = latestGroup?.group.at(-1);
-  await tx.documentSubmission.update({
-    data: {
-      approvedVersionId: approvedVersion?.id ?? null,
-      reviewFeedback: null,
-      reviewedAt: input.now,
-      reviewedById: input.actorId,
-      status: "approved",
-    },
-    where: { id: input.record.id },
+  await tx.orm.public.DocumentSubmission.where((x) =>
+    x.id.eq(input.record.id)
+  ).updateFirst({
+    approvedVersionId: approvedVersion?.id ?? null,
+    reviewFeedback: null,
+    reviewedAt: input.now,
+    reviewedById: input.actorId,
+    status: "approved",
   });
 
   const deployedAt =
     input.startsAt.getTime() <= input.now.getTime() ? input.now : null;
 
-  await tx.placement.update({
-    data: {
-      deployedAt,
-      officialCompletionDate: input.endsAt,
-      officialStartDate: input.startsAt,
-      status: "active",
-      supervisorName: input.decided.supervisorName.trim(),
-    },
-    where: { id: input.record.placement.id },
+  await tx.orm.public.Placement.where((x) =>
+    x.id.eq(input.record.placement.id)
+  ).updateFirst({
+    deployedAt,
+    officialCompletionDate: dateKeyOf(input.endsAt),
+    officialStartDate: dateKeyOf(input.startsAt),
+    status: "active",
+    supervisorName: input.decided.supervisorName.trim(),
   });
 
-  if (input.record.placement.externalRequestId !== null) {
-    await tx.externalPlacementRequest.update({
-      data: {
-        adviserReviewReason: null,
-        decidedAt: input.now,
-        reviewedByAdviserId: input.actorId,
-        status: "confirmed",
-      },
-      where: { id: input.record.placement.externalRequestId },
+  const { externalRequestId } = input.record.placement;
+
+  if (externalRequestId !== null) {
+    await tx.orm.public.ExternalPlacementRequest.where((x) =>
+      x.id.eq(externalRequestId)
+    ).updateFirst({
+      adviserReviewReason: null,
+      decidedAt: input.now,
+      reviewedByAdviserId: input.actorId,
+      status: "confirmed",
     });
   }
 
@@ -1804,10 +1855,14 @@ const reassignAdviserTx = async (
     throw conflictError("placement_adviser_unchanged");
   }
 
-  const adviserRow = await tx.user.findUnique({
-    select: { id: true, name: true, role: true, status: true },
-    where: { id: adviserId },
-  });
+  const adviserRow = await tx.orm.public.User.select(
+    "id",
+    "name",
+    "role",
+    "status"
+  )
+    .where((x) => x.id.eq(adviserId))
+    .first();
 
   const adviserResult =
     adviserRow === null
@@ -1839,10 +1894,9 @@ const reassignAdviserTx = async (
   const fromAdviserId =
     placement.adviserId === null ? null : String(placement.adviserId);
 
-  await tx.placement.update({
-    data: { adviserId },
-    where: { id: placement.id },
-  });
+  await tx.orm.public.Placement.where((x) => x.id.eq(placement.id)).updateFirst(
+    { adviserId }
+  );
   events.audits.push({
     action: "placement.reassign",
     actorId: input.actorId,
@@ -1889,16 +1943,20 @@ const reassignAdviserTx = async (
 type WorkflowInput<K extends keyof PlacementWorkflowRepositoryContract> =
   Parameters<PlacementWorkflowRepositoryContract[K]>[0];
 
+type PlacementPredicate = (
+  x: ModelAccessor<Contract, "Placement", "public">
+) => Condition<Contract>;
+
 const listClearancesFor = async (
   client: TransactionClient,
   input: WorkflowInput<"listClearances">
 ) => {
   const actorId = actorBigInt(input.actor);
-  let placementWhere: Prisma.PlacementWhereInput = {};
+  let placementWhere: PlacementPredicate | null = null;
 
   if (input.actor.role === "adviser") {
     if (actorId === null) {
-      placementWhere = { id: -1n };
+      placementWhere = (x) => x.id.eq(-1n);
     } else {
       const placementWhereResult = await adviserPlacementWhere(client, actorId);
 
@@ -1909,35 +1967,44 @@ const listClearancesFor = async (
       placementWhere = placementWhereResult.success;
     }
   } else if (input.actor.role === "student") {
-    placementWhere = actorId === null ? { id: -1n } : { studentId: actorId };
+    placementWhere =
+      actorId === null ? (x) => x.id.eq(-1n) : (x) => x.studentId.eq(actorId);
   }
 
-  const where: Prisma.DocumentSubmissionWhereInput = {
-    placement: placementWhere,
-    requirement: { slug: { startsWith: "clearance-folder" } },
-  };
+  const placementFilter = placementWhere;
 
-  if (input.status === "cleared") {
-    where.status = "approved";
-  } else if (input.status === "pending") {
-    where.status = {
-      in: [
-        "pending_submission",
-        "submitted",
-        "under_review",
-        "needs_revision",
-        "rejected",
-      ],
-    };
-  } else if (input.status === "cancelled") {
-    where.status = { in: [] };
-  }
-
-  const records = await client.documentSubmission.findMany({
-    orderBy: { createdAt: "desc" },
-    select: submissionSelect,
-    where,
-  });
+  const records = await submissionQuery(client)
+    .with((q) =>
+      placementFilter === null
+        ? undefined
+        : q.where((s) => s.placement.some(placementFilter))
+    )
+    .where((s) =>
+      s.requirement.some((requirement) =>
+        requirement.slug.like("clearance-folder%")
+      )
+    )
+    .with((q) =>
+      input.status === "cleared" ? q.where({ status: "approved" }) : undefined
+    )
+    .with((q) =>
+      input.status === "pending"
+        ? q.where((s) =>
+            s.status.in([
+              "pending_submission",
+              "submitted",
+              "under_review",
+              "needs_revision",
+              "rejected",
+            ])
+          )
+        : undefined
+    )
+    .with((q) =>
+      input.status === "cancelled" ? q.where((s) => s.status.in([])) : undefined
+    )
+    .orderBy((s) => s.createdAt.desc())
+    .all();
 
   return Result.all(records.map(toClearanceRow));
 };

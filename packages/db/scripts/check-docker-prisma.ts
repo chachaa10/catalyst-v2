@@ -42,15 +42,16 @@ void test("deploy migrations through the direct URL and round-trip a row on Dock
 
   const db = createPrismaClient({ DATABASE_URL: directUrl.toString() });
   t.after(async () => {
-    await db.$disconnect();
+    await db.close();
   });
 
   const name = "Docker Prisma smoke test";
 
-  const { id } = await db.institution.create({
-    data: { name, slug: `docker-prisma-smoke-${randomUUID()}` },
+  const { id } = await db.orm.public.Institution.create({
+    name,
+    slug: `docker-prisma-smoke-${randomUUID()}`,
   });
 
-  const row = await db.institution.findUniqueOrThrow({ where: { id } });
+  const row = await db.orm.public.Institution.where({ id }).firstOrThrow();
   strictEqual(row.name, name);
 });

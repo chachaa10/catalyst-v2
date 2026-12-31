@@ -26,16 +26,14 @@ const makeJob = async (
     subjectType: string;
   }
 ) =>
-  await db.job.create({
-    data: {
-      jobType: "email_notification",
-      lastError: input.lastError ?? null,
-      nextAttemptAt: input.nextAttemptAt ?? null,
-      payload: input.payload,
-      status: input.status ?? "pending",
-      subjectId: 1n,
-      subjectType: input.subjectType,
-    },
+  await db.orm.public.Job.create({
+    jobType: "email_notification",
+    lastError: input.lastError ?? null,
+    nextAttemptAt: input.nextAttemptAt ?? null,
+    payload: input.payload,
+    status: input.status ?? "pending",
+    subjectId: 1n,
+    subjectType: input.subjectType,
   });
 
 describe("authentication email during a provider quota pause", () => {
@@ -77,10 +75,9 @@ describe("authentication email during a provider quota pause", () => {
 
         await run(relayEmailJobs({ now }));
 
-        const storedBulk = await db.job.findUniqueOrThrow({
-          select: { attempts: true, status: true },
-          where: { id: bulk.id },
-        });
+        const storedBulk = await db.orm.public.Job.where({ id: bulk.id })
+          .select("attempts", "status")
+          .firstOrThrow();
 
         expect({
           sent,

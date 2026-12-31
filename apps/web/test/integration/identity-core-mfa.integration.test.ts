@@ -5,6 +5,7 @@ import {
 } from "@catalyst-v2/core/identity";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
+import { all } from "../orm-client";
 import { closeTestDatabase, withTestDatabase } from "./harness";
 
 const token = "a".repeat(64);
@@ -25,9 +26,8 @@ describe("MFA enrollment setup records", () => {
         })
       );
 
-      const stored = await db.verification.findFirstOrThrow({
-        where: { identifier },
-      });
+      const stored =
+        await db.orm.public.Verification.where(all()).firstOrThrow();
 
       const beforeExpiry = await run(
         loadMfaEnrollmentSetup({
@@ -45,9 +45,9 @@ describe("MFA enrollment setup records", () => {
 
       await run(clearMfaEnrollmentSetup({ token }));
 
-      const remaining = await db.verification.count({
-        where: { identifier },
-      });
+      const remaining = await db.orm.public.Verification.where(all())
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       expect({
         beforeExpiry,

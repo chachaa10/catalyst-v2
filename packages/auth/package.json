@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@catalyst-v2/db": "workspace:*",
+    "@prisma/orm-postgres": "catalog:",
     "better-auth": "catalog:",
     "effect": "catalog:"
   }

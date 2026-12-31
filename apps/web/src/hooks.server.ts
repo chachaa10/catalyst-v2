@@ -1,6 +1,6 @@
 import { building, dev } from "$app/env";
+import { consumeRateLimit, RATE_LIMITS } from "@catalyst-v2/core/database";
 import { databaseError } from "@catalyst-v2/core/shared/errors";
-import { consumeRateLimit, RATE_LIMITS } from "@catalyst-v2/db";
 import { sequence } from "@sveltejs/kit/hooks";
 import type { Handle } from "@sveltejs/kit/hooks";
 import { svelteKitHandler } from "better-auth/svelte-kit";

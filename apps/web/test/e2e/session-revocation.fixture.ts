@@ -15,14 +15,14 @@ export const uploadedFileSlug = async (
   });
 
   try {
-    const file = await db.file.findFirstOrThrow({
-      where: { originalFilename: fileName, uploadedBy: { slug: studentSlug } },
-      select: { slug: true },
-    });
+    const file = await db.orm.public.File.where({ originalFilename: fileName })
+      .where((x) => x.uploadedBy.some((r) => r.slug.eq(studentSlug)))
+      .select("slug")
+      .firstOrThrow();
 
     return file.slug;
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };
 
@@ -69,63 +69,57 @@ export const seedSessionRevocationFixture = async (databaseUrl: string) => {
 
   try {
     const positionTitle = "Session boundary internship";
-    const startDate = new Date("2026-06-01T00:00:00.000Z");
+    const startDate = "2026-06-01";
 
-    const posting = await db.posting.create({
-      data: {
-        availableSlots: 1,
-        companyId: external.companyId,
-        createdById: employer.id,
-        deadline: startDate,
-        description: "Synthetic internal posting for session checks.",
-        location: "Bocaue, Bulacan",
-        positionTitle,
-        schedule: "Weekdays",
-        slug: `session-posting-${key}`,
-        workArrangement: "onsite",
-      },
+    const posting = await db.orm.public.Posting.create({
+      availableSlots: 1,
+      companyId: external.companyId,
+      createdById: employer.id,
+      deadline: startDate,
+      description: "Synthetic internal posting for session checks.",
+      location: "Bocaue, Bulacan",
+      positionTitle,
+      schedule: "Weekdays",
+      slug: `session-posting-${key}`,
+      workArrangement: "onsite",
     });
 
-    const application = await db.application.create({
-      data: {
-        postingId: posting.id,
-        slug: `session-application-${key}`,
-        status: "offer_accepted",
-        studentId: internalStudent.id,
-      },
+    const application = await db.orm.public.Application.create({
+      postingId: posting.id,
+      slug: `session-application-${key}`,
+      status: "offer_accepted",
+      studentId: internalStudent.id,
     });
 
-    const internal = await db.placement.create({
-      data: {
-        adviserId: external.adviserId,
-        applicationId: application.id,
-        companyId: external.companyId,
-        officialStartDate: startDate,
-        positionTitle,
-        postingId: posting.id,
-        programId: external.programId,
-        requiredHoursSnapshot: 300,
-        sectionId: external.sectionId,
-        slug: `session-record-${key}`,
-        source: "internal",
-        status: "active",
-        studentId: internalStudent.id,
-      },
+    const internal = await db.orm.public.Placement.create({
+      adviserId: external.adviserId,
+      applicationId: application.id,
+      companyId: external.companyId,
+      officialStartDate: startDate,
+      positionTitle,
+      postingId: posting.id,
+      programId: external.programId,
+      requiredHoursSnapshot: 300,
+      sectionId: external.sectionId,
+      slug: `session-record-${key}`,
+      source: "internal",
+      status: "active",
+      studentId: internalStudent.id,
     });
 
-    await db.notification.createMany({
-      data: [internal, external].map((placement) => ({
+    await db.orm.public.Notification.createAll(
+      [internal, external].map((placement) => ({
         slug: crypto.randomUUID(),
         recipientId: placement.studentId,
         notificationType: "announcement" as const,
         title: `Private update ${key} ${placement.source}`,
         subjectSlug: placement.slug,
         subjectType: "placement",
-      })),
-    });
+      }))
+    );
 
     return { external, internal, other, owner, key };
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };

@@ -37,33 +37,29 @@ const seedNoticeJob = async (
     subject?: string;
   }
 ) => {
-  const notification = await db.notification.create({
-    data: {
-      body: input.body ?? "Notice body text",
-      notificationType: "deadline",
-      recipientId: BigInt(adminId),
-      slug: input.slug,
-      title: input.subject ?? "Notice subject",
-    },
+  const notification = await db.orm.public.Notification.create({
+    body: input.body ?? "Notice body text",
+    notificationType: "deadline",
+    recipientId: BigInt(adminId),
+    slug: input.slug,
+    title: input.subject ?? "Notice subject",
   });
 
-  const job = await db.job.create({
-    data: {
-      attempts: input.attempts ?? 0,
-      idempotencyKey: input.idempotencyKey,
-      jobType: "email_notification",
-      leaseExpiresAt: input.leaseExpiresAt ?? null,
-      nextAttemptAt: input.nextAttemptAt ?? null,
-      payload: {
-        recipientEmail: input.email,
-        template: "admin_data_request",
-        variables: {},
-      },
-      status: input.status ?? "pending",
-      subjectId: notification.id,
-      subjectSlug: notification.slug,
-      subjectType: "notification",
+  const job = await db.orm.public.Job.create({
+    attempts: input.attempts ?? 0,
+    idempotencyKey: input.idempotencyKey,
+    jobType: "email_notification",
+    leaseExpiresAt: input.leaseExpiresAt ?? null,
+    nextAttemptAt: input.nextAttemptAt ?? null,
+    payload: {
+      recipientEmail: input.email,
+      template: "admin_data_request",
+      variables: {},
     },
+    status: input.status ?? "pending",
+    subjectId: notification.id,
+    subjectSlug: notification.slug,
+    subjectType: "notification",
   });
 
   return { job, notification };
@@ -120,9 +116,9 @@ describe("notice outbox relay", () => {
         const result = await run(relayDueNotices({ now }));
 
         const [dueJob, futureJob, leasedJob] = await Promise.all([
-          db.job.findUniqueOrThrow({ where: { id: due.job.id } }),
-          db.job.findUniqueOrThrow({ where: { id: future.job.id } }),
-          db.job.findUniqueOrThrow({ where: { id: leased.job.id } }),
+          db.orm.public.Job.where({ id: due.job.id }).firstOrThrow(),
+          db.orm.public.Job.where({ id: future.job.id }).firstOrThrow(),
+          db.orm.public.Job.where({ id: leased.job.id }).firstOrThrow(),
         ]);
 
         expect({
@@ -207,17 +203,17 @@ describe("notice outbox relay", () => {
         const first = await run(relayDueNotices({ now }));
         const [firstDelay, secondDelay] = noticeRetryDelaysMinutes;
 
-        const firstJob = await db.job.findUniqueOrThrow({
-          where: { id: seeded.job.id },
-        });
+        const firstJob = await db.orm.public.Job.where({
+          id: seeded.job.id,
+        }).firstOrThrow();
 
         const early = await run(relayDueNotices({ now }));
         const nextNow = new Date(now.getTime() + firstDelay * 60_000);
         const second = await run(relayDueNotices({ now: nextNow }));
 
-        const secondJob = await db.job.findUniqueOrThrow({
-          where: { id: seeded.job.id },
-        });
+        const secondJob = await db.orm.public.Job.where({
+          id: seeded.job.id,
+        }).firstOrThrow();
 
         expect({
           calls,
@@ -302,16 +298,16 @@ describe("notice outbox relay", () => {
 
         const first = await run(relayDueNotices({ now }));
 
-        const failedJob = await db.job.findUniqueOrThrow({
-          where: { id: seeded.job.id },
-        });
+        const failedJob = await db.orm.public.Job.where({
+          id: seeded.job.id,
+        }).firstOrThrow();
 
         const later = new Date(now.getTime() + 86_400_000);
         const second = await run(relayDueNotices({ now: later }));
 
-        const afterJob = await db.job.findUniqueOrThrow({
-          where: { id: seeded.job.id },
-        });
+        const afterJob = await db.orm.public.Job.where({
+          id: seeded.job.id,
+        }).firstOrThrow();
 
         expect({
           after: {
@@ -366,9 +362,9 @@ describe("notice outbox relay", () => {
 
         const result = await run(relayDueNotices({ now }));
 
-        const job = await db.job.findUniqueOrThrow({
-          where: { id: seeded.job.id },
-        });
+        const job = await db.orm.public.Job.where({
+          id: seeded.job.id,
+        }).firstOrThrow();
 
         expect({
           job: {
@@ -414,17 +410,17 @@ describe("notice outbox relay", () => {
 
         const first = await run(relayDueNotices({ now }));
 
-        const completed = await db.job.findUniqueOrThrow({
-          where: { id: seeded.job.id },
-        });
+        const completed = await db.orm.public.Job.where({
+          id: seeded.job.id,
+        }).firstOrThrow();
 
         const replay = await run(
           relayDueNotices({ now: new Date(now.getTime() + 86_400_000) })
         );
 
-        const replayJob = await db.job.findUniqueOrThrow({
-          where: { id: seeded.job.id },
-        });
+        const replayJob = await db.orm.public.Job.where({
+          id: seeded.job.id,
+        }).firstOrThrow();
 
         expect({
           completed: {
@@ -507,18 +503,18 @@ describe("notice outbox relay", () => {
 
         const first = await run(relayDueNotices({ now }).pipe(Effect.exit));
 
-        const crashedJob = await db.job.findUniqueOrThrow({
-          where: { id: seeded.job.id },
-        });
+        const crashedJob = await db.orm.public.Job.where({
+          id: seeded.job.id,
+        }).firstOrThrow();
 
         const blocked = await run(relayDueNotices({ now }));
         const callsWhileLeased = calls;
         const resumedAt = new Date(now.getTime() + leaseMs + 1000);
         const resumed = await run(relayDueNotices({ now: resumedAt }));
 
-        const resumedJob = await db.job.findUniqueOrThrow({
-          where: { id: seeded.job.id },
-        });
+        const resumedJob = await db.orm.public.Job.where({
+          id: seeded.job.id,
+        }).firstOrThrow();
 
         const sentRows = await run(
           listNoticesByStatus({ actor, status: "sent" })
@@ -623,18 +619,18 @@ describe("notice outbox relay", () => {
 
         const first = await run(relayDueNotices({ now }).pipe(Effect.exit));
 
-        const crashedJob = await db.job.findUniqueOrThrow({
-          where: { id: seeded.job.id },
-        });
+        const crashedJob = await db.orm.public.Job.where({
+          id: seeded.job.id,
+        }).firstOrThrow();
 
         const blocked = await run(relayDueNotices({ now }));
         const callsWhileLeased = calls;
         const resumedAt = new Date(now.getTime() + leaseMs + 1000);
         const resumed = await run(relayDueNotices({ now: resumedAt }));
 
-        const resumedJob = await db.job.findUniqueOrThrow({
-          where: { id: seeded.job.id },
-        });
+        const resumedJob = await db.orm.public.Job.where({
+          id: seeded.job.id,
+        }).firstOrThrow();
 
         const sentRows = await run(
           listNoticesByStatus({ actor, status: "sent" })
@@ -751,9 +747,9 @@ describe("notice outbox relay", () => {
 
         const afterCap = await run(relayDueNotices({ now: afterCapAt }));
 
-        const job = await db.job.findUniqueOrThrow({
-          where: { id: seeded.job.id },
-        });
+        const job = await db.orm.public.Job.where({
+          id: seeded.job.id,
+        }).firstOrThrow();
 
         const failedRows = await run(
           listNoticesByStatus({ actor, status: "failed" })

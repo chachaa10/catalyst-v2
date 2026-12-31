@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import type {
-  ApplicationStatus as DbApplicationStatus,
-  Prisma,
-} from "@catalyst-v2/db/generated";
+import { and, or } from "@catalyst-v2/db";
+import type { CreateInput } from "@catalyst-v2/db";
+import type { ApplicationStatus as DbApplicationStatus } from "@catalyst-v2/db/enums";
+import type { Contract } from "@catalyst-v2/db/generated8";
 import type { ApplicationError } from "@core/modules/applications/application/application-errors";
 import {
   applicationConflictError,
@@ -45,15 +45,14 @@ import {
 } from "@core/modules/applications/domain/interview";
 import type { AuditMetadata } from "@core/modules/audit/audit.public";
 import type { Actor } from "@core/shared/actor";
-import { isNumericId, toBigIntId } from "@core/shared/keys";
-import { decodeRowResult } from "@core/shared/persistence-row";
+import { toBigIntId } from "@core/shared/keys";
 import type { RowDecodeError } from "@core/shared/persistence-row";
-import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect, Option, Result, Schema } from "effect";
+import { Effect, Option, Predicate, Result, Schema } from "effect";
 
-export type InterviewTransactionClient = Parameters<
-  Parameters<DatabaseClient["$transaction"]>[0]
->[0];
+import type { TransactionClient } from "./student-shared";
+import { slugOrIdWhere } from "./student-shared";
+
+export type InterviewTransactionClient = TransactionClient;
 
 type InterviewFailure = RowDecodeError | ApplicationError;
 
@@ -66,7 +65,7 @@ const nullableFinite = Schema.NullOr(Schema.Finite);
 
 const termsTitleSchema = Schema.Struct({ title: Schema.String });
 
-const termsTitleOf = (value: Prisma.JsonValue | null) => {
+const termsTitleOf = (value: unknown) => {
   const decoded = Schema.decodeUnknownOption(termsTitleSchema)(value);
 
   return Option.isSome(decoded) ? decoded.value.title : null;
@@ -194,66 +193,88 @@ export interface InterviewCancellationOutcome {
   readonly remindersCancelled: number;
 }
 
-const roundSelect = {
-  applicationId: true,
-  attendanceNote: true,
-  attendanceOutcome: true,
-  attendanceRecordedAt: true,
-  attendanceRecordedById: true,
-  cancelKind: true,
-  cancelReason: true,
-  cancelledAt: true,
-  createdAt: true,
-  createdById: true,
-  durationMinutes: true,
-  id: true,
-  instructions: true,
-  location: true,
-  mode: true,
-  originalDurationMinutes: true,
-  originalStartsAt: true,
-  phoneContact: true,
-  rescheduleRequests: {
-    orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
-    select: {
-      alternativeDurationMinutes: true,
-      alternativeStartsAt: true,
-      applicationId: true,
-      createdAt: true,
-      decidedAt: true,
-      decidedById: true,
-      decisionReason: true,
-      id: true,
-      interviewId: true,
-      proposedDurationMinutes: true,
-      proposedStartsAt: true,
-      reason: true,
-      requestedById: true,
-      requestedByRole: true,
-      slug: true,
-      status: true,
-      updatedAt: true,
-    },
-  },
-  roundNumber: true,
-  rsvpAt: true,
-  scheduleVersion: true,
-  slug: true,
-  startsAt: true,
-  title: true,
-  updatedAt: true,
-  videoLink: true,
-} satisfies Prisma.InterviewRoundSelect;
+const requestScalarFields = [
+  "alternativeDurationMinutes",
+  "alternativeStartsAt",
+  "applicationId",
+  "createdAt",
+  "decidedAt",
+  "decidedById",
+  "decisionReason",
+  "id",
+  "interviewId",
+  "proposedDurationMinutes",
+  "proposedStartsAt",
+  "reason",
+  "requestedById",
+  "requestedByRole",
+  "slug",
+  "status",
+  "updatedAt",
+] as const;
 
-const slugOrIdWhere = (value: string) => {
-  const trimmed = value.trim();
+const roundScalarFields = [
+  "applicationId",
+  "attendanceNote",
+  "attendanceOutcome",
+  "attendanceRecordedAt",
+  "attendanceRecordedById",
+  "cancelKind",
+  "cancelReason",
+  "cancelledAt",
+  "createdAt",
+  "createdById",
+  "durationMinutes",
+  "id",
+  "instructions",
+  "location",
+  "mode",
+  "originalDurationMinutes",
+  "originalStartsAt",
+  "phoneContact",
+  "roundNumber",
+  "rsvpAt",
+  "scheduleVersion",
+  "slug",
+  "startsAt",
+  "title",
+  "updatedAt",
+  "videoLink",
+] as const;
 
-  if (isNumericId(trimmed)) {
-    return { OR: [{ slug: trimmed }, { id: BigInt(trimmed) }] };
-  }
+const roundFragment = (client: InterviewTransactionClient) =>
+  client.orm.public.InterviewRound.fragment((round) =>
+    round
+      .select(...roundScalarFields)
+      .include("rescheduleRequests", (request) =>
+        request
+          .select(...requestScalarFields)
+          .orderBy([(x) => x.createdAt.asc(), (x) => x.id.asc()])
+      )
+  );
 
-  return { slug: trimmed };
-};
+const roundWithApplicationFragment = (client: InterviewTransactionClient) =>
+  client.orm.public.InterviewRound.fragment((round) =>
+    round
+      .with(roundFragment(client))
+      .include("application", (application) =>
+        application.with(applicationFactsFragment(client))
+      )
+  );
+
+const requestFragment = (client: InterviewTransactionClient) =>
+  client.orm.public.InterviewRescheduleRequest.fragment((request) =>
+    request.select(...requestScalarFields)
+  );
+
+const requestWithInterviewFragment = (client: InterviewTransactionClient) =>
+  client.orm.public.InterviewRescheduleRequest.fragment((request) =>
+    request
+      .select(...requestScalarFields)
+      .include("interview", (interview) =>
+        interview.with(roundWithApplicationFragment(client))
+      )
+  );
 
 const trimmedOrNull = (value: string | null | undefined, max: number) => {
   const text = value?.trim() ?? "";
@@ -350,15 +371,14 @@ const resolveRepresentativeCompany: (
     return Result.fail(applicationNotFoundError("application"));
   }
 
-  const company = await client.company.findFirst({
-    select: {
-      employerUserId: true,
-      id: true,
-      registeredName: true,
-      slug: true,
-    },
-    where: slugOrIdWhere(actor.scopeId),
-  });
+  const company = await client.orm.public.Company.select(
+    "employerUserId",
+    "id",
+    "registeredName",
+    "slug"
+  )
+    .where(slugOrIdWhere(actor.scopeId))
+    .first();
 
   if (company === null) {
     return Result.fail(applicationNotFoundError("application"));
@@ -368,19 +388,27 @@ const resolveRepresentativeCompany: (
     return Result.succeed({ ...company, active: true });
   }
 
-  const claim = await client.employerClaim.findFirst({
-    select: { id: true },
-    where: { claimantId: actorId, companyId: company.id, status: "approved" },
-  });
+  const claim = await client.orm.public.EmployerClaim.select("id")
+    .where({
+      claimantId: actorId,
+      companyId: company.id,
+      status: "approved",
+    })
+    .first();
 
   if (claim !== null) {
     return Result.succeed({ ...company, active: true });
   }
 
-  const representative = await client.companyRepresentative.findFirst({
-    select: { id: true },
-    where: { companyId: company.id, status: "active", userId: actorId },
-  });
+  const representative = await client.orm.public.CompanyRepresentative.select(
+    "id"
+  )
+    .where({
+      companyId: company.id,
+      status: "active",
+      userId: actorId,
+    })
+    .first();
 
   return Result.succeed({ ...company, active: representative !== null });
 };
@@ -401,38 +429,79 @@ const requireStudentActorId: (actor: Actor) => InterviewResult<bigint> = (
   return Result.succeed(studentId);
 };
 
-const applicationFactsSelect = {
-  id: true,
-  slug: true,
-  status: true,
-  studentId: true,
-  termsSnapshot: true,
-  posting: {
-    select: {
-      company: {
-        select: {
-          companyRepresentatives: {
-            select: { email: true, userId: true },
-            where: { status: "active", userId: { not: null } },
-          },
-          employerUserId: true,
-          id: true,
-          registeredName: true,
-          slug: true,
-          vacantAt: true,
-        },
-      },
-      companyId: true,
-      id: true,
-      positionTitle: true,
-      slug: true,
-      takedownStatus: true,
-    },
-  },
-  student: {
-    select: { email: true, id: true, name: true, role: true },
-  },
-} as const;
+const applicationFactsRowSchema = Schema.Struct({
+  id: Schema.BigInt,
+  posting: Schema.Struct({
+    company: Schema.Struct({
+      companyRepresentatives: Schema.Array(
+        Schema.Struct({ email: Schema.String, userId: Schema.BigInt })
+      ),
+      employerUserId: nullableBigInt,
+      id: Schema.BigInt,
+      registeredName: Schema.String,
+      slug: Schema.String,
+      vacantAt: nullableDate,
+    }),
+    companyId: Schema.BigInt,
+    id: Schema.BigInt,
+    positionTitle: Schema.String,
+    slug: Schema.String,
+    takedownStatus: nullableString,
+  }),
+  slug: Schema.String,
+  status: Schema.Literals([
+    "submitted",
+    "under_review",
+    "shortlisted",
+    "offered",
+    "offer_accepted",
+    "offer_declined",
+    "rejected",
+    "withdrawn",
+    "closed",
+    "expired",
+  ]),
+  student: Schema.Struct({
+    email: Schema.String,
+    id: Schema.BigInt,
+    name: Schema.String,
+    role: Schema.String,
+  }),
+  studentId: Schema.BigInt,
+  termsSnapshot: Schema.Unknown,
+});
+
+const decodeApplicationFacts = (row: unknown) =>
+  Schema.decodeUnknownResult(applicationFactsRowSchema)(row);
+
+const applicationFactsFragment = (client: InterviewTransactionClient) =>
+  client.orm.public.Application.fragment((application) =>
+    application
+      .select("id", "slug", "status", "studentId", "termsSnapshot")
+      .include("posting", (posting) =>
+        posting
+          .select("companyId", "id", "positionTitle", "slug", "takedownStatus")
+          .include("company", (company) =>
+            company
+              .select(
+                "employerUserId",
+                "id",
+                "registeredName",
+                "slug",
+                "vacantAt"
+              )
+              .include("companyRepresentatives", (representative) =>
+                representative
+                  .select("email", "userId")
+                  .where({ status: "active" })
+                  .with((q) => q.where((x) => x.userId.isNotNull()))
+              )
+          )
+      )
+      .include("student", (student) =>
+        student.select("email", "id", "name", "role")
+      )
+  );
 
 interface ApplicationFactsRow {
   id: bigint;
@@ -463,25 +532,24 @@ interface ApplicationFactsRow {
     role: string;
   };
   studentId: bigint;
-  termsSnapshot: Prisma.JsonValue | null;
+  termsSnapshot: unknown;
 }
 
 const readApplicationFacts: (
   client: InterviewTransactionClient,
   ref: string
 ) => Promise<InterviewResult<ApplicationFactsRow>> = async (client, ref) => {
-  const record = await client.application.findFirst({
-    select: applicationFactsSelect,
-    where: slugOrIdWhere(ref),
-  });
+  const record = await client.orm.public.Application.with(
+    applicationFactsFragment(client)
+  )
+    .where(slugOrIdWhere(ref))
+    .first();
 
   if (record === null) {
     return Result.fail(applicationNotFoundError("application"));
   }
 
-  const facts: ApplicationFactsRow = record;
-
-  return Result.succeed(facts);
+  return decodeApplicationFacts(record);
 };
 
 const factsFor = (record: ApplicationFactsRow) => {
@@ -611,11 +679,10 @@ const recipientsForRecord = async (
     return emptyRecipients;
   }
 
-  const users = await client.user.findMany({
-    orderBy: { id: "asc" },
-    select: { email: true, id: true },
-    where: { id: { in: [...representativeIds] } },
-  });
+  const users = await client.orm.public.User.select("email", "id")
+    .where((x) => x.id.in([...representativeIds]))
+    .orderBy((x) => x.id.asc())
+    .all();
 
   return users.map(
     (user) =>
@@ -630,22 +697,29 @@ export const placementRecipients = async (
   client: InterviewTransactionClient,
   slugs: readonly string[]
 ) => {
-  const rows = await client.application.findMany({
-    where: { slug: { in: [...slugs] } },
-    select: applicationFactsSelect,
-  });
+  const rows = await client.orm.public.Application.with(
+    applicationFactsFragment(client)
+  )
+    .where((x) => x.slug.in([...slugs]))
+    .all();
 
   const targets = await Effect.runPromise(
     Effect.forEach(
       rows,
-      (row) =>
+      (rowInput) =>
         Effect.promise(async () => {
-          const recipients = await recipientsForRecord(client, row);
+          const row = decodeApplicationFacts(rowInput);
+
+          if (Result.isFailure(row)) {
+            return [];
+          }
+
+          const recipients = await recipientsForRecord(client, row.success);
 
           return recipients.map((recipient) => ({
-            applicationId: row.slug,
-            student: row.student.name,
-            role: row.posting.positionTitle,
+            applicationId: row.success.slug,
+            student: row.success.student.name,
+            role: row.success.posting.positionTitle,
             recipient,
           }));
         }),
@@ -687,12 +761,19 @@ const noticeFactsFor = async (
   } satisfies InterviewNoticeFacts;
 };
 
-type InterviewRoundRow = Prisma.InterviewRoundGetPayload<{
-  select: typeof roundSelect;
-}>;
+const decodeRound = (row: unknown) =>
+  Schema.decodeUnknownResult(interviewRoundRowSchema)(row);
 
-const decodeRound = (row: InterviewRoundRow) =>
-  decodeRowResult(interviewRoundRowSchema, row);
+const hasApplication = (
+  row: unknown
+): row is { readonly application: unknown } =>
+  Predicate.isObject(row) && "application" in row;
+
+const decodeRoundWithApplication = (row: unknown) =>
+  Result.all([
+    decodeRound(row),
+    decodeApplicationFacts(hasApplication(row) ? row.application : undefined),
+  ]).pipe(Result.map(([record, application]) => ({ application, record })));
 
 const loadRound: (
   client: InterviewTransactionClient,
@@ -703,30 +784,17 @@ const loadRound: (
     record: InterviewRoundRecord;
   }>
 > = async (client, interviewId) => {
-  const row = await client.interviewRound.findFirst({
-    select: {
-      ...roundSelect,
-      application: {
-        select: applicationFactsSelect,
-      },
-    },
-    where: slugOrIdWhere(interviewId),
-  });
+  const row = await client.orm.public.InterviewRound.with(
+    roundWithApplicationFragment(client)
+  )
+    .where(slugOrIdWhere(interviewId))
+    .first();
 
   if (row === null) {
     return Result.fail(applicationNotFoundError("interview"));
   }
 
-  const decoded = decodeRound(row);
-
-  if (Result.isFailure(decoded)) {
-    return Result.fail(decoded.failure);
-  }
-
-  return Result.succeed({
-    record: decoded.success,
-    application: row.application,
-  });
+  return decodeRoundWithApplication(row);
 };
 
 export const interviewSummaryOf = (
@@ -807,11 +875,16 @@ export const loadInterviewRecordsForApplications = async (
     return Result.succeed(new Map<string, InterviewRoundRecord[]>());
   }
 
-  const rows = await client.interviewRound.findMany({
-    orderBy: [{ startsAt: "asc" }, { roundNumber: "asc" }, { id: "asc" }],
-    select: roundSelect,
-    where: { applicationId: { in: [...applicationIds] } },
-  });
+  const rows = await client.orm.public.InterviewRound.with(
+    roundFragment(client)
+  )
+    .where((x) => x.applicationId.in([...applicationIds]))
+    .orderBy([
+      (x) => x.startsAt.asc(),
+      (x) => x.roundNumber.asc(),
+      (x) => x.id.asc(),
+    ])
+    .all();
 
   const decoded = Result.all(rows.map((row) => decodeRound(row)));
 
@@ -862,31 +935,31 @@ export const overlapWarningsForRound = async (
     input.startsAt.getTime() + input.durationMinutes * 60_000
   );
 
-  const candidates = await client.interviewRound.findMany({
-    orderBy: { id: "asc" },
-    select: {
-      application: {
-        select: {
-          posting: { select: { companyId: true } },
-          studentId: true,
-        },
-      },
-      durationMinutes: true,
-      id: true,
-      startsAt: true,
-    },
-    where: {
-      cancelledAt: null,
-      id: { not: input.roundId },
-      startsAt: { gte: windowStart, lt: windowEnd },
-      application: {
-        OR: [
-          { posting: { companyId: input.companyId } },
-          { studentId: input.studentId },
-        ],
-      },
-    },
-  });
+  const candidates = await client.orm.public.InterviewRound.select(
+    "durationMinutes",
+    "id",
+    "startsAt"
+  )
+    .include("application", (application) =>
+      application
+        .select("studentId")
+        .include("posting", (posting) => posting.select("companyId"))
+    )
+    .where({ cancelledAt: null })
+    .where((x) => x.id.neq(input.roundId))
+    .where((x) => and(x.startsAt.gte(windowStart), x.startsAt.lt(windowEnd)))
+    .where((x) =>
+      x.application.some((application) =>
+        or(
+          application.posting.some((posting) =>
+            posting.companyId.eq(input.companyId)
+          ),
+          application.studentId.eq(input.studentId)
+        )
+      )
+    )
+    .orderBy((x) => x.id.asc())
+    .all();
 
   let representativeConflict = false;
   let studentConflict = false;
@@ -903,11 +976,11 @@ export const overlapWarningsForRound = async (
       continue;
     }
 
-    if (candidate.application.posting.companyId === input.companyId) {
+    if (candidate.application?.posting?.companyId === input.companyId) {
       representativeConflict = true;
     }
 
-    if (candidate.application.studentId === input.studentId) {
+    if (candidate.application?.studentId === input.studentId) {
       studentConflict = true;
     }
   }
@@ -992,19 +1065,13 @@ const deleteReminderJobsForRound = async (
   client: InterviewTransactionClient,
   applicationSlug: string,
   roundSlug: string
-) => {
-  const deleted = await client.job.deleteMany({
-    where: {
-      idempotencyKey: {
-        startsWith: reminderPrefixFor(applicationSlug, roundSlug),
-      },
-      status: { in: ["pending", "retry"] },
-      subjectType: "application",
-    },
-  });
-
-  return deleted.count;
-};
+) =>
+  await client.orm.public.Job.where((x) =>
+    x.idempotencyKey.like(`${reminderPrefixFor(applicationSlug, roundSlug)}%`)
+  )
+    .where((x) => x.status.in(["pending", "retry"]))
+    .where({ subjectType: "application" })
+    .deleteAndCount();
 
 const reminderKeyFor = (input: {
   applicationSlug: string;
@@ -1068,7 +1135,7 @@ const scheduleRoundReminders = async (
     })),
   ];
 
-  const jobs: Prisma.JobCreateManyInput[] = [];
+  const jobs: CreateInput<Contract, "Job">[] = [];
 
   for (const lead of leadTimes) {
     for (const recipient of recipients) {
@@ -1111,12 +1178,11 @@ const scheduleRoundReminders = async (
     }
   }
 
-  const created = await client.job.createMany({
-    data: jobs,
-    skipDuplicates: true,
+  const created = await client.orm.public.Job.createAndCount(jobs, {
+    onConflict: "skip",
   });
 
-  return created.count;
+  return created;
 };
 
 const auditEventOf = (input: {
@@ -1205,44 +1271,41 @@ export const scheduleInterviewRoundWithClient = async (
 
   const actorId = actorBigIntId(input.actor);
 
-  const maximum = await client.interviewRound.aggregate({
-    _max: { roundNumber: true },
-    where: { applicationId: record.id },
+  const maximum = await client.orm.public.InterviewRound.where({
+    applicationId: record.id,
+  }).aggregate((a) => ({ max: a.max("roundNumber") }));
+
+  const roundNumber = (maximum.max ?? 0) + 1;
+
+  await client.orm.public.InterviewRound.create({
+    applicationId: record.id,
+    createdById: actorId,
+    durationMinutes,
+    instructions: trimmedOrNull(
+      input.instructions,
+      interviewInstructionsMaxLength
+    ),
+    location: trimmedOrNull(input.location, interviewLocationMaxLength),
+    mode: input.mode,
+    originalDurationMinutes: durationMinutes,
+    originalStartsAt: input.startsAt,
+    phoneContact: trimmedOrNull(
+      input.phoneContact,
+      interviewPhoneContactMaxLength
+    ),
+    roundNumber,
+    scheduleVersion: 1,
+    slug: randomUUID(),
+    startsAt: input.startsAt,
+    title: trimmedOrNull(input.title, interviewTitleMaxLength),
+    videoLink: trimmedOrNull(input.videoLink, interviewVideoLinkMaxLength),
   });
 
-  const roundNumber = (maximum._max.roundNumber ?? 0) + 1;
-
-  await client.interviewRound.create({
-    data: {
-      applicationId: record.id,
-      createdById: actorId,
-      durationMinutes,
-      instructions: trimmedOrNull(
-        input.instructions,
-        interviewInstructionsMaxLength
-      ),
-      location: trimmedOrNull(input.location, interviewLocationMaxLength),
-      mode: input.mode,
-      originalDurationMinutes: durationMinutes,
-      originalStartsAt: input.startsAt,
-      phoneContact: trimmedOrNull(
-        input.phoneContact,
-        interviewPhoneContactMaxLength
-      ),
-      roundNumber,
-      scheduleVersion: 1,
-      slug: randomUUID(),
-      startsAt: input.startsAt,
-      title: trimmedOrNull(input.title, interviewTitleMaxLength),
-      videoLink: trimmedOrNull(input.videoLink, interviewVideoLinkMaxLength),
-    },
-    select: { id: true },
-  });
-
-  const created = await client.interviewRound.findFirstOrThrow({
-    select: roundSelect,
-    where: { applicationId: record.id, roundNumber },
-  });
+  const created = await client.orm.public.InterviewRound.with(
+    roundFragment(client)
+  )
+    .where({ applicationId: record.id, roundNumber })
+    .firstOrThrow();
 
   const decodedCreated = decodeRound(created);
 
@@ -1367,20 +1430,16 @@ const closeOpenRequests = async (
     return 0;
   }
 
-  const updated = await client.interviewRescheduleRequest.updateMany({
-    data: {
+  return await client.orm.public.InterviewRescheduleRequest.where((x) =>
+    x.interviewId.in([...input.interviewIds])
+  )
+    .where((x) => x.status.in(["pending", "alternative_proposed"]))
+    .updateAndCount({
       decidedAt: input.now,
       decidedById: input.decidedById,
       decisionReason: input.decisionReason,
       status: input.status,
-    },
-    where: {
-      interviewId: { in: [...input.interviewIds] },
-      status: { in: ["pending", "alternative_proposed"] },
-    },
-  });
-
-  return updated.count;
+    });
 };
 
 interface InterviewRoundChangeInput {
@@ -1531,19 +1590,19 @@ export const changeInterviewRoundWithClient = async (
     status: "withdrawn",
   });
 
-  await client.interviewRound.update({
-    data: interviewRoundChangeData(input, record, {
+  await client.orm.public.InterviewRound.where({ id: record.id }).updateFirst(
+    interviewRoundChangeData(input, record, {
       durationMinutes: nextDuration,
       now,
       startsAt: nextStartsAt,
-    }),
-    where: { id: record.id },
-  });
+    })
+  );
 
-  const refreshed = await client.interviewRound.findUniqueOrThrow({
-    select: roundSelect,
-    where: { id: record.id },
-  });
+  const refreshed = await client.orm.public.InterviewRound.with(
+    roundFragment(client)
+  )
+    .where({ id: record.id })
+    .firstOrThrow();
 
   const decodedRefreshed = decodeRound(refreshed);
 
@@ -1638,14 +1697,11 @@ export const cancelInterviewRoundWithClient = async (
 
   const { now } = input;
 
-  await client.interviewRound.update({
-    data: {
-      cancelKind: "representative",
-      cancelReason: reason.slice(0, reasonMaxLength),
-      cancelledAt: now,
-      updatedAt: now,
-    },
-    where: { id: record.id },
+  await client.orm.public.InterviewRound.where({ id: record.id }).updateFirst({
+    cancelKind: "representative",
+    cancelReason: reason.slice(0, reasonMaxLength),
+    cancelledAt: now,
+    updatedAt: now,
   });
   await closeOpenRequests(client, {
     decidedById: actorBigIntId(input.actor),
@@ -1656,10 +1712,11 @@ export const cancelInterviewRoundWithClient = async (
   });
   await deleteReminderJobsForRound(client, application.slug, record.slug);
 
-  const refreshed = await client.interviewRound.findUniqueOrThrow({
-    select: roundSelect,
-    where: { id: record.id },
-  });
+  const refreshed = await client.orm.public.InterviewRound.with(
+    roundFragment(client)
+  )
+    .where({ id: record.id })
+    .firstOrThrow();
 
   const decoded = decodeRound(refreshed);
 
@@ -1751,13 +1808,12 @@ const findStudentRound: (
     input.interviewId !== null &&
     input.interviewId.length > 0
   ) {
-    const row = await client.interviewRound.findFirst({
-      select: roundSelect,
-      where: {
-        ...slugOrIdWhere(input.interviewId),
-        applicationId: input.applicationId,
-      },
-    });
+    const row = await client.orm.public.InterviewRound.with(
+      roundFragment(client)
+    )
+      .where(slugOrIdWhere(input.interviewId))
+      .where({ applicationId: input.applicationId })
+      .first();
 
     if (row === null) {
       return Result.fail(applicationNotFoundError("interview"));
@@ -1772,15 +1828,13 @@ const findStudentRound: (
     return Result.succeed(decoded.success);
   }
 
-  const rows = await client.interviewRound.findMany({
-    orderBy: [{ startsAt: "asc" }, { roundNumber: "asc" }],
-    select: roundSelect,
-    where: {
-      applicationId: input.applicationId,
-      cancelledAt: null,
-      startsAt: { gte: input.now },
-    },
-  });
+  const rows = await client.orm.public.InterviewRound.with(
+    roundFragment(client)
+  )
+    .where({ applicationId: input.applicationId, cancelledAt: null })
+    .where((x) => x.startsAt.gte(input.now))
+    .orderBy([(x) => x.startsAt.asc(), (x) => x.roundNumber.asc()])
+    .all();
 
   const decodedRows = Result.all(rows.map((row) => decodeRound(row)));
 
@@ -1794,11 +1848,12 @@ const findStudentRound: (
     return Result.succeed(upcoming);
   }
 
-  const latest = await client.interviewRound.findFirst({
-    orderBy: [{ startsAt: "desc" }, { roundNumber: "desc" }],
-    select: roundSelect,
-    where: { applicationId: input.applicationId },
-  });
+  const latest = await client.orm.public.InterviewRound.with(
+    roundFragment(client)
+  )
+    .where({ applicationId: input.applicationId })
+    .orderBy([(x) => x.startsAt.desc(), (x) => x.roundNumber.desc()])
+    .first();
 
   if (latest === null) {
     return Result.fail(applicationConflictError("interview_not_scheduled"));
@@ -1872,15 +1927,16 @@ export const confirmStudentInterviewRoundWithClient = async (
     return unchanged;
   }
 
-  await client.interviewRound.update({
-    data: { rsvpAt: input.now, updatedAt: input.now },
-    where: { id: round.id },
+  await client.orm.public.InterviewRound.where({ id: round.id }).updateFirst({
+    rsvpAt: input.now,
+    updatedAt: input.now,
   });
 
-  const refreshed = await client.interviewRound.findUniqueOrThrow({
-    select: roundSelect,
-    where: { id: round.id },
-  });
+  const refreshed = await client.orm.public.InterviewRound.with(
+    roundFragment(client)
+  )
+    .where({ id: round.id })
+    .firstOrThrow();
 
   const decoded = decodeRound(refreshed);
 
@@ -2071,46 +2127,25 @@ export const requestInterviewRescheduleWithClient = async (
   const studentId = studentResult.success;
   const requestSlug = randomUUID();
 
-  await client.interviewRescheduleRequest.create({
-    data: {
-      applicationId: record.id,
-      interviewId: round.id,
-      proposedDurationMinutes: draft.proposedDurationMinutes,
-      proposedStartsAt: draft.proposedStartsAt,
-      reason: draft.reason,
-      requestedById: studentId,
-      requestedByRole: "student",
-      slug: requestSlug,
-      status: "pending",
-    },
-    select: { id: true },
+  await client.orm.public.InterviewRescheduleRequest.create({
+    applicationId: record.id,
+    interviewId: round.id,
+    proposedDurationMinutes: draft.proposedDurationMinutes,
+    proposedStartsAt: draft.proposedStartsAt,
+    reason: draft.reason,
+    requestedById: studentId,
+    requestedByRole: "student",
+    slug: requestSlug,
+    status: "pending",
   });
 
-  const requestRow = await client.interviewRescheduleRequest.findUniqueOrThrow({
-    select: {
-      alternativeDurationMinutes: true,
-      alternativeStartsAt: true,
-      applicationId: true,
-      createdAt: true,
-      decidedAt: true,
-      decidedById: true,
-      decisionReason: true,
-      id: true,
-      interviewId: true,
-      proposedDurationMinutes: true,
-      proposedStartsAt: true,
-      reason: true,
-      requestedById: true,
-      requestedByRole: true,
-      slug: true,
-      status: true,
-      updatedAt: true,
-    },
-    where: { slug: requestSlug },
-  });
+  const requestRow = await client.orm.public.InterviewRescheduleRequest.with(
+    requestFragment(client)
+  )
+    .where({ slug: requestSlug })
+    .firstOrThrow();
 
-  const decodedRequest = decodeRowResult(
-    rescheduleRequestRowSchema,
+  const decodedRequest = Schema.decodeResult(rescheduleRequestRowSchema)(
     requestRow
   );
 
@@ -2221,34 +2256,11 @@ const loadRequestForDecision: (
     round: InterviewRoundRecord;
   }>
 > = async (client, input) => {
-  const request = await client.interviewRescheduleRequest.findFirst({
-    select: {
-      alternativeDurationMinutes: true,
-      alternativeStartsAt: true,
-      applicationId: true,
-      createdAt: true,
-      decidedAt: true,
-      decidedById: true,
-      decisionReason: true,
-      id: true,
-      interview: {
-        select: {
-          ...roundSelect,
-          application: { select: applicationFactsSelect },
-        },
-      },
-      interviewId: true,
-      proposedDurationMinutes: true,
-      proposedStartsAt: true,
-      reason: true,
-      requestedById: true,
-      requestedByRole: true,
-      slug: true,
-      status: true,
-      updatedAt: true,
-    },
-    where: slugOrIdWhere(input.requestId),
-  });
+  const request = await client.orm.public.InterviewRescheduleRequest.with(
+    requestWithInterviewFragment(client)
+  )
+    .where(slugOrIdWhere(input.requestId))
+    .first();
 
   if (request === null) {
     return Result.fail(
@@ -2256,7 +2268,13 @@ const loadRequestForDecision: (
     );
   }
 
-  const application: ApplicationFactsRow = request.interview.application;
+  const decodedInterview = decodeRoundWithApplication(request.interview);
+
+  if (Result.isFailure(decodedInterview)) {
+    return Result.fail(decodedInterview.failure);
+  }
+
+  const application: ApplicationFactsRow = decodedInterview.success.application;
 
   const accessResult = input.student
     ? requireStudentRequestAccess(application, input.actor)
@@ -2270,31 +2288,9 @@ const loadRequestForDecision: (
     return Result.fail(accessResult.failure);
   }
 
-  const decodedRound = decodeRound(request.interview);
-
-  if (Result.isFailure(decodedRound)) {
-    return Result.fail(decodedRound.failure);
-  }
-
-  const decodedRequest = decodeRowResult(rescheduleRequestRowSchema, {
-    alternativeDurationMinutes: request.alternativeDurationMinutes,
-    alternativeStartsAt: request.alternativeStartsAt,
-    applicationId: request.applicationId,
-    createdAt: request.createdAt,
-    decidedAt: request.decidedAt,
-    decidedById: request.decidedById,
-    decisionReason: request.decisionReason,
-    id: request.id,
-    interviewId: request.interviewId,
-    proposedDurationMinutes: request.proposedDurationMinutes,
-    proposedStartsAt: request.proposedStartsAt,
-    reason: request.reason,
-    requestedById: request.requestedById,
-    requestedByRole: request.requestedByRole,
-    slug: request.slug,
-    status: request.status,
-    updatedAt: request.updatedAt,
-  });
+  const decodedRequest = Schema.decodeResult(rescheduleRequestRowSchema)(
+    request
+  );
 
   if (Result.isFailure(decodedRequest)) {
     return Result.fail(decodedRequest.failure);
@@ -2303,7 +2299,7 @@ const loadRequestForDecision: (
   return Result.succeed({
     application,
     request: decodedRequest.success,
-    round: decodedRound.success,
+    round: decodedInterview.success.record,
   });
 };
 
@@ -2373,39 +2369,38 @@ const applyApprovedReschedule = async (
   const { duration } = target;
   const actorId = actorBigIntId(input.actor);
 
-  await client.interviewRound.update({
-    data: {
-      durationMinutes: duration,
-      rsvpAt: null,
-      scheduleVersion: input.round.scheduleVersion + 1,
-      startsAt: targetStartsAt,
-      updatedAt: input.now,
-    },
-    where: { id: input.round.id },
+  await client.orm.public.InterviewRound.where({
+    id: input.round.id,
+  }).updateFirst({
+    durationMinutes: duration,
+    rsvpAt: null,
+    scheduleVersion: input.round.scheduleVersion + 1,
+    startsAt: targetStartsAt,
+    updatedAt: input.now,
   });
-  await client.interviewRescheduleRequest.update({
-    data: {
-      alternativeDurationMinutes:
-        input.request.alternativeDurationMinutes ?? null,
-      alternativeStartsAt: input.request.alternativeStartsAt ?? null,
-      decidedAt: input.now,
-      decidedById: actorId,
-      decisionReason: trimmedOrNull(input.decisionReason, reasonMaxLength),
-      proposedDurationMinutes:
-        input.request.proposedStartsAt === null
-          ? duration
-          : input.request.proposedDurationMinutes,
-      proposedStartsAt: input.request.proposedStartsAt ?? targetStartsAt,
-      status: input.status,
-      updatedAt: input.now,
-    },
-    where: { id: input.request.id },
+  await client.orm.public.InterviewRescheduleRequest.where({
+    id: input.request.id,
+  }).updateFirst({
+    alternativeDurationMinutes:
+      input.request.alternativeDurationMinutes ?? null,
+    alternativeStartsAt: input.request.alternativeStartsAt ?? null,
+    decidedAt: input.now,
+    decidedById: actorId,
+    decisionReason: trimmedOrNull(input.decisionReason, reasonMaxLength),
+    proposedDurationMinutes:
+      input.request.proposedStartsAt === null
+        ? duration
+        : input.request.proposedDurationMinutes,
+    proposedStartsAt: input.request.proposedStartsAt ?? targetStartsAt,
+    status: input.status,
+    updatedAt: input.now,
   });
 
-  const refreshed = await client.interviewRound.findUniqueOrThrow({
-    select: roundSelect,
-    where: { id: input.round.id },
-  });
+  const refreshed = await client.orm.public.InterviewRound.with(
+    roundFragment(client)
+  )
+    .where({ id: input.round.id })
+    .firstOrThrow();
 
   const decoded = decodeRound(refreshed);
 
@@ -2521,17 +2516,16 @@ const proposeAlternativeWithClient = async (
 
   const actorId = actorBigIntId(input.actor);
 
-  await client.interviewRescheduleRequest.update({
-    data: {
-      alternativeDurationMinutes: duration,
-      alternativeStartsAt,
-      decidedAt: input.now,
-      decidedById: actorId,
-      decisionReason: input.decisionReason,
-      status: "alternative_proposed",
-      updatedAt: input.now,
-    },
-    where: { id: input.request.id },
+  await client.orm.public.InterviewRescheduleRequest.where({
+    id: input.request.id,
+  }).updateFirst({
+    alternativeDurationMinutes: duration,
+    alternativeStartsAt,
+    decidedAt: input.now,
+    decidedById: actorId,
+    decisionReason: input.decisionReason,
+    status: "alternative_proposed",
+    updatedAt: input.now,
   });
 
   const facts = factsFor(input.application);
@@ -2598,15 +2592,14 @@ const declineRescheduleWithClient = async (
 
   const actorId = actorBigIntId(input.actor);
 
-  await client.interviewRescheduleRequest.update({
-    data: {
-      decidedAt: input.now,
-      decidedById: actorId,
-      decisionReason: input.decisionReason,
-      status: "declined",
-      updatedAt: input.now,
-    },
-    where: { id: input.request.id },
+  await client.orm.public.InterviewRescheduleRequest.where({
+    id: input.request.id,
+  }).updateFirst({
+    decidedAt: input.now,
+    decidedById: actorId,
+    decisionReason: input.decisionReason,
+    status: "declined",
+    updatedAt: input.now,
   });
 
   const facts = factsFor(input.application);
@@ -2794,15 +2787,14 @@ export const respondInterviewAlternativeWithClient = async (
   const decisionReason = trimmedOrNull(input.decisionReason, reasonMaxLength);
   const actorId = actorBigIntId(input.actor);
 
-  await client.interviewRescheduleRequest.update({
-    data: {
-      decidedAt: input.now,
-      decidedById: actorId,
-      decisionReason,
-      status: "declined",
-      updatedAt: input.now,
-    },
-    where: { id: request.id },
+  await client.orm.public.InterviewRescheduleRequest.where({
+    id: request.id,
+  }).updateFirst({
+    decidedAt: input.now,
+    decidedById: actorId,
+    decisionReason,
+    status: "declined",
+    updatedAt: input.now,
   });
 
   const facts = factsFor(application);
@@ -2890,21 +2882,19 @@ export const recordInterviewAttendanceWithClient = async (
     );
   }
 
-  await client.interviewRound.update({
-    data: {
-      attendanceNote: trimmedOrNull(input.note, reasonMaxLength),
-      attendanceOutcome: outcome,
-      attendanceRecordedAt: input.now,
-      attendanceRecordedById: actorBigIntId(input.actor),
-      updatedAt: input.now,
-    },
-    where: { id: record.id },
+  await client.orm.public.InterviewRound.where({ id: record.id }).updateFirst({
+    attendanceNote: trimmedOrNull(input.note, reasonMaxLength),
+    attendanceOutcome: outcome,
+    attendanceRecordedAt: input.now,
+    attendanceRecordedById: actorBigIntId(input.actor),
+    updatedAt: input.now,
   });
 
-  const refreshed = await client.interviewRound.findUniqueOrThrow({
-    select: roundSelect,
-    where: { id: record.id },
-  });
+  const refreshed = await client.orm.public.InterviewRound.with(
+    roundFragment(client)
+  )
+    .where({ id: record.id })
+    .firstOrThrow();
 
   const decoded = decodeRound(refreshed);
 
@@ -2965,40 +2955,9 @@ export const cancelFutureInterviewsWithClient: (
   client,
   input
 ) => {
-  let applicationWhere: Prisma.ApplicationWhereInput = {};
+  const { applicationIds, companyId, postingId, studentId } = input;
 
-  if (input.applicationIds !== undefined) {
-    if (input.applicationIds.length === 0) {
-      return Result.succeed({
-        auditEvents: [],
-        cancellations: [],
-        cancelledCount: 0,
-        remindersCancelled: 0,
-      });
-    }
-
-    applicationWhere = {
-      ...applicationWhere,
-      id: { in: [...input.applicationIds] },
-    };
-  }
-
-  if (input.postingId !== undefined) {
-    applicationWhere = { ...applicationWhere, postingId: input.postingId };
-  }
-
-  if (input.studentId !== undefined) {
-    applicationWhere = { ...applicationWhere, studentId: input.studentId };
-  }
-
-  if (input.companyId !== undefined) {
-    applicationWhere = {
-      ...applicationWhere,
-      posting: { companyId: input.companyId },
-    };
-  }
-
-  if (Object.keys(applicationWhere).length === 0) {
+  if (applicationIds !== undefined && applicationIds.length === 0) {
     return Result.succeed({
       auditEvents: [],
       cancellations: [],
@@ -3007,90 +2966,126 @@ export const cancelFutureInterviewsWithClient: (
     });
   }
 
-  const affected = await client.interviewRound.findMany({
-    orderBy: [{ startsAt: "asc" }, { id: "asc" }],
-    select: {
-      ...roundSelect,
-      application: { select: applicationFactsSelect },
-    },
-    where: {
-      application: applicationWhere,
-      cancelledAt: null,
-    },
-  });
+  if (
+    applicationIds === undefined &&
+    postingId === undefined &&
+    studentId === undefined &&
+    companyId === undefined
+  ) {
+    return Result.succeed({
+      auditEvents: [],
+      cancellations: [],
+      cancelledCount: 0,
+      remindersCancelled: 0,
+    });
+  }
+
+  const affectedInputs = await client.orm.public.InterviewRound.with(
+    roundWithApplicationFragment(client)
+  )
+    .where({ cancelledAt: null })
+    .with(
+      (q) =>
+        applicationIds !== undefined &&
+        q.where((x) => x.application.some((a) => a.id.in([...applicationIds])))
+    )
+    .with(
+      (q) =>
+        postingId !== undefined &&
+        q.where((x) => x.application.some((a) => a.postingId.eq(postingId)))
+    )
+    .with(
+      (q) =>
+        studentId !== undefined &&
+        q.where((x) => x.application.some((a) => a.studentId.eq(studentId)))
+    )
+    .with(
+      (q) =>
+        companyId !== undefined &&
+        q.where((x) =>
+          x.application.some((a) =>
+            a.posting.some((posting) => posting.companyId.eq(companyId))
+          )
+        )
+    )
+    .orderBy([(x) => x.startsAt.asc(), (x) => x.id.asc()])
+    .all();
+
+  const decodedAffected = Result.all(
+    affectedInputs.map((row) => decodeRoundWithApplication(row))
+  );
+
+  if (Result.isFailure(decodedAffected)) {
+    return Result.fail(decodedAffected.failure);
+  }
+
+  const affected = decodedAffected.success;
 
   await closeOpenRequests(client, {
     decidedById: input.actorId === null ? null : toBigIntId(input.actorId),
     decisionReason: input.reason.slice(0, reasonMaxLength),
-    interviewIds: affected.map((row) => row.id),
+    interviewIds: affected.map((entry) => entry.record.id),
     now: input.now,
     status: "cancelled",
   });
 
   const applicationSlugs = [
-    ...new Set(
-      affected.map((row) => {
-        const application: ApplicationFactsRow = row.application;
-
-        return application.slug;
-      })
-    ),
+    ...new Set(affected.map((entry) => entry.application.slug)),
   ];
 
-  const deletedReminders = await client.job.deleteMany({
-    where: {
-      OR: applicationSlugs.map((slug) => ({
-        idempotencyKey: { startsWith: `interview-reminder:${slug}:` },
-      })),
-      status: { in: ["pending", "retry"] },
-      subjectType: "application",
-    },
-  });
+  const deletedReminders =
+    applicationSlugs.length === 0
+      ? 0
+      : await client.orm.public.Job.where((x) =>
+          or(
+            ...applicationSlugs.map((slug) =>
+              x.idempotencyKey.like(`interview-reminder:${slug}:%`)
+            )
+          )
+        )
+          .where((x) => x.status.in(["pending", "retry"]))
+          .where({ subjectType: "application" })
+          .deleteAndCount();
 
-  const rows = affected.filter((row) => row.startsAt > input.now);
+  const rows = affected.filter((entry) => entry.record.startsAt > input.now);
 
   if (rows.length === 0) {
     return Result.succeed({
       auditEvents: [],
       cancellations: [],
       cancelledCount: 0,
-      remindersCancelled: deletedReminders.count,
+      remindersCancelled: deletedReminders,
     });
   }
 
-  const decoded = Result.all(rows.map((row) => decodeRound(row)));
+  const roundIds = rows.map((entry) => entry.record.id);
 
-  if (Result.isFailure(decoded)) {
-    return Result.fail(decoded.failure);
-  }
-
-  const roundIds = decoded.success.map((row) => row.id);
-
-  await client.interviewRound.updateMany({
-    data: {
+  await client.orm.public.InterviewRound.where({ cancelledAt: null })
+    .where((x) => x.id.in(roundIds))
+    .updateAndCount({
       cancelKind: input.kind,
       cancelReason: input.reason.slice(0, reasonMaxLength),
       cancelledAt: input.now,
       updatedAt: input.now,
-    },
-    where: { cancelledAt: null, id: { in: roundIds } },
-  });
+    });
 
   const auditEvents: ApplicationAuditEvent[] = [];
   const cancellations: CancelledInterviewNotice[] = [];
   const applicationsByCompany = new Map<bigint, ApplicationFactsRow>();
 
   for (const row of rows) {
-    const application: ApplicationFactsRow = row.application;
-    applicationsByCompany.set(application.posting.companyId, application);
+    applicationsByCompany.set(
+      row.application.posting.companyId,
+      row.application
+    );
   }
 
   const recipientEntries = await Effect.runPromise(
     Effect.forEach(
       [...applicationsByCompany.entries()],
-      ([companyId, application]) =>
+      ([companyKey, application]) =>
         Effect.promise(async () => ({
-          companyId,
+          companyId: companyKey,
           recipients: await recipientsForRecord(client, application),
         })),
       { concurrency: "unbounded" }
@@ -3103,9 +3098,9 @@ export const cancelFutureInterviewsWithClient: (
     )
   );
 
-  for (const [index, row] of rows.entries()) {
-    const application: ApplicationFactsRow = row.application;
-    const round = decoded.success[index];
+  for (const entry of rows) {
+    const application: ApplicationFactsRow = entry.application;
+    const round = entry.record;
 
     if (round === undefined) {
       continue;
@@ -3155,6 +3150,6 @@ export const cancelFutureInterviewsWithClient: (
     auditEvents,
     cancellations,
     cancelledCount: rows.length,
-    remindersCancelled: deletedReminders.count,
+    remindersCancelled: deletedReminders,
   });
 };

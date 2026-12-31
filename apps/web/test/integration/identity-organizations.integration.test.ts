@@ -52,17 +52,15 @@ const seedUser = async (
     surname: string;
   }
 ) =>
-  await db.user.create({
-    data: {
-      email: input.email,
-      givenName: input.givenName,
-      institutionId,
-      name: input.name,
-      role: input.role,
-      slug: input.slug,
-      status: "active",
-      surname: input.surname,
-    },
+  await db.orm.public.User.create({
+    email: input.email,
+    givenName: input.givenName,
+    institutionId,
+    name: input.name,
+    role: input.role,
+    slug: input.slug,
+    status: "active",
+    surname: input.surname,
   });
 
 const seedCompany = async (
@@ -76,26 +74,20 @@ const seedCompany = async (
     statusReason?: string | null;
   }
 ) =>
-  await db.company.create({
-    data: {
-      address: input.address,
-      contactEmail: "hr@example.com",
-      contactPhone: "+63 2 555 0100",
-      industry: "Technology",
-      institutionId,
-      registeredName: input.name,
-      slug: input.slug,
-      source: "employer_registered",
-      status: input.status,
-      statusReason: input.statusReason ?? null,
-    },
+  await db.orm.public.Company.create({
+    address: input.address,
+    contactEmail: "hr@example.com",
+    contactPhone: "+63 2 555 0100",
+    industry: "Technology",
+    institutionId,
+    registeredName: input.name,
+    slug: input.slug,
+    source: "employer_registered",
+    status: input.status,
+    statusReason: input.statusReason ?? null,
   });
 
 describe("identity staff invitations", () => {
-  afterAll(async () => {
-    await closeTestDatabase();
-  });
-
   it("invites staff with a queued activation link and consumes it only once", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
@@ -158,32 +150,29 @@ describe("identity staff invitations", () => {
       const { institutionId } = await seedAdmin(db);
       const email = "activation.student@test.local";
 
-      const user = await db.user.create({
-        data: {
-          email,
-          givenName: "Activation",
-          institutionId: BigInt(institutionId),
-          mustChangePassword: true,
-          name: "Activation Student",
-          role: "student",
-          slug: "activation-student",
-          status: "pending_activation",
-          surname: "Student",
-        },
+      const user = await db.orm.public.User.create({
+        email,
+        givenName: "Activation",
+        institutionId: BigInt(institutionId),
+        mustChangePassword: true,
+        name: "Activation Student",
+        role: "student",
+        slug: "activation-student",
+        status: "pending_activation",
+        surname: "Student",
       });
 
-      await db.studentProfile.create({
-        data: { studentId: "20261232", userId: user.id },
+      await db.orm.public.StudentProfile.create({
+        studentId: "20261232",
+        userId: user.id,
       });
 
-      await db.job.create({
-        data: {
-          idempotencyKey: `activation:${String(user.id)}`,
-          jobType: "email_notification",
-          nextAttemptAt: null,
-          subjectId: user.id,
-          subjectType: "activation",
-        },
+      await db.orm.public.Job.create({
+        idempotencyKey: `activation:${String(user.id)}`,
+        jobType: "email_notification",
+        nextAttemptAt: null,
+        subjectId: user.id,
+        subjectType: "activation",
       });
 
       const dispatchedAt = new Date("2030-06-01T09:00:00.000Z");
@@ -208,7 +197,9 @@ describe("identity staff invitations", () => {
         dispatched,
         expiresInMs:
           (message?.expiresAt.getTime() ?? 0) - dispatchedAt.getTime(),
-        initialAccounts: await db.account.count({ where: { userId: user.id } }),
+        initialAccounts: await db.orm.public.Account.where({ userId: user.id })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         recipient: message?.email,
       }).toStrictEqual({
         dispatched: "accepted",
@@ -227,16 +218,15 @@ describe("identity staff invitations", () => {
         await run(activateInvitation(credentials)),
       ]).toStrictEqual([true, false]);
 
-      const stored = await db.user.findUniqueOrThrow({
-        select: {
-          emailVerified: true,
-          invitationTokenExpiresAt: true,
-          invitationTokenHash: true,
-          mustChangePassword: true,
-          status: true,
-        },
-        where: { id: user.id },
-      });
+      const stored = await db.orm.public.User.where({ id: user.id })
+        .select(
+          "emailVerified",
+          "invitationTokenExpiresAt",
+          "invitationTokenHash",
+          "mustChangePassword",
+          "status"
+        )
+        .firstOrThrow();
 
       expect(stored).toStrictEqual({
         emailVerified: true,
@@ -271,20 +261,18 @@ describe("identity staff invitations", () => {
       const { institutionId } = await seedAdmin(db);
       const token = "A".repeat(43);
 
-      const user = await db.user.create({
-        data: {
-          email: "expired.student@test.local",
-          givenName: "Expired",
-          institutionId: BigInt(institutionId),
-          invitationTokenExpiresAt: new Date(Date.now() - 1000),
-          invitationTokenHash: createHash("sha256").update(token).digest("hex"),
-          mustChangePassword: true,
-          name: "Expired Student",
-          role: "student",
-          slug: "expired-student",
-          status: "pending_activation",
-          surname: "Student",
-        },
+      const user = await db.orm.public.User.create({
+        email: "expired.student@test.local",
+        givenName: "Expired",
+        institutionId: BigInt(institutionId),
+        invitationTokenExpiresAt: new Date(Date.now() - 1000),
+        invitationTokenHash: createHash("sha256").update(token).digest("hex"),
+        mustChangePassword: true,
+        name: "Expired Student",
+        role: "student",
+        slug: "expired-student",
+        status: "pending_activation",
+        surname: "Student",
       });
 
       await expect(
@@ -296,10 +284,9 @@ describe("identity staff invitations", () => {
         )
       ).resolves.toBeFalsy();
 
-      const stored = await db.user.findUniqueOrThrow({
-        select: { status: true },
-        where: { id: user.id },
-      });
+      const stored = await db.orm.public.User.where({ id: user.id })
+        .select("status")
+        .firstOrThrow();
 
       expect(stored.status).toBe("pending_activation");
     });
@@ -442,9 +429,9 @@ describe("identity staff invitations", () => {
         message: "Choose an OJT Adviser or Company Auditor.",
       });
 
-      const stored = await db.user.findUnique({
-        where: { email: "bad-role@test.local" },
-      });
+      const stored = await db.orm.public.User.where({
+        email: "bad-role@test.local",
+      }).first();
 
       expect(stored).toBeNull();
     });
@@ -452,10 +439,6 @@ describe("identity staff invitations", () => {
 });
 
 describe("identity staff lifecycle", () => {
-  afterAll(async () => {
-    await closeTestDatabase();
-  });
-
   it("keeps staff account listing limited to the Admin role", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor: admin, institutionId } = await seedAdmin(db);
@@ -554,9 +537,9 @@ describe("identity staff lifecycle", () => {
         (row) => row.id === String(staff.id)
       );
 
-      const storedDeactivated = await db.user.findUnique({
-        where: { id: staff.id },
-      });
+      const storedDeactivated = await db.orm.public.User.where({
+        id: staff.id,
+      }).first();
 
       expect({
         banned: storedDeactivated?.banned,
@@ -583,9 +566,9 @@ describe("identity staff lifecycle", () => {
 
       const afterReactivate = await run(listStaffAccounts({ actor }));
 
-      const storedActive = await db.user.findUnique({
-        where: { id: staff.id },
-      });
+      const storedActive = await db.orm.public.User.where({
+        id: staff.id,
+      }).first();
 
       expect({
         banned: storedActive?.banned,
@@ -670,14 +653,15 @@ describe("identity staff lifecycle", () => {
         )
       );
 
-      const afterDeactivate = await db.user.findUniqueOrThrow({
-        select: { banned: true, status: true },
-        where: { id: representative.id },
-      });
+      const afterDeactivate = await db.orm.public.User.where({
+        id: representative.id,
+      })
+        .select("banned", "status")
+        .firstOrThrow();
 
-      await db.user.update({
-        data: { banned: true, status: "deactivated" },
-        where: { id: representative.id },
+      await db.orm.public.User.where({ id: representative.id }).updateFirst({
+        banned: true,
+        status: "deactivated",
       });
 
       const reactivateOutcome = await run(
@@ -686,10 +670,11 @@ describe("identity staff lifecycle", () => {
         )
       );
 
-      const afterReactivate = await db.user.findUniqueOrThrow({
-        select: { banned: true, status: true },
-        where: { id: representative.id },
-      });
+      const afterReactivate = await db.orm.public.User.where({
+        id: representative.id,
+      })
+        .select("banned", "status")
+        .firstOrThrow();
 
       expect({
         afterDeactivate,
@@ -715,11 +700,9 @@ describe("identity staff lifecycle", () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor: firstActor } = await seedAdmin(db);
 
-      const otherInstitution = await db.institution.create({
-        data: {
-          name: "Concurrent Admin Institution",
-          slug: "concurrent-admin-institution",
-        },
+      const otherInstitution = await db.orm.public.Institution.create({
+        name: "Concurrent Admin Institution",
+        slug: "concurrent-admin-institution",
       });
 
       const second = await seedUser(db, otherInstitution.id, {
@@ -762,9 +745,12 @@ describe("identity staff lifecycle", () => {
         )
       );
 
-      const activeAdmins = await db.user.count({
-        where: { role: "admin", status: "active" },
-      });
+      const activeAdmins = await db.orm.public.User.where({
+        role: "admin",
+        status: "active",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       expect({
         activeAdmins,
@@ -811,13 +797,18 @@ describe("identity staff lifecycle", () => {
         )
       );
 
-      const activeAdmins = await db.user.count({
-        where: { role: "admin", status: "active" },
-      });
+      const activeAdmins = await db.orm.public.User.where({
+        role: "admin",
+        status: "active",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       expect({
         activeAdmins,
-        adminAccounts: await db.user.count({ where: { role: "admin" } }),
+        adminAccounts: await db.orm.public.User.where({ role: "admin" })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         outcomes,
       }).toStrictEqual({
         activeAdmins: 1,
@@ -838,10 +829,6 @@ describe("identity staff lifecycle", () => {
 });
 
 describe("organizations companies", () => {
-  afterAll(async () => {
-    await closeTestDatabase();
-  });
-
   it("registers a company through registerEmployer and reads it back by search, status, and id", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor, institutionId } = await seedAdmin(db);
@@ -940,10 +927,6 @@ describe("organizations companies", () => {
 });
 
 describe("organizations memberships", () => {
-  afterAll(async () => {
-    await closeTestDatabase();
-  });
-
   it("denies Admin membership decisions and listings", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
@@ -1026,37 +1009,31 @@ describe("organizations memberships", () => {
         surname: "Claimant",
       });
 
-      const proof = await db.file.create({
-        data: {
-          mimeType: "application/pdf",
-          originalFilename: "proof-of-authority.pdf",
-          sizeBytes: 1234n,
-          slug: "claim-proof-file",
-          storageKey: "test/claim-proof-file.pdf",
-          uploadedById: claimantOne.id,
-        },
+      const proof = await db.orm.public.File.create({
+        mimeType: "application/pdf",
+        originalFilename: "proof-of-authority.pdf",
+        sizeBytes: 1234n,
+        slug: "claim-proof-file",
+        storageKey: "test/claim-proof-file.pdf",
+        uploadedById: claimantOne.id,
       });
 
-      const claimOne = await db.employerClaim.create({
-        data: {
-          claimReason: "I represent ClaimCo Trading.",
-          claimantId: claimantOne.id,
-          companyId: company.id,
-          proofFileId: proof.id,
-          slug: "claim-one",
-          status: "pending",
-        },
+      const claimOne = await db.orm.public.EmployerClaim.create({
+        claimReason: "I represent ClaimCo Trading.",
+        claimantId: claimantOne.id,
+        companyId: company.id,
+        proofFileId: proof.id,
+        slug: "claim-one",
+        status: "pending",
       });
 
-      const claimTwo = await db.employerClaim.create({
-        data: {
-          claimReason: "I also represent ClaimCo Trading.",
-          claimantId: claimantTwo.id,
-          companyId: company.id,
-          proofFileId: proof.id,
-          slug: "claim-two",
-          status: "pending",
-        },
+      const claimTwo = await db.orm.public.EmployerClaim.create({
+        claimReason: "I also represent ClaimCo Trading.",
+        claimantId: claimantTwo.id,
+        companyId: company.id,
+        proofFileId: proof.id,
+        slug: "claim-two",
+        status: "pending",
       });
 
       const noReasonOutcome = await run(
@@ -1141,9 +1118,9 @@ describe("organizations memberships", () => {
         revoked: [{ id: "claim-two", status: "revoked" }],
       });
 
-      const storedCompany = await db.company.findUnique({
-        where: { id: company.id },
-      });
+      const storedCompany = await db.orm.public.Company.where({
+        id: company.id,
+      }).first();
 
       expect(storedCompany?.employerUserId).toStrictEqual(claimantOne.id);
     });
@@ -1151,9 +1128,7 @@ describe("organizations memberships", () => {
 });
 
 describe("verification cases", () => {
-  afterAll(async () => {
-    await closeTestDatabase();
-  });
+  afterAll(closeTestDatabase);
 
   it("assigns and reassigns a submitted case while denying Admin full case reads", async () => {
     await withTestDatabase(async ({ db, run }) => {
@@ -1403,9 +1378,9 @@ describe("verification cases", () => {
         )
       );
 
-      const stored = await db.company.findUniqueOrThrow({
-        where: { id: company.id },
-      });
+      const stored = await db.orm.public.Company.where({
+        id: company.id,
+      }).firstOrThrow();
 
       expect({
         listOutcome,

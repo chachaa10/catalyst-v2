@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import type { Prisma } from "@catalyst-v2/db/generated";
+import type { Database, CollectionRowOf } from "@catalyst-v2/db";
+import { and, or } from "@catalyst-v2/db";
 import type {
   CohortSettingRecord,
   CohortSettingsRepositoryContract,
@@ -41,12 +42,12 @@ interface TermRecord {
   readonly autoActivateAt: Date | null;
   readonly autoCloseAt: Date | null;
   readonly code: string;
-  readonly endDate: Date;
+  readonly endDate: string;
   readonly id: bigint;
   readonly institutionId: bigint;
   readonly name: string;
   readonly slug: string;
-  readonly startDate: Date;
+  readonly startDate: string;
   readonly status: string;
 }
 
@@ -62,9 +63,7 @@ interface UserRecord {
   readonly slug: string;
 }
 
-type SettingRow = Prisma.ProgramCohortSettingsGetPayload<{
-  include: typeof settingInclude;
-}>;
+type SettingRow = CollectionRowOf<ReturnType<typeof settingInclude>>;
 
 const cohortDbCall = <A>(
   reason: string,
@@ -148,27 +147,31 @@ const recordOf = (row: SettingRow) =>
     overrideById: row.overrideById === null ? null : String(row.overrideById),
     overrideJustification: row.overrideJustification,
     pefThresholdHours: row.pefThresholdHours,
-    programCode: row.program.abbreviation,
-    programId: row.program.slug,
+    programCode: row.program?.abbreviation ?? "",
+    programId: row.program?.slug ?? "",
     requiredHours: row.requiredHours,
-    termCode: row.term.code,
-    termId: row.term.slug,
+    termCode: row.term?.code ?? "",
+    termId: row.term?.slug ?? "",
   }) satisfies CohortSettingRecord;
 
-const settingInclude = {
-  program: { select: { abbreviation: true, slug: true } },
-  term: { select: { code: true, slug: true } },
-} as const;
+const settingInclude = (
+  q: Database["orm"]["public"]["ProgramCohortSettings"]
+) =>
+  q
+    .include("program", (r) => r.select("abbreviation", "slug"))
+    .include("term", (r) => r.select("code", "slug"));
 
 const findTerm: (
   db: Tx,
   idOrSlug: string
 ) => Promise<Result.Result<TermRecord, CohortError>> = async (db, idOrSlug) => {
   const row = isNumericId(idOrSlug)
-    ? await db.academicTerm.findUnique({
-        where: { id: toBigIntId(idOrSlug) ?? 0n },
-      })
-    : await db.academicTerm.findUnique({ where: { slug: idOrSlug } });
+    ? await db.orm.public.AcademicTerm.where((x) =>
+        x.id.eq(toBigIntId(idOrSlug) ?? 0n)
+      ).first()
+    : await db.orm.public.AcademicTerm.where((x) =>
+        x.slug.eq(idOrSlug)
+      ).first();
 
   if (row === null) {
     return failWith(cohortNotFoundError("Term not found."));
@@ -197,10 +200,10 @@ const findProgram: (
   idOrSlug
 ) => {
   const row = isNumericId(idOrSlug)
-    ? await db.program.findUnique({
-        where: { id: toBigIntId(idOrSlug) ?? 0n },
-      })
-    : await db.program.findUnique({ where: { slug: idOrSlug } });
+    ? await db.orm.public.Program.where((x) =>
+        x.id.eq(toBigIntId(idOrSlug) ?? 0n)
+      ).first()
+    : await db.orm.public.Program.where((x) => x.slug.eq(idOrSlug)).first();
 
   if (row === null) {
     return failWith(cohortNotFoundError("Program not found."));
@@ -214,10 +217,10 @@ const findUser: (
   idOrSlug: string
 ) => Promise<Result.Result<UserRecord, CohortError>> = async (db, idOrSlug) => {
   const row = isNumericId(idOrSlug)
-    ? await db.user.findUnique({
-        where: { id: toBigIntId(idOrSlug) ?? 0n },
-      })
-    : await db.user.findUnique({ where: { slug: idOrSlug } });
+    ? await db.orm.public.User.where((x) =>
+        x.id.eq(toBigIntId(idOrSlug) ?? 0n)
+      ).first()
+    : await db.orm.public.User.where((x) => x.slug.eq(idOrSlug)).first();
 
   if (row === null) {
     return failWith(cohortNotFoundError("Account not found."));
@@ -235,10 +238,11 @@ const loadSetting: (
   termId,
   programId
 ) => {
-  const row = await db.programCohortSettings.findUnique({
-    include: settingInclude,
-    where: { termId_programId: { programId, termId } },
-  });
+  const row = await db.orm.public.ProgramCohortSettings.where((x) =>
+    and(x.termId.eq(termId), x.programId.eq(programId))
+  )
+    .with(settingInclude)
+    .first();
 
   return Result.succeed(row);
 };
@@ -250,11 +254,12 @@ const listSettings: (
   db,
   termId
 ) => {
-  const rows = await db.programCohortSettings.findMany({
-    include: settingInclude,
-    orderBy: { program: { abbreviation: "asc" } },
-    where: { termId },
-  });
+  const rows = await db.orm.public.ProgramCohortSettings.where((x) =>
+    x.termId.eq(termId)
+  )
+    .with(settingInclude)
+    .orderBy([(x) => x.program.abbreviation.asc()])
+    .all();
 
   return Result.succeed(rows);
 };
@@ -269,18 +274,23 @@ const validateSetting = (row: SettingRow) =>
 type CohortTerm = Pick<TermRecord, "code" | "id" | "institutionId">;
 
 const requireConfiguredCohorts = async (db: Tx, term: CohortTerm) => {
-  const missing = await db.program.findMany({
-    orderBy: { abbreviation: "asc" },
-    select: { abbreviation: true },
-    where: {
-      cohortSettings: { none: { termId: term.id } },
-      institutionId: term.institutionId,
-      OR: [
-        { adviserAssignments: { some: { status: "active", termId: term.id } } },
-        { enrollments: { some: { status: "enrolled", termId: term.id } } },
-      ],
-    },
-  });
+  const missing = await db.orm.public.Program.where((x) =>
+    and(
+      x.cohortSettings.none((r) => r.termId.eq(term.id)),
+      x.institutionId.eq(term.institutionId),
+      or(
+        x.adviserAssignments.some((r) =>
+          and(r.status.eq("active"), r.termId.eq(term.id))
+        ),
+        x.enrollments.some((r) =>
+          and(r.status.eq("enrolled"), r.termId.eq(term.id))
+        )
+      )
+    )
+  )
+    .select("abbreviation")
+    .orderBy([(x) => x.abbreviation.asc()])
+    .all();
 
   return missing.length === 0
     ? Result.succeed(undefined)
@@ -326,14 +336,13 @@ const backfillPlacementSnapshots: (
     institutionId?: bigint;
   }
 ) => Promise<Result.Result<number, CohortError>> = async (db, input) => {
-  const placements = await db.placement.findMany({
-    include: {
-      enrollment: {
-        include: { term: { select: { institutionId: true } } },
-      },
-    },
-    where: { pefThresholdHoursSnapshot: null },
-  });
+  const placements = await db.orm.public.Placement.where((x) =>
+    x.pefThresholdHoursSnapshot.eq(null)
+  )
+    .include("enrollment", (enrollment) =>
+      enrollment.include("term", (term) => term.select("institutionId"))
+    )
+    .all();
 
   let count = 0;
 
@@ -341,19 +350,17 @@ const backfillPlacementSnapshots: (
     if (
       placement.enrollment === null ||
       (input.institutionId !== undefined &&
-        placement.enrollment.term.institutionId !== input.institutionId)
+        placement.enrollment.term?.institutionId !== input.institutionId)
     ) {
       return Result.succeed(undefined);
     }
 
-    const setting = await db.programCohortSettings.findUnique({
-      where: {
-        termId_programId: {
-          programId: placement.programId,
-          termId: placement.enrollment.termId,
-        },
-      },
-    });
+    const setting = await db.orm.public.ProgramCohortSettings.where((x) =>
+      and(
+        x.programId.eq(placement.programId),
+        x.termId.eq(placement.enrollment?.termId ?? -1n)
+      )
+    ).first();
 
     if (setting === null || setting.lockedAt === null) {
       return Result.succeed(undefined);
@@ -369,13 +376,12 @@ const backfillPlacementSnapshots: (
       return failWith(invalid);
     }
 
-    await db.placement.update({
-      data: {
-        creditCeilingHoursSnapshot: setting.creditCeilingHours,
-        pefThresholdHoursSnapshot: setting.pefThresholdHours,
-        requiredHoursSnapshot: setting.requiredHours,
-      },
-      where: { id: placement.id },
+    await db.orm.public.Placement.where((x) =>
+      x.id.eq(placement.id)
+    ).updateFirst({
+      creditCeilingHoursSnapshot: setting.creditCeilingHours,
+      pefThresholdHoursSnapshot: setting.pefThresholdHours,
+      requiredHoursSnapshot: setting.requiredHours,
     });
 
     count += 1;
@@ -431,13 +437,12 @@ const lockTermSettings: (
       return;
     }
 
-    await db.programCohortSettings.update({
-      data: {
-        lockedAt: new Date(),
-        lockedById: input.actorBigInt,
-        updatedById: input.actorBigInt,
-      },
-      where: { id: setting.id },
+    await db.orm.public.ProgramCohortSettings.where((x) =>
+      x.id.eq(setting.id)
+    ).updateFirst({
+      lockedAt: new Date(),
+      lockedById: input.actorBigInt,
+      updatedById: input.actorBigInt,
     });
 
     locked += 1;
@@ -464,7 +469,12 @@ const lockTermSettings: (
 };
 
 export const lockTermLifecycle = async (db: Tx) => {
-  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-academic-term-lifecycle'))`;
+  await db.execute(
+    db.raw
+      .sql`SELECT pg_advisory_xact_lock(hashtext('catalyst-academic-term-lifecycle'))`
+      .affectedCount()
+      .build()
+  );
 };
 
 export const activateTerm: (
@@ -501,14 +511,14 @@ export const activateTerm: (
     });
   }
 
-  const activeTerms = await db.academicTerm.findMany({
-    where: {
-      archivedAt: null,
-      id: { not: input.term.id },
-      institutionId: input.term.institutionId,
-      status: "active",
-    },
-  });
+  const activeTerms = await db.orm.public.AcademicTerm.where((x) =>
+    and(
+      x.archivedAt.eq(null),
+      x.id.neq(input.term.id),
+      x.institutionId.eq(input.term.institutionId),
+      x.status.eq("active")
+    )
+  ).all();
 
   if (input.activeTermPolicy === "reject" && activeTerms.length > 0) {
     return failWith(
@@ -525,24 +535,22 @@ export const activateTerm: (
   }
 
   await sequential(activeTerms, async (active) => {
-    await db.academicTerm.update({
-      data: { status: "closed", updatedById: input.actorBigInt },
-      where: { id: active.id },
-    });
+    await db.orm.public.AcademicTerm.where((x) =>
+      x.id.eq(active.id)
+    ).updateFirst({ status: "closed", updatedById: input.actorBigInt });
 
     input.closed.push(active.slug);
   });
 
-  const activated = await db.academicTerm.updateMany({
-    data: { status: "active", updatedById: input.actorBigInt },
-    where: {
-      archivedAt: null,
-      id: input.term.id,
-      status: input.term.status === "closed" ? "closed" : "upcoming",
-    },
-  });
+  const activated = await db.orm.public.AcademicTerm.where((x) =>
+    and(
+      x.archivedAt.eq(null),
+      x.id.eq(input.term.id),
+      x.status.eq(input.term.status === "closed" ? "closed" : "upcoming")
+    )
+  ).updateAndCount({ status: "active", updatedById: input.actorBigInt });
 
-  if (activated.count !== 1) {
+  if (activated !== 1) {
     return failWith(
       cohortConflictError("The term changed. Reload and try again.")
     );
@@ -736,13 +744,13 @@ const loadCopyContext: (
     return failWith(targetSettings.failure);
   }
 
-  const sourceSections = await db.section.findMany({
-    where: { archivedAt: null, termId: source.id },
-  });
+  const sourceSections = await db.orm.public.Section.where((x) =>
+    and(x.archivedAt.eq(null), x.termId.eq(source.id))
+  ).all();
 
-  const targetSections = await db.section.findMany({
-    where: { termId: target.id },
-  });
+  const targetSections = await db.orm.public.Section.where((x) =>
+    x.termId.eq(target.id)
+  ).all();
 
   return Result.succeed({
     source,
@@ -803,13 +811,13 @@ const copySettingsIntoTarget: (
         existing.overrideById !== null &&
         input.actorRole === "admin"
       ) {
-        const owner = await db.adviserAssignment.findFirst({
-          where: {
-            programId: existing.programId,
-            status: "active",
-            termId: input.target.id,
-          },
-        });
+        const owner = await db.orm.public.AdviserAssignment.where((x) =>
+          and(
+            x.programId.eq(existing.programId),
+            x.status.eq("active"),
+            x.termId.eq(input.target.id)
+          )
+        ).first();
 
         if (owner !== null && owner.adviserId === existing.overrideById) {
           return failWith(
@@ -823,19 +831,16 @@ const copySettingsIntoTarget: (
       const data = settingUpsertDataFor(setting, input.actor.id);
 
       await (existing === undefined
-        ? db.programCohortSettings.create({
-            data: {
-              ...data,
-              createdById: input.actor.id,
-              programId: setting.programId,
-              slug: `${input.target.code}:${setting.program.abbreviation}:${randomUUID()}`,
-              termId: input.target.id,
-            },
+        ? db.orm.public.ProgramCohortSettings.create({
+            ...data,
+            createdById: input.actor.id,
+            programId: setting.programId,
+            slug: `${input.target.code}:${setting.program?.abbreviation ?? ""}:${randomUUID()}`,
+            termId: input.target.id,
           })
-        : db.programCohortSettings.update({
-            data,
-            where: { id: existing.id },
-          }));
+        : db.orm.public.ProgramCohortSettings.where((x) =>
+            x.id.eq(existing.id)
+          ).updateFirst(data));
 
       copied += 1;
 
@@ -874,18 +879,16 @@ const copySectionsIntoTarget = async (
       return;
     }
 
-    await db.section.create({
-      data: {
-        createdById: input.actorId,
-        generatedName: section.generatedName,
-        programId: section.programId,
-        sectionIdentifier: section.sectionIdentifier,
-        slug: `${input.target.code}:${section.generatedName}:${randomUUID()}`,
-        status: "active",
-        termId: input.target.id,
-        updatedById: input.actorId,
-        yearLevel: section.yearLevel,
-      },
+    await db.orm.public.Section.create({
+      createdById: input.actorId,
+      generatedName: section.generatedName,
+      programId: section.programId,
+      sectionIdentifier: section.sectionIdentifier,
+      slug: `${input.target.code}:${section.generatedName}:${randomUUID()}`,
+      status: "active",
+      termId: input.target.id,
+      updatedById: input.actorId,
+      yearLevel: section.yearLevel,
     });
 
     copied += 1;
@@ -905,40 +908,39 @@ const lockedSettingForPlacement = async (
     return null;
   }
 
-  const setting = await db.programCohortSettings.findUnique({
-    where: {
-      termId_programId: {
-        programId: placement.programId,
-        termId: placement.enrollment.termId,
-      },
-    },
-  });
+  const setting = await db.orm.public.ProgramCohortSettings.where((x) =>
+    and(
+      x.programId.eq(placement.programId),
+      x.termId.eq(placement.enrollment?.termId ?? -1n)
+    )
+  ).first();
 
   return setting === null || setting.lockedAt === null ? null : setting;
 };
 
 const excludedCountsFor = async (db: Tx, sourceTermId: bigint) => {
-  const enrollments = await db.enrollment.count({
-    where: { termId: sourceTermId },
-  });
+  const enrollments = await db.orm.public.Enrollment.where((x) =>
+    x.termId.eq(sourceTermId)
+  ).aggregate((a) => ({ total: a.count() }));
 
-  const assignments = await db.adviserAssignment.count({
-    where: { termId: sourceTermId },
-  });
+  const assignments = await db.orm.public.AdviserAssignment.where((x) =>
+    x.termId.eq(sourceTermId)
+  ).aggregate((a) => ({ total: a.count() }));
 
-  const placements = await db.placement.count({
-    where: { enrollment: { termId: sourceTermId } },
-  });
+  const placements = await db.orm.public.Placement.where((x) =>
+    x.enrollment.some((r) => r.termId.eq(sourceTermId))
+  ).aggregate((a) => ({ total: a.count() }));
 
-  const students = await db.enrollment.findMany({
-    distinct: ["studentId"],
-    where: { termId: sourceTermId },
-  });
+  const students = await db.orm.public.Enrollment.where((x) =>
+    x.termId.eq(sourceTermId)
+  )
+    .distinct("studentId")
+    .all();
 
   return {
-    adviserAssignments: assignments,
-    enrollments,
-    placements,
+    adviserAssignments: assignments.total,
+    enrollments: enrollments.total,
+    placements: placements.total,
     students: students.length,
   };
 };
@@ -1025,7 +1027,7 @@ const nextActivationDue = <
   T extends {
     autoActivateAt: Date | null;
     id: bigint;
-    startDate: Date;
+    startDate: string;
     status: string;
   },
 >(
@@ -1045,7 +1047,8 @@ const nextActivationDue = <
 
       return (
         leftTime - rightTime ||
-        left.startDate.getTime() - right.startDate.getTime() ||
+        new Date(left.startDate).getTime() -
+          new Date(right.startDate).getTime() ||
         Number(left.id - right.id)
       );
     })[0];
@@ -1075,10 +1078,9 @@ const closeDueTerms = async (
   );
 
   await sequential(dueClosures, async (term) => {
-    await db.academicTerm.update({
-      data: { status: "closed", updatedById: input.actor.id },
-      where: { id: term.id },
-    });
+    await db.orm.public.AcademicTerm.where((x) => x.id.eq(term.id)).updateFirst(
+      { status: "closed", updatedById: input.actor.id }
+    );
 
     input.closed.push(term.slug);
     input.events.push(
@@ -1098,15 +1100,15 @@ const ensureAssignedProgramAdviser = async (
   db: Tx,
   input: { actorId: bigint; programId: bigint; termId: bigint }
 ) => {
-  const assignment = await db.adviserAssignment.findFirst({
-    where: {
-      adviserId: input.actorId,
-      programId: input.programId,
-      sectionId: null,
-      status: "active",
-      termId: input.termId,
-    },
-  });
+  const assignment = await db.orm.public.AdviserAssignment.where((x) =>
+    and(
+      x.adviserId.eq(input.actorId),
+      x.programId.eq(input.programId),
+      x.sectionId.eq(null),
+      x.status.eq("active"),
+      x.termId.eq(input.termId)
+    )
+  ).first();
 
   return assignment === null
     ? failWith(
@@ -1279,10 +1281,9 @@ const closeByOverride: (
     return failWith(cohortConflictError("Only an active term can be closed."));
   }
 
-  await db.academicTerm.update({
-    data: { status: "closed", updatedById: input.actor.id },
-    where: { id: input.term.id },
-  });
+  await db.orm.public.AcademicTerm.where((x) =>
+    x.id.eq(input.term.id)
+  ).updateFirst({ status: "closed", updatedById: input.actor.id });
 
   const snapshotResult = await backfillPlacementSnapshots(db, {
     actorId: input.actorId,
@@ -1314,6 +1315,23 @@ const closeByOverride: (
       ]
     )
   );
+};
+
+const schedulableTermConflict = (term: {
+  archivedAt: Date | null;
+  status: string;
+}) => {
+  if (
+    term.status === "closed" ||
+    term.status === "archived" ||
+    term.archivedAt !== null
+  ) {
+    return cohortConflictError(
+      "Schedule transitions only for an upcoming or active term."
+    );
+  }
+
+  return null;
 };
 
 const createRepository: () => CohortSettingsRepositoryContract = () => ({
@@ -1395,7 +1413,9 @@ const createRepository: () => CohortSettingsRepositoryContract = () => ({
           return failWith(invalid);
         }
 
-        const saved = await db.programCohortSettings.upsert({
+        const saved = await db.orm.public.ProgramCohortSettings.with(
+          settingInclude
+        ).upsert({
           create: {
             createdById: actor.id,
             creditCeilingHours: next.creditCeilingHours,
@@ -1406,11 +1426,8 @@ const createRepository: () => CohortSettingsRepositoryContract = () => ({
             termId: term.id,
             updatedById: actor.id,
           },
-          include: settingInclude,
           update: { requiredHours: next.requiredHours, updatedById: actor.id },
-          where: {
-            termId_programId: { programId: program.id, termId: term.id },
-          },
+          conflictOn: ["termId", "programId"],
         });
 
         return Result.succeed(
@@ -1469,7 +1486,9 @@ const createRepository: () => CohortSettingsRepositoryContract = () => ({
 
         const { justification, next } = preparedSettings.success;
 
-        const saved = await db.programCohortSettings.upsert({
+        const saved = await db.orm.public.ProgramCohortSettings.with(
+          settingInclude
+        ).upsert({
           create: {
             createdById: actor.id,
             creditCeilingHours: next.creditCeilingHours,
@@ -1482,11 +1501,8 @@ const createRepository: () => CohortSettingsRepositoryContract = () => ({
             termId: term.id,
             updatedById: actor.id,
           },
-          include: settingInclude,
           update: adviserUpdateDataFor(setting, actor.id, next, justification),
-          where: {
-            termId_programId: { programId: program.id, termId: term.id },
-          },
+          conflictOn: ["termId", "programId"],
         });
 
         const changes = setting === null ? [] : hoursDiff(setting, saved);
@@ -1590,14 +1606,15 @@ const createRepository: () => CohortSettingsRepositoryContract = () => ({
 
         const excluded = await excludedCountsFor(db, source.id);
 
-        const programs = await db.program.findMany({
-          orderBy: { abbreviation: "asc" },
-          where: {
-            archivedAt: null,
-            institutionId: target.institutionId,
-            status: "active",
-          },
-        });
+        const programs = await db.orm.public.Program.where((x) =>
+          and(
+            x.archivedAt.eq(null),
+            x.institutionId.eq(target.institutionId),
+            x.status.eq("active")
+          )
+        )
+          .orderBy([(x) => x.abbreviation.asc()])
+          .all();
 
         return Result.succeed({
           excluded,
@@ -1707,26 +1724,25 @@ const createRepository: () => CohortSettingsRepositoryContract = () => ({
 
         const term = termResult.success;
 
-        if (
-          term.status === "closed" ||
-          term.status === "archived" ||
-          term.archivedAt !== null
-        ) {
-          return failWith(
-            cohortConflictError(
-              "Schedule transitions only for an upcoming or active term."
-            )
-          );
+        const conflict = schedulableTermConflict(term);
+
+        if (conflict !== null) {
+          return failWith(conflict);
         }
 
-        const updated = await db.academicTerm.update({
-          data: {
-            autoActivateAt: input.autoActivateAt,
-            autoCloseAt: input.autoCloseAt,
-            updatedById: actorResult.success.id,
-          },
-          where: { id: term.id },
+        const updated = await db.orm.public.AcademicTerm.where((x) =>
+          x.id.eq(term.id)
+        ).updateFirst({
+          autoActivateAt: input.autoActivateAt,
+          autoCloseAt: input.autoCloseAt,
+          updatedById: actorResult.success.id,
         });
+
+        if (updated === null) {
+          return failWith(
+            cohortConflictError("The term changed. Reload and try again.")
+          );
+        }
 
         const record: TermScheduleRecord = {
           autoActivateAt: updated.autoActivateAt,
@@ -1766,10 +1782,11 @@ const createRepository: () => CohortSettingsRepositoryContract = () => ({
           return failWith(actorResult.failure);
         }
 
-        const terms = await db.academicTerm.findMany({
-          orderBy: [{ startDate: "asc" }, { id: "asc" }],
-          where: { archivedAt: null },
-        });
+        const terms = await db.orm.public.AcademicTerm.where((x) =>
+          x.archivedAt.eq(null)
+        )
+          .orderBy([(x) => x.startDate.asc(), (x) => x.id.asc()])
+          .all();
 
         const events: AuditInput[] = [];
         const closed: string[] = [];
@@ -1883,14 +1900,16 @@ const createRepository: () => CohortSettingsRepositoryContract = () => ({
       "Could not snapshot the locked cohort hours.",
       async (db) => {
         const placement = isNumericId(input.placementId)
-          ? await db.placement.findUnique({
-              include: { enrollment: true },
-              where: { id: toBigIntId(input.placementId) ?? 0n },
-            })
-          : await db.placement.findUnique({
-              include: { enrollment: true },
-              where: { slug: input.placementId },
-            });
+          ? await db.orm.public.Placement.where((x) =>
+              x.id.eq(toBigIntId(input.placementId) ?? 0n)
+            )
+              .include("enrollment")
+              .first()
+          : await db.orm.public.Placement.where((x) =>
+              x.slug.eq(input.placementId)
+            )
+              .include("enrollment")
+              .first();
 
         if (placement === null) {
           return failWith(cohortNotFoundError("Placement not found."));
@@ -1923,13 +1942,12 @@ const createRepository: () => CohortSettingsRepositoryContract = () => ({
           return failWith(invalid);
         }
 
-        await db.placement.update({
-          data: {
-            creditCeilingHoursSnapshot: setting.creditCeilingHours,
-            pefThresholdHoursSnapshot: setting.pefThresholdHours,
-            requiredHoursSnapshot: setting.requiredHours,
-          },
-          where: { id: placement.id },
+        await db.orm.public.Placement.where((x) =>
+          x.id.eq(placement.id)
+        ).updateFirst({
+          creditCeilingHoursSnapshot: setting.creditCeilingHours,
+          pefThresholdHoursSnapshot: setting.pefThresholdHours,
+          requiredHoursSnapshot: setting.requiredHours,
         });
 
         const updated = {

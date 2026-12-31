@@ -1,6 +1,6 @@
+import type { DatabaseClient } from "@catalyst-v2/db";
 import { decodeRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
-import type { DatabaseClient } from "@core/shared/transaction";
 import { Result, Schema } from "effect";
 
 const assignmentScopeRowSchema = Schema.Struct({
@@ -41,19 +41,19 @@ export const assignedAdviserIdFor: (
   studentId: bigint,
   enrollments: readonly EnrollmentFacts[]
 ) => {
-  const ongoingPlacementRow = await db.placement.findFirst({
-    orderBy: { confirmedAt: "desc" },
-    select: { adviserId: true },
-    where: { status: { in: [...ongoingStatuses] }, studentId },
-  });
+  const ongoingPlacementRow = await db.orm.public.Placement.select("adviserId")
+    .orderBy((p) => p.confirmedAt.desc())
+    .where({ studentId })
+    .where((p) => p.status.in([...ongoingStatuses]))
+    .first();
 
   const currentPlacementRow =
     ongoingPlacementRow ??
-    (await db.placement.findFirst({
-      orderBy: { confirmedAt: "desc" },
-      select: { adviserId: true },
-      where: { status: { in: [...terminalStatuses] }, studentId },
-    }));
+    (await db.orm.public.Placement.select("adviserId")
+      .orderBy((p) => p.confirmedAt.desc())
+      .where({ studentId })
+      .where((p) => p.status.in([...terminalStatuses]))
+      .first());
 
   const currentPlacementResult =
     currentPlacementRow === null
@@ -79,17 +79,17 @@ export const assignedAdviserIdFor: (
     ...new Set(enrollments.map((enrollment) => enrollment.termId)),
   ];
 
-  const assignmentRows = await db.adviserAssignment.findMany({
-    orderBy: { createdAt: "desc" },
-    select: {
-      adviserId: true,
-      programId: true,
-      sectionId: true,
-      termId: true,
-      yearLevel: true,
-    },
-    where: { status: "active", revokedAt: null, termId: { in: termIds } },
-  });
+  const assignmentRows = await db.orm.public.AdviserAssignment.select(
+    "adviserId",
+    "programId",
+    "sectionId",
+    "termId",
+    "yearLevel"
+  )
+    .orderBy((a) => a.createdAt.desc())
+    .where({ status: "active", revokedAt: null })
+    .where((a) => a.termId.in(termIds))
+    .all();
 
   return Result.map(
     Result.all(

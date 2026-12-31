@@ -57,79 +57,67 @@ const seedBase = async (db: Database) => {
   const { actor: admin, institutionId } = await seedAdmin(db);
   const institution = BigInt(institutionId);
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2026-1",
-      endDate: new Date("2026-12-18"),
-      institutionId: institution,
-      name: "2026-2027 First Semester",
-      semester: "first",
-      slug: "2026-1",
-      startDate: new Date("2026-08-16"),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2026-1",
+    endDate: "2026-12-18",
+    institutionId: institution,
+    name: "2026-2027 First Semester",
+    semester: "first",
+    slug: "2026-1",
+    startDate: "2026-08-16",
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIS",
-      institutionId: institution,
-      name: "BS Information Systems",
-      ojtStartYear: 4,
-      requiredHoursDefault: 486,
-      slug: "bsis",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIS",
+    institutionId: institution,
+    name: "BS Information Systems",
+    ojtStartYear: 4,
+    requiredHoursDefault: 486,
+    slug: "bsis",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIS 4-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "bsis-4a",
-      termId: term.id,
-      yearLevel: 4,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIS 4-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "bsis-4a",
+    termId: term.id,
+    yearLevel: 4,
   });
 
-  const company = await db.company.create({
-    data: {
-      address: "Cebu City",
-      contactEmail: "hr@isolation.test",
-      contactPhone: "032-123-4567",
-      industry: "Information Technology",
-      institutionId: institution,
-      registeredName: "Isolation Host",
-      slug: "isolation-host",
-      source: "employer_registered",
-      status: "verified",
-    },
+  const company = await db.orm.public.Company.create({
+    address: "Cebu City",
+    contactEmail: "hr@isolation.test",
+    contactPhone: "032-123-4567",
+    industry: "Information Technology",
+    institutionId: institution,
+    registeredName: "Isolation Host",
+    slug: "isolation-host",
+    source: "employer_registered",
+    status: "verified",
   });
 
-  const adviserUser = await db.user.create({
-    data: {
-      email: "adviser-isolation@test.local",
-      givenName: "Ada",
-      institutionId: institution,
-      name: "Ada Adviser",
-      role: "adviser",
-      slug: "adviser-isolation",
-      status: "active",
-      surname: "Adviser",
-    },
+  const adviserUser = await db.orm.public.User.create({
+    email: "adviser-isolation@test.local",
+    givenName: "Ada",
+    institutionId: institution,
+    name: "Ada Adviser",
+    role: "adviser",
+    slug: "adviser-isolation",
+    status: "active",
+    surname: "Adviser",
   });
 
-  await db.adviserAssignment.create({
-    data: {
-      adviserId: adviserUser.id,
-      assignedById: BigInt(admin.userId),
-      programId: program.id,
-      sectionId: section.id,
-      slug: "assignment-isolation",
-      termId: term.id,
-    },
+  await db.orm.public.AdviserAssignment.create({
+    adviserId: adviserUser.id,
+    assignedById: BigInt(admin.userId),
+    programId: program.id,
+    sectionId: section.id,
+    slug: "assignment-isolation",
+    termId: term.id,
   });
 
   return {
@@ -161,17 +149,15 @@ const makeUser = async (
     slug: string;
   }
 ) =>
-  await db.user.create({
-    data: {
-      email: input.email,
-      givenName: input.name.split(" ")[0] ?? input.name,
-      institutionId: base.institutionId,
-      name: input.name,
-      role: input.role,
-      slug: input.slug,
-      status: "active",
-      surname: input.name.split(" ").at(-1) ?? input.name,
-    },
+  await db.orm.public.User.create({
+    email: input.email,
+    givenName: input.name.split(" ")[0] ?? input.name,
+    institutionId: base.institutionId,
+    name: input.name,
+    role: input.role,
+    slug: input.slug,
+    status: "active",
+    surname: input.name.split(" ").at(-1) ?? input.name,
   });
 
 const makeStudent = async (
@@ -186,19 +172,18 @@ const makeStudent = async (
     slug: `student-${input.n}`,
   });
 
-  await db.studentProfile.create({
-    data: { studentId: input.studentCode, userId: user.id },
+  await db.orm.public.StudentProfile.create({
+    studentId: input.studentCode,
+    userId: user.id,
   });
 
-  const enrollment = await db.enrollment.create({
-    data: {
-      programId: base.programId,
-      sectionId: base.sectionId,
-      slug: `enrollment-isolation-${input.n}`,
-      studentId: user.id,
-      termId: base.termId,
-      yearLevel: 4,
-    },
+  const enrollment = await db.orm.public.Enrollment.create({
+    programId: base.programId,
+    sectionId: base.sectionId,
+    slug: `enrollment-isolation-${input.n}`,
+    studentId: user.id,
+    termId: base.termId,
+    yearLevel: 4,
   });
 
   return {
@@ -224,16 +209,14 @@ const makeFile = async (
     uploaderId: bigint;
   }
 ) =>
-  await db.file.create({
-    data: {
-      mimeType: "application/pdf",
-      originalFilename: input.fileName,
-      scanStatus: "clean",
-      sizeBytes: 2048n,
-      slug: input.slug,
-      storageKey: input.storageKey ?? `files/2026/12/${input.slug}`,
-      uploadedById: input.uploaderId,
-    },
+  await db.orm.public.File.create({
+    mimeType: "application/pdf",
+    originalFilename: input.fileName,
+    scanStatus: "clean",
+    sizeBytes: 2048n,
+    slug: input.slug,
+    storageKey: input.storageKey ?? `files/2026/12/${input.slug}`,
+    uploadedById: input.uploaderId,
   });
 
 const actorOf = async (run: TestSuite["run"], userId: string) => {
@@ -254,40 +237,31 @@ const setCompanyOwner = async (
     userId: bigint;
   }
 ) => {
-  await db.company.update({
-    data: { employerUserId: input.userId },
-    where: { id: input.companyId },
+  await db.orm.public.Company.where({ id: input.companyId }).updateFirst({
+    employerUserId: input.userId,
   });
 
   if (input.previousUserId !== undefined) {
-    await db.companyRepresentative.updateMany({
-      data: { status: "replaced" },
-      where: {
-        companyId: input.companyId,
-        userId: input.previousUserId,
-      },
-    });
+    await db.orm.public.CompanyRepresentative.where({
+      companyId: input.companyId,
+      userId: input.previousUserId,
+    }).updateAndCount({ status: "replaced" });
 
-    await db.employerClaim.updateMany({
-      data: { status: "cancelled" },
-      where: {
-        claimantId: input.previousUserId,
-        companyId: input.companyId,
-        status: "approved",
-      },
-    });
+    await db.orm.public.EmployerClaim.where({
+      claimantId: input.previousUserId,
+      companyId: input.companyId,
+      status: "approved",
+    }).updateAndCount({ status: "cancelled" });
   }
 
-  await db.companyRepresentative.create({
-    data: {
-      companyId: input.companyId,
-      email: `rep-${String(input.userId)}@isolation.test`,
-      fullName: `Representative ${String(input.userId)}`,
-      isAuthorizedRepresentative: true,
-      slug: `rep-row-${String(input.userId)}`,
-      status: "active",
-      userId: input.userId,
-    },
+  await db.orm.public.CompanyRepresentative.create({
+    companyId: input.companyId,
+    email: `rep-${String(input.userId)}@isolation.test`,
+    fullName: `Representative ${String(input.userId)}`,
+    isAuthorizedRepresentative: true,
+    slug: `rep-row-${String(input.userId)}`,
+    status: "active",
+    userId: input.userId,
   });
 };
 
@@ -336,18 +310,16 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         message: "You do not have permission for this action.",
       };
 
-      const secondCompany = await db.company.create({
-        data: {
-          address: "Manila",
-          contactEmail: "hr@other.test",
-          contactPhone: "02-123-4567",
-          industry: "Retail",
-          institutionId: base.institutionId,
-          registeredName: "Other Host",
-          slug: "other-host",
-          source: "employer_registered",
-          status: "verified",
-        },
+      const secondCompany = await db.orm.public.Company.create({
+        address: "Manila",
+        contactEmail: "hr@other.test",
+        contactPhone: "02-123-4567",
+        industry: "Retail",
+        institutionId: base.institutionId,
+        registeredName: "Other Host",
+        slug: "other-host",
+        source: "employer_registered",
+        status: "verified",
       });
 
       const externalStudent = await makeStudent(db, base, {
@@ -395,8 +367,8 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         uploaderId: externalStudent.id,
       });
 
-      const externalRequest = await db.externalPlacementRequest.create({
-        data: {
+      const externalRequest =
+        await db.orm.public.ExternalPlacementRequest.create({
           companyId: base.companyId,
           companyReviewStatus: "approved",
           positionTitle: "External Intern",
@@ -404,62 +376,55 @@ describe("Phase 6 deployment work isolation and authorization", () => {
           slug: "external-isolation-request",
           status: "confirmed",
           studentId: externalStudent.id,
-        },
+        });
+
+      const externalPlacement = await db.orm.public.Placement.create({
+        adviserId: base.adviserId,
+        companyId: base.companyId,
+        confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
+        enrollmentId: externalStudent.enrollmentId,
+        externalRequestId: externalRequest.id,
+        officialStartDate: "2026-11-02",
+        positionTitle: "External Intern",
+        programId: base.programId,
+        requiredHoursSnapshot: 486,
+        sectionId: base.sectionId,
+        slug: "external-isolation-placement",
+        source: "external",
+        status: "active",
+        studentId: externalStudent.id,
       });
 
-      const externalPlacement = await db.placement.create({
-        data: {
-          adviserId: base.adviserId,
-          companyId: base.companyId,
-          confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
-          enrollmentId: externalStudent.enrollmentId,
-          externalRequestId: externalRequest.id,
-          officialStartDate: new Date("2026-11-02T00:00:00.000Z"),
-          positionTitle: "External Intern",
-          programId: base.programId,
-          requiredHoursSnapshot: 486,
-          sectionId: base.sectionId,
-          slug: "external-isolation-placement",
-          source: "external",
-          status: "active",
-          studentId: externalStudent.id,
-        },
+      const internalPlacement = await db.orm.public.Placement.create({
+        adviserId: base.adviserId,
+        companyId: base.companyId,
+        confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
+        enrollmentId: internalStudent.enrollmentId,
+        officialStartDate: "2026-11-02",
+        positionTitle: "Internal Intern",
+        programId: base.programId,
+        requiredHoursSnapshot: 486,
+        sectionId: base.sectionId,
+        slug: "internal-isolation-placement",
+        source: "internal",
+        status: "active",
+        studentId: internalStudent.id,
       });
 
-      const internalPlacement = await db.placement.create({
-        data: {
-          adviserId: base.adviserId,
-          companyId: base.companyId,
-          confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
-          enrollmentId: internalStudent.enrollmentId,
-          officialStartDate: new Date("2026-11-02T00:00:00.000Z"),
-          positionTitle: "Internal Intern",
-          programId: base.programId,
-          requiredHoursSnapshot: 486,
-          sectionId: base.sectionId,
-          slug: "internal-isolation-placement",
-          source: "internal",
-          status: "active",
-          studentId: internalStudent.id,
-        },
-      });
-
-      const otherPlacement = await db.placement.create({
-        data: {
-          adviserId: base.adviserId,
-          companyId: secondCompany.id,
-          confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
-          enrollmentId: otherStudent.enrollmentId,
-          officialStartDate: new Date("2026-11-02T00:00:00.000Z"),
-          positionTitle: "Other Intern",
-          programId: base.programId,
-          requiredHoursSnapshot: 486,
-          sectionId: base.sectionId,
-          slug: "other-isolation-placement",
-          source: "internal",
-          status: "active",
-          studentId: otherStudent.id,
-        },
+      const otherPlacement = await db.orm.public.Placement.create({
+        adviserId: base.adviserId,
+        companyId: secondCompany.id,
+        confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
+        enrollmentId: otherStudent.enrollmentId,
+        officialStartDate: "2026-11-02",
+        positionTitle: "Other Intern",
+        programId: base.programId,
+        requiredHoursSnapshot: 486,
+        sectionId: base.sectionId,
+        slug: "other-isolation-placement",
+        source: "internal",
+        status: "active",
+        studentId: otherStudent.id,
       });
 
       const companyFile = await makeFile(db, {
@@ -468,14 +433,12 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         uploaderId: repOne.id,
       });
 
-      await db.companyDocument.create({
-        data: {
-          companyId: base.companyId,
-          documentType: "registration",
-          fileId: companyFile.id,
-          slug: "company-registration-document",
-          status: "accepted",
-        },
+      await db.orm.public.CompanyDocument.create({
+        companyId: base.companyId,
+        documentType: "registration",
+        fileId: companyFile.id,
+        slug: "company-registration-document",
+        status: "accepted",
       });
 
       const claimProof = await makeFile(db, {
@@ -488,14 +451,12 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         companyId: base.companyId,
         userId: repOne.id,
       });
-      await db.employerClaim.create({
-        data: {
-          claimantId: repOne.id,
-          companyId: base.companyId,
-          proofFileId: claimProof.id,
-          status: "approved",
-          slug: "claim-rep-one",
-        },
+      await db.orm.public.EmployerClaim.create({
+        claimantId: repOne.id,
+        companyId: base.companyId,
+        proofFileId: claimProof.id,
+        status: "approved",
+        slug: "claim-rep-one",
       });
 
       const repOneActor = await actorOf(run, String(repOne.id));
@@ -652,21 +613,18 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         previousUserId: repOne.id,
         userId: repTwo.id,
       });
-      await db.employerClaim.create({
-        data: {
-          claimantId: repTwo.id,
-          companyId: base.companyId,
-          proofFileId: replacementProof.id,
-          status: "approved",
-          slug: "claim-rep-two",
-        },
+      await db.orm.public.EmployerClaim.create({
+        claimantId: repTwo.id,
+        companyId: base.companyId,
+        proofFileId: replacementProof.id,
+        status: "approved",
+        slug: "claim-rep-two",
       });
 
       const repOneAfter = await actorOf(run, String(repOne.id));
       const repTwoActor = await actorOf(run, String(repTwo.id));
-      await db.company.update({
-        data: { employerUserId: otherRep.id },
-        where: { id: secondCompany.id },
+      await db.orm.public.Company.where({ id: secondCompany.id }).updateFirst({
+        employerUserId: otherRep.id,
       });
       const otherRepScoped = await actorOf(run, String(otherRep.id));
 
@@ -1046,38 +1004,34 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         studentCode: "20261004",
       });
 
-      const placement = await db.placement.create({
-        data: {
-          adviserId: base.adviserId,
-          companyId: base.companyId,
-          confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
-          creditCeilingHoursSnapshot: 500,
-          enrollmentId: student.enrollmentId,
-          officialStartDate: null,
-          pefThresholdHoursSnapshot: 430,
-          positionTitle: "OJT Intern",
-          programId: base.programId,
-          requiredHoursSnapshot: 486,
-          sectionId: base.sectionId,
-          slug: "active-without-coverage",
-          source: "internal",
-          status: "active",
-          studentId: student.id,
-        },
+      const placement = await db.orm.public.Placement.create({
+        adviserId: base.adviserId,
+        companyId: base.companyId,
+        confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
+        creditCeilingHoursSnapshot: 500,
+        enrollmentId: student.enrollmentId,
+        officialStartDate: null,
+        pefThresholdHoursSnapshot: 430,
+        positionTitle: "OJT Intern",
+        programId: base.programId,
+        requiredHoursSnapshot: 486,
+        sectionId: base.sectionId,
+        slug: "active-without-coverage",
+        source: "internal",
+        status: "active",
+        studentId: student.id,
       });
 
-      await db.timeRecord.create({
-        data: {
-          breakMinutes: 0,
-          placementId: placement.id,
-          renderedMinutes: 480,
-          slug: "coverage-required-time",
-          status: "approved",
-          studentId: student.id,
-          timeIn: new Date("2026-11-02T09:00:00.000Z"),
-          timeOut: new Date("2026-11-02T17:00:00.000Z"),
-          workDate: new Date("2026-11-02"),
-        },
+      await db.orm.public.TimeRecord.create({
+        breakMinutes: 0,
+        placementId: placement.id,
+        renderedMinutes: 480,
+        slug: "coverage-required-time",
+        status: "approved",
+        studentId: student.id,
+        timeIn: new Date("2026-11-02T09:00:00.000Z"),
+        timeOut: new Date("2026-11-02T17:00:00.000Z"),
+        workDate: "2026-11-02",
       });
 
       const beforeCoverage = await run(
@@ -1183,9 +1137,8 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         })
       );
 
-      await db.placement.update({
-        data: { status: "completed" },
-        where: { id: placement.id },
+      await db.orm.public.Placement.where({ id: placement.id }).updateFirst({
+        status: "completed",
       });
 
       const closedLedger = await run(
@@ -1312,27 +1265,23 @@ describe("Phase 6 deployment work isolation and authorization", () => {
     await withTestDatabase(async ({ db, run }) => {
       const base = await seedBase(db);
 
-      const otherProgram = await db.program.create({
-        data: {
-          abbreviation: "BSCS",
-          institutionId: base.institutionId,
-          name: "BS Computer Science",
-          ojtStartYear: 4,
-          requiredHoursDefault: 486,
-          slug: "bscs",
-          totalYearLevels: 4,
-        },
+      const otherProgram = await db.orm.public.Program.create({
+        abbreviation: "BSCS",
+        institutionId: base.institutionId,
+        name: "BS Computer Science",
+        ojtStartYear: 4,
+        requiredHoursDefault: 486,
+        slug: "bscs",
+        totalYearLevels: 4,
       });
 
-      const otherSection = await db.section.create({
-        data: {
-          generatedName: "BSCS 4-A",
-          programId: otherProgram.id,
-          sectionIdentifier: "A",
-          slug: "bscs-4a",
-          termId: base.termId,
-          yearLevel: 4,
-        },
+      const otherSection = await db.orm.public.Section.create({
+        generatedName: "BSCS 4-A",
+        programId: otherProgram.id,
+        sectionIdentifier: "A",
+        slug: "bscs-4a",
+        termId: base.termId,
+        yearLevel: 4,
       });
 
       const student = await makeStudent(db, base, {
@@ -1353,40 +1302,36 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         studentCode: "20261007",
       });
 
-      const placement = await db.placement.create({
-        data: {
-          adviserId: base.adviserId,
-          companyId: base.companyId,
-          confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
-          enrollmentId: student.enrollmentId,
-          officialStartDate: new Date("2026-11-02T00:00:00.000Z"),
-          positionTitle: "OJT Intern",
-          programId: base.programId,
-          requiredHoursSnapshot: 486,
-          sectionId: base.sectionId,
-          slug: "scoped-placement",
-          source: "internal",
-          status: "active",
-          studentId: student.id,
-        },
+      const placement = await db.orm.public.Placement.create({
+        adviserId: base.adviserId,
+        companyId: base.companyId,
+        confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
+        enrollmentId: student.enrollmentId,
+        officialStartDate: "2026-11-02",
+        positionTitle: "OJT Intern",
+        programId: base.programId,
+        requiredHoursSnapshot: 486,
+        sectionId: base.sectionId,
+        slug: "scoped-placement",
+        source: "internal",
+        status: "active",
+        studentId: student.id,
       });
 
-      const otherProgramPlacement = await db.placement.create({
-        data: {
-          adviserId: base.adviserId,
-          companyId: base.companyId,
-          confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
-          enrollmentId: otherProgramStudent.enrollmentId,
-          officialStartDate: new Date("2026-11-02T00:00:00.000Z"),
-          positionTitle: "Other Program Intern",
-          programId: otherProgram.id,
-          requiredHoursSnapshot: 486,
-          sectionId: otherSection.id,
-          slug: "other-program-placement",
-          source: "internal",
-          status: "active",
-          studentId: otherProgramStudent.id,
-        },
+      const otherProgramPlacement = await db.orm.public.Placement.create({
+        adviserId: base.adviserId,
+        companyId: base.companyId,
+        confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
+        enrollmentId: otherProgramStudent.enrollmentId,
+        officialStartDate: "2026-11-02",
+        positionTitle: "Other Program Intern",
+        programId: otherProgram.id,
+        requiredHoursSnapshot: 486,
+        sectionId: otherSection.id,
+        slug: "other-program-placement",
+        source: "internal",
+        status: "active",
+        studentId: otherProgramStudent.id,
       });
 
       await makeCoverage(run, db, {
@@ -1405,15 +1350,13 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         slug: "second-adviser",
       });
 
-      await db.adviserAssignment.create({
-        data: {
-          adviserId: secondAdviser.id,
-          assignedById: BigInt(base.admin.userId),
-          programId: base.programId,
-          sectionId: base.sectionId,
-          slug: "assignment-second-isolation",
-          termId: base.termId,
-        },
+      await db.orm.public.AdviserAssignment.create({
+        adviserId: secondAdviser.id,
+        assignedById: BigInt(base.admin.userId),
+        programId: base.programId,
+        sectionId: base.sectionId,
+        slug: "assignment-second-isolation",
+        termId: base.termId,
       });
 
       const otherProgramAdviser = await makeUser(db, base, {
@@ -1423,15 +1366,13 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         slug: "other-program-adviser",
       });
 
-      await db.adviserAssignment.create({
-        data: {
-          adviserId: otherProgramAdviser.id,
-          assignedById: BigInt(base.admin.userId),
-          programId: otherProgram.id,
-          sectionId: otherSection.id,
-          slug: "assignment-other-program",
-          termId: base.termId,
-        },
+      await db.orm.public.AdviserAssignment.create({
+        adviserId: otherProgramAdviser.id,
+        assignedById: BigInt(base.admin.userId),
+        programId: otherProgram.id,
+        sectionId: otherSection.id,
+        slug: "assignment-other-program",
+        termId: base.termId,
       });
 
       const otherProgramAdviserActor: Actor = {
@@ -1442,27 +1383,24 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         userId: String(otherProgramAdviser.id),
       };
 
-      await db.placement.update({
-        data: { adviserId: otherProgramAdviser.id },
-        where: { id: otherProgramPlacement.id },
-      });
+      await db.orm.public.Placement.where({
+        id: otherProgramPlacement.id,
+      }).updateFirst({ adviserId: otherProgramAdviser.id });
 
-      const wrongProgramPlacement = await db.placement.create({
-        data: {
-          adviserId: base.adviserId,
-          companyId: base.companyId,
-          confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
-          enrollmentId: wrongProgramStudent.enrollmentId,
-          officialStartDate: new Date("2026-11-02T00:00:00.000Z"),
-          positionTitle: "Wrong Program Intern",
-          programId: otherProgram.id,
-          requiredHoursSnapshot: 486,
-          sectionId: otherSection.id,
-          slug: "wrong-program-placement",
-          source: "internal",
-          status: "active",
-          studentId: wrongProgramStudent.id,
-        },
+      const wrongProgramPlacement = await db.orm.public.Placement.create({
+        adviserId: base.adviserId,
+        companyId: base.companyId,
+        confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
+        enrollmentId: wrongProgramStudent.enrollmentId,
+        officialStartDate: "2026-11-02",
+        positionTitle: "Wrong Program Intern",
+        programId: otherProgram.id,
+        requiredHoursSnapshot: 486,
+        sectionId: otherSection.id,
+        slug: "wrong-program-placement",
+        source: "internal",
+        status: "active",
+        studentId: wrongProgramStudent.id,
       });
 
       await makeCoverage(run, db, {
@@ -1491,10 +1429,9 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         readAdviserWorkSummaries({ actor: base.adviser })
       );
 
-      await db.adviserAssignment.update({
-        data: { revokedAt: new Date(), status: "revoked" },
-        where: { slug: "assignment-isolation" },
-      });
+      await db.orm.public.AdviserAssignment.where({
+        slug: "assignment-isolation",
+      }).updateFirst({ revokedAt: new Date(), status: "revoked" });
 
       const revokedSummary = await run(
         outcomeOf(
@@ -1544,9 +1481,8 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         listSharedMoaCoverages({ actor: base.adviser })
       );
 
-      await db.placement.update({
-        data: { adviserId: secondAdviser.id },
-        where: { id: placement.id },
+      await db.orm.public.Placement.where({ id: placement.id }).updateFirst({
+        adviserId: secondAdviser.id,
       });
 
       const secondAdviserActor: Actor = {
@@ -1621,41 +1557,35 @@ describe("Phase 6 deployment work isolation and authorization", () => {
     await withTestDatabase(async ({ db, run }) => {
       const base = await seedBase(db);
 
-      const otherProgram = await db.program.create({
-        data: {
-          abbreviation: "BSCS",
-          institutionId: base.institutionId,
-          name: "BS Computer Science",
-          ojtStartYear: 4,
-          requiredHoursDefault: 486,
-          slug: "file-bscs",
-          totalYearLevels: 4,
-        },
+      const otherProgram = await db.orm.public.Program.create({
+        abbreviation: "BSCS",
+        institutionId: base.institutionId,
+        name: "BS Computer Science",
+        ojtStartYear: 4,
+        requiredHoursDefault: 486,
+        slug: "file-bscs",
+        totalYearLevels: 4,
       });
 
-      const otherSection = await db.section.create({
-        data: {
-          generatedName: "BSCS 4-A",
-          programId: otherProgram.id,
-          sectionIdentifier: "A",
-          slug: "file-bscs-4a",
-          termId: base.termId,
-          yearLevel: 4,
-        },
+      const otherSection = await db.orm.public.Section.create({
+        generatedName: "BSCS 4-A",
+        programId: otherProgram.id,
+        sectionIdentifier: "A",
+        slug: "file-bscs-4a",
+        termId: base.termId,
+        yearLevel: 4,
       });
 
-      const otherTerm = await db.academicTerm.create({
-        data: {
-          academicYear: "2026-2027",
-          code: "2026-2-file",
-          endDate: new Date("2027-06-18"),
-          institutionId: base.institutionId,
-          name: "2026-2027 Second Semester",
-          semester: "second",
-          slug: "2026-2-file",
-          startDate: new Date("2027-01-16"),
-          status: "upcoming",
-        },
+      const otherTerm = await db.orm.public.AcademicTerm.create({
+        academicYear: "2026-2027",
+        code: "2026-2-file",
+        endDate: "2027-06-18",
+        institutionId: base.institutionId,
+        name: "2026-2027 Second Semester",
+        semester: "second",
+        slug: "2026-2-file",
+        startDate: "2027-01-16",
+        status: "upcoming",
       });
 
       const makePlacementWithFile = async (input: {
@@ -1667,22 +1597,20 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         slug: string;
         student: Awaited<ReturnType<typeof makeStudent>>;
       }) => {
-        const placement = await db.placement.create({
-          data: {
-            adviserId: input.adviserId,
-            companyId: base.companyId,
-            confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
-            enrollmentId: input.enrollmentId,
-            officialStartDate: new Date("2026-11-02T00:00:00.000Z"),
-            positionTitle: `Intern ${input.n}`,
-            programId: input.programId,
-            requiredHoursSnapshot: 486,
-            sectionId: input.sectionId,
-            slug: input.slug,
-            source: "internal",
-            status: "active",
-            studentId: input.student.id,
-          },
+        const placement = await db.orm.public.Placement.create({
+          adviserId: input.adviserId,
+          companyId: base.companyId,
+          confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
+          enrollmentId: input.enrollmentId,
+          officialStartDate: "2026-11-02",
+          positionTitle: `Intern ${input.n}`,
+          programId: input.programId,
+          requiredHoursSnapshot: 486,
+          sectionId: input.sectionId,
+          slug: input.slug,
+          source: "internal",
+          status: "active",
+          studentId: input.student.id,
         });
 
         const file = await makeFile(db, {
@@ -1691,19 +1619,17 @@ describe("Phase 6 deployment work isolation and authorization", () => {
           uploaderId: input.student.id,
         });
 
-        await db.timeRecord.create({
-          data: {
-            breakMinutes: 0,
-            placementId: placement.id,
-            renderedMinutes: 60,
-            slug: `time-${input.slug}`,
-            status: "approved",
-            studentId: input.student.id,
-            supportingEvidenceFileId: file.id,
-            timeIn: new Date("2026-11-02T09:00:00.000Z"),
-            timeOut: new Date("2026-11-02T10:00:00.000Z"),
-            workDate: new Date("2026-11-02"),
-          },
+        await db.orm.public.TimeRecord.create({
+          breakMinutes: 0,
+          placementId: placement.id,
+          renderedMinutes: 60,
+          slug: `time-${input.slug}`,
+          status: "approved",
+          studentId: input.student.id,
+          supportingEvidenceFileId: file.id,
+          timeIn: new Date("2026-11-02T09:00:00.000Z"),
+          timeOut: new Date("2026-11-02T10:00:00.000Z"),
+          workDate: "2026-11-02",
         });
 
         return { file, placement };
@@ -1733,15 +1659,13 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         studentCode: "20261011",
       });
 
-      const wrongTermEnrollment = await db.enrollment.create({
-        data: {
-          programId: base.programId,
-          sectionId: base.sectionId,
-          slug: "file-wrong-term-enrollment",
-          studentId: wrongTermStudent.id,
-          termId: otherTerm.id,
-          yearLevel: 4,
-        },
+      const wrongTermEnrollment = await db.orm.public.Enrollment.create({
+        programId: base.programId,
+        sectionId: base.sectionId,
+        slug: "file-wrong-term-enrollment",
+        studentId: wrongTermStudent.id,
+        termId: otherTerm.id,
+        yearLevel: 4,
       });
 
       const scoped = await makePlacementWithFile({
@@ -1791,15 +1715,13 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         slug: "file-other-program-adviser",
       });
 
-      await db.adviserAssignment.create({
-        data: {
-          adviserId: otherProgramAdviser.id,
-          assignedById: BigInt(base.admin.userId),
-          programId: otherProgram.id,
-          sectionId: otherSection.id,
-          slug: "assignment-file-other-program",
-          termId: base.termId,
-        },
+      await db.orm.public.AdviserAssignment.create({
+        adviserId: otherProgramAdviser.id,
+        assignedById: BigInt(base.admin.userId),
+        programId: otherProgram.id,
+        sectionId: otherSection.id,
+        slug: "assignment-file-other-program",
+        termId: base.termId,
       });
 
       const otherProgramActor: Actor = {
@@ -1817,15 +1739,13 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         slug: "file-second-adviser",
       });
 
-      await db.adviserAssignment.create({
-        data: {
-          adviserId: secondAdviser.id,
-          assignedById: BigInt(base.admin.userId),
-          programId: base.programId,
-          sectionId: base.sectionId,
-          slug: "assignment-file-second",
-          termId: base.termId,
-        },
+      await db.orm.public.AdviserAssignment.create({
+        adviserId: secondAdviser.id,
+        assignedById: BigInt(base.admin.userId),
+        programId: base.programId,
+        sectionId: base.sectionId,
+        slug: "assignment-file-second",
+        termId: base.termId,
       });
 
       const secondAdviserActor: Actor = {
@@ -1870,27 +1790,24 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         wrongProgram.file
       );
 
-      await db.placement.update({
-        data: { adviserId: otherProgramAdviser.id },
-        where: { id: wrongProgram.placement.id },
-      });
+      await db.orm.public.Placement.where({
+        id: wrongProgram.placement.id,
+      }).updateFirst({ adviserId: otherProgramAdviser.id });
 
       const otherProgramAfter = await accessFor(
         otherProgramActor,
         wrongProgram.file
       );
 
-      await db.adviserAssignment.update({
-        data: { revokedAt: new Date(), status: "revoked" },
-        where: { slug: "assignment-isolation" },
-      });
+      await db.orm.public.AdviserAssignment.where({
+        slug: "assignment-isolation",
+      }).updateFirst({ revokedAt: new Date(), status: "revoked" });
 
       const revokedScoped = await accessFor(base.adviser, scoped.file);
 
-      await db.placement.update({
-        data: { adviserId: secondAdviser.id },
-        where: { id: scoped.placement.id },
-      });
+      await db.orm.public.Placement.where({
+        id: scoped.placement.id,
+      }).updateFirst({ adviserId: secondAdviser.id });
 
       const secondScoped = await accessFor(secondAdviserActor, scoped.file);
       const oldAfterReassign = await accessFor(base.adviser, scoped.file);
@@ -1947,27 +1864,23 @@ describe("Phase 6 deployment work isolation and authorization", () => {
     await withTestDatabase(async ({ db, run }) => {
       const base = await seedBase(db);
 
-      const otherProgram = await db.program.create({
-        data: {
-          abbreviation: "BSCS",
-          institutionId: base.institutionId,
-          name: "BS Computer Science",
-          ojtStartYear: 4,
-          requiredHoursDefault: 486,
-          slug: "template-bscs",
-          totalYearLevels: 4,
-        },
+      const otherProgram = await db.orm.public.Program.create({
+        abbreviation: "BSCS",
+        institutionId: base.institutionId,
+        name: "BS Computer Science",
+        ojtStartYear: 4,
+        requiredHoursDefault: 486,
+        slug: "template-bscs",
+        totalYearLevels: 4,
       });
 
-      const otherSection = await db.section.create({
-        data: {
-          generatedName: "BSCS 4-A",
-          programId: otherProgram.id,
-          sectionIdentifier: "A",
-          slug: "template-bscs-4a",
-          termId: base.termId,
-          yearLevel: 4,
-        },
+      const otherSection = await db.orm.public.Section.create({
+        generatedName: "BSCS 4-A",
+        programId: otherProgram.id,
+        sectionIdentifier: "A",
+        slug: "template-bscs-4a",
+        termId: base.termId,
+        yearLevel: 4,
       });
 
       const assignedStudent = await makeStudent(db, base, {
@@ -1983,15 +1896,13 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         slug: "template-other-student",
       });
 
-      await db.enrollment.create({
-        data: {
-          programId: otherProgram.id,
-          sectionId: otherSection.id,
-          slug: "template-other-enrollment",
-          studentId: otherStudent.id,
-          termId: base.termId,
-          yearLevel: 4,
-        },
+      await db.orm.public.Enrollment.create({
+        programId: otherProgram.id,
+        sectionId: otherSection.id,
+        slug: "template-other-enrollment",
+        studentId: otherStudent.id,
+        termId: base.termId,
+        yearLevel: 4,
       });
 
       const otherProgramAdviser = await makeUser(db, base, {
@@ -2001,28 +1912,24 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         slug: "template-other-adviser",
       });
 
-      await db.adviserAssignment.create({
-        data: {
-          adviserId: otherProgramAdviser.id,
-          assignedById: BigInt(base.admin.userId),
-          programId: otherProgram.id,
-          sectionId: otherSection.id,
-          slug: "assignment-template-other-program",
-          termId: base.termId,
-        },
+      await db.orm.public.AdviserAssignment.create({
+        adviserId: otherProgramAdviser.id,
+        assignedById: BigInt(base.admin.userId),
+        programId: otherProgram.id,
+        sectionId: otherSection.id,
+        slug: "assignment-template-other-program",
+        termId: base.termId,
       });
 
-      const requirement = await db.requirement.create({
-        data: {
-          createdById: BigInt(base.admin.userId),
-          name: "Shared Training Template",
-          scopeProgramId: base.programId,
-          scopeSectionId: base.sectionId,
-          scopeTermId: base.termId,
-          scopeYearLevel: 4,
-          slug: "shared-training-template",
-          stage: "pre_deployment",
-        },
+      const requirement = await db.orm.public.Requirement.create({
+        createdById: BigInt(base.admin.userId),
+        name: "Shared Training Template",
+        scopeProgramId: base.programId,
+        scopeSectionId: base.sectionId,
+        scopeTermId: base.termId,
+        scopeYearLevel: 4,
+        slug: "shared-training-template",
+        stage: "pre_deployment",
       });
 
       const templateFile = await makeFile(db, {
@@ -2031,14 +1938,12 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         uploaderId: BigInt(base.admin.userId),
       });
 
-      await db.requirementTemplate.create({
-        data: {
-          fileId: templateFile.id,
-          requirementId: requirement.id,
-          slug: "shared-training-template-v1",
-          uploadedById: BigInt(base.admin.userId),
-          versionNo: 1,
-        },
+      await db.orm.public.RequirementTemplate.create({
+        fileId: templateFile.id,
+        requirementId: requirement.id,
+        slug: "shared-training-template-v1",
+        uploadedById: BigInt(base.admin.userId),
+        versionNo: 1,
       });
 
       const otherProgramActor: Actor = {
@@ -2118,22 +2023,20 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         studentCode: "20261013",
       });
 
-      const placement = await db.placement.create({
-        data: {
-          adviserId: base.adviserId,
-          companyId: base.companyId,
-          confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
-          enrollmentId: student.enrollmentId,
-          officialStartDate: new Date("2026-11-02T00:00:00.000Z"),
-          positionTitle: "Thread Intern",
-          programId: base.programId,
-          requiredHoursSnapshot: 486,
-          sectionId: base.sectionId,
-          slug: "thread-stale-placement",
-          source: "internal",
-          status: "active",
-          studentId: student.id,
-        },
+      const placement = await db.orm.public.Placement.create({
+        adviserId: base.adviserId,
+        companyId: base.companyId,
+        confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
+        enrollmentId: student.enrollmentId,
+        officialStartDate: "2026-11-02",
+        positionTitle: "Thread Intern",
+        programId: base.programId,
+        requiredHoursSnapshot: 486,
+        sectionId: base.sectionId,
+        slug: "thread-stale-placement",
+        source: "internal",
+        status: "active",
+        studentId: student.id,
       });
 
       const nextAdviser = await makeUser(db, base, {
@@ -2143,44 +2046,36 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         slug: "thread-next-adviser",
       });
 
-      await db.adviserAssignment.create({
-        data: {
-          adviserId: nextAdviser.id,
-          assignedById: BigInt(base.admin.userId),
-          programId: base.programId,
-          sectionId: base.sectionId,
-          slug: "assignment-thread-next",
-          termId: base.termId,
-        },
+      await db.orm.public.AdviserAssignment.create({
+        adviserId: nextAdviser.id,
+        assignedById: BigInt(base.admin.userId),
+        programId: base.programId,
+        sectionId: base.sectionId,
+        slug: "assignment-thread-next",
+        termId: base.termId,
       });
 
-      const weeklyReport = await db.weeklyReport.create({
-        data: {
-          placementId: placement.id,
-          slug: "thread-weekly-report",
-          studentId: student.id,
-          summary: "Weekly summary",
-          weekEndDate: new Date("2026-11-08"),
-          weekStartDate: new Date("2026-11-02"),
-        },
+      const weeklyReport = await db.orm.public.WeeklyReport.create({
+        placementId: placement.id,
+        slug: "thread-weekly-report",
+        studentId: student.id,
+        summary: "Weekly summary",
+        weekEndDate: "2026-11-08",
+        weekStartDate: "2026-11-02",
       });
 
-      const requirement = await db.requirement.create({
-        data: {
-          createdById: BigInt(base.admin.userId),
-          name: "Thread requirement",
-          slug: "thread-requirement",
-          stage: "during",
-        },
+      const requirement = await db.orm.public.Requirement.create({
+        createdById: BigInt(base.admin.userId),
+        name: "Thread requirement",
+        slug: "thread-requirement",
+        stage: "during",
       });
 
-      const submission = await db.documentSubmission.create({
-        data: {
-          placementId: placement.id,
-          requirementId: requirement.id,
-          slug: "thread-document-submission",
-          studentId: student.id,
-        },
+      const submission = await db.orm.public.DocumentSubmission.create({
+        placementId: placement.id,
+        requirementId: requirement.id,
+        slug: "thread-document-submission",
+        studentId: student.id,
       });
 
       const weeklyFile = await makeFile(db, {
@@ -2202,30 +2097,26 @@ describe("Phase 6 deployment work isolation and authorization", () => {
         subjectSlug: string;
         subjectType: "document_submission" | "weekly_report";
       }) => {
-        const thread = await db.communicationThread.create({
-          data: {
-            createdById: student.id,
-            slug: input.slug,
-            subjectId: input.subjectId,
-            subjectSlug: input.subjectSlug,
-            subjectType: input.subjectType,
-            threadParticipants: {
-              create: [{ userId: student.id }, { userId: base.adviserId }],
-            },
-          },
+        const thread = await db.orm.public.CommunicationThread.create({
+          createdById: student.id,
+          slug: input.slug,
+          subjectId: input.subjectId,
+          subjectSlug: input.subjectSlug,
+          subjectType: input.subjectType,
+          threadParticipants: (r) =>
+            r.create([{ userId: student.id }, { userId: base.adviserId }]),
         });
 
-        const message = await db.threadMessage.create({
-          data: {
-            body: "Attachment message",
-            senderId: student.id,
-            slug: `${input.slug}-message`,
-            threadId: thread.id,
-          },
+        const message = await db.orm.public.ThreadMessage.create({
+          body: "Attachment message",
+          senderId: student.id,
+          slug: `${input.slug}-message`,
+          threadId: thread.id,
         });
 
-        await db.threadMessageFile.create({
-          data: { fileId: input.fileId, messageId: message.id },
+        await db.orm.public.ThreadMessageFile.create({
+          fileId: input.fileId,
+          messageId: message.id,
         });
       };
 
@@ -2280,14 +2171,12 @@ describe("Phase 6 deployment work isolation and authorization", () => {
       const adviserABefore = await accessFor(base.adviser, weeklyFile);
       const adviserBBefore = await accessFor(nextAdviserActor, weeklyFile);
 
-      await db.placement.update({
-        data: { adviserId: nextAdviser.id },
-        where: { id: placement.id },
+      await db.orm.public.Placement.where({ id: placement.id }).updateFirst({
+        adviserId: nextAdviser.id,
       });
-      await db.adviserAssignment.update({
-        data: { revokedAt: new Date(), status: "revoked" },
-        where: { slug: "assignment-isolation" },
-      });
+      await db.orm.public.AdviserAssignment.where({
+        slug: "assignment-isolation",
+      }).updateFirst({ revokedAt: new Date(), status: "revoked" });
 
       const studentWeekly = await accessFor(student.actor, weeklyFile);
       const studentSubmission = await accessFor(student.actor, submissionFile);

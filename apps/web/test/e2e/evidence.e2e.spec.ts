@@ -4,6 +4,7 @@ import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 import { hashPassword } from "better-auth/crypto";
 
+import { all } from "../orm-client";
 import { signInWithMfa } from "./admin.fixture";
 import { seedAuthRolesFixture } from "./auth-roles.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
@@ -26,7 +27,7 @@ const seedEvidenceFixture = async () => {
   const repFields = {
     archivedAt: null,
     banned: false,
-    birthday: new Date("2003-04-05"),
+    birthday: "2003-04-05",
     email: "evidence.representative@catalyst.seed",
     emailVerified: true,
     gender: "Female",
@@ -41,21 +42,15 @@ const seedEvidenceFixture = async () => {
     termsPolicyId: seeded.termsPolicy.id,
   };
 
-  const rep = await db.user.upsert({
-    where: { slug: "e2e-evidence-rep" },
+  const rep = await db.orm.public.User.upsert({
     create: { slug: "e2e-evidence-rep", ...repFields },
     update: repFields,
+    conflictOn: ["slug"],
   });
 
   const repPasswordHash = await hashPassword(repPassword);
 
-  await db.account.upsert({
-    where: {
-      providerId_accountId: {
-        accountId: String(rep.id),
-        providerId: "credential",
-      },
-    },
+  await db.orm.public.Account.upsert({
     create: {
       accountId: String(rep.id),
       password: repPasswordHash,
@@ -63,41 +58,31 @@ const seedEvidenceFixture = async () => {
       userId: rep.id,
     },
     update: { password: repPasswordHash },
+    conflictOn: ["providerId", "accountId"],
   });
 
-  await db.policyAcceptance.upsert({
-    where: {
-      userId_termsPolicyId_privacyPolicyId: {
-        privacyPolicyId: seeded.privacyPolicy.id,
-        termsPolicyId: seeded.termsPolicy.id,
-        userId: rep.id,
-      },
-    },
+  await db.orm.public.PolicyAcceptance.upsert({
     create: {
       privacyPolicyId: seeded.privacyPolicy.id,
       termsPolicyId: seeded.termsPolicy.id,
       userId: rep.id,
     },
     update: {},
+    conflictOn: ["userId", "termsPolicyId", "privacyPolicyId"],
   });
-  await db.evidenceVersion.deleteMany({
-    where: { reference: { startsWith: "REN-" } },
-  });
-  await db.evidenceObligation.deleteMany({});
-  await db.evidenceRule.deleteMany({});
-  await db.verificationEvent.deleteMany({
-    where: { reference: { startsWith: "REN-" } },
-  });
-  await db.verificationRequest.deleteMany({ where: { kind: "renewal" } });
+  await db.orm.public.EvidenceVersion.where((x) =>
+    x.reference.like(`REN-%`)
+  ).deleteAll();
+  await db.orm.public.EvidenceObligation.where(all()).deleteAll();
+  await db.orm.public.EvidenceRule.where(all()).deleteAll();
+  await db.orm.public.VerificationEvent.where((x) =>
+    x.reference.like(`REN-%`)
+  ).deleteAll();
+  await db.orm.public.VerificationRequest.where({
+    kind: "renewal",
+  }).deleteAll();
 
-  const company = await db.company.upsert({
-    where: { slug: "e2e-evidence-company" },
-    update: {
-      archivedAt: null,
-      employerUserId: rep.id,
-      institutionId: seeded.institution.id,
-      status: "verified",
-    },
+  const company = await db.orm.public.Company.upsert({
     create: {
       address: "Manila",
       contactEmail: rep.email,
@@ -110,18 +95,16 @@ const seedEvidenceFixture = async () => {
       source: "employer_registered",
       status: "verified",
     },
+    update: {
+      archivedAt: null,
+      employerUserId: rep.id,
+      institutionId: seeded.institution.id,
+      status: "verified",
+    },
+    conflictOn: ["slug"],
   });
 
-  await db.companyRepresentative.upsert({
-    where: { slug: "e2e-evidence-representative" },
-    update: {
-      companyId: company.id,
-      email: rep.email,
-      fullName: rep.name,
-      isAuthorizedRepresentative: true,
-      status: "active",
-      userId: rep.id,
-    },
+  await db.orm.public.CompanyRepresentative.upsert({
     create: {
       companyId: company.id,
       email: rep.email,
@@ -132,9 +115,18 @@ const seedEvidenceFixture = async () => {
       status: "active",
       userId: rep.id,
     },
+    update: {
+      companyId: company.id,
+      email: rep.email,
+      fullName: rep.name,
+      isAuthorizedRepresentative: true,
+      status: "active",
+      userId: rep.id,
+    },
+    conflictOn: ["slug"],
   });
 
-  await db.$disconnect();
+  await db.close();
 
   return {
     auditor,

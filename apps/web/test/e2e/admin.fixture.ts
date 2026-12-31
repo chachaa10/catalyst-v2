@@ -61,13 +61,12 @@ export const emailOtpForChallenge = async (request: APIRequestContext) => {
   });
 
   try {
-    const row = await db.verification.findFirst({
-      select: { value: true },
-      where: {
-        expiresAt: { gt: new Date() },
-        identifier: `2fa-otp-${challenge}`,
-      },
-    });
+    const row = await db.orm.public.Verification.where((x) =>
+      x.expiresAt.gt(new Date())
+    )
+      .where({ identifier: `2fa-otp-${challenge}` })
+      .select("value")
+      .first();
 
     const code = row?.value.split(":")[0] ?? "";
 
@@ -77,7 +76,7 @@ export const emailOtpForChallenge = async (request: APIRequestContext) => {
 
     return code;
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };
 
@@ -105,14 +104,14 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
   const db = createPrismaClient({ DATABASE_URL: url });
 
   try {
-    const institution = await db.institution.upsert({
-      where: { slug: "main" },
+    const institution = await db.orm.public.Institution.upsert({
       create: {
         slug: "main",
         name: "La Concepcion College",
         archivedAt: null,
       },
       update: { archivedAt: null, name: "La Concepcion College" },
+      conflictOn: ["slug"],
     });
 
     const adminName = deriveDisplayName({
@@ -120,8 +119,7 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
       surname: "Admin",
     });
 
-    const admin = await db.user.upsert({
-      where: { slug: "e2e-admin" },
+    const admin = await db.orm.public.User.upsert({
       create: {
         slug: "e2e-admin",
         email: E2E_ADMIN_EMAIL,
@@ -150,6 +148,7 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
         archivedAt: null,
         banned: false,
       },
+      conflictOn: ["slug"],
     });
 
     const adviserName = deriveDisplayName({
@@ -157,8 +156,7 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
       surname: "Adviser",
     });
 
-    const adviser = await db.user.upsert({
-      where: { slug: "e2e-adviser" },
+    const adviser = await db.orm.public.User.upsert({
       create: {
         slug: "e2e-adviser",
         email: E2E_ADVISER_EMAIL,
@@ -185,18 +183,13 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
         archivedAt: null,
         banned: false,
       },
+      conflictOn: ["slug"],
     });
 
     const credentialFor = async (userId: bigint, password: string) => {
       const passwordHash = await hashPassword(password);
 
-      return await db.account.upsert({
-        where: {
-          providerId_accountId: {
-            accountId: String(userId),
-            providerId: "credential",
-          },
-        },
+      return await db.orm.public.Account.upsert({
         create: {
           accountId: String(userId),
           password: passwordHash,
@@ -204,6 +197,7 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
           userId,
         },
         update: { password: passwordHash },
+        conflictOn: ["providerId", "accountId"],
       });
     };
 
@@ -230,27 +224,24 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
       verified: true,
     };
 
-    const existingTwoFactor = await db.twoFactor.findFirst({
-      where: { userId: admin.id },
-    });
+    const existingTwoFactor = await db.orm.public.TwoFactor.where({
+      userId: admin.id,
+    }).first();
 
     await (existingTwoFactor === null
-      ? db.twoFactor.create({
-          data: { ...twoFactorFields, userId: admin.id },
-        })
-      : db.twoFactor.update({
-          data: twoFactorFields,
-          where: { id: existingTwoFactor.id },
-        }));
+      ? db.orm.public.TwoFactor.create({ ...twoFactorFields, userId: admin.id })
+      : db.orm.public.TwoFactor.where({ id: existingTwoFactor.id }).updateFirst(
+          twoFactorFields
+        ));
 
-    await db.staffProfile.upsert({
-      where: { userId: adviser.id },
+    await db.orm.public.StaffProfile.upsert({
       create: {
         slug: "e2e-adviser-staff",
         userId: adviser.id,
         employeeId: "E2E-EMP-001",
       },
       update: { employeeId: "E2E-EMP-001" },
+      conflictOn: ["userId"],
     });
 
     const seedPolicy = async (policy: {
@@ -260,17 +251,14 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
       title: string;
       inlineBody: string;
     }) => {
-      await db.policyDocument.updateMany({
-        where: {
-          policyType: policy.policyType,
-          slug: { not: policy.slug },
-          isCurrent: true,
-        },
-        data: { isCurrent: false },
-      });
+      await db.orm.public.PolicyDocument.where({
+        policyType: policy.policyType,
+      })
+        .where((x) => x.slug.neq(policy.slug))
+        .where({ isCurrent: true })
+        .updateAndCount({ isCurrent: false });
 
-      return await db.policyDocument.upsert({
-        where: { slug: policy.slug },
+      return await db.orm.public.PolicyDocument.upsert({
         create: {
           slug: policy.slug,
           policyType: policy.policyType,
@@ -292,6 +280,7 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
           archivedAt: null,
           updatedById: admin.id,
         },
+        conflictOn: ["slug"],
       });
     };
 
@@ -313,36 +302,27 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
     });
 
     const acceptPolicies = async (userId: bigint) =>
-      await db.policyAcceptance.upsert({
-        where: {
-          userId_termsPolicyId_privacyPolicyId: {
-            userId,
-            termsPolicyId: termsPolicy.id,
-            privacyPolicyId: privacyPolicy.id,
-          },
-        },
+      await db.orm.public.PolicyAcceptance.upsert({
         create: {
           userId,
           termsPolicyId: termsPolicy.id,
           privacyPolicyId: privacyPolicy.id,
         },
         update: {},
+        conflictOn: ["userId", "termsPolicyId", "privacyPolicyId"],
       });
 
     await acceptPolicies(admin.id);
     await acceptPolicies(adviser.id);
 
-    await db.user.update({
-      data: { termsPolicyId: termsPolicy.id },
-      where: { id: admin.id },
+    await db.orm.public.User.where({ id: admin.id }).updateFirst({
+      termsPolicyId: termsPolicy.id,
     });
-    await db.user.update({
-      data: { termsPolicyId: termsPolicy.id },
-      where: { id: adviser.id },
+    await db.orm.public.User.where({ id: adviser.id }).updateFirst({
+      termsPolicyId: termsPolicy.id,
     });
 
-    const program = await db.program.upsert({
-      where: { slug: "bsce" },
+    const program = await db.orm.public.Program.upsert({
       create: {
         slug: "bsce",
         abbreviation: E2E_PROGRAM_CODE,
@@ -366,18 +346,18 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
         institutionId: institution.id,
         archivedAt: null,
       },
+      conflictOn: ["slug"],
     });
 
-    const term = await db.academicTerm.upsert({
-      where: { slug: E2E_TERM_CODE },
+    const term = await db.orm.public.AcademicTerm.upsert({
       create: {
         slug: E2E_TERM_CODE,
         code: E2E_TERM_CODE,
         name: E2E_TERM_NAME,
         academicYear: "2026-2027",
         semester: "first",
-        startDate: new Date("2026-06-01T00:00:00.000Z"),
-        endDate: new Date("2026-11-30T00:00:00.000Z"),
+        startDate: "2026-06-01",
+        endDate: "2026-11-30",
         status: "active",
         institutionId: institution.id,
         archivedAt: null,
@@ -387,16 +367,16 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
         name: E2E_TERM_NAME,
         academicYear: "2026-2027",
         semester: "first",
-        startDate: new Date("2026-06-01T00:00:00.000Z"),
-        endDate: new Date("2026-11-30T00:00:00.000Z"),
+        startDate: "2026-06-01",
+        endDate: "2026-11-30",
         status: "active",
         institutionId: institution.id,
         archivedAt: null,
       },
+      conflictOn: ["slug"],
     });
 
-    const section = await db.section.upsert({
-      where: { slug: "e2e-section-bsce" },
+    const section = await db.orm.public.Section.upsert({
       create: {
         slug: "e2e-section-bsce",
         generatedName: E2E_SECTION_CODE,
@@ -416,10 +396,10 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
         status: "active",
         archivedAt: null,
       },
+      conflictOn: ["slug"],
     });
 
-    await db.adviserAssignment.upsert({
-      where: { slug: "e2e-adviser-assignment" },
+    await db.orm.public.AdviserAssignment.upsert({
       create: {
         slug: "e2e-adviser-assignment",
         adviserId: adviser.id,
@@ -439,11 +419,12 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
         yearLevel: 3,
         status: "active",
       },
+      conflictOn: ["slug"],
     });
 
     return { admin, adviser, institution, program, term, section };
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };
 

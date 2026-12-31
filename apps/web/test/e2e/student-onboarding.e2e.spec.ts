@@ -16,26 +16,26 @@ test.afterAll(async () => {
   const url = guardE2eDatabase(e2eDatabaseUrl());
   const db = createPrismaClient({ DATABASE_URL: url });
 
-  const stale = await db.user.findUnique({
-    select: { id: true },
-    where: { slug: STALE_SLUG },
-  });
+  const stale = await db.orm.public.User.where({ slug: STALE_SLUG })
+    .select("id")
+    .first();
 
   if (stale !== null) {
-    await db.policyAcceptance.deleteMany({ where: { userId: stale.id } });
-    await db.session.deleteMany({ where: { userId: stale.id } });
-    await db.studentProfile.deleteMany({ where: { userId: stale.id } });
-    await db.user.delete({ where: { id: stale.id } });
+    await db.orm.public.PolicyAcceptance.where({
+      userId: stale.id,
+    }).deleteAll();
+    await db.orm.public.Session.where({ userId: stale.id }).deleteAll();
+    await db.orm.public.StudentProfile.where({ userId: stale.id }).deleteAll();
+    await db.orm.public.User.where({ id: stale.id }).deleteFirst();
   }
 
-  await db.policyDocument.deleteMany({
-    where: { slug: { in: [V2_TERMS_SLUG, V2_PRIVACY_SLUG] } },
-  });
-  await db.policyDocument.updateMany({
-    data: { archivedAt: null, isCurrent: true },
-    where: { slug: { in: [V1_TERMS_SLUG, V1_PRIVACY_SLUG] } },
-  });
-  await db.$disconnect();
+  await db.orm.public.PolicyDocument.where((x) =>
+    x.slug.in([V2_TERMS_SLUG, V2_PRIVACY_SLUG])
+  ).deleteAll();
+  await db.orm.public.PolicyDocument.where((x) =>
+    x.slug.in([V1_TERMS_SLUG, V1_PRIVACY_SLUG])
+  ).updateAndCount({ archivedAt: null, isCurrent: true });
+  await db.close();
 });
 
 test("student deep links require missing identity details after policy acceptance", async ({
@@ -51,14 +51,15 @@ test("student deep links require missing identity details after policy acceptanc
 
   const db = createPrismaClient({ DATABASE_URL: url });
 
-  await db.user.update({
-    where: { id: student.id },
-    data: { birthday: null, gender: null, phoneNumber: null },
+  await db.orm.public.User.where({ id: student.id }).updateFirst({
+    birthday: null,
+    gender: null,
+    phoneNumber: null,
   });
-  await db.studentProfile.upsert({
-    where: { userId: student.id },
+  await db.orm.public.StudentProfile.upsert({
     create: { studentId: "20261223", userId: student.id },
     update: {},
+    conflictOn: ["userId"],
   });
 
   const cookie = await createSignedSessionCookie(db, student.id);
@@ -94,13 +95,12 @@ test("student deep links require missing identity details after policy acceptanc
   await expect(page.locator('input[name="birthday"]')).toHaveCount(0);
   await expect(page.locator('input[name="gender"]')).toHaveCount(0);
 
-  const saved = await db.user.findUniqueOrThrow({
-    select: { birthday: true, gender: true, phoneNumber: true },
-    where: { id: student.id },
-  });
+  const saved = await db.orm.public.User.where({ id: student.id })
+    .select("birthday", "gender", "phoneNumber")
+    .firstOrThrow();
 
   expect({
-    birthday: saved.birthday?.toISOString().slice(0, 10),
+    birthday: saved.birthday,
     gender: saved.gender,
     phoneNumber: saved.phoneNumber,
   }).toStrictEqual({
@@ -108,7 +108,7 @@ test("student deep links require missing identity details after policy acceptanc
     gender: "Female",
     phoneNumber: "09171234567",
   });
-  await db.$disconnect();
+  await db.close();
 });
 
 test("a newer current policy forces an active student to reaccept before private routes", async ({
@@ -117,22 +117,21 @@ test("a newer current policy forces an active student to reaccept before private
   const url = guardE2eDatabase(e2eDatabaseUrl());
   const db = createPrismaClient({ DATABASE_URL: url });
 
-  const institution = await db.institution.findUniqueOrThrow({
-    where: { slug: "main" },
-  });
+  const institution = await db.orm.public.Institution.where({
+    slug: "main",
+  }).firstOrThrow();
 
-  const v1Terms = await db.policyDocument.findUniqueOrThrow({
-    where: { slug: V1_TERMS_SLUG },
-  });
+  const v1Terms = await db.orm.public.PolicyDocument.where({
+    slug: V1_TERMS_SLUG,
+  }).firstOrThrow();
 
-  const v1Privacy = await db.policyDocument.findUniqueOrThrow({
-    where: { slug: V1_PRIVACY_SLUG },
-  });
+  const v1Privacy = await db.orm.public.PolicyDocument.where({
+    slug: V1_PRIVACY_SLUG,
+  }).firstOrThrow();
 
   const effectiveAt = new Date("2026-06-02T00:00:00.000Z");
 
-  const v2Terms = await db.policyDocument.upsert({
-    where: { slug: V2_TERMS_SLUG },
+  const v2Terms = await db.orm.public.PolicyDocument.upsert({
     create: {
       archivedAt: null,
       effectiveAt,
@@ -151,10 +150,10 @@ test("a newer current policy forces an active student to reaccept before private
       title: "E2E Terms and Conditions v2",
       version: "2.0",
     },
+    conflictOn: ["slug"],
   });
 
-  const v2Privacy = await db.policyDocument.upsert({
-    where: { slug: V2_PRIVACY_SLUG },
+  const v2Privacy = await db.orm.public.PolicyDocument.upsert({
     create: {
       archivedAt: null,
       effectiveAt,
@@ -175,12 +174,12 @@ test("a newer current policy forces an active student to reaccept before private
       title: "E2E Data Privacy Notice v2",
       version: "2.0",
     },
+    conflictOn: ["slug"],
   });
 
-  await db.policyDocument.updateMany({
-    data: { isCurrent: false },
-    where: { id: { in: [v1Terms.id, v1Privacy.id] } },
-  });
+  await db.orm.public.PolicyDocument.where((x) =>
+    x.id.in([v1Terms.id, v1Privacy.id])
+  ).updateAndCount({ isCurrent: false });
 
   const name = deriveDisplayName({
     givenName: "Stale",
@@ -190,7 +189,7 @@ test("a newer current policy forces an active student to reaccept before private
   const userFields = {
     archivedAt: null,
     banned: false,
-    birthday: new Date("2003-04-05"),
+    birthday: "2003-04-05",
     email: STALE_EMAIL,
     emailVerified: true,
     gender: "Female",
@@ -205,24 +204,22 @@ test("a newer current policy forces an active student to reaccept before private
     termsPolicyId: v1Terms.id,
   };
 
-  const user = await db.user.upsert({
-    where: { slug: STALE_SLUG },
+  const user = await db.orm.public.User.upsert({
     create: { slug: STALE_SLUG, ...userFields },
     update: userFields,
+    conflictOn: ["slug"],
   });
 
-  await db.studentProfile.upsert({
-    where: { userId: user.id },
+  await db.orm.public.StudentProfile.upsert({
     create: { studentId: "20261232", userId: user.id },
     update: { studentId: "20261232" },
+    conflictOn: ["userId"],
   });
-  await db.policyAcceptance.deleteMany({ where: { userId: user.id } });
-  await db.policyAcceptance.create({
-    data: {
-      privacyPolicyId: v1Privacy.id,
-      termsPolicyId: v1Terms.id,
-      userId: user.id,
-    },
+  await db.orm.public.PolicyAcceptance.where({ userId: user.id }).deleteAll();
+  await db.orm.public.PolicyAcceptance.create({
+    privacyPolicyId: v1Privacy.id,
+    termsPolicyId: v1Terms.id,
+    userId: user.id,
   });
 
   const cookie = await createSignedSessionCookie(db, user.id);
@@ -250,20 +247,19 @@ test("a newer current policy forces an active student to reaccept before private
     .click();
   await page.waitForURL(/\/student$/u);
 
-  const updated = await db.user.findUniqueOrThrow({
-    select: { termsPolicyId: true },
-    where: { id: user.id },
-  });
+  const updated = await db.orm.public.User.where({ id: user.id })
+    .select("termsPolicyId")
+    .firstOrThrow();
 
   expect(updated.termsPolicyId).toBe(v2Terms.id);
 
-  const acceptedCount = await db.policyAcceptance.count({
-    where: {
-      privacyPolicyId: v2Privacy.id,
-      termsPolicyId: v2Terms.id,
-      userId: user.id,
-    },
-  });
+  const acceptedCount = await db.orm.public.PolicyAcceptance.where({
+    privacyPolicyId: v2Privacy.id,
+    termsPolicyId: v2Terms.id,
+    userId: user.id,
+  })
+    .aggregate((a) => ({ total: a.count() }))
+    .then((r) => r.total);
 
   expect(acceptedCount).toBe(1);
 
@@ -272,5 +268,5 @@ test("a newer current policy forces an active student to reaccept before private
   });
 
   expect(allowed.status()).toBe(200);
-  await db.$disconnect();
+  await db.close();
 });

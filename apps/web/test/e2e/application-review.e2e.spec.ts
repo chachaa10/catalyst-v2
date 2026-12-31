@@ -21,40 +21,41 @@ test("representative reviews, bulk-decides and revokes stale file access", async
   const db = createPrismaClient({ DATABASE_URL: url });
 
   try {
-    const posting = await db.posting.findUniqueOrThrow({
-      where: { slug: APPLICATION_E2E_POSTING_SLUG },
-    });
+    const posting = await db.orm.public.Posting.where({
+      slug: APPLICATION_E2E_POSTING_SLUG,
+    }).firstOrThrow();
 
-    const student = await db.user.findUniqueOrThrow({
-      where: { slug: "e2e-role-student" },
-    });
+    const student = await db.orm.public.User.where({
+      slug: "e2e-role-student",
+    }).firstOrThrow();
 
-    const representative = await db.user.findUniqueOrThrow({
-      where: { slug: "e2e-application-representative" },
-    });
+    const representative = await db.orm.public.User.where({
+      slug: "e2e-application-representative",
+    }).firstOrThrow();
 
-    const enrollment = await db.enrollment.findFirstOrThrow({
-      orderBy: { enrolledAt: "desc" },
-      where: { studentId: student.id },
-    });
+    const enrollment = await db.orm.public.Enrollment.where({
+      studentId: student.id,
+    })
+      .orderBy((x) => x.enrolledAt.desc())
+      .firstOrThrow();
 
-    const branch = await db.postingBranch.findFirstOrThrow({
-      where: { postingId: posting.id },
-    });
+    const branch = await db.orm.public.PostingBranch.where({
+      postingId: posting.id,
+    }).firstOrThrow();
 
-    const resume = await db.file.findUniqueOrThrow({
-      where: { slug: "e2e-application-resume" },
-    });
+    const resume = await db.orm.public.File.where({
+      slug: "e2e-application-resume",
+    }).firstOrThrow();
 
-    const endorsement = await db.file.findUniqueOrThrow({
-      where: { slug: "e2e-application-endorsement" },
-    });
+    const endorsement = await db.orm.public.File.where({
+      slug: "e2e-application-endorsement",
+    }).firstOrThrow();
 
-    const portfolio = await db.file.findUniqueOrThrow({
-      where: { slug: "e2e-application-portfolio" },
-    });
+    const portfolio = await db.orm.public.File.where({
+      slug: "e2e-application-portfolio",
+    }).firstOrThrow();
 
-    const secondStudent = await db.user.upsert({
+    const secondStudent = await db.orm.public.User.upsert({
       create: {
         email: "second.candidate@catalyst.seed",
         emailVerified: true,
@@ -67,16 +68,12 @@ test("representative reviews, bulk-decides and revokes stale file access", async
         surname: "Candidate",
       },
       update: {},
-      where: { slug: "e2e-review-second-student" },
+      conflictOn: ["slug"],
     });
 
-    const policies = await db.policyDocument.findMany({
-      where: {
-        slug: {
-          in: ["e2e-terms-and-conditions-v1", "e2e-data-privacy-notice-v1"],
-        },
-      },
-    });
+    const policies = await db.orm.public.PolicyDocument.where((x) =>
+      x.slug.in(["e2e-terms-and-conditions-v1", "e2e-data-privacy-notice-v1"])
+    ).all();
 
     const termsPolicy = policies.find(
       (policy) => policy.slug === "e2e-terms-and-conditions-v1"
@@ -90,88 +87,76 @@ test("representative reviews, bulk-decides and revokes stale file access", async
       throw new Error("Missing seeded policy documents");
     }
 
-    await db.policyAcceptance.upsert({
+    await db.orm.public.PolicyAcceptance.upsert({
       create: {
         privacyPolicyId: privacyPolicy.id,
         termsPolicyId: termsPolicy.id,
         userId: representative.id,
       },
       update: {},
-      where: {
-        userId_termsPolicyId_privacyPolicyId: {
-          privacyPolicyId: privacyPolicy.id,
-          termsPolicyId: termsPolicy.id,
-          userId: representative.id,
-        },
-      },
+      conflictOn: ["userId", "termsPolicyId", "privacyPolicyId"],
     });
 
-    await db.application.deleteMany({
-      where: {
-        slug: { in: [reviewApplicationSlug, secondApplicationSlug] },
-      },
-    });
+    await db.orm.public.Application.where((x) =>
+      x.slug.in([reviewApplicationSlug, secondApplicationSlug])
+    ).deleteAll();
 
     const now = new Date();
 
-    await db.application.create({
-      data: {
-        acknowledgedAt: now,
-        acknowledgmentText: "I agree to share my application.",
-        acknowledgmentVersion: "1",
-        appliedAt: now,
-        branchId: branch.id,
-        coverNote: "Browser review candidate message.",
-        documentsSnapshot: {
-          entries: [
-            {
-              documentId: resume.slug,
-              fileName: resume.originalFilename,
-              key: "resume",
-              kind: "resume",
-              label: "Resume",
-              requirementKey: null,
-              uploadedAt: now.toISOString(),
-            },
-            {
-              documentId: endorsement.slug,
-              fileName: endorsement.originalFilename,
-              key: "endorsement",
-              kind: "endorsement_letter",
-              label: "Endorsement letter",
-              requirementKey: null,
-              uploadedAt: now.toISOString(),
-            },
-            {
-              documentId: portfolio.slug,
-              fileName: portfolio.originalFilename,
-              key: "portfolio",
-              kind: "additional_document",
-              label: "Portfolio",
-              requirementKey: "portfolio",
-              uploadedAt: now.toISOString(),
-            },
-          ],
-        },
-        endorsementFileId: endorsement.id,
-        enrollmentId: enrollment.id,
-        postingId: posting.id,
-        resumeFileId: resume.id,
-        slug: reviewApplicationSlug,
-        status: "submitted",
-        studentId: student.id,
+    await db.orm.public.Application.create({
+      acknowledgedAt: now,
+      acknowledgmentText: "I agree to share my application.",
+      acknowledgmentVersion: "1",
+      appliedAt: now,
+      branchId: branch.id,
+      coverNote: "Browser review candidate message.",
+      documentsSnapshot: {
+        entries: [
+          {
+            documentId: resume.slug,
+            fileName: resume.originalFilename,
+            key: "resume",
+            kind: "resume",
+            label: "Resume",
+            requirementKey: null,
+            uploadedAt: now.toISOString(),
+          },
+          {
+            documentId: endorsement.slug,
+            fileName: endorsement.originalFilename,
+            key: "endorsement",
+            kind: "endorsement_letter",
+            label: "Endorsement letter",
+            requirementKey: null,
+            uploadedAt: now.toISOString(),
+          },
+          {
+            documentId: portfolio.slug,
+            fileName: portfolio.originalFilename,
+            key: "portfolio",
+            kind: "additional_document",
+            label: "Portfolio",
+            requirementKey: "portfolio",
+            uploadedAt: now.toISOString(),
+          },
+        ],
       },
+      endorsementFileId: endorsement.id,
+      enrollmentId: enrollment.id,
+      postingId: posting.id,
+      resumeFileId: resume.id,
+      slug: reviewApplicationSlug,
+      status: "submitted",
+      studentId: student.id,
     });
 
-    await db.application.create({
-      data: {
-        branchId: branch.id,
-        coverNote: "Second browser candidate.",
-        postingId: posting.id,
-        slug: secondApplicationSlug,
-        status: "submitted",
-        studentId: secondStudent.id,
-      },
+    await db.orm.public.Application.create({
+      branchId: branch.id,
+      coverNote: "Second browser candidate.",
+      postingId: posting.id,
+      slug: secondApplicationSlug,
+      status: "submitted",
+      studentId: secondStudent.id,
     });
 
     const cookie = await createSignedSessionCookie(db, representative.id);
@@ -272,6 +257,6 @@ test("representative reviews, bulk-decides and revokes stale file access", async
 
     expect(staleFile.status()).toBe(403);
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 });

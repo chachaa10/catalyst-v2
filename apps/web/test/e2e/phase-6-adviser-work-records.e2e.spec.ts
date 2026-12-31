@@ -394,12 +394,12 @@ test("adviser reviews an individual time record and maps return validation error
   const db = createPrismaClient({ DATABASE_URL: e2eDatabaseUrl() });
 
   try {
-    const record = await db.timeRecord.findUniqueOrThrow({
-      where: { slug: fixture.timeRecordSlug },
-    });
+    const record = await db.orm.public.TimeRecord.where({
+      slug: fixture.timeRecordSlug,
+    }).firstOrThrow();
 
     expect(record.status).toBe("approved");
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 });

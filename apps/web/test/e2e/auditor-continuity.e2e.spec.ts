@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 
+import { all } from "../orm-client";
 import { gotoSettled, signInAsAdmin, signInWithMfa } from "./admin.fixture";
 import { seedAuditorContinuityFixture } from "./auditor-continuity.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
@@ -41,35 +42,31 @@ test.describe("Auditor continuity", () => {
     const reference = `ASSIGN-${suffix}`;
 
     try {
-      await db.verificationRequest.create({
-        data: {
-          applicantId: seeded.student.id,
-          activityAt: new Date(),
-          city: "City",
-          companyName,
-          duplicates: [],
-          industry: "Technology",
-          institutionId: seeded.seeded.institution.id,
-          kind: "registration",
-          missing: ["business"],
-          organizationType: "Private",
-          ownerId: seeded.leaving.user.id,
-          province: "Province",
-          reference,
-          status: "reviewing",
-          submittedAt: new Date(),
-        },
+      await db.orm.public.VerificationRequest.create({
+        applicantId: seeded.student.id,
+        activityAt: new Date(),
+        city: "City",
+        companyName,
+        duplicates: [],
+        industry: "Technology",
+        institutionId: seeded.seeded.institution.id,
+        kind: "registration",
+        missing: ["business"],
+        organizationType: "Private",
+        ownerId: seeded.leaving.user.id,
+        province: "Province",
+        reference,
+        status: "reviewing",
+        submittedAt: new Date(),
       });
-      await db.verificationEvent.create({
-        data: {
-          action: "note",
-          actorId: seeded.leaving.user.id,
-          ownerId: seeded.leaving.user.id,
-          reference,
-          text: "Secret internal note for admin leak check",
-        },
+      await db.orm.public.VerificationEvent.create({
+        action: "note",
+        actorId: seeded.leaving.user.id,
+        ownerId: seeded.leaving.user.id,
+        reference,
+        text: "Secret internal note for admin leak check",
       });
-      await db.$disconnect();
+      await db.close();
 
       await signInAsAdmin(page);
       await gotoSettled(page, "/admin/verification");
@@ -119,13 +116,12 @@ test.describe("Auditor continuity", () => {
         "Assigned Auditor: Remaining Auditor"
       );
 
-      const stored = await db.verificationRequest.findUniqueOrThrow({
-        where: { reference },
-      });
+      const stored =
+        await db.orm.public.VerificationRequest.where(all()).firstOrThrow();
 
       expect(stored.ownerId).toBe(seeded.remaining.user.id);
     } finally {
-      await db.$disconnect();
+      await db.close();
     }
   });
 
@@ -140,33 +136,29 @@ test.describe("Auditor continuity", () => {
     const reference = `RETURN-${suffix}`;
 
     try {
-      await db.verificationRequest.create({
-        data: {
-          applicantId: seeded.student.id,
-          activityAt: new Date(),
-          city: "City",
-          companyName,
-          duplicates: [],
-          industry: "Technology",
-          institutionId: seeded.seeded.institution.id,
-          kind: "registration",
-          missing: [],
-          organizationType: "Private",
-          ownerId: seeded.leaving.user.id,
-          province: "Province",
-          reference,
-          status: "reviewing",
-          submittedAt: new Date(),
-        },
+      await db.orm.public.VerificationRequest.create({
+        applicantId: seeded.student.id,
+        activityAt: new Date(),
+        city: "City",
+        companyName,
+        duplicates: [],
+        industry: "Technology",
+        institutionId: seeded.seeded.institution.id,
+        kind: "registration",
+        missing: [],
+        organizationType: "Private",
+        ownerId: seeded.leaving.user.id,
+        province: "Province",
+        reference,
+        status: "reviewing",
+        submittedAt: new Date(),
       });
-      await db.session.create({
-        data: {
-          expiresAt: new Date(Date.now() + 86_400_000),
-          token: `continuity-session-${suffix}`,
-          userId: seeded.leaving.user.id,
-        },
+      await db.orm.public.Session.create({
+        expiresAt: new Date(Date.now() + 86_400_000),
+        token: `continuity-session-${suffix}`,
+        userId: seeded.leaving.user.id,
       });
-      await db.$disconnect();
+      await db.close();
 
       await signInAsAdmin(page);
       await gotoSettled(page, "/admin/staff");
@@ -200,25 +192,25 @@ test.describe("Auditor continuity", () => {
           .first()
       ).toContainText("Deactivated");
 
-      const storedUser = await db.user.findUniqueOrThrow({
-        where: { id: seeded.leaving.user.id },
-      });
+      const storedUser = await db.orm.public.User.where({
+        id: seeded.leaving.user.id,
+      }).firstOrThrow();
 
-      const storedRequest = await db.verificationRequest.findUniqueOrThrow({
-        where: { reference },
-      });
+      const storedRequest =
+        await db.orm.public.VerificationRequest.where(all()).firstOrThrow();
 
-      const sessions = await db.session.count({
-        where: { userId: seeded.leaving.user.id },
-      });
+      const sessions = await db.orm.public.Session.where({
+        userId: seeded.leaving.user.id,
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
-      const adminNotice = await db.notification.findFirst({
-        where: {
-          recipientId: seeded.admin.id,
-          title: "Company Auditor deactivated",
-        },
-        orderBy: { id: "desc" },
-      });
+      const adminNotice = await db.orm.public.Notification.where({
+        recipientId: seeded.admin.id,
+        title: "Company Auditor deactivated",
+      })
+        .orderBy((x) => x.id.desc())
+        .first();
 
       expect({
         banned: storedUser.banned,
@@ -251,7 +243,7 @@ test.describe("Auditor continuity", () => {
         await remainingPage.close();
       }
     } finally {
-      await db.$disconnect();
+      await db.close();
     }
   });
 
@@ -261,48 +253,43 @@ test.describe("Auditor continuity", () => {
     const seeded = await seedAuditorContinuityFixture(url);
     const db = createPrismaClient({ DATABASE_URL: url });
 
-    const otherAuditors = await db.user.findMany({
-      select: { id: true },
-      where: {
-        archivedAt: null,
-        banned: false,
-        id: { not: seeded.leaving.user.id },
-        role: "auditor",
-        status: "active",
-      },
-    });
+    const otherAuditors = await db.orm.public.User.where({
+      archivedAt: null,
+      banned: false,
+    })
+      .where((x) => x.id.neq(seeded.leaving.user.id))
+      .where({ role: "auditor", status: "active" })
+      .select("id")
+      .all();
 
     const otherIds = otherAuditors.map((user) => user.id);
     const suffix = tag();
     const reference = `BLOCKED-${suffix}`;
 
     try {
-      await db.user.update({
-        data: { banned: false, status: "active" },
-        where: { id: seeded.leaving.user.id },
+      await db.orm.public.User.where({
+        id: seeded.leaving.user.id,
+      }).updateFirst({ banned: false, status: "active" });
+      await db.orm.public.User.where((x) => x.id.in(otherIds)).updateAndCount({
+        banned: true,
+        status: "deactivated",
       });
-      await db.user.updateMany({
-        data: { banned: true, status: "deactivated" },
-        where: { id: { in: otherIds } },
-      });
-      await db.verificationRequest.create({
-        data: {
-          applicantId: seeded.student.id,
-          activityAt: new Date(),
-          city: "City",
-          companyName: `Blocked Deactivation ${suffix}`,
-          duplicates: [],
-          industry: "Technology",
-          institutionId: seeded.seeded.institution.id,
-          kind: "registration",
-          missing: [],
-          organizationType: "Private",
-          ownerId: seeded.leaving.user.id,
-          province: "Province",
-          reference,
-          status: "reviewing",
-          submittedAt: new Date(),
-        },
+      await db.orm.public.VerificationRequest.create({
+        applicantId: seeded.student.id,
+        activityAt: new Date(),
+        city: "City",
+        companyName: `Blocked Deactivation ${suffix}`,
+        duplicates: [],
+        industry: "Technology",
+        institutionId: seeded.seeded.institution.id,
+        kind: "registration",
+        missing: [],
+        organizationType: "Private",
+        ownerId: seeded.leaving.user.id,
+        province: "Province",
+        reference,
+        status: "reviewing",
+        submittedAt: new Date(),
       });
 
       await signInAsAdmin(page);
@@ -332,13 +319,12 @@ test.describe("Auditor continuity", () => {
         })
       ).toBeVisible();
 
-      const storedUser = await db.user.findUniqueOrThrow({
-        where: { id: seeded.leaving.user.id },
-      });
+      const storedUser = await db.orm.public.User.where({
+        id: seeded.leaving.user.id,
+      }).firstOrThrow();
 
-      const storedRequest = await db.verificationRequest.findUniqueOrThrow({
-        where: { reference },
-      });
+      const storedRequest =
+        await db.orm.public.VerificationRequest.where(all()).firstOrThrow();
 
       expect({
         banned: storedUser.banned,
@@ -350,11 +336,11 @@ test.describe("Auditor continuity", () => {
         status: "active",
       });
     } finally {
-      await db.user.updateMany({
-        data: { banned: false, status: "active" },
-        where: { id: { in: otherIds } },
+      await db.orm.public.User.where((x) => x.id.in(otherIds)).updateAndCount({
+        banned: false,
+        status: "active",
       });
-      await db.$disconnect();
+      await db.close();
     }
   });
 });

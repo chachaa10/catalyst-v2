@@ -102,79 +102,67 @@ const seedBase = async (db: Database) => {
   const { actor: admin, institutionId } = await seedAdmin(db);
   const institution = BigInt(institutionId);
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2026-1",
-      endDate: new Date("2026-12-18"),
-      institutionId: institution,
-      name: "2026-2027 First Semester",
-      semester: "first",
-      slug: "2026-1",
-      startDate: new Date("2026-08-16"),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2026-1",
+    endDate: "2026-12-18",
+    institutionId: institution,
+    name: "2026-2027 First Semester",
+    semester: "first",
+    slug: "2026-1",
+    startDate: "2026-08-16",
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId: institution,
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: "bsit",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId: institution,
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: "bsit",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "bsit-3a",
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "bsit-3a",
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  const company = await db.company.create({
-    data: {
-      address: "Cebu City",
-      contactEmail: "hr@records.test",
-      contactPhone: "032-123-4567",
-      industry: "Information Technology",
-      institutionId: institution,
-      registeredName: "Records Company",
-      slug: "records-company",
-      source: "employer_registered",
-      status: "verified",
-    },
+  const company = await db.orm.public.Company.create({
+    address: "Cebu City",
+    contactEmail: "hr@records.test",
+    contactPhone: "032-123-4567",
+    industry: "Information Technology",
+    institutionId: institution,
+    registeredName: "Records Company",
+    slug: "records-company",
+    source: "employer_registered",
+    status: "verified",
   });
 
-  const adviserUser = await db.user.create({
-    data: {
-      email: "adviser-records@test.local",
-      givenName: "Ada",
-      institutionId: institution,
-      name: "Ada Adviser",
-      role: "adviser",
-      slug: "adviser-records",
-      status: "active",
-      surname: "Adviser",
-    },
+  const adviserUser = await db.orm.public.User.create({
+    email: "adviser-records@test.local",
+    givenName: "Ada",
+    institutionId: institution,
+    name: "Ada Adviser",
+    role: "adviser",
+    slug: "adviser-records",
+    status: "active",
+    surname: "Adviser",
   });
 
-  await db.adviserAssignment.create({
-    data: {
-      adviserId: adviserUser.id,
-      assignedById: BigInt(admin.userId),
-      programId: program.id,
-      sectionId: section.id,
-      slug: "assignment-records",
-      termId: term.id,
-    },
+  await db.orm.public.AdviserAssignment.create({
+    adviserId: adviserUser.id,
+    assignedById: BigInt(admin.userId),
+    programId: program.id,
+    sectionId: section.id,
+    slug: "assignment-records",
+    termId: term.id,
   });
 
   return {
@@ -206,32 +194,29 @@ const makeStudent = async (
   base: BaseSeed,
   options: StudentSeedOptions = {}
 ) => {
-  const user = await db.user.create({
-    data: {
-      email: options.email ?? "student-records@test.local",
-      givenName: "Mika",
-      institutionId: base.institutionId,
-      name: "Mika Records",
-      role: "student",
-      slug: options.slug ?? "student-records",
-      status: "active",
-      surname: "Records",
-    },
+  const user = await db.orm.public.User.create({
+    email: options.email ?? "student-records@test.local",
+    givenName: "Mika",
+    institutionId: base.institutionId,
+    name: "Mika Records",
+    role: "student",
+    slug: options.slug ?? "student-records",
+    status: "active",
+    surname: "Records",
   });
 
-  await db.studentProfile.create({
-    data: { studentId: options.studentCode ?? "20260089", userId: user.id },
+  await db.orm.public.StudentProfile.create({
+    studentId: options.studentCode ?? "20260089",
+    userId: user.id,
   });
 
-  const enrollment = await db.enrollment.create({
-    data: {
-      programId: base.programId,
-      sectionId: base.sectionId,
-      slug: options.enrollmentSlug ?? "enrollment-records",
-      studentId: user.id,
-      termId: base.termId,
-      yearLevel: 3,
-    },
+  const enrollment = await db.orm.public.Enrollment.create({
+    programId: base.programId,
+    sectionId: base.sectionId,
+    slug: options.enrollmentSlug ?? "enrollment-records",
+    studentId: user.id,
+    termId: base.termId,
+    yearLevel: 3,
   });
 
   return {
@@ -255,44 +240,44 @@ const makePlacement = async (
   student: { enrollmentId: bigint; id: bigint },
   input: { officialStartDate: string; slug: string }
 ) => {
-  const adviser = await db.user.findUniqueOrThrow({
-    where: { slug: "adviser-records" },
+  const adviser = await db.orm.public.User.where({
+    slug: "adviser-records",
+  }).firstOrThrow();
+
+  const placement = await db.orm.public.Placement.create({
+    adviserId: adviser.id,
+    companyId: base.companyId,
+    confirmedAt: new Date(`${input.officialStartDate}T00:00:00.000Z`),
+    enrollmentId: student.enrollmentId,
+    officialStartDate: new Date(`${input.officialStartDate}T00:00:00.000Z`)
+      .toISOString()
+      .slice(0, 10),
+    positionTitle: "OJT Intern",
+    programId: base.programId,
+    requiredHoursSnapshot: 300,
+    schedule: "Monday to Friday 8:00 AM to 5:00 PM",
+    sectionId: base.sectionId,
+    slug: input.slug,
+    source: "internal",
+    status: "active",
+    studentId: student.id,
   });
 
-  const placement = await db.placement.create({
-    data: {
-      adviserId: adviser.id,
-      companyId: base.companyId,
-      confirmedAt: new Date(`${input.officialStartDate}T00:00:00.000Z`),
-      enrollmentId: student.enrollmentId,
-      officialStartDate: new Date(`${input.officialStartDate}T00:00:00.000Z`),
-      positionTitle: "OJT Intern",
-      programId: base.programId,
-      requiredHoursSnapshot: 300,
-      schedule: "Monday to Friday 8:00 AM to 5:00 PM",
-      sectionId: base.sectionId,
-      slug: input.slug,
-      source: "internal",
-      status: "active",
-      studentId: student.id,
-    },
-  });
-
-  await db.placementMoaCoverage.create({
-    data: {
-      agreementReference: `MOA-${input.slug}`,
-      companyId: base.companyId,
-      coveredFrom: new Date(`${input.officialStartDate}T00:00:00.000Z`),
-      coveredProgramId: base.programId,
-      coveredUntil: null,
-      coveredWorkplace: null,
-      isActive: true,
-      notarized: true,
-      placementId: placement.id,
-      slug: `coverage-${input.slug}`,
-      verifiedAt: new Date(`${input.officialStartDate}T00:00:00.000Z`),
-      verifiedById: adviser.id,
-    },
+  await db.orm.public.PlacementMoaCoverage.create({
+    agreementReference: `MOA-${input.slug}`,
+    companyId: base.companyId,
+    coveredFrom: new Date(`${input.officialStartDate}T00:00:00.000Z`)
+      .toISOString()
+      .slice(0, 10),
+    coveredProgramId: base.programId,
+    coveredUntil: null,
+    coveredWorkplace: null,
+    isActive: true,
+    notarized: true,
+    placementId: placement.id,
+    slug: `coverage-${input.slug}`,
+    verifiedAt: new Date(`${input.officialStartDate}T00:00:00.000Z`),
+    verifiedById: adviser.id,
   });
 
   return placement;
@@ -307,16 +292,14 @@ const makeCleanFile = async (
     uploaderId: bigint;
   }
 ) =>
-  await db.file.create({
-    data: {
-      mimeType: "application/pdf",
-      originalFilename: input.fileName,
-      scanStatus: "clean",
-      sizeBytes: 2048n,
-      slug: input.slug,
-      storageKey: input.storageKey ?? `test/${input.slug}.pdf`,
-      uploadedById: input.uploaderId,
-    },
+  await db.orm.public.File.create({
+    mimeType: "application/pdf",
+    originalFilename: input.fileName,
+    scanStatus: "clean",
+    sizeBytes: 2048n,
+    slug: input.slug,
+    storageKey: input.storageKey ?? `test/${input.slug}.pdf`,
+    uploadedById: input.uploaderId,
   });
 
 const storedBytes = new Map<string, Uint8Array>();
@@ -563,30 +546,26 @@ describe("OJT records through the ojt-records facade", () => {
           );
         };
 
-        await db.placement.update({
-          where: { id: placement.id },
-          data: { source, carryOverMinutes: 300 * 60 },
+        await db.orm.public.Placement.where({ id: placement.id }).updateFirst({
+          source,
+          carryOverMinutes: 300 * 60,
         });
 
-        const requirement = await db.requirement.create({
-          data: {
-            slug: "initial",
-            name: "Initial requirements",
-            scopeProgramId: base.programId,
-            scopeTermId: base.termId,
-            stage: "pre_deployment",
-            createdById: BigInt(base.adviser.userId),
-          },
+        const requirement = await db.orm.public.Requirement.create({
+          slug: "initial",
+          name: "Initial requirements",
+          scopeProgramId: base.programId,
+          scopeTermId: base.termId,
+          stage: "pre_deployment",
+          createdById: BigInt(base.adviser.userId),
         });
 
-        await db.documentSubmission.create({
-          data: {
-            slug: "initial-waived",
-            placementId: placement.id,
-            studentId: student.id,
-            requirementId: requirement.id,
-            status: "waived",
-          },
+        await db.orm.public.DocumentSubmission.create({
+          slug: "initial-waived",
+          placementId: placement.id,
+          studentId: student.id,
+          requirementId: requirement.id,
+          status: "waived",
         });
         const initial = await run(readNarrativeReview(scope));
         await run(command("disabled"));
@@ -671,9 +650,9 @@ describe("OJT records through the ojt-records facade", () => {
         await run(command("approve", 3, 3));
         const final = await run(readNarrativeReview(scope));
 
-        const stored = await db.placement.findUniqueOrThrow({
-          where: { id: placement.id },
-        });
+        const stored = await db.orm.public.Placement.where({
+          id: placement.id,
+        }).firstOrThrow();
 
         expect({
           date: final.recordedAt,
@@ -734,30 +713,25 @@ describe("OJT records through the ojt-records facade", () => {
         premature: "CONFLICT",
         pending: [],
       });
-      await db.placement.update({
-        where: { id: placement.id },
-        data: { carryOverMinutes: 300 * 60 },
+      await db.orm.public.Placement.where({ id: placement.id }).updateFirst({
+        carryOverMinutes: 300 * 60,
       });
 
-      const requirement = await db.requirement.create({
-        data: {
-          slug: "initial",
-          name: "Initial requirements",
-          scopeProgramId: base.programId,
-          scopeTermId: base.termId,
-          stage: "pre_deployment",
-          createdById: BigInt(base.adviser.userId),
-        },
+      const requirement = await db.orm.public.Requirement.create({
+        slug: "initial",
+        name: "Initial requirements",
+        scopeProgramId: base.programId,
+        scopeTermId: base.termId,
+        stage: "pre_deployment",
+        createdById: BigInt(base.adviser.userId),
       });
 
-      await db.documentSubmission.create({
-        data: {
-          slug: "initial-waiver",
-          placementId: placement.id,
-          studentId: student.id,
-          requirementId: requirement.id,
-          status: "waived",
-        },
+      await db.orm.public.DocumentSubmission.create({
+        slug: "initial-waiver",
+        placementId: placement.id,
+        studentId: student.id,
+        requirementId: requirement.id,
+        status: "waived",
       });
       const stale = await run(outcomeOf(submit(first.documentId)));
       const report = await run(submit(current.documentId));
@@ -1464,9 +1438,9 @@ describe("OJT records through the ojt-records facade", () => {
           slug: "placement-war-blocked",
         });
 
-        await db.placementMoaCoverage.deleteMany({
-          where: { placementId: placement.id },
-        });
+        await db.orm.public.PlacementMoaCoverage.where({
+          placementId: placement.id,
+        }).deleteAll();
 
         const bytes = Buffer.from("%PDF-1.4\nblocked report\n%%EOF\n");
         const storageKey = "test/war-blocked.pdf";
@@ -1511,10 +1485,14 @@ describe("OJT records through the ojt-records facade", () => {
         expect(draft).toMatchObject(blocked);
         expect(signed).toMatchObject(blocked);
         await expect(
-          db.weeklyReport.count({ where: { placementId: placement.id } })
+          db.orm.public.WeeklyReport.where({ placementId: placement.id })
+            .aggregate((a) => ({ total: a.count() }))
+            .then((r) => r.total)
         ).resolves.toBe(0);
         await expect(
-          db.timeRecord.count({ where: { placementId: placement.id } })
+          db.orm.public.TimeRecord.where({ placementId: placement.id })
+            .aggregate((a) => ({ total: a.count() }))
+            .then((r) => r.total)
         ).resolves.toBe(0);
       },
       { fileStorage: testFileStorage }
@@ -1581,17 +1559,12 @@ describe("OJT records through the ojt-records facade", () => {
           })
         );
 
-        await db.weeklyReport.update({
-          data: {
-            dayStatuses: {
-              [addDaysToDateOnly(weekStart, 6)]: "day_off",
-            },
-          },
-          where: {
-            placementId_weekStartDate: {
-              placementId: placement.id,
-              weekStartDate: new Date(weekStart),
-            },
+        await db.orm.public.WeeklyReport.where({
+          placementId: placement.id,
+          weekStartDate: new Date(weekStart).toISOString().slice(0, 10),
+        }).updateFirst({
+          dayStatuses: {
+            [addDaysToDateOnly(weekStart, 6)]: "day_off",
           },
         });
 
@@ -1723,11 +1696,12 @@ describe("OJT records through the ojt-records facade", () => {
           })
         );
 
-        const versions = await db.weeklyReportVersion.findMany({
-          orderBy: { revision: "asc" },
-          select: { fileId: true, revision: true, summary: true },
-          where: { report: { slug: reportId } },
-        });
+        const versions = await db.orm.public.WeeklyReportVersion.where((x) =>
+          x.report.some((r) => r.slug.eq(reportId))
+        )
+          .select("fileId", "revision", "summary")
+          .orderBy((x) => x.revision.asc())
+          .all();
 
         expect(
           versions.map(({ fileId, revision }) => ({ fileId, revision }))
@@ -2064,13 +2038,15 @@ describe("OJT records through the ojt-records facade", () => {
           )
         );
 
-        const afterFabrication = await db.file.findUniqueOrThrow({
-          where: { id: file.id },
-        });
+        const afterFabrication = await db.orm.public.File.where({
+          id: file.id,
+        }).firstOrThrow();
 
-        const reportsAfterFabrication = await db.weeklyReport.count({
-          where: { placementId: placement.id },
-        });
+        const reportsAfterFabrication = await db.orm.public.WeeklyReport.where({
+          placementId: placement.id,
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total);
 
         const submitted = await run(
           submitSignedWar({
@@ -2081,9 +2057,9 @@ describe("OJT records through the ojt-records facade", () => {
           })
         );
 
-        const afterSubmit = await db.file.findUniqueOrThrow({
-          where: { id: file.id },
-        });
+        const afterSubmit = await db.orm.public.File.where({
+          id: file.id,
+        }).firstOrThrow();
 
         expect({
           afterFabrication: afterFabrication.checksumSha256,
@@ -2161,17 +2137,12 @@ describe("OJT records through the ojt-records facade", () => {
           })
         );
 
-        await db.weeklyReport.update({
-          data: {
-            dayStatuses: {
-              [addDaysToDateOnly(weekStart, 6)]: "day_off",
-            },
-          },
-          where: {
-            placementId_weekStartDate: {
-              placementId: placement.id,
-              weekStartDate: new Date(weekStart),
-            },
+        await db.orm.public.WeeklyReport.where({
+          placementId: placement.id,
+          weekStartDate: new Date(weekStart).toISOString().slice(0, 10),
+        }).updateFirst({
+          dayStatuses: {
+            [addDaysToDateOnly(weekStart, 6)]: "day_off",
           },
         });
 
@@ -2195,9 +2166,11 @@ describe("OJT records through the ojt-records facade", () => {
           )
         );
 
-        const auditAfterMismatch = await db.auditLog.count({
-          where: { action: "weekly_report.record" },
-        });
+        const auditAfterMismatch = await db.orm.public.AuditLog.where({
+          action: "weekly_report.record",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total);
 
         const recorded = await run(
           decideWar({
@@ -2208,13 +2181,13 @@ describe("OJT records through the ojt-records facade", () => {
           })
         );
 
-        const audit = await db.auditLog.findFirstOrThrow({
-          where: { action: "weekly_report.record" },
-        });
+        const audit = await db.orm.public.AuditLog.where({
+          action: "weekly_report.record",
+        }).firstOrThrow();
 
-        const noticeJob = await db.job.findFirstOrThrow({
-          where: { jobType: "email_notification" },
-        });
+        const noticeJob = await db.orm.public.Job.where({
+          jobType: "email_notification",
+        }).firstOrThrow();
 
         expect({
           auditAfterMismatch,
@@ -2290,27 +2263,23 @@ describe("OJT records through the ojt-records facade", () => {
         slug: "placement-adviser-scope",
       });
 
-      const otherProgram = await db.program.create({
-        data: {
-          abbreviation: "BSCS",
-          institutionId: base.institutionId,
-          name: "BS Computer Science",
-          ojtStartYear: 4,
-          requiredHoursDefault: 300,
-          slug: "bscs-scope",
-          totalYearLevels: 4,
-        },
+      const otherProgram = await db.orm.public.Program.create({
+        abbreviation: "BSCS",
+        institutionId: base.institutionId,
+        name: "BS Computer Science",
+        ojtStartYear: 4,
+        requiredHoursDefault: 300,
+        slug: "bscs-scope",
+        totalYearLevels: 4,
       });
 
-      const otherSection = await db.section.create({
-        data: {
-          generatedName: "BSCS 4-A",
-          programId: otherProgram.id,
-          sectionIdentifier: "A",
-          slug: "bscs-4a-scope",
-          termId: base.termId,
-          yearLevel: 4,
-        },
+      const otherSection = await db.orm.public.Section.create({
+        generatedName: "BSCS 4-A",
+        programId: otherProgram.id,
+        sectionIdentifier: "A",
+        slug: "bscs-4a-scope",
+        termId: base.termId,
+        yearLevel: 4,
       });
 
       const otherStudent = await makeStudent(db, base, {
@@ -2320,93 +2289,87 @@ describe("OJT records through the ojt-records facade", () => {
         studentCode: "20260091",
       });
 
-      await db.enrollment.update({
-        data: { programId: otherProgram.id, sectionId: otherSection.id },
-        where: { id: otherStudent.enrollmentId },
+      await db.orm.public.Enrollment.where({
+        id: otherStudent.enrollmentId,
+      }).updateFirst({
+        programId: otherProgram.id,
+        sectionId: otherSection.id,
       });
 
-      const adviser = await db.user.findUniqueOrThrow({
-        where: { slug: "adviser-records" },
+      const adviser = await db.orm.public.User.where({
+        slug: "adviser-records",
+      }).firstOrThrow();
+
+      const otherPlacement = await db.orm.public.Placement.create({
+        adviserId: adviser.id,
+        companyId: base.companyId,
+        confirmedAt: new Date(`${officialStart}T00:00:00.000Z`),
+        enrollmentId: otherStudent.enrollmentId,
+        officialStartDate: officialStart,
+        positionTitle: "OJT Intern",
+        programId: otherProgram.id,
+        requiredHoursSnapshot: 300,
+        schedule: "Monday to Friday 8:00 AM to 5:00 PM",
+        sectionId: otherSection.id,
+        slug: "placement-other-adviser-scope",
+        source: "internal",
+        status: "active",
+        studentId: otherStudent.id,
       });
 
-      const otherPlacement = await db.placement.create({
-        data: {
-          adviserId: adviser.id,
-          companyId: base.companyId,
-          confirmedAt: new Date(`${officialStart}T00:00:00.000Z`),
-          enrollmentId: otherStudent.enrollmentId,
-          officialStartDate: new Date(`${officialStart}T00:00:00.000Z`),
-          positionTitle: "OJT Intern",
-          programId: otherProgram.id,
-          requiredHoursSnapshot: 300,
-          schedule: "Monday to Friday 8:00 AM to 5:00 PM",
-          sectionId: otherSection.id,
-          slug: "placement-other-adviser-scope",
-          source: "internal",
-          status: "active",
+      const requirement = await db.orm.public.Requirement.create({
+        createdById: BigInt(base.adviser.userId),
+        name: "Narrative report",
+        slug: "narrative-report-scope",
+        stage: "completion",
+        submissionMode: "digital",
+      });
+
+      await db.orm.public.DocumentSubmission.createAll([
+        {
+          placementId: placement.id,
+          requirementId: requirement.id,
+          slug: "narrative-scope-a",
+          status: "submitted",
+          studentId: student.id,
+          submittedAt: new Date(),
+        },
+        {
+          placementId: otherPlacement.id,
+          requirementId: requirement.id,
+          slug: "narrative-scope-b",
+          status: "submitted",
           studentId: otherStudent.id,
+          submittedAt: new Date(),
         },
-      });
+      ]);
 
-      const requirement = await db.requirement.create({
-        data: {
-          createdById: BigInt(base.adviser.userId),
-          name: "Narrative report",
-          slug: "narrative-report-scope",
-          stage: "completion",
-          submissionMode: "digital",
+      await db.orm.public.WeeklyReport.createAll([
+        {
+          placementId: placement.id,
+          slug: "war-scope-a",
+          status: "submitted",
+          studentId: student.id,
+          submittedAt: new Date(),
+          summary: "",
+          weekEndDate: weekEnd,
+          weekStartDate: weekStart,
         },
-      });
+        {
+          placementId: otherPlacement.id,
+          slug: "war-scope-b",
+          status: "submitted",
+          studentId: otherStudent.id,
+          submittedAt: new Date(),
+          summary: "",
+          weekEndDate: weekEnd,
+          weekStartDate: weekStart,
+        },
+      ]);
 
-      await db.documentSubmission.createMany({
-        data: [
-          {
-            placementId: placement.id,
-            requirementId: requirement.id,
-            slug: "narrative-scope-a",
-            status: "submitted",
-            studentId: student.id,
-            submittedAt: new Date(),
-          },
-          {
-            placementId: otherPlacement.id,
-            requirementId: requirement.id,
-            slug: "narrative-scope-b",
-            status: "submitted",
-            studentId: otherStudent.id,
-            submittedAt: new Date(),
-          },
-        ],
-      });
-
-      await db.weeklyReport.createMany({
-        data: [
-          {
-            placementId: placement.id,
-            slug: "war-scope-a",
-            status: "submitted",
-            studentId: student.id,
-            submittedAt: new Date(),
-            summary: "",
-            weekEndDate: new Date(weekEnd),
-            weekStartDate: new Date(weekStart),
-          },
-          {
-            placementId: otherPlacement.id,
-            slug: "war-scope-b",
-            status: "submitted",
-            studentId: otherStudent.id,
-            submittedAt: new Date(),
-            summary: "",
-            weekEndDate: new Date(weekEnd),
-            weekStartDate: new Date(weekStart),
-          },
-        ],
-      });
-
-      const adminUser = await db.user.findUniqueOrThrow({
-        where: { slug: "test-admin" },
-      });
+      const adminUser = await db.orm.public.User.where({
+        slug: "test-admin",
+      }).firstOrThrow();
 
       const admin: Actor = {
         assignmentId: adminUser.slug,
@@ -2456,10 +2419,9 @@ describe("OJT records through the ojt-records facade", () => {
         warQueue: await run(outcomeOf(listWarQueue({ actor: admin }))),
       };
 
-      await db.adviserAssignment.update({
-        data: { revokedAt: new Date() },
-        where: { slug: "assignment-records" },
-      });
+      await db.orm.public.AdviserAssignment.where({
+        slug: "assignment-records",
+      }).updateFirst({ revokedAt: new Date() });
 
       const revoked = {
         decideNarrative: await run(
@@ -2502,24 +2464,21 @@ describe("OJT records through the ojt-records facade", () => {
         warQueue: await run(listWarQueue({ actor: base.adviser })),
       };
 
-      const nextTerm = await db.academicTerm.create({
-        data: {
-          academicYear: "2027-2028",
-          code: "2027-1",
-          endDate: new Date("2027-12-18"),
-          institutionId: base.institutionId,
-          name: "2027-2028 First Semester",
-          semester: "first",
-          slug: "2027-1-scope",
-          startDate: new Date("2027-08-16"),
-          status: "upcoming",
-        },
+      const nextTerm = await db.orm.public.AcademicTerm.create({
+        academicYear: "2027-2028",
+        code: "2027-1",
+        endDate: "2027-12-18",
+        institutionId: base.institutionId,
+        name: "2027-2028 First Semester",
+        semester: "first",
+        slug: "2027-1-scope",
+        startDate: "2027-08-16",
+        status: "upcoming",
       });
 
-      await db.adviserAssignment.update({
-        data: { revokedAt: null, termId: nextTerm.id },
-        where: { slug: "assignment-records" },
-      });
+      await db.orm.public.AdviserAssignment.where({
+        slug: "assignment-records",
+      }).updateFirst({ revokedAt: null, termId: nextTerm.id });
 
       const staleTerm = {
         narrativeQueue: await run(listNarrativeQueue({ actor: base.adviser })),

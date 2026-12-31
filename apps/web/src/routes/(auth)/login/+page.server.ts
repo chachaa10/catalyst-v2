@@ -2,11 +2,22 @@ import { createHmac } from "node:crypto";
 
 import { dev } from "$app/env";
 import { MFA_ENROLLMENT_HEADER, mfaEnrollmentToken } from "@catalyst-v2/auth";
-import { getActor } from "@catalyst-v2/core/identity";
+import {
+  createVerifiedTwoFactor,
+  devLoginUsers,
+  getActor,
+  hasVerifiedTwoFactor,
+  setUserTwoFactorEnabled,
+  updateVerifiedTwoFactor,
+  userBySlug,
+  userRoleForEmail,
+  verificationValue,
+  verifiedTwoFactorSecret,
+} from "@catalyst-v2/core/identity";
 import { fail, redirect } from "@sveltejs/kit";
 import type { Actions, Cookies, ServerLoad } from "@sveltejs/kit";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
-import { Option, Schema } from "effect";
+import { Option, Result, Schema } from "effect";
 
 import { forgotPasswordSchema } from "#lib/auth/forms.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
@@ -14,7 +25,7 @@ import {
   DEV_ACCOUNT_ORDER,
   DEV_ROLE_LABELS,
   DEV_ROLE_ORDER,
-  devLoginAvailable
+  devLoginAvailable,
 } from "#lib/server/dev-login.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import {
@@ -101,16 +112,19 @@ const devLoginData = async () => {
     return null;
   }
 
-  const users = await db.user.findMany({
-    select: { email: true, name: true, role: true, slug: true },
-    where: {
-      archivedAt: null,
-      slug: { in: DEV_ACCOUNT_ORDER.map((entry) => entry.slug) },
-      status: "active",
-    },
-  });
+  const loaded = await settle(
+    async () =>
+      await devLoginUsers(
+        db,
+        DEV_ACCOUNT_ORDER.map((entry) => entry.slug)
+      )
+  );
 
-  const usersBySlug = new Map(users.map((user) => [user.slug, user]));
+  if (!loaded.ok) {
+    return null;
+  }
+
+  const usersBySlug = new Map(loaded.value.map((user) => [user.slug, user]));
 
   const accounts = DEV_ACCOUNT_ORDER.flatMap((entry) => {
     const user = usersBySlug.get(entry.slug);
@@ -164,24 +178,37 @@ const twoFactorChallengeOf = (headers: Headers) => {
 };
 
 const devEmailOtpForChallenge = async (challenge: string) => {
-  const row = await db.verification.findFirst({
-    select: { value: true },
-    where: {
-      expiresAt: { gt: new Date() },
-      identifier: `2fa-otp-${challenge}`,
-    },
-  });
+  const loaded = await settle(
+    async () => await verificationValue(db, `2fa-otp-${challenge}`)
+  );
 
-  const code = row?.value.split(":")[0] ?? "";
+  if (!loaded.ok) {
+    return null;
+  }
+
+  const code = loaded.value?.split(":")[0] ?? "";
 
   return /^\d{6}$/u.test(code) ? code : null;
 };
 
-const ensureDevAdminTotp = async (userId: bigint) => {
-  const existing = await db.twoFactor.findFirst({
-    select: { id: true, secret: true },
-    where: { userId, verified: true },
+const enableTwoFactorFor = async (userId: string) => {
+  const enabled = await settle(async () => {
+    await setUserTwoFactorEnabled(db, { enabled: true, userId });
   });
+
+  return enabled.ok;
+};
+
+const ensureDevAdminTotp = async (userId: string) => {
+  const loaded = await settle(
+    async () => await verifiedTwoFactorSecret(db, userId)
+  );
+
+  if (!loaded.ok) {
+    return null;
+  }
+
+  const existing = loaded.value;
 
   if (existing !== null) {
     const decrypted = await settle(
@@ -192,12 +219,11 @@ const ensureDevAdminTotp = async (userId: bigint) => {
         })
     );
 
-    if (decrypted.ok && decrypted.value.length > 0) {
-      await db.user.update({
-        data: { twoFactorEnabled: true },
-        where: { id: userId },
-      });
-
+    if (
+      decrypted.ok &&
+      decrypted.value.length > 0 &&
+      (await enableTwoFactorFor(userId))
+    ) {
       return decrypted.value;
     }
   }
@@ -218,33 +244,34 @@ const ensureDevAdminTotp = async (userId: bigint) => {
   }
 
   if (existing === null) {
-    await db.twoFactor.create({
-      data: {
+    const created = await settle(async () => {
+      await createVerifiedTwoFactor(db, {
         backupCodes: encrypted.value.backupCodes,
-        failedVerificationCount: 0,
-        lockedUntil: null,
         secret: encrypted.value.secret,
         userId,
-        verified: true,
-      },
+      });
     });
+
+    if (!created.ok) {
+      return null;
+    }
   } else {
-    await db.twoFactor.update({
-      data: {
+    const updated = await settle(async () => {
+      await updateVerifiedTwoFactor(db, {
         backupCodes: encrypted.value.backupCodes,
-        failedVerificationCount: 0,
-        lockedUntil: null,
+        id: existing.id,
         secret: encrypted.value.secret,
-        verified: true,
-      },
-      where: { id: existing.id },
+      });
     });
+
+    if (!updated.ok) {
+      return null;
+    }
   }
 
-  await db.user.update({
-    data: { twoFactorEnabled: true },
-    where: { id: userId },
-  });
+  if (!(await enableTwoFactorFor(userId))) {
+    return null;
+  }
 
   return DEV_ADMIN_TOTP_SECRET;
 };
@@ -404,11 +431,7 @@ const redirectToMfaChallenge = async (input: {
   response: Response;
 }) => {
   const target = await settle(
-    async () =>
-      await db.user.findUnique({
-        select: { role: true },
-        where: { email: input.loginEmail.toLowerCase() },
-      })
+    async () => await userRoleForEmail(db, input.loginEmail)
   );
 
   if (!target.ok || target.value === null) {
@@ -422,7 +445,7 @@ const redirectToMfaChallenge = async (input: {
     );
   }
 
-  if (target.value.role !== "admin") {
+  if (target.value !== "admin") {
     const challengeHeaders = requestHeadersFromResponse(input.response.headers);
 
     await settle(
@@ -434,7 +457,7 @@ const redirectToMfaChallenge = async (input: {
 
   return redirect(
     303,
-    target.value.role === "admin"
+    target.value === "admin"
       ? "/login/mfa?method=totp"
       : "/login/mfa?method=otp"
   );
@@ -448,14 +471,10 @@ const completeAdminEnrollment = async (input: {
   userId: string;
 }) => {
   const existing = await settle(
-    async () =>
-      await db.twoFactor.findFirst({
-        select: { id: true },
-        where: { userId: BigInt(input.userId), verified: true },
-      })
+    async () => await hasVerifiedTwoFactor(db, input.userId)
   );
 
-  if (!existing.ok || existing.value !== null) {
+  if (!existing.ok || existing.value) {
     return fail(
       403,
       loginFailure({
@@ -555,6 +574,138 @@ export const load: ServerLoad = async ({ locals, url }) => {
       url.searchParams.get("verify") === "1" ||
       (session !== null && !session.user.emailVerified),
   };
+};
+
+const devFailure = (status: number, email: string, error: string) =>
+  fail(status, loginFailure({ email, error, errors: undefined }));
+
+type DevTarget = NonNullable<Awaited<ReturnType<typeof userBySlug>>>;
+
+const devSignInTarget = async (request: Request) => {
+  const formData = await request.formData();
+  const slug = textOf(formData, "account");
+  const allowed = DEV_ACCOUNT_ORDER.find((entry) => entry.slug === slug);
+
+  if (allowed === undefined) {
+    return Result.fail(devFailure(400, "", "Choose a development account."));
+  }
+
+  const loadedTarget = await settle(async () => await userBySlug(db, slug));
+
+  if (!loadedTarget.ok || loadedTarget.value === null) {
+    return Result.fail(
+      devFailure(
+        400,
+        "",
+        "Run bun run db:seed to create the development accounts."
+      )
+    );
+  }
+
+  const target = loadedTarget.value;
+
+  if (target.role !== allowed.role) {
+    return Result.fail(
+      devFailure(
+        400,
+        target.email,
+        "The selected account role does not match the seed account."
+      )
+    );
+  }
+
+  return Result.succeed(target);
+};
+
+const devSignInHeaders = (request: Request) => {
+  const headers = new Headers({
+    "user-agent":
+      request.headers.get("user-agent") ?? "Catalyst development quick sign-in",
+  });
+
+  headers.set(
+    MFA_ENROLLMENT_HEADER,
+    mfaEnrollmentToken(ENV.BETTER_AUTH_SECRET)
+  );
+
+  return headers;
+};
+
+const devChallengeSignIn = async (
+  cookies: Cookies,
+  target: DevTarget,
+  responseHeaders: Headers,
+  challengeHeaders: Headers,
+  adminTotp: string | null
+) => {
+  if (target.role === "admin") {
+    const verified = await settle(
+      async () =>
+        await auth.api.verifyTOTP({
+          asResponse: true,
+          body: { code: generateTotp(adminTotp ?? "") },
+          headers: challengeHeaders,
+        })
+    );
+
+    if (!verified.ok || !verified.value.ok) {
+      return devFailure(
+        401,
+        target.email,
+        "Could not complete the development admin sign-in."
+      );
+    }
+
+    forwardSetCookies(cookies, verified.value.headers);
+
+    return redirect(303, roleHomeFor(target.role));
+  }
+
+  const sent = await settle(
+    async () => await auth.api.sendTwoFactorOTP({ headers: challengeHeaders })
+  );
+
+  if (!sent.ok) {
+    return devFailure(
+      503,
+      target.email,
+      "Could not prepare the development sign-in challenge."
+    );
+  }
+
+  const challenge = twoFactorChallengeOf(responseHeaders);
+
+  const code =
+    challenge === null ? null : await devEmailOtpForChallenge(challenge);
+
+  if (code === null) {
+    return devFailure(
+      503,
+      target.email,
+      "The development sign-in challenge was not created. Try again."
+    );
+  }
+
+  const verified = await settle(
+    async () =>
+      await auth.api.verifyTwoFactorOTP({
+        asResponse: true,
+        body: { code },
+        headers: challengeHeaders,
+      })
+  );
+
+  if (!verified.ok || !verified.value.ok) {
+    return devFailure(
+      401,
+      target.email,
+      "Could not complete the development sign-in challenge."
+    );
+  }
+
+  forwardSetCookies(cookies, verified.value.headers);
+
+  return redirect(303, roleHomeFor(target.role));
 };
 
 export const actions = {
@@ -692,90 +843,29 @@ export const actions = {
   },
   devSignIn: async ({ cookies, request }) => {
     if (!devLoginAvailable(dev, ENV.APP_ENV)) {
-      return fail(
-        404,
-        loginFailure({
-          email: "",
-          error: "Development sign-in is not available.",
-          errors: undefined,
-        })
+      return devFailure(404, "", "Development sign-in is not available.");
+    }
+
+    const loaded = await devSignInTarget(request);
+
+    if (Result.isFailure(loaded)) {
+      return loaded.failure;
+    }
+
+    const target = loaded.success;
+
+    const adminTotp =
+      target.role === "admin" ? await ensureDevAdminTotp(target.id) : null;
+
+    if (target.role === "admin" && adminTotp === null) {
+      return devFailure(
+        503,
+        target.email,
+        "Could not prepare the development admin sign-in."
       );
     }
 
-    const formData = await request.formData();
-    const slug = textOf(formData, "account");
-    const allowed = DEV_ACCOUNT_ORDER.find((entry) => entry.slug === slug);
-
-    if (allowed === undefined) {
-      return fail(
-        400,
-        loginFailure({
-          email: "",
-          error: "Choose a development account.",
-          errors: undefined,
-        })
-      );
-    }
-
-    const loadedTarget = await settle(
-      async () =>
-        await db.user.findUnique({
-          select: { email: true, id: true, role: true },
-          where: { slug },
-        })
-    );
-
-    if (!loadedTarget.ok || loadedTarget.value === null) {
-      return fail(
-        400,
-        loginFailure({
-          email: "",
-          error: "Run bun run db:seed to create the development accounts.",
-          errors: undefined,
-        })
-      );
-    }
-
-    const target = loadedTarget.value;
-
-    if (target.role !== allowed.role) {
-      return fail(
-        400,
-        loginFailure({
-          email: target.email,
-          error: "The selected account role does not match the seed account.",
-          errors: undefined,
-        })
-      );
-    }
-
-    let adminTotp: string | null = null;
-
-    if (target.role === "admin") {
-      adminTotp = await ensureDevAdminTotp(target.id);
-
-      if (adminTotp === null) {
-        return fail(
-          503,
-          loginFailure({
-            email: target.email,
-            error: "Could not prepare the development admin sign-in.",
-            errors: undefined,
-          })
-        );
-      }
-    }
-
-    const requestHeaders = new Headers({
-      "user-agent":
-        request.headers.get("user-agent") ??
-        "Catalyst development quick sign-in",
-    });
-
-    requestHeaders.set(
-      MFA_ENROLLMENT_HEADER,
-      mfaEnrollmentToken(ENV.BETTER_AUTH_SECRET)
-    );
+    const requestHeaders = devSignInHeaders(request);
 
     const signed = await settle(
       async () =>
@@ -787,25 +877,18 @@ export const actions = {
     );
 
     if (!signed.ok) {
-      return fail(
+      return devFailure(
         503,
-        loginFailure({
-          email: target.email,
-          error: "Development sign-in is unavailable. Try again later.",
-          errors: undefined,
-        })
+        target.email,
+        "Development sign-in is unavailable. Try again later."
       );
     }
 
     if (!signed.value.ok) {
-      return fail(
+      return devFailure(
         401,
-        loginFailure({
-          email: target.email,
-          error:
-            "The development seed password did not sign in. Run bun run db:seed.",
-          errors: undefined,
-        })
+        target.email,
+        "The development seed password did not sign in. Run bun run db:seed."
       );
     }
 
@@ -828,89 +911,13 @@ export const actions = {
       return redirect(303, roleHomeFor(target.role));
     }
 
-    const challengeHeaders = requestHeadersFromResponse(signed.value.headers);
-
-    if (target.role === "admin") {
-      const verified = await settle(
-        async () =>
-          await auth.api.verifyTOTP({
-            asResponse: true,
-            body: { code: generateTotp(adminTotp ?? "") },
-            headers: challengeHeaders,
-          })
-      );
-
-      if (!verified.ok || !verified.value.ok) {
-        return fail(
-          401,
-          loginFailure({
-            email: target.email,
-            error: "Could not complete the development admin sign-in.",
-            errors: undefined,
-          })
-        );
-      }
-
-      forwardSetCookies(cookies, verified.value.headers);
-
-      return redirect(303, roleHomeFor(target.role));
-    }
-
-    const sent = await settle(
-      async () => await auth.api.sendTwoFactorOTP({ headers: challengeHeaders })
+    return await devChallengeSignIn(
+      cookies,
+      target,
+      signed.value.headers,
+      requestHeadersFromResponse(signed.value.headers),
+      adminTotp
     );
-
-    if (!sent.ok) {
-      return fail(
-        503,
-        loginFailure({
-          email: target.email,
-          error: "Could not prepare the development sign-in challenge.",
-          errors: undefined,
-        })
-      );
-    }
-
-    const challenge = twoFactorChallengeOf(signed.value.headers);
-
-    const code =
-      challenge === null ? null : await devEmailOtpForChallenge(challenge);
-
-    if (code === null) {
-      return fail(
-        503,
-        loginFailure({
-          email: target.email,
-          error:
-            "The development sign-in challenge was not created. Try again.",
-          errors: undefined,
-        })
-      );
-    }
-
-    const verified = await settle(
-      async () =>
-        await auth.api.verifyTwoFactorOTP({
-          asResponse: true,
-          body: { code },
-          headers: challengeHeaders,
-        })
-    );
-
-    if (!verified.ok || !verified.value.ok) {
-      return fail(
-        401,
-        loginFailure({
-          email: target.email,
-          error: "Could not complete the development sign-in challenge.",
-          errors: undefined,
-        })
-      );
-    }
-
-    forwardSetCookies(cookies, verified.value.headers);
-
-    return redirect(303, roleHomeFor(target.role));
   },
   completeEnrollment: async ({ cookies, request }) => {
     const formData = await request.formData();

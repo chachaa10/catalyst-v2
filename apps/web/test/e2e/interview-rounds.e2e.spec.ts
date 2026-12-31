@@ -20,34 +20,31 @@ test("representative and student schedule, reschedule, confirm and record attend
   const db = createPrismaClient({ DATABASE_URL: url });
 
   try {
-    const posting = await db.posting.findUniqueOrThrow({
-      where: { slug: APPLICATION_E2E_POSTING_SLUG },
-    });
+    const posting = await db.orm.public.Posting.where({
+      slug: APPLICATION_E2E_POSTING_SLUG,
+    }).firstOrThrow();
 
-    const student = await db.user.findUniqueOrThrow({
-      where: { slug: "e2e-role-student" },
-    });
+    const student = await db.orm.public.User.where({
+      slug: "e2e-role-student",
+    }).firstOrThrow();
 
-    const representative = await db.user.findUniqueOrThrow({
-      where: { slug: "e2e-application-representative" },
-    });
+    const representative = await db.orm.public.User.where({
+      slug: "e2e-application-representative",
+    }).firstOrThrow();
 
-    const enrollment = await db.enrollment.findFirstOrThrow({
-      orderBy: { enrolledAt: "desc" },
-      where: { studentId: student.id },
-    });
+    const enrollment = await db.orm.public.Enrollment.where({
+      studentId: student.id,
+    })
+      .orderBy((x) => x.enrolledAt.desc())
+      .firstOrThrow();
 
-    const branch = await db.postingBranch.findFirstOrThrow({
-      where: { postingId: posting.id },
-    });
+    const branch = await db.orm.public.PostingBranch.where({
+      postingId: posting.id,
+    }).firstOrThrow();
 
-    const policies = await db.policyDocument.findMany({
-      where: {
-        slug: {
-          in: ["e2e-terms-and-conditions-v1", "e2e-data-privacy-notice-v1"],
-        },
-      },
-    });
+    const policies = await db.orm.public.PolicyDocument.where((x) =>
+      x.slug.in(["e2e-terms-and-conditions-v1", "e2e-data-privacy-notice-v1"])
+    ).all();
 
     const termsPolicy = policies.find(
       (policy) => policy.slug === "e2e-terms-and-conditions-v1"
@@ -64,40 +61,32 @@ test("representative and student schedule, reschedule, confirm and record attend
     await Promise.all(
       [representative, student].map(
         async (user) =>
-          await db.policyAcceptance.upsert({
+          await db.orm.public.PolicyAcceptance.upsert({
             create: {
               privacyPolicyId: privacyPolicy.id,
               termsPolicyId: termsPolicy.id,
               userId: user.id,
             },
             update: {},
-            where: {
-              userId_termsPolicyId_privacyPolicyId: {
-                privacyPolicyId: privacyPolicy.id,
-                termsPolicyId: termsPolicy.id,
-                userId: user.id,
-              },
-            },
+            conflictOn: ["userId", "termsPolicyId", "privacyPolicyId"],
           })
       )
     );
 
     const now = new Date();
 
-    await db.application.create({
-      data: {
-        acknowledgedAt: now,
-        acknowledgmentText: "I agree to share my application.",
-        acknowledgmentVersion: "1",
-        appliedAt: now,
-        branchId: branch.id,
-        coverNote: "Browser interview candidate message.",
-        enrollmentId: enrollment.id,
-        postingId: posting.id,
-        slug: applicationSlug,
-        status: "submitted",
-        studentId: student.id,
-      },
+    await db.orm.public.Application.create({
+      acknowledgedAt: now,
+      acknowledgmentText: "I agree to share my application.",
+      acknowledgmentVersion: "1",
+      appliedAt: now,
+      branchId: branch.id,
+      coverNote: "Browser interview candidate message.",
+      enrollmentId: enrollment.id,
+      postingId: posting.id,
+      slug: applicationSlug,
+      status: "submitted",
+      studentId: student.id,
     });
 
     const representativeCookie = await createSignedSessionCookie(
@@ -169,14 +158,14 @@ test("representative and student schedule, reschedule, confirm and record attend
       timeout: 10_000,
     });
 
-    const round = await db.interviewRound.findFirstOrThrow({
-      where: { application: { slug: applicationSlug } },
-    });
+    const round = await db.orm.public.InterviewRound.where((x) =>
+      x.application.some((r) => r.slug.eq(applicationSlug))
+    ).firstOrThrow();
 
     expect(round.attendanceOutcome).toBe("completed");
     expect(round.rsvpAt).toBeNull();
     expect(round.scheduleVersion).toBe(2);
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 });

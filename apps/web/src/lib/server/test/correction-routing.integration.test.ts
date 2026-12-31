@@ -15,13 +15,12 @@ import {
 } from "@catalyst-v2/core/requests";
 import type { Database } from "@catalyst-v2/db";
 import {
-  closeTestDatabase,
   outcomeOf,
   seedAdmin,
   withTestDatabase,
 } from "@test/integration/harness";
 import { Effect, Layer, Option, Schema } from "effect";
-import { afterAll, describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 interface ServerHarness {
   run:
@@ -124,24 +123,18 @@ const createRoleUser = async (
     surname: string;
   }
 ) =>
-  await db.user.create({
-    data: {
-      email: input.email,
-      givenName: input.givenName,
-      institutionId: input.institutionId,
-      name: `${input.givenName} ${input.surname}`,
-      role: input.role,
-      slug: input.slug,
-      status: "active",
-      surname: input.surname,
-    },
+  await db.orm.public.User.create({
+    email: input.email,
+    givenName: input.givenName,
+    institutionId: input.institutionId,
+    name: `${input.givenName} ${input.surname}`,
+    role: input.role,
+    slug: input.slug,
+    status: "active",
+    surname: input.surname,
   });
 
 describe("account correction routing across roles", () => {
-  afterAll(async () => {
-    await closeTestDatabase();
-  });
-
   it("keeps staff corrections available to the new Admin after handover and refuses unrelated reviewers", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const base = await seedAdmin(db);
@@ -156,12 +149,10 @@ describe("account correction routing across roles", () => {
         surname: "Old",
       });
 
-      await db.staffProfile.create({
-        data: {
-          employeeId: "EMP-001",
-          slug: "staff-adviser-route",
-          userId: adviser.id,
-        },
+      await db.orm.public.StaffProfile.create({
+        employeeId: "EMP-001",
+        slug: "staff-adviser-route",
+        userId: adviser.id,
       });
 
       const auditor = await createRoleUser(db, {
@@ -192,30 +183,25 @@ describe("account correction routing across roles", () => {
         listAssignedCorrections({ actor: base.actor })
       );
 
-      const oldAdmin = await db.user.findUniqueOrThrow({
-        where: { id: BigInt(base.actor.userId) },
+      const oldAdmin = await db.orm.public.User.where({
+        id: BigInt(base.actor.userId),
+      }).firstOrThrow();
+
+      await db.orm.public.User.where({ id: oldAdmin.id }).updateFirst({
+        banReason: "Admin handover",
+        banned: true,
+        status: "deactivated",
       });
 
-      await db.user.update({
-        data: {
-          banReason: "Admin handover",
-          banned: true,
-          status: "deactivated",
-        },
-        where: { id: oldAdmin.id },
-      });
-
-      const successor = await db.user.create({
-        data: {
-          email: "successor-admin@test.local",
-          givenName: "Sam",
-          institutionId: institution,
-          name: "Sam Admin",
-          role: "admin",
-          slug: "successor-admin",
-          status: "active",
-          surname: "Admin",
-        },
+      const successor = await db.orm.public.User.create({
+        email: "successor-admin@test.local",
+        givenName: "Sam",
+        institutionId: institution,
+        name: "Sam Admin",
+        role: "admin",
+        slug: "successor-admin",
+        status: "active",
+        surname: "Admin",
       });
 
       const successorActor = actorFor(successor, base.institutionId);
@@ -263,21 +249,21 @@ describe("account correction routing across roles", () => {
         })
       );
 
-      const updatedUser = await db.user.findUniqueOrThrow({
-        where: { id: adviser.id },
-      });
+      const updatedUser = await db.orm.public.User.where({
+        id: adviser.id,
+      }).firstOrThrow();
 
-      const staffProfile = await db.staffProfile.findUniqueOrThrow({
-        where: { userId: adviser.id },
-      });
+      const staffProfile = await db.orm.public.StaffProfile.where({
+        userId: adviser.id,
+      }).firstOrThrow();
 
-      const request = await db.accountCorrectionRequest.findUniqueOrThrow({
-        where: { slug: created.slug },
-      });
+      const request = await db.orm.public.AccountCorrectionRequest.where({
+        slug: created.slug,
+      }).firstOrThrow();
 
-      const notice = await db.notification.findFirstOrThrow({
-        where: { recipientId: adviser.id },
-      });
+      const notice = await db.orm.public.Notification.where({
+        recipientId: adviser.id,
+      }).firstOrThrow();
 
       expect({
         approved,
@@ -344,37 +330,31 @@ describe("account correction routing across roles", () => {
           surname: "Representative",
         });
 
-        const company = await db.company.create({
-          data: {
-            address: "1 Main Street",
-            assignedManagerId: firstAuditor.id,
-            contactEmail: "company@test.local",
-            contactPhone: "+639171234567",
-            industry: "Technology",
-            institutionId: institution,
-            registeredName: "Route Company",
-            slug: "route-company",
-            source: "employer_registered",
-          },
+        const company = await db.orm.public.Company.create({
+          address: "1 Main Street",
+          assignedManagerId: firstAuditor.id,
+          contactEmail: "company@test.local",
+          contactPhone: "+639171234567",
+          industry: "Technology",
+          institutionId: institution,
+          registeredName: "Route Company",
+          slug: "route-company",
+          source: "employer_registered",
         });
 
-        await db.companyRepresentative.create({
-          data: {
-            companyId: company.id,
-            email: representative.email,
-            fullName: representative.name,
-            isAuthorizedRepresentative: true,
-            slug: "route-company-rep",
-            userId: representative.id,
-          },
+        await db.orm.public.CompanyRepresentative.create({
+          companyId: company.id,
+          email: representative.email,
+          fullName: representative.name,
+          isAuthorizedRepresentative: true,
+          slug: "route-company-rep",
+          userId: representative.id,
         });
 
-        await db.session.create({
-          data: {
-            expiresAt: new Date(Date.now() + 86_400_000),
-            token: "rep-session-token",
-            userId: representative.id,
-          },
+        await db.orm.public.Session.create({
+          expiresAt: new Date(Date.now() + 86_400_000),
+          token: "rep-session-token",
+          userId: representative.id,
         });
 
         const representativeActor = actorFor(
@@ -395,9 +375,9 @@ describe("account correction routing across roles", () => {
           })
         );
 
-        const stored = await db.accountCorrectionRequest.findUniqueOrThrow({
-          where: { slug: created.slug },
-        });
+        const stored = await db.orm.public.AccountCorrectionRequest.where({
+          slug: created.slug,
+        }).firstOrThrow();
 
         const firstQueue = await run(
           listAssignedCorrections({ actor: firstAuditorActor })
@@ -422,14 +402,12 @@ describe("account correction routing across roles", () => {
           )
         );
 
-        await db.user.update({
-          data: { status: "deactivated" },
-          where: { id: firstAuditor.id },
+        await db.orm.public.User.where({ id: firstAuditor.id }).updateFirst({
+          status: "deactivated",
         });
 
-        await db.company.update({
-          data: { assignedManagerId: secondAuditor.id },
-          where: { id: company.id },
+        await db.orm.public.Company.where({ id: company.id }).updateFirst({
+          assignedManagerId: secondAuditor.id,
         });
 
         const firstQueueAfter = await run(
@@ -482,9 +460,9 @@ describe("account correction routing across roles", () => {
 
         const token = tokensFrom(newAddressVerificationMail)[0] ?? "";
 
-        const beforeProof = await db.user.findUniqueOrThrow({
-          where: { id: representative.id },
-        });
+        const beforeProof = await db.orm.public.User.where({
+          id: representative.id,
+        }).firstOrThrow();
 
         const verified = await run(verifyCorrectionEmail({ token }));
 
@@ -497,17 +475,17 @@ describe("account correction routing across roles", () => {
           })
         );
 
-        const updated = await db.user.findUniqueOrThrow({
-          where: { id: representative.id },
-        });
+        const updated = await db.orm.public.User.where({
+          id: representative.id,
+        }).firstOrThrow();
 
-        const sessions = await db.session.findMany({
-          where: { userId: representative.id },
-        });
+        const sessions = await db.orm.public.Session.where({
+          userId: representative.id,
+        }).all();
 
-        const request = await db.accountCorrectionRequest.findUniqueOrThrow({
-          where: { slug: created.slug },
-        });
+        const request = await db.orm.public.AccountCorrectionRequest.where({
+          slug: created.slug,
+        }).firstOrThrow();
 
         const approvedMailToNew = sent.filter(
           (message) =>
@@ -626,13 +604,13 @@ describe("account correction routing across roles", () => {
 
         const secondToken = tokensFrom(sent)[1] ?? "";
 
-        const request = await db.accountCorrectionRequest.findUniqueOrThrow({
-          where: { slug: created.slug },
-        });
+        const request = await db.orm.public.AccountCorrectionRequest.where({
+          slug: created.slug,
+        }).firstOrThrow();
 
-        const activeTokens = await db.verification.findMany({
-          where: { value: String(request.id) },
-        });
+        const activeTokens = await db.orm.public.Verification.where({
+          value: String(request.id),
+        }).all();
 
         const oldVerified = await run(
           verifyCorrectionEmail({ token: firstToken })
@@ -646,9 +624,9 @@ describe("account correction routing across roles", () => {
           verifyCorrectionEmail({ token: secondToken })
         );
 
-        const remaining = await db.verification.findMany({
-          where: { value: String(request.id) },
-        });
+        const remaining = await db.orm.public.Verification.where({
+          value: String(request.id),
+        }).all();
 
         expect({
           activeTokenCount: activeTokens.length,
@@ -695,21 +673,20 @@ const decisionRequest = (input: {
 };
 
 const seedStudentForActions = async (db: Database, institution: bigint) => {
-  const student = await db.user.create({
-    data: {
-      email: "student-action@test.local",
-      givenName: "Dana",
-      institutionId: institution,
-      name: "Dana Student",
-      role: "student",
-      slug: "student-action",
-      status: "active",
-      surname: "Student",
-    },
+  const student = await db.orm.public.User.create({
+    email: "student-action@test.local",
+    givenName: "Dana",
+    institutionId: institution,
+    name: "Dana Student",
+    role: "student",
+    slug: "student-action",
+    status: "active",
+    surname: "Student",
   });
 
-  await db.studentProfile.create({
-    data: { studentId: "20260044", userId: student.id },
+  await db.orm.public.StudentProfile.create({
+    studentId: "20260044",
+    userId: student.id,
   });
 
   return student;
@@ -734,10 +711,6 @@ const actionFailureOf = (
 };
 
 describe("correction review server actions", () => {
-  afterAll(async () => {
-    await closeTestDatabase();
-  });
-
   it("confirms the verification step with an absolute link and approves after proof", async () => {
     const sent: SentMail[] = [];
 
@@ -793,9 +766,9 @@ describe("correction review server actions", () => {
           })
         );
 
-        const updated = await db.user.findUniqueOrThrow({
-          where: { id: student.id },
-        });
+        const updated = await db.orm.public.User.where({
+          id: student.id,
+        }).firstOrThrow();
 
         expect({
           absoluteLink: verificationMail?.text.includes(
@@ -935,9 +908,9 @@ describe("correction review server actions", () => {
           listOwnRequests({ actor: studentActor, kind: null, status: null })
         );
 
-        const updated = await db.user.findUniqueOrThrow({
-          where: { id: student.id },
-        });
+        const updated = await db.orm.public.User.where({
+          id: student.id,
+        }).firstOrThrow();
 
         expect({
           badReason: actionFailureOf(badReason),
@@ -1059,10 +1032,6 @@ describe("correction review server actions", () => {
 });
 
 describe("student request center privacy retirement", () => {
-  afterAll(async () => {
-    await closeTestDatabase();
-  });
-
   it("hides legacy privacy request rows, details and withdraw actions", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const base = await seedAdmin(db);
@@ -1070,14 +1039,12 @@ describe("student request center privacy retirement", () => {
       const student = await seedStudentForActions(db, institution);
       const studentActor = actorFor(student, base.institutionId);
 
-      await db.privacyRequest.create({
-        data: {
-          description: "Legacy access request",
-          requestType: "access",
-          requesterId: student.id,
-          slug: "legacy-privacy-request",
-          status: "pending",
-        },
+      await db.orm.public.PrivacyRequest.create({
+        description: "Legacy access request",
+        requestType: "access",
+        requesterId: student.id,
+        slug: "legacy-privacy-request",
+        status: "pending",
       });
 
       const listed = await run(

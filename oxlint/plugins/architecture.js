@@ -954,12 +954,97 @@ const exhaustiveErrorMapping = defineRule({
   },
 });
 
+const prisma7ImportPrefixes = [
+  "@prisma/client",
+  "@prisma/adapter-pg",
+  "@catalyst-v2/db/generated",
+];
+
+const prisma7QueryMethods = new Set([
+  "findMany",
+  "findFirst",
+  "findUnique",
+  "createMany",
+  "updateMany",
+  "deleteMany",
+  "$queryRaw",
+  "$executeRaw",
+  "$transaction",
+]);
+
+const prisma7ErrorCodes = new Set(["P2002", "P2025", "P2021"]);
+
+const prisma7ErrorNames = new Set(["PrismaClientKnownRequestError"]);
+
+const isPrisma7Import = (source) =>
+  prisma7ImportPrefixes.some(
+    (prefix) => source === prefix || source.startsWith(`${prefix}/`)
+  );
+
+const noPrisma7 = defineRule({
+  create(context) {
+    const checkImport = (node) => {
+      const source = node.source?.value;
+
+      if (isString(source) && isPrisma7Import(source)) {
+        context.report({ messageId: "import", node });
+      }
+    };
+
+    const checkQuery = (node) => {
+      const callee = node.callee ?? node.tag;
+
+      if (
+        (callee.type === "MemberExpression" ||
+          callee.type === "OptionalMemberExpression") &&
+        prisma7QueryMethods.has(memberPropertyName(callee))
+      ) {
+        context.report({ messageId: "query", node });
+      }
+    };
+
+    return {
+      ExportAllDeclaration: checkImport,
+      ExportNamedDeclaration: checkImport,
+      ImportDeclaration: checkImport,
+      CallExpression: checkQuery,
+      TaggedTemplateExpression: checkQuery,
+      Identifier(node) {
+        if (prisma7ErrorNames.has(node.name)) {
+          context.report({ messageId: "errorType", node });
+        }
+      },
+      Literal(node) {
+        if (isString(node.value) && prisma7ErrorCodes.has(node.value)) {
+          context.report({ messageId: "errorCode", node });
+        }
+      },
+    };
+  },
+  meta: {
+    docs: {
+      description: "Reject Prisma ORM 7 imports, query calls and error codes.",
+    },
+    messages: {
+      import:
+        "Import Prisma ORM 8 through @catalyst-v2/db, not Prisma 7 packages or generated clients.",
+      query:
+        "Use the Prisma ORM 8 contract query API instead of Prisma 7 query methods.",
+      errorCode: "Use SQLSTATE 23505 instead of Prisma 7 error codes.",
+      errorType: "Prisma 7 error classes are unavailable in Prisma ORM 8.",
+    },
+    schema: [],
+    type: "problem",
+  },
+});
+
 export default definePlugin({
   meta: { name: "catalyst-architecture" },
   rules: {
     "application-no-database-access": applicationNoDatabaseAccess,
     "application-no-persistence": applicationNoPersistence,
     "exhaustive-error-mapping": exhaustiveErrorMapping,
+    "no-prisma-7": noPrisma7,
     "persistence-no-raw-writes": persistenceNoRawWrites,
     "persistence-public-imports": persistencePublicImports,
     "transaction-service-only": transactionServiceOnly,

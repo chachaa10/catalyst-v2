@@ -1,7 +1,17 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
+import type {
+  Database,
+  DatabaseClient as PrismaDatabaseClient,
+  ResultType,
+  Collection,
+  CollectionRowOf,
+  DefaultCollectionTypeState,
+  HasRow,
+  HasTypeState,
+  PostgresClient,
+} from "@catalyst-v2/db";
+import { and, or } from "@catalyst-v2/db";
 import {
   ojtRecordsConflictError,
   ojtRecordsNotFoundError,
@@ -17,7 +27,6 @@ import type {
   WarSubmitResult,
 } from "@core/modules/ojt-records/application/ports/war-repository";
 import {
-  dateOnlyToUtc,
   manilaDateOnly,
   utcToDateOnly,
 } from "@core/modules/ojt-records/domain/time-calendar";
@@ -35,8 +44,7 @@ import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
-import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect, Predicate, Result } from "effect";
+import { Effect, Predicate, Result, Schema } from "effect";
 
 import {
   idRowSchema,
@@ -53,7 +61,24 @@ import {
 import { asOjtRecordsError } from "./persistence-errors";
 import { assertRecordingAllowedOnDates } from "./work-record-guards";
 
-type TransactionClient = DatabaseClient;
+type TransactionClient = PrismaDatabaseClient;
+
+type DbContract<T> = T extends PostgresClient<infer C> ? C : never;
+
+type Contract = DbContract<Database>;
+
+type IncludeRefinement<Model extends string> = Pick<
+  Collection<Contract, Model>,
+  "select" | "include" | "orderBy" | "limit" | "where"
+> &
+  HasRow<CollectionRowOf<Collection<Contract, Model>>> &
+  HasTypeState<DefaultCollectionTypeState> & { readonly modelName: Model };
+
+const dateOf = (value: Date | string) =>
+  value instanceof Date ? value : new Date(value);
+
+const dateTextOf = (value: Date | string) =>
+  value instanceof Date ? utcToDateOnly(value) : value;
 
 const conflictError = ojtRecordsConflictError;
 const notFoundError = ojtRecordsNotFoundError;
@@ -89,13 +114,13 @@ const requireBigInt = (value: string, reason: OjtRecordsValidationReason) => {
   return parsed;
 };
 
-const fileSelect = {
-  checksumSha256: true,
-  id: true,
-  originalFilename: true,
-  sizeBytes: true,
-  slug: true,
-} as const;
+const fileFields = [
+  "checksumSha256",
+  "id",
+  "originalFilename",
+  "sizeBytes",
+  "slug",
+] as const;
 
 interface FileRecord {
   checksumSha256: string | null;
@@ -118,90 +143,94 @@ const fileRefOf = (rowInput: FileRecord | null | undefined) => {
   }));
 };
 
-const reportSelect = {
-  createdAt: true,
-  dayStatuses: true,
-  id: true,
-  reviewFeedback: true,
-  reviewedAt: true,
-  reviewedBy: { select: { name: true } },
-  slug: true,
-  status: true,
-  submittedAt: true,
-  summary: true,
-  supportingFile: { select: fileSelect },
-  updatedAt: true,
-  weekEndDate: true,
-  weekStartDate: true,
-} as const;
+const reportQuery = (client: PrismaDatabaseClient) =>
+  client.orm.public.WeeklyReport.select(
+    "createdAt",
+    "dayStatuses",
+    "id",
+    "reviewFeedback",
+    "reviewedAt",
+    "slug",
+    "status",
+    "submittedAt",
+    "summary",
+    "updatedAt",
+    "weekEndDate",
+    "weekStartDate"
+  )
+    .include("reviewedBy")
+    .include("supportingFile");
 
-interface ReportRecord {
-  createdAt: Date;
-  dayStatuses: unknown;
-  id: bigint;
-  reviewFeedback: string | null;
-  reviewedAt: Date | null;
-  reviewedBy: { name: string | null } | null;
-  slug: string;
-  status: string;
-  submittedAt: Date | null;
-  summary: string;
-  supportingFile: FileRecord | null;
-  updatedAt: Date;
-  weekEndDate: Date;
-  weekStartDate: Date;
-}
+type ReportRecord = ResultType<ReturnType<typeof reportQuery>>;
 
-const reportOf = (rowInput: ReportRecord) =>
-  Result.flatMap(decodeRowResult(warReportRecordSchema, rowInput), (row) =>
-    Result.map(fileRefOf(row.supportingFile), (supportingFile) => ({
-      createdAt: row.createdAt.toISOString(),
-      dayStatuses: decodeWarDayStatuses(row.dayStatuses),
-      id: String(row.id),
-      reviewFeedback: row.reviewFeedback,
-      reviewedAt: row.reviewedAt?.toISOString() ?? null,
-      reviewedByName: row.reviewedBy?.name ?? null,
-      slug: row.slug,
-      status: row.status,
-      submittedAt: row.submittedAt?.toISOString() ?? null,
-      summary: row.summary,
-      supportingFile,
-      updatedAt: row.updatedAt.toISOString(),
-      weekEnd: utcToDateOnly(row.weekEndDate),
-      weekStart: utcToDateOnly(row.weekStartDate),
-    }))
-  );
+const reportRecordOf = (row: ReportRecord) => ({
+  createdAt: row.createdAt,
+  dayStatuses: row.dayStatuses ?? null,
+  id: row.id,
+  reviewFeedback: row.reviewFeedback,
+  reviewedAt: row.reviewedAt,
+  reviewedBy: row.reviewedBy === null ? null : { name: row.reviewedBy.name },
+  slug: row.slug,
+  status: row.status,
+  submittedAt: row.submittedAt,
+  summary: row.summary,
+  supportingFile:
+    row.supportingFile === null
+      ? null
+      : {
+          checksumSha256: row.supportingFile.checksumSha256,
+          id: row.supportingFile.id,
+          originalFilename: row.supportingFile.originalFilename,
+          sizeBytes: row.supportingFile.sizeBytes,
+          slug: row.supportingFile.slug,
+        },
+  updatedAt: row.updatedAt,
+  weekEndDate: dateOf(row.weekEndDate),
+  weekStartDate: dateOf(row.weekStartDate),
+});
 
-const placementSelect = {
-  adviser: { select: { name: true } },
-  company: { select: { registeredName: true } },
-  completedAt: true,
-  confirmedAt: true,
-  endedAt: true,
-  id: true,
-  officialCompletionDate: true,
-  officialStartDate: true,
-  positionTitle: true,
-  program: {
-    select: {
-      abbreviation: true,
-      institution: { select: { name: true } },
-      name: true,
-    },
-  },
-  schedule: true,
-  section: { select: { generatedName: true } },
-  status: true,
-  student: {
-    select: {
-      name: true,
-      studentProfile: { select: { studentId: true } },
-    },
-  },
-  studentId: true,
-  supervisorName: true,
-  slug: true,
-} as const;
+const reportViewOf = (row: Schema.Schema.Type<typeof warReportRecordSchema>) =>
+  Result.map(fileRefOf(row.supportingFile), (supportingFile) => ({
+    createdAt: row.createdAt.toISOString(),
+    dayStatuses: decodeWarDayStatuses(row.dayStatuses),
+    id: String(row.id),
+    reviewFeedback: row.reviewFeedback,
+    reviewedAt: row.reviewedAt?.toISOString() ?? null,
+    reviewedByName: row.reviewedBy?.name ?? null,
+    slug: row.slug,
+    status: row.status,
+    submittedAt: row.submittedAt?.toISOString() ?? null,
+    summary: row.summary,
+    supportingFile,
+    updatedAt: row.updatedAt.toISOString(),
+    weekEnd: utcToDateOnly(row.weekEndDate),
+    weekStart: utcToDateOnly(row.weekStartDate),
+  }));
+
+const placementQuery = (client: PrismaDatabaseClient) =>
+  client.orm.public.Placement.select(
+    "completedAt",
+    "confirmedAt",
+    "endedAt",
+    "id",
+    "officialCompletionDate",
+    "officialStartDate",
+    "positionTitle",
+    "schedule",
+    "slug",
+    "status",
+    "studentId",
+    "supervisorName"
+  )
+    .include("adviser")
+    .include("company")
+    .include("program", (program: IncludeRefinement<"Program">) =>
+      program.include("institution")
+    )
+    .include("section")
+    .include("student", (student: IncludeRefinement<"User">) =>
+      student.include("studentProfile")
+    );
 
 interface PlacementRecord {
   adviser: { name: string | null } | null;
@@ -210,25 +239,43 @@ interface PlacementRecord {
   confirmedAt: Date;
   endedAt: Date | null;
   id: bigint;
-  officialCompletionDate: Date | null;
-  officialStartDate: Date | null;
+  officialCompletionDate: string | null;
+  officialStartDate: string | null;
   positionTitle: string;
   program: {
     abbreviation: string;
     institution: { name: string };
     name: string;
-  };
+  } | null;
   schedule: string | null;
   section: { generatedName: string } | null;
   status: string;
   student: {
     name: string;
     studentProfile: { studentId: string } | null;
-  };
+  } | null;
   studentId: bigint;
   supervisorName: string | null;
   slug: string;
 }
+
+const placementRecordOf = (row: PlacementRecord) => {
+  if (row.program === null || row.student === null) {
+    throw notFoundError("placement");
+  }
+
+  return {
+    ...row,
+    officialCompletionDate:
+      row.officialCompletionDate === null
+        ? null
+        : dateOf(row.officialCompletionDate),
+    officialStartDate:
+      row.officialStartDate === null ? null : dateOf(row.officialStartDate),
+    program: row.program,
+    student: row.student,
+  };
+};
 
 const endedOnFor = (row: {
   completedAt: Date | null;
@@ -249,41 +296,43 @@ const endedOnFor = (row: {
 };
 
 const placementOf = (rowInput: PlacementRecord) =>
-  Result.map(decodeRowResult(warPlacementRecordSchema, rowInput), (row) => ({
-    adviserName: row.adviser?.name ?? null,
-    companyName: row.company.registeredName,
-    confirmedAt: row.confirmedAt.toISOString(),
-    endedOn: endedOnFor(row),
-    id: row.slug,
-    institutionName: row.program.institution.name,
-    officialCompletionDate:
-      row.officialCompletionDate === null
-        ? null
-        : utcToDateOnly(row.officialCompletionDate),
-    officialStartDate:
-      row.officialStartDate === null
-        ? null
-        : utcToDateOnly(row.officialStartDate),
-    positionTitle: row.positionTitle,
-    programCode: row.program.abbreviation,
-    programName: row.program.name,
-    schedule: row.schedule,
-    sectionName: row.section?.generatedName ?? "",
-    status: row.status,
-    studentId: String(row.studentId),
-    studentName: row.student.name,
-    studentNumber: row.student.studentProfile?.studentId ?? "",
-    supervisorName: row.supervisorName,
-  }));
+  Result.map(
+    decodeRowResult(warPlacementRecordSchema, placementRecordOf(rowInput)),
+    (row) => ({
+      adviserName: row.adviser?.name ?? null,
+      companyName: row.company.registeredName,
+      confirmedAt: row.confirmedAt.toISOString(),
+      endedOn: endedOnFor(row),
+      id: row.slug,
+      institutionName: row.program.institution.name,
+      officialCompletionDate:
+        row.officialCompletionDate === null
+          ? null
+          : utcToDateOnly(row.officialCompletionDate),
+      officialStartDate:
+        row.officialStartDate === null
+          ? null
+          : utcToDateOnly(row.officialStartDate),
+      positionTitle: row.positionTitle,
+      programCode: row.program.abbreviation,
+      programName: row.program.name,
+      schedule: row.schedule,
+      sectionName: row.section?.generatedName ?? "",
+      status: row.status,
+      studentId: String(row.studentId),
+      studentName: row.student.name,
+      studentNumber: row.student.studentProfile?.studentId ?? "",
+      supervisorName: row.supervisorName,
+    })
+  );
 
 const placementIdFor = async (
   client: TransactionClient | Database,
   placementSlug: string
 ) => {
-  const row = await client.placement.findUnique({
-    select: { id: true },
-    where: { slug: placementSlug },
-  });
+  const row = await client.orm.public.Placement.select("id")
+    .where({ slug: placementSlug })
+    .first();
 
   if (row === null) {
     throw notFoundError("placement");
@@ -305,25 +354,32 @@ const ownedPlacementFor = async (
 ) => {
   const studentId = requireBigInt(actorId, "student_record_missing");
 
-  const row = await tx.placement.findFirst({
-    select: {
-      id: true,
-      officialCompletionDate: true,
-      officialStartDate: true,
-      programId: true,
-      sectionId: true,
-      slug: true,
-      status: true,
-      studentId: true,
-    },
-    where: { slug: placementSlug, studentId },
-  });
+  const row = await tx.orm.public.Placement.select(
+    "id",
+    "officialCompletionDate",
+    "officialStartDate",
+    "programId",
+    "sectionId",
+    "slug",
+    "status",
+    "studentId"
+  )
+    .where({ slug: placementSlug, studentId })
+    .first();
 
   if (row === null) {
     throw notFoundError("placement");
   }
 
-  const decoded = decodeRowResult(ownedPlacementRowSchema, row);
+  const decoded = decodeRowResult(ownedPlacementRowSchema, {
+    ...row,
+    officialCompletionDate:
+      row.officialCompletionDate === null
+        ? null
+        : dateOf(row.officialCompletionDate),
+    officialStartDate:
+      row.officialStartDate === null ? null : dateOf(row.officialStartDate),
+  });
 
   if (Result.isFailure(decoded)) {
     return Result.fail(decoded.failure);
@@ -362,32 +418,33 @@ export const assignedWarTemplateId = async (
   tx: TransactionClient,
   placement: { programId: bigint; sectionId: bigint | null }
 ) => {
-  const rows = await tx.requirementTemplate.findMany({
-    orderBy: [{ versionNo: "desc" }],
-    select: {
-      id: true,
-      requirement: {
-        select: { scopeProgramId: true, scopeSectionId: true },
-      },
-      versionNo: true,
-    },
-    where: {
-      requirement: {
-        OR: [
-          ...(placement.sectionId === null
-            ? []
-            : [{ scopeSectionId: placement.sectionId }]),
-          {
-            scopeProgramId: placement.programId,
-            scopeSectionId: null,
-          },
-          { scopeProgramId: null, scopeSectionId: null },
-        ],
-        slug: { startsWith: "weekly-accomplishment-report" },
-        status: "active",
-      },
-    },
-  });
+  const { programId, sectionId } = placement;
+
+  const rows = await tx.orm.public.RequirementTemplate.select("id", "versionNo")
+    .orderBy((row) => row.versionNo.desc())
+    .include("requirement")
+    .where((row) =>
+      row.requirement.some((requirement) =>
+        and(
+          requirement.slug.like("weekly-accomplishment-report%"),
+          requirement.status.eq("active"),
+          or(
+            ...(sectionId === null
+              ? []
+              : [requirement.scopeSectionId.eq(sectionId)]),
+            and(
+              requirement.scopeProgramId.eq(programId),
+              requirement.scopeSectionId.isNull()
+            ),
+            and(
+              requirement.scopeProgramId.isNull(),
+              requirement.scopeSectionId.isNull()
+            )
+          )
+        )
+      )
+    )
+    .all();
 
   const decoded = Result.all(
     rows.map((row) => decodeRowResult(warTemplateRowSchema, row))
@@ -405,14 +462,14 @@ export const assignedWarTemplateId = async (
   }) => {
     if (
       row.requirement.scopeSectionId !== null &&
-      row.requirement.scopeSectionId === placement.sectionId
+      row.requirement.scopeSectionId === sectionId
     ) {
       return 3;
     }
 
     if (
       row.requirement.scopeProgramId !== null &&
-      row.requirement.scopeProgramId === placement.programId
+      row.requirement.scopeProgramId === programId
     ) {
       return 2;
     }
@@ -440,39 +497,40 @@ export const timeRecordRowOf = (rowInput: {
   status: string;
   timeIn: Date;
   timeOut: Date;
-  workDate: Date;
+  workDate: Date | string;
 }) =>
-  Result.map(decodeRowResult(warTimeRecordRowSchema, rowInput), (row) => ({
-    breakMinutes: row.breakMinutes,
-    renderedMinutes: row.renderedMinutes ?? 0,
-    slug: row.slug,
-    status: row.status,
-    timeIn: formatClockTime(minutesOfUtcDate(row.timeIn)),
-    timeOut: formatClockTime(minutesOfUtcDate(row.timeOut)),
-    workDate: utcToDateOnly(row.workDate),
-  }));
+  Result.map(
+    decodeRowResult(warTimeRecordRowSchema, {
+      ...rowInput,
+      workDate: dateOf(rowInput.workDate),
+    }),
+    (row) => ({
+      breakMinutes: row.breakMinutes,
+      renderedMinutes: row.renderedMinutes ?? 0,
+      slug: row.slug,
+      status: row.status,
+      timeIn: formatClockTime(minutesOfUtcDate(row.timeIn)),
+      timeOut: formatClockTime(minutesOfUtcDate(row.timeOut)),
+      workDate: utcToDateOnly(row.workDate),
+    })
+  );
 
-const metaObject = (value: Prisma.JsonValue) => {
-  if (!Predicate.isObject(value) || Array.isArray(value)) {
-    return {} satisfies Prisma.JsonObject;
-  }
+const metaObject = (value: Schema.Json | undefined) =>
+  Schema.is(Schema.JsonObject)(value) ? value : {};
 
-  return value satisfies Prisma.JsonObject;
-};
-
-const metaText = (meta: Prisma.JsonObject, key: string) => {
+const metaText = (meta: Schema.JsonObject, key: string) => {
   const value = meta[key];
 
   return Predicate.isString(value) ? value : null;
 };
 
-const metaNumber = (meta: Prisma.JsonObject, key: string) => {
+const metaNumber = (meta: Schema.JsonObject, key: string) => {
   const value = meta[key];
 
   return Predicate.isNumber(value) && Number.isFinite(value) ? value : null;
 };
 
-const metaDays = (meta: Prisma.JsonObject, key: string) => {
+const metaDays = (meta: Schema.JsonObject, key: string) => {
   const value = meta[key];
 
   return Array.isArray(value)
@@ -487,43 +545,50 @@ const historyRowOf = (rowInput: {
   createdAt: Date;
   entitySlug: string | null;
   id: bigint;
-  newValues: Prisma.JsonValue;
+  newValues: Schema.Json;
   reason: string | null;
 }) =>
-  Result.map(decodeRowResult(warHistoryRowSchema, rowInput), (row) => {
-    const meta = metaObject(row.newValues ?? {});
+  Result.map(
+    decodeRowResult(warHistoryRowSchema, {
+      ...rowInput,
+      actor: rowInput.actor === null ? null : { name: rowInput.actor.name },
+      newValues: rowInput.newValues ?? {},
+    }),
+    (row) => {
+      const meta = metaObject(row.newValues ?? {});
 
-    return {
-      action: row.action,
-      actorName: row.actor?.name ?? null,
-      actorRole: row.actorRole,
-      changedDays: metaDays(meta, "changedDays"),
-      contentSha256: metaText(meta, "contentHash"),
-      createdAt: row.createdAt.toISOString(),
-      documentId: metaText(meta, "fileDocumentId"),
-      fileName: metaText(meta, "fileName"),
-      id: String(row.id),
-      outcome: metaText(meta, "outcome") ?? "done",
-      reason: row.reason,
-      recordedMinutes: metaNumber(meta, "recordedMinutes"),
-      revision: metaNumber(meta, "revision"),
-    };
-  });
+      return {
+        action: row.action,
+        actorName: row.actor?.name ?? null,
+        actorRole: row.actorRole,
+        changedDays: metaDays(meta, "changedDays"),
+        contentSha256: metaText(meta, "contentHash"),
+        createdAt: row.createdAt.toISOString(),
+        documentId: metaText(meta, "fileDocumentId"),
+        fileName: metaText(meta, "fileName"),
+        id: String(row.id),
+        outcome: metaText(meta, "outcome") ?? "done",
+        reason: row.reason,
+        recordedMinutes: metaNumber(meta, "recordedMinutes"),
+        revision: metaNumber(meta, "revision"),
+      };
+    }
+  );
 
 const submissionRevisionFor = async (
   tx: TransactionClient,
   existing: { slug: string; submittedAt: Date | null } | null
 ) => {
-  const priorSubmits =
+  const priorSubmitsResult =
     existing === null
-      ? 0
-      : await tx.auditLog.count({
-          where: {
-            action: "weekly_report.submit",
-            entitySlug: existing.slug,
-            entityType: "weekly_report",
-          },
-        });
+      ? null
+      : await tx.orm.public.AuditLog.where({
+          action: "weekly_report.submit",
+          entitySlug: existing.slug,
+          entityType: "weekly_report",
+        }).aggregate((aggregate) => ({ total: aggregate.count() }));
+
+  const priorSubmits = priorSubmitsResult?.total ?? 0;
 
   const submitted =
     existing?.submittedAt !== null && existing?.submittedAt !== undefined;
@@ -560,7 +625,7 @@ const jsonStructuredSnapshot = (
     accomplishments[date] = text;
   }
 
-  const value: Prisma.InputJsonObject = {
+  const value: Schema.JsonObject = {
     accomplishments,
     contentHash: snapshot.contentHash,
     dayStatuses: jsonDayStatuses(snapshot.dayStatuses) ?? {},
@@ -598,15 +663,15 @@ const saveSubmittedReport = async (
   createdFileId: bigint,
   existingId: bigint | null,
   now: Date,
-  weekStartDate: Date,
-  weekEndDate: Date
+  weekStartDate: string,
+  weekEndDate: string
 ) => {
   const dayStatuses = jsonDayStatuses(input.dayStatuses);
 
   const savedRow =
     existingId === null
-      ? await tx.weeklyReport.create({
-          data: buildCreatedReport({
+      ? await reportQuery(tx).create(
+          buildCreatedReport({
             actorId,
             createdFileId,
             dayStatuses,
@@ -615,77 +680,64 @@ const saveSubmittedReport = async (
             placementId,
             weekEndDate,
             weekStartDate,
-          }),
-          select: reportSelect,
-        })
-      : await tx.weeklyReport.update({
-          data: buildUpdatedReport({
+          })
+        )
+      : await reportQuery(tx).where({ id: existingId }).updateFirst(
+          buildUpdatedReport({
             createdFileId,
             dayStatuses,
             input,
             now,
             weekEndDate,
-          }),
-          select: reportSelect,
-          where: { id: existingId },
-        });
+          })
+        );
 
-  return decodeRowResult(warReportRecordSchema, savedRow);
+  if (savedRow === null) {
+    throw notFoundError("report");
+  }
+
+  return decodeRowResult(warReportRecordSchema, reportRecordOf(savedRow));
 };
 
 const buildCreatedReport = (input: {
   actorId: bigint;
   createdFileId: bigint;
-  dayStatuses: Prisma.InputJsonObject | Record<string, string> | null;
+  dayStatuses: Schema.Json;
   input: WarSubmitInput;
   now: Date;
   placementId: bigint;
-  weekEndDate: Date;
-  weekStartDate: Date;
-}) => {
-  const data: Prisma.WeeklyReportUncheckedCreateInput = {
-    placementId: input.placementId,
-    slug: randomUUID(),
-    status: "submitted",
-    studentId: input.actorId,
-    submittedAt: input.now,
-    summary: input.input.summary,
-    supportingFileId: input.createdFileId,
-    weekEndDate: input.weekEndDate,
-    weekStartDate: input.weekStartDate,
-  };
-
-  if (input.dayStatuses !== null) {
-    data.dayStatuses = input.dayStatuses;
-  }
-
-  return data;
-};
+  weekEndDate: string;
+  weekStartDate: string;
+}) => ({
+  dayStatuses: input.dayStatuses,
+  placementId: input.placementId,
+  slug: randomUUID(),
+  status: "submitted" as const,
+  studentId: input.actorId,
+  submittedAt: input.now,
+  summary: input.input.summary,
+  supportingFileId: input.createdFileId,
+  weekEndDate: input.weekEndDate,
+  weekStartDate: input.weekStartDate,
+});
 
 const buildUpdatedReport = (input: {
   createdFileId: bigint;
-  dayStatuses: Prisma.InputJsonObject | Record<string, string> | null;
+  dayStatuses: Schema.Json;
   input: WarSubmitInput;
   now: Date;
-  weekEndDate: Date;
-}) => {
-  const data: Prisma.WeeklyReportUncheckedUpdateInput = {
-    reviewFeedback: null,
-    reviewedAt: null,
-    reviewedById: null,
-    status: "submitted",
-    submittedAt: input.now,
-    summary: input.input.summary,
-    supportingFileId: input.createdFileId,
-    weekEndDate: input.weekEndDate,
-  };
-
-  if (input.dayStatuses !== null) {
-    data.dayStatuses = input.dayStatuses;
-  }
-
-  return data;
-};
+  weekEndDate: string;
+}) => ({
+  dayStatuses: input.dayStatuses,
+  reviewFeedback: null,
+  reviewedAt: null,
+  reviewedById: null,
+  status: "submitted" as const,
+  submittedAt: input.now,
+  summary: input.input.summary,
+  supportingFileId: input.createdFileId,
+  weekEndDate: input.weekEndDate,
+});
 
 export const latestWarVersionFor = async (
   tx: TransactionClient,
@@ -695,20 +747,24 @@ export const latestWarVersionFor = async (
     return Result.succeed(null);
   }
 
-  const row = await tx.weeklyReportVersion.findFirst({
-    orderBy: { revision: "desc" },
-    select: {
-      contentSha256: true,
-      file: { select: { checksumSha256: true } },
-      id: true,
-      revision: true,
-    },
-    where: { reportId },
-  });
+  const row = await tx.orm.public.WeeklyReportVersion.select(
+    "contentSha256",
+    "id",
+    "revision"
+  )
+    .orderBy((version) => version.revision.desc())
+    .include("file")
+    .where({ reportId })
+    .first();
 
   return row === null
     ? Result.succeed(null)
-    : decodeRowResult(warVersionLookupRowSchema, row);
+    : decodeRowResult(warVersionLookupRowSchema, {
+        contentSha256: row.contentSha256,
+        file: { checksumSha256: row.file.checksumSha256 },
+        id: row.id,
+        revision: row.revision,
+      });
 };
 
 const revisionFor = async (
@@ -761,42 +817,29 @@ export const saveWarVersion = async (
   }
 ) => {
   if (input.unchangedContent && input.latestVersion !== null) {
-    await tx.weeklyReportVersion.update({
-      data: {
-        fileId: input.createdFileId,
-        submittedAt: input.now,
-      },
-      where: { id: input.latestVersion.id },
+    await tx.orm.public.WeeklyReportVersion.where({
+      id: input.latestVersion.id,
+    }).updateFirst({
+      fileId: input.createdFileId,
+      submittedAt: input.now,
     });
 
     return;
   }
 
-  const data: Prisma.WeeklyReportVersionUncheckedCreateInput = {
+  await tx.orm.public.WeeklyReportVersion.create({
     contentSha256: input.submit.contentHash,
+    dayStatuses: jsonDayStatuses(input.submit.dayStatuses),
     fileId: input.createdFileId,
     reportId: input.savedReportId,
     requirementTemplateId: input.requirementTemplateId,
     revision: input.revision,
     slug: randomUUID(),
+    structuredSnapshot: jsonStructuredSnapshot(input.submit.structuredSnapshot),
     submittedAt: input.now,
     submittedById: input.actorId,
     summary: input.submit.summary,
-  };
-
-  const dayStatuses = jsonDayStatuses(input.submit.dayStatuses);
-
-  if (dayStatuses !== null) {
-    data.dayStatuses = dayStatuses;
-  }
-
-  const snapshot = jsonStructuredSnapshot(input.submit.structuredSnapshot);
-
-  if (snapshot !== null) {
-    data.structuredSnapshot = snapshot;
-  }
-
-  await tx.weeklyReportVersion.create({ data });
+  });
 };
 
 const recordWarSubmitAudits = (
@@ -866,40 +909,29 @@ const saveDraftImpl = async (
 
   const placement = placementResult.success;
 
-  const weekStartDate = dateOnlyToUtc(input.weekStart);
-  const weekEndDate = dateOnlyToUtc(input.weekEnd);
-
-  const weekTimeRows = await tx.timeRecord.findMany({
-    select: { workDate: true },
-    where: {
-      placementId: placement.id,
-      status: { not: "voided" },
-      workDate: { gte: weekStartDate, lte: weekEndDate },
-    },
-  });
+  const weekTimeRows = await tx.orm.public.TimeRecord.select("workDate")
+    .where({ placementId: placement.id })
+    .where((row) => row.status.neq("voided"))
+    .where((row) => row.workDate.gte(input.weekStart))
+    .where((row) => row.workDate.lte(input.weekEnd))
+    .all();
 
   await assertRecordingAllowedOnDates(tx, {
     dates:
       weekTimeRows.length > 0
-        ? weekTimeRows.map((row) => utcToDateOnly(row.workDate))
+        ? weekTimeRows.map((row) => dateTextOf(row.workDate))
         : [input.weekStart],
     placementId: placement.id,
   });
 
-  const existingRow = await tx.weeklyReport.findUnique({
-    select: reportSelect,
-    where: {
-      placementId_weekStartDate: {
-        placementId: placement.id,
-        weekStartDate,
-      },
-    },
-  });
+  const existingRow = await reportQuery(tx)
+    .where({ placementId: placement.id, weekStartDate: input.weekStart })
+    .first();
 
   const existingResult =
     existingRow === null
       ? Result.succeed(null)
-      : decodeRowResult(warReportRecordSchema, existingRow);
+      : decodeRowResult(warReportRecordSchema, reportRecordOf(existingRow));
 
   if (Result.isFailure(existingResult)) {
     return Result.fail(existingResult.failure);
@@ -918,37 +950,41 @@ const saveDraftImpl = async (
   const baseCreate = {
     placementId: placement.id,
     slug: randomUUID(),
-    status: "draft",
+    status: "draft" as const,
     studentId: actorId,
     summary: input.summary,
-    weekEndDate,
-    weekStartDate,
-  } satisfies Prisma.WeeklyReportUncheckedCreateInput;
+    weekEndDate: input.weekEnd,
+    weekStartDate: input.weekStart,
+  };
 
   const baseUpdate = {
     summary: input.summary,
-    weekEndDate,
+    weekEndDate: input.weekEnd,
   };
 
   const savedRow =
     existing === null
-      ? await tx.weeklyReport.create({
-          data:
-            dayStatuses === null
-              ? baseCreate
-              : { ...baseCreate, dayStatuses: { ...dayStatuses } },
-          select: reportSelect,
-        })
-      : await tx.weeklyReport.update({
-          data:
+      ? await reportQuery(tx).create(
+          dayStatuses === null
+            ? baseCreate
+            : { ...baseCreate, dayStatuses: { ...dayStatuses } }
+        )
+      : await reportQuery(tx)
+          .where({ id: existing.id })
+          .updateFirst(
             dayStatuses === null
               ? baseUpdate
-              : { ...baseUpdate, dayStatuses: { ...dayStatuses } },
-          select: reportSelect,
-          where: { id: existing.id },
-        });
+              : { ...baseUpdate, dayStatuses: { ...dayStatuses } }
+          );
 
-  const savedResult = decodeRowResult(warReportRecordSchema, savedRow);
+  if (savedRow === null) {
+    throw notFoundError("report");
+  }
+
+  const savedResult = Result.flatMap(
+    decodeRowResult(warReportRecordSchema, reportRecordOf(savedRow)),
+    reportViewOf
+  );
 
   if (Result.isFailure(savedResult)) {
     return Result.fail(savedResult.failure);
@@ -969,11 +1005,11 @@ const saveDraftImpl = async (
     targetType: "weekly_report",
   });
 
-  return Result.map(reportOf(saved), (report) => ({
+  return Result.succeed({
     auditEvents: events.audits,
     created: existing === null,
-    report,
-  }));
+    report: saved,
+  });
 };
 
 const submitReportImpl = async (
@@ -995,21 +1031,17 @@ const submitReportImpl = async (
   }
 
   const placement = placementResult.success;
-  const weekStartDate = dateOnlyToUtc(input.weekStart);
-  const weekEndDate = dateOnlyToUtc(input.weekEnd);
 
-  const weekTimeRows = await tx.timeRecord.findMany({
-    select: { workDate: true },
-    where: {
-      placementId: placement.id,
-      status: { not: "voided" },
-      workDate: { gte: weekStartDate, lte: weekEndDate },
-    },
-  });
+  const weekTimeRows = await tx.orm.public.TimeRecord.select("workDate")
+    .where({ placementId: placement.id })
+    .where((row) => row.status.neq("voided"))
+    .where((row) => row.workDate.gte(input.weekStart))
+    .where((row) => row.workDate.lte(input.weekEnd))
+    .all();
 
   const recordedDates =
     weekTimeRows.length > 0
-      ? weekTimeRows.map((row) => utcToDateOnly(row.workDate))
+      ? weekTimeRows.map((row) => dateTextOf(row.workDate))
       : [input.weekStart];
 
   await assertRecordingAllowedOnDates(tx, {
@@ -1017,20 +1049,14 @@ const submitReportImpl = async (
     placementId: placement.id,
   });
 
-  const existingRow = await tx.weeklyReport.findUnique({
-    select: reportSelect,
-    where: {
-      placementId_weekStartDate: {
-        placementId: placement.id,
-        weekStartDate,
-      },
-    },
-  });
+  const existingRow = await reportQuery(tx)
+    .where({ placementId: placement.id, weekStartDate: input.weekStart })
+    .first();
 
   const existingResult =
     existingRow === null
       ? Result.succeed(null)
-      : decodeRowResult(warReportRecordSchema, existingRow);
+      : decodeRowResult(warReportRecordSchema, reportRecordOf(existingRow));
 
   if (Result.isFailure(existingResult)) {
     return Result.fail(existingResult.failure);
@@ -1110,8 +1136,8 @@ const submitReportImpl = async (
     createdFile.id,
     existingId,
     now,
-    weekStartDate,
-    weekEndDate
+    input.weekStart,
+    input.weekEnd
   );
 
   if (Result.isFailure(savedResult)) {
@@ -1144,24 +1170,24 @@ const submitReportImpl = async (
     unchangedContent,
   });
 
-  return Result.map(reportOf(saved), (report) => {
-    const outcome: WarSubmitResult = {
-      auditEvents: events.audits,
-      created: existing === null,
-      file: {
-        checksumSha256: createdFile.checksumSha256,
-        documentId: createdFile.slug,
-        fileName: createdFile.originalFilename,
-        sizeBytes: Number(createdFile.sizeBytes),
-      },
-      previousFile,
-      report,
-      revision,
-      unchangedContent,
-    };
-
-    return outcome;
-  });
+  return Result.map(
+    reportViewOf(saved),
+    (report) =>
+      ({
+        auditEvents: events.audits,
+        created: existing === null,
+        file: {
+          checksumSha256: createdFile.checksumSha256,
+          documentId: createdFile.slug,
+          fileName: createdFile.originalFilename,
+          sizeBytes: Number(createdFile.sizeBytes),
+        },
+        previousFile,
+        report,
+        revision,
+        unchangedContent,
+      }) satisfies WarSubmitResult
+  );
 };
 
 const createSignedFile = async (
@@ -1171,19 +1197,16 @@ const createSignedFile = async (
     input: WarSubmitInput;
   }
 ) => {
-  const row = await tx.file.create({
-    data: {
-      checksumSha256: input.input.checksumSha256,
-      mimeType: input.input.mimeType,
-      originalFilename: input.input.fileName,
-      scanStatus: "pending",
-      sizeBytes: BigInt(input.input.sizeBytes),
-      slug: randomUUID(),
-      storageKey: input.input.storageKey,
-      uploadedById: input.actorId,
-      visibility: "private",
-    },
-    select: fileSelect,
+  const row = await tx.orm.public.File.select(...fileFields).create({
+    checksumSha256: input.input.checksumSha256,
+    mimeType: input.input.mimeType,
+    originalFilename: input.input.fileName,
+    scanStatus: "pending",
+    sizeBytes: BigInt(input.input.sizeBytes),
+    slug: randomUUID(),
+    storageKey: input.input.storageKey,
+    uploadedById: input.actorId,
+    visibility: "private",
   });
 
   return decodeRowResult(warFileRecordSchema, row);
@@ -1201,28 +1224,25 @@ const buildPrismaWarRepository = (db: Database) => {
 
         const placementId = placementIdResult.success;
 
-        const rows = await db.dailyJournal.findMany({
-          orderBy: { journalDate: "asc" },
-          select: {
-            accomplishments: true,
-            journalDate: true,
-            slug: true,
-            updatedAt: true,
-          },
-          where: {
-            deletedAt: null,
-            journalDate: {
-              gte: dateOnlyToUtc(input.weekStart),
-              lte: dateOnlyToUtc(input.weekEnd),
-            },
-            placementId,
-          },
-        });
+        const rows = await db.orm.public.DailyJournal.select(
+          "accomplishments",
+          "journalDate",
+          "slug",
+          "updatedAt"
+        )
+          .orderBy((row) => row.journalDate.asc())
+          .where({ deletedAt: null, placementId })
+          .where((row) => row.journalDate.gte(input.weekStart))
+          .where((row) => row.journalDate.lte(input.weekEnd))
+          .all();
 
         return Result.all(
           rows.map((rowInput) =>
             Result.map(
-              decodeRowResult(warJournalRowSchema, rowInput),
+              decodeRowResult(warJournalRowSchema, {
+                ...rowInput,
+                journalDate: dateOf(rowInput.journalDate),
+              }),
               (row) => ({
                 body: row.accomplishments,
                 entryDate: utcToDateOnly(row.journalDate),
@@ -1236,24 +1256,22 @@ const buildPrismaWarRepository = (db: Database) => {
 
     listReportHistory: (input) =>
       dbResultCall("read_report_history", async () => {
-        const report = await db.weeklyReport.findUnique({
-          select: { id: true },
-          where: { slug: input.reportSlug },
-        });
+        const report = await db.orm.public.WeeklyReport.select("id")
+          .where({ slug: input.reportSlug })
+          .first();
 
         if (report !== null) {
-          const versions = await db.weeklyReportVersion.findMany({
-            orderBy: { revision: "asc" },
-            select: {
-              contentSha256: true,
-              file: { select: { originalFilename: true, slug: true } },
-              id: true,
-              revision: true,
-              submittedAt: true,
-              submittedBy: { select: { name: true } },
-            },
-            where: { reportId: report.id },
-          });
+          const versions = await db.orm.public.WeeklyReportVersion.select(
+            "contentSha256",
+            "id",
+            "revision",
+            "submittedAt"
+          )
+            .orderBy((version) => version.revision.asc())
+            .include("file")
+            .include("submittedBy")
+            .where({ reportId: report.id })
+            .all();
 
           if (versions.length > 0) {
             return Result.succeed(
@@ -1276,24 +1294,23 @@ const buildPrismaWarRepository = (db: Database) => {
           }
         }
 
-        const rows = await db.auditLog.findMany({
-          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-          select: {
-            action: true,
-            actor: { select: { name: true } },
-            actorRole: true,
-            createdAt: true,
-            entitySlug: true,
-            id: true,
-            newValues: true,
-            reason: true,
-          },
-          where: {
-            action: { startsWith: "weekly_report." },
+        const rows = await db.orm.public.AuditLog.select(
+          "action",
+          "actorRole",
+          "createdAt",
+          "entitySlug",
+          "id",
+          "newValues",
+          "reason"
+        )
+          .orderBy([(row) => row.createdAt.asc(), (row) => row.id.asc()])
+          .include("actor")
+          .where((row) => row.action.like("weekly_report.%"))
+          .where({
             entitySlug: input.reportSlug,
             entityType: "weekly_report",
-          },
-        });
+          })
+          .all();
 
         return Result.all(rows.map(historyRowOf));
       }),
@@ -1308,13 +1325,19 @@ const buildPrismaWarRepository = (db: Database) => {
 
         const placementId = placementIdResult.success;
 
-        const rows = await db.weeklyReport.findMany({
-          orderBy: { weekStartDate: "asc" },
-          select: reportSelect,
-          where: { placementId },
-        });
+        const rows = await reportQuery(db)
+          .orderBy((row) => row.weekStartDate.asc())
+          .where({ placementId })
+          .all();
 
-        return Result.all(rows.map(reportOf));
+        return Result.all(
+          rows.map((row) =>
+            Result.flatMap(
+              decodeRowResult(warReportRecordSchema, reportRecordOf(row)),
+              reportViewOf
+            )
+          )
+        );
       }),
 
     listTimeRecords: (input) =>
@@ -1326,46 +1349,36 @@ const buildPrismaWarRepository = (db: Database) => {
         }
 
         const placementId = placementIdResult.success;
-        const range: Prisma.DateTimeFilter = {};
+        const { weekStart } = input;
+        const { weekEnd } = input;
 
-        if (
-          input.weekStart !== undefined &&
-          input.weekStart !== null &&
-          input.weekStart.length > 0
-        ) {
-          range.gte = dateOnlyToUtc(input.weekStart);
-        }
-
-        if (
-          input.weekEnd !== undefined &&
-          input.weekEnd !== null &&
-          input.weekEnd.length > 0
-        ) {
-          range.lte = dateOnlyToUtc(input.weekEnd);
-        }
-
-        const where: Prisma.TimeRecordWhereInput = {
-          placementId,
-          status: { not: "voided" },
-        };
-
-        if (Object.keys(range).length > 0) {
-          where.workDate = range;
-        }
-
-        const rows = await db.timeRecord.findMany({
-          orderBy: [{ workDate: "asc" }, { timeIn: "asc" }],
-          select: {
-            breakMinutes: true,
-            renderedMinutes: true,
-            slug: true,
-            status: true,
-            timeIn: true,
-            timeOut: true,
-            workDate: true,
-          },
-          where,
-        });
+        const rows = await db.orm.public.TimeRecord.select(
+          "breakMinutes",
+          "renderedMinutes",
+          "slug",
+          "status",
+          "timeIn",
+          "timeOut",
+          "workDate"
+        )
+          .orderBy([(row) => row.workDate.asc(), (row) => row.timeIn.asc()])
+          .where({ placementId })
+          .where((row) => row.status.neq("voided"))
+          .with(
+            (query) =>
+              weekStart !== undefined &&
+              weekStart !== null &&
+              weekStart.length > 0 &&
+              query.where((row) => row.workDate.gte(weekStart))
+          )
+          .with(
+            (query) =>
+              weekEnd !== undefined &&
+              weekEnd !== null &&
+              weekEnd.length > 0 &&
+              query.where((row) => row.workDate.lte(weekEnd))
+          )
+          .all();
 
         return Result.all(rows.map(timeRecordRowOf));
       }),
@@ -1377,11 +1390,10 @@ const buildPrismaWarRepository = (db: Database) => {
           "student_record_missing"
         );
 
-        const row = await db.placement.findFirst({
-          orderBy: { confirmedAt: "desc" },
-          select: placementSelect,
-          where: { studentId },
-        });
+        const row = await placementQuery(db)
+          .orderBy((placement) => placement.confirmedAt.desc())
+          .where({ studentId })
+          .first();
 
         return row === null ? Result.succeed(null) : placementOf(row);
       }),
@@ -1396,17 +1408,16 @@ const buildPrismaWarRepository = (db: Database) => {
 
         const placementId = placementIdResult.success;
 
-        const row = await db.weeklyReport.findUnique({
-          select: reportSelect,
-          where: {
-            placementId_weekStartDate: {
-              placementId,
-              weekStartDate: dateOnlyToUtc(input.weekStart),
-            },
-          },
-        });
+        const row = await reportQuery(db)
+          .where({ placementId, weekStartDate: input.weekStart })
+          .first();
 
-        return row === null ? Result.succeed(null) : reportOf(row);
+        return row === null
+          ? Result.succeed(null)
+          : Result.flatMap(
+              decodeRowResult(warReportRecordSchema, reportRecordOf(row)),
+              reportViewOf
+            );
       }),
 
     saveDraft: (input) =>
@@ -1415,7 +1426,10 @@ const buildPrismaWarRepository = (db: Database) => {
 
         return Result.map(
           await saveDraftImpl(db, input, events),
-          (outcome) => ({ ...outcome, auditEvents: events.audits })
+          (outcome) => ({
+            ...outcome,
+            auditEvents: events.audits,
+          })
         );
       }),
     submitReport: (input) =>
@@ -1424,7 +1438,10 @@ const buildPrismaWarRepository = (db: Database) => {
 
         return Result.map(
           await submitReportImpl(db, input, events),
-          (outcome) => ({ ...outcome, auditEvents: events.audits })
+          (outcome) => ({
+            ...outcome,
+            auditEvents: events.audits,
+          })
         );
       }),
   };

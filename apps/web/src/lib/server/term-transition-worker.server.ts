@@ -1,27 +1,14 @@
 import { runScheduledTransitions } from "@catalyst-v2/core/academics";
-import { withActiveDatabase } from "@catalyst-v2/core/transaction";
+import { systemActorId } from "@catalyst-v2/core/identity";
 import type { Actor } from "@core/shared/actor";
-import { Data, Effect } from "effect";
+
+import { settle } from "#lib/settle.ts";
+import { db } from "@/services";
 
 import { runServerEffect } from "./effect-result.server";
 
-class SystemActorReadError extends Data.TaggedError("SystemActorReadError")<{
-  readonly cause: unknown;
-}> {}
-
-const findSystemActor = withActiveDatabase((db) =>
-  Effect.tryPromise({
-    catch: (cause) => new SystemActorReadError({ cause }),
-    try: async () =>
-      await db.user.findFirst({
-        select: { id: true },
-        where: { role: "admin", status: "active" },
-      }),
-  })
-);
-
 export const runAcademicTransitions = async (now?: Date) => {
-  const actorResult = await runServerEffect(findSystemActor);
+  const actorResult = await settle(async () => await systemActorId(db));
 
   if (!actorResult.ok) {
     console.error(
@@ -41,7 +28,7 @@ export const runAcademicTransitions = async (now?: Date) => {
     role: "admin",
     scopeId: null,
     scopeType: "institution",
-    userId: String(actorResult.value.id),
+    userId: actorResult.value,
   };
 
   const input = now === undefined ? { actor } : { actor, now };

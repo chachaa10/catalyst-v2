@@ -1,3 +1,4 @@
+import { and } from "@catalyst-v2/db";
 import { placementDatabaseError } from "@core/modules/placements/application/placement-errors";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
@@ -30,28 +31,25 @@ export const createInternalPlacement = (input: InternalPlacement) =>
       catch: (cause) =>
         placementDatabaseError("confirm_external_placement", cause),
       try: async () => {
-        await db.externalPlacementRequest.updateMany({
-          data: { decidedAt: input.confirmedAt, status: "withdrawn" },
-          where: {
-            studentId: input.studentId,
-            status: {
-              in: [
-                "draft",
-                "submitted",
-                "under_review",
-                "needs_revision",
-                "approved",
-              ],
-            },
-          },
+        await db.orm.public.ExternalPlacementRequest.where((x) =>
+          and(
+            x.studentId.eq(input.studentId),
+            x.status.in([
+              "draft",
+              "submitted",
+              "under_review",
+              "needs_revision",
+              "approved",
+            ])
+          )
+        ).updateAndCount({
+          decidedAt: input.confirmedAt,
+          status: "withdrawn",
         });
-        await db.placement.create({
-          data: {
-            ...input,
-            source: "internal",
-            status: "pending_requirements",
-          },
-          select: { slug: true },
+        await db.orm.public.Placement.select("slug").create({
+          ...input,
+          source: "internal",
+          status: "pending_requirements",
         });
 
         return await confirmedPlacementCountForBranch(db, input);
@@ -75,11 +73,13 @@ export const confirmedPlacementCountForBranch = async (
     postingId: bigint;
   }
 ) =>
-  await client.placement.count({
-    where: {
-      branchId: input.branchId,
-      postingId: input.postingId,
-      source: "internal",
-      status: { in: [...countedPlacementStatuses] },
-    },
-  });
+  await client.orm.public.Placement.where((x) =>
+    and(
+      x.branchId.eq(input.branchId),
+      x.postingId.eq(input.postingId),
+      x.source.eq("internal"),
+      x.status.in([...countedPlacementStatuses])
+    )
+  )
+    .aggregate((a) => ({ total: a.count() }))
+    .then((r) => r.total);

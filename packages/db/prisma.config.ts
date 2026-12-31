@@ -1,6 +1,7 @@
 import path from "node:path";
 
-import { defineConfig, env } from "prisma/config";
+import { defineConfig as definePostgresConfig } from "@prisma/orm-postgres/config";
+import { definePrismaConfig } from "prisma/config";
 import "varlock/auto-load";
 
 const nonEmpty = (value: string | undefined) =>
@@ -9,15 +10,17 @@ const nonEmpty = (value: string | undefined) =>
 const databaseUrl =
   nonEmpty(process.env.DATABASE_URL_UNPOOLED) ??
   nonEmpty(process.env.DATABASE_URL) ??
-  env("DATABASE_URL");
+  undefined;
 
-export default defineConfig({
-  datasource: {
-    url: databaseUrl,
-  },
-  migrations: {
-    path: path.join("prisma", "migrations"),
-    seed: "bun run db:seed",
-  },
-  schema: path.join("prisma", "schema"),
+export default definePrismaConfig({
+  orm: definePostgresConfig({
+    contract: "prisma/contract.prisma",
+    output: "prisma/generated8",
+    db: {
+      connection: databaseUrl,
+    },
+    migrations: {
+      dir: path.join("prisma", "migrations8"),
+    },
+  }),
 });

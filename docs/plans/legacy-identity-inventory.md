@@ -4,16 +4,16 @@ Baseline `b9430e42`. Compare the [role map](../specification/DOMAIN_MODEL.md) wi
 
 | Surface | Baseline and cutover |
 | --- | --- |
-| [Accounts](../../packages/db/prisma/schema/identity.prisma) | Each user has one UserRole. Pending invitations store their token hash and expiry on that user. Rename employer to company_representative and company_manager to auditor. Keep student, adviser and admin. |
-| [Grants](../../packages/db/prisma/migrations/20261214154343_permission_grants/migration.sql) | The unique role, resource and action key uses the same enum. Compare allowed and denied counts per mapped role against [policy defaults](../../packages/core/src/modules/identity/domain/permissions.ts). |
-| [Ownership](../../packages/db/prisma/schema/companies.prisma) | employer_user_id and active authorized company_representatives identify company members. assigned_manager_id identifies a school reviewer. Preserve claimants, reviewers, authors and all foreign keys. Never infer current authority from a past review. |
-| [History](../../packages/db/prisma/schema/governance.prisma) | ParticipantRole follows the role rename. Keep the original text in audit_logs.actor_role, previous values and notification payloads. Compare actor IDs, thread membership and message sender IDs before and after. |
+| [Accounts](../../packages/db/prisma/contract.prisma) | Each user has one UserRole. Pending invitations store their token hash and expiry on that user. Rename employer to company_representative and company_manager to auditor. Keep student, adviser and admin. |
+| [Grants](../../packages/db/prisma/contract.prisma) | The unique role, resource and action key uses the same enum. Compare allowed and denied counts per mapped role against [policy defaults](../../packages/core/src/modules/identity/domain/permissions.ts). |
+| [Ownership](../../packages/db/prisma/contract.prisma) | employer_user_id and active authorized company_representatives identify company members. assigned_manager_id identifies a school reviewer. Preserve claimants, reviewers, authors and all foreign keys. Never infer current authority from a past review. |
+| [History](../../packages/db/prisma/contract.prisma) | ParticipantRole follows the role rename. Keep the original text in audit_logs.actor_role, previous values and notification payloads. Compare actor IDs, thread membership and message sender IDs before and after. |
 | [Sessions](../../apps/web/src/hooks.server.ts) | Clear sessions for changed users and impersonators. Require a fresh sign-in. Rollback also revokes affected sessions. |
 | [Routes](../../apps/web/src/lib/server/role-guard.ts) | Replace /employer, /company-manager and /sign-up/employer with /company-representative, /auditor and /sign-up/company-representative. Retire old paths. Check stored notification links and dispatched email separately. |
 
 ## Rehearsal
 
-Run [the SQL rehearsal](../../packages/db/scripts/rehearse-identity.sql) with psql on an isolated test database. It creates a transaction-local fixture, checks that conflicting ownership stops migration, performs the [migration](../../packages/db/prisma/migrations/20261223000100_identity_roles/migration.sql), verifies retained grants, invitations, actor history and revocation, then tests [rollback](../../packages/db/scripts/rollback-identity.sql). The final rollback discards the fixture.
+The Prisma 7 SQL rehearsal scripts were removed with the legacy migration chain. Use the Prisma 8 contract baseline and `hand-sql.sql` on an isolated database instead.
 
 Before live cutover on an institution database, suspend writes and compare the same records on a populated copy. Resolve conflicting school assignments, duplicate current representatives, missing owners and disputed claims with the institution. Do not promote an unlinked account from historical activity. Reconcile counts and test old links before reopening access. The synthetic rehearsal and the mock-data cutover do not establish that live accounts have been reconciled.
 

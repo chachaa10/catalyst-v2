@@ -1,16 +1,14 @@
-import type { Database } from "@catalyst-v2/db";
+import type * as Db from "@catalyst-v2/db";
 import type { Cause } from "effect";
 import { Context, Data, Effect, Exit, Option } from "effect";
 
 import { DatabaseService } from "./database";
 
-export type DatabaseClient = Parameters<
-  Parameters<Database["$transaction"]>[0]
->[0];
+export type { DatabaseClient } from "@catalyst-v2/db";
 
 export interface TransactionHandle {
   readonly active: boolean;
-  readonly db: DatabaseClient;
+  readonly db: Db.DatabaseClient;
 }
 
 type TransactionServiceKey = Context.Service<
@@ -34,7 +32,7 @@ export class TransactionError extends Data.TaggedError("TransactionError")<{
 }> {}
 
 export const withActiveDatabase = <A, E, R>(
-  use: (db: DatabaseClient) => Effect.Effect<A, E, R>
+  use: (db: Db.DatabaseClient) => Effect.Effect<A, E, R>
 ) =>
   Effect.gen(function* withActiveDatabaseEffect() {
     const current = yield* Effect.serviceOption(transactionServiceKey);
@@ -50,14 +48,14 @@ type RepositoryMethod = (
   ...args: readonly unknown[]
 ) => Effect.Effect<unknown, Error, TransactionService>;
 
-type RepositoryBuilder<T extends object> = (db: Database) => T;
+type RepositoryBuilder<T extends object> = (db: Db.Database) => T;
 
 interface TransactionState<E> {
   cause: Cause.Cause<E> | null;
 }
 
-const isRepositoryDatabase = (db: DatabaseClient): db is Database =>
-  db.user !== undefined;
+const isRepositoryDatabase = (db: Db.DatabaseClient): db is Db.Database =>
+  "transaction" in db;
 
 const isStringProperty = (property: string | symbol): property is string =>
   typeof property === "string";
@@ -70,7 +68,7 @@ const unknownRepositoryMethod = (property: string) =>
 
 const repositoryMethodEffect = <T extends object>(
   build: RepositoryBuilder<T>,
-  db: DatabaseClient,
+  db: Db.DatabaseClient,
   property: string,
   args: readonly unknown[]
 ) => {
@@ -146,7 +144,7 @@ export const withTransaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
             transient: true,
           }),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await db.transaction(async (tx) => {
             const exit = await Effect.runPromiseExitWith(
               Context.add(
                 context,

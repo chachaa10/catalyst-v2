@@ -1,3 +1,4 @@
+import { and, or } from "@catalyst-v2/db";
 import type { IdentityDatabaseReason } from "@core/modules/identity/application/identity-errors";
 import {
   identityDatabaseError,
@@ -54,20 +55,15 @@ const findActiveAuthorityAccountImpl = async (
     return null;
   }
 
-  const user = await db.user.findFirst({
-    select: {
-      email: true,
-      id: true,
-      institutionId: true,
-      name: true,
-      role: true,
-    },
-    where: {
-      ...active,
-      archivedAt: null,
-      id: userId,
-    },
-  });
+  const user = await db.orm.public.User.select(
+    "email",
+    "id",
+    "institutionId",
+    "name",
+    "role"
+  )
+    .where({ ...active, archivedAt: null, id: userId })
+    .first();
 
   if (user === null || user.role !== input.role) {
     return null;
@@ -86,10 +82,9 @@ const findAccountContactImpl = async (
     return null;
   }
 
-  const user = await db.user.findUnique({
-    select: { email: true, id: true, role: true },
-    where: { id: userId },
-  });
+  const user = await db.orm.public.User.select("email", "id", "role")
+    .where({ id: userId })
+    .first();
 
   return user === null
     ? null
@@ -106,13 +101,9 @@ const isEmailTakenImpl = async (
     return true;
   }
 
-  const user = await db.user.findFirst({
-    select: { id: true },
-    where: {
-      email: { equals: input.email, mode: "insensitive" },
-      id: { not: excludeUserId },
-    },
-  });
+  const user = await db.orm.public.User.select("id")
+    .where((u) => and(u.email.ilike(input.email), u.id.neq(excludeUserId)))
+    .first();
 
   return user !== null;
 };
@@ -128,23 +119,28 @@ const lockActiveAuthorityAccountImpl = async (
     return null;
   }
 
-  await db.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+  await db.orm.public.User.select("id")
+    .where({ id: userId })
+    .forUpdate()
+    .first();
 
-  const user = await db.user.findFirst({
-    select: {
-      email: true,
-      id: true,
-      institutionId: true,
-      name: true,
-      role: true,
-    },
-    where: {
-      ...active,
-      archivedAt: null,
-      id: userId,
-      OR: [{ institutionId }, { institutionId: null }],
-    },
-  });
+  const user = await db.orm.public.User.select(
+    "email",
+    "id",
+    "institutionId",
+    "name",
+    "role"
+  )
+    .where((u) =>
+      and(
+        u.banned.eq(false),
+        u.status.eq("active"),
+        u.archivedAt.eq(null),
+        u.id.eq(userId),
+        or(u.institutionId.eq(institutionId), u.institutionId.eq(null))
+      )
+    )
+    .first();
 
   return user === null ? null : identityOf(user);
 };
@@ -166,30 +162,28 @@ const issueAuthorityEmailProofImpl = async (
     return false;
   }
 
-  await db.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+  await db.orm.public.User.select("id")
+    .where({ id: userId })
+    .forUpdate()
+    .first();
 
-  const recent = await db.verification.findFirst({
-    select: { id: true },
-    where: {
-      createdAt: { gt: input.recentSince },
-      identifier: input.identifier,
-    },
-  });
+  const recent = await db.orm.public.Verification.select("id")
+    .where((v) =>
+      and(v.createdAt.gt(input.recentSince), v.identifier.eq(input.identifier))
+    )
+    .first();
 
   if (recent !== null) {
     return false;
   }
 
-  await db.verification.updateMany({
-    data: { expiresAt: input.now },
-    where: { identifier: input.identifier },
-  });
-  await db.verification.create({
-    data: {
-      expiresAt: input.expiresAt,
-      identifier: input.identifier,
-      value: input.value,
-    },
+  await db.orm.public.Verification.where({
+    identifier: input.identifier,
+  }).updateAndCount({ expiresAt: input.now });
+  await db.orm.public.Verification.create({
+    expiresAt: input.expiresAt,
+    identifier: input.identifier,
+    value: input.value,
   });
 
   return true;
@@ -199,16 +193,15 @@ const consumeAuthorityEmailProofImpl = async (
   db: DatabaseClient,
   input: { identifier: string; now: Date; value: string }
 ) => {
-  const result = await db.verification.updateMany({
-    data: { expiresAt: input.now },
-    where: {
-      expiresAt: { gt: input.now },
-      identifier: input.identifier,
-      value: input.value,
-    },
-  });
+  const result = await db.orm.public.Verification.where((v) =>
+    and(
+      v.expiresAt.gt(input.now),
+      v.identifier.eq(input.identifier),
+      v.value.eq(input.value)
+    )
+  ).updateAndCount({ expiresAt: input.now });
 
-  return result.count === 1;
+  return result === 1;
 };
 
 const updateAccountEmailImpl = async (
@@ -221,9 +214,9 @@ const updateAccountEmailImpl = async (
     return;
   }
 
-  await db.user.update({
-    data: { email: input.email, emailVerified: true },
-    where: { id: userId },
+  await db.orm.public.User.where({ id: userId }).updateFirst({
+    email: input.email,
+    emailVerified: true,
   });
 };
 
@@ -237,9 +230,8 @@ const updateAccountNameImpl = async (
     return;
   }
 
-  await db.user.update({
-    data: { name: input.name },
-    where: { id: userId },
+  await db.orm.public.User.where({ id: userId }).updateFirst({
+    name: input.name,
   });
 };
 
@@ -253,10 +245,9 @@ const deactivateRepresentativeAccountImpl = async (
     return false;
   }
 
-  const user = await db.user.findFirst({
-    select: { banned: true, id: true, role: true, status: true },
-    where: { id: userId },
-  });
+  const user = await db.orm.public.User.select("banned", "id", "role", "status")
+    .where({ id: userId })
+    .first();
 
   if (
     user === null ||
@@ -267,28 +258,25 @@ const deactivateRepresentativeAccountImpl = async (
     return false;
   }
 
-  await db.user.update({
-    data: {
-      banned: true,
-      invitationTokenExpiresAt: null,
-      invitationTokenHash: null,
-      status: "deactivated",
-    },
-    where: { id: user.id },
+  await db.orm.public.User.where({ id: user.id }).updateFirst({
+    banned: true,
+    invitationTokenExpiresAt: null,
+    invitationTokenHash: null,
+    status: "deactivated",
   });
-  await db.session.deleteMany({
-    where: { OR: [{ impersonatedById: user.id }, { userId: user.id }] },
-  });
-  await db.verification.deleteMany({
-    where: { value: String(user.id) },
-  });
-  await db.job.deleteMany({
-    where: {
-      status: { in: ["pending", "retry"] },
-      subjectId: user.id,
-      subjectType: { in: ["activation", "assisted_recovery"] },
-    },
-  });
+  await db.orm.public.Session.where((s) =>
+    or(s.impersonatedById.eq(user.id), s.userId.eq(user.id))
+  ).deleteAndCount();
+  await db.orm.public.Verification.where({
+    value: String(user.id),
+  }).deleteAndCount();
+  await db.orm.public.Job.where((j) =>
+    and(
+      j.status.in(["pending", "retry"]),
+      j.subjectId.eq(user.id),
+      j.subjectType.in(["activation", "assisted_recovery"])
+    )
+  ).deleteAndCount();
 
   return true;
 };
@@ -303,11 +291,11 @@ const revokeAccountSessionsImpl = async (
     return 0;
   }
 
-  const deleted = await db.session.deleteMany({
-    where: { OR: [{ impersonatedById: userId }, { userId }] },
-  });
+  const deleted = await db.orm.public.Session.where((s) =>
+    or(s.impersonatedById.eq(userId), s.userId.eq(userId))
+  ).deleteAndCount();
 
-  return deleted.count;
+  return deleted;
 };
 
 export const createPrismaAuthorityAccountWorkflow = () =>

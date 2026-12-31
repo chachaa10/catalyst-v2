@@ -86,7 +86,11 @@ export const userIdRowSchema = Schema.Struct({
 });
 
 export const storedBytesRowSchema = Schema.Struct({
-  _sum: Schema.Struct({ sizeBytes: Schema.NullOr(Schema.BigInt) }),
+  _sum: Schema.Struct({
+    sizeBytes: Schema.NullOr(
+      Schema.Union([Schema.BigInt, Schema.Finite, Schema.String])
+    ),
+  }),
 });
 
 export const expiredFileCandidateRowSchema = Schema.Struct({

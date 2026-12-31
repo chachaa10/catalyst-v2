@@ -33,17 +33,15 @@ const seedReviewRequest = async (
   const { institutionId } = admin;
   const institution = BigInt(institutionId);
 
-  const manager = await db.user.create({
-    data: {
-      email: "manager-review@test.local",
-      givenName: "Mia",
-      institutionId: institution,
-      name: "Mia Manager",
-      role: "auditor",
-      slug: "review-manager",
-      status: "active",
-      surname: "Manager",
-    },
+  const manager = await db.orm.public.User.create({
+    email: "manager-review@test.local",
+    givenName: "Mia",
+    institutionId: institution,
+    name: "Mia Manager",
+    role: "auditor",
+    slug: "review-manager",
+    status: "active",
+    surname: "Manager",
   });
 
   const managerActor: Actor = {
@@ -54,41 +52,35 @@ const seedReviewRequest = async (
     userId: String(manager.id),
   };
 
-  const file = await db.file.create({
-    data: {
-      mimeType: "application/pdf",
-      originalFilename: "registration.pdf",
-      sizeBytes: 1024n,
-      slug: "review-registration-file",
-      storageKey: "test/review-registration.pdf",
-      uploadedById: manager.id,
-    },
+  const file = await db.orm.public.File.create({
+    mimeType: "application/pdf",
+    originalFilename: "registration.pdf",
+    sizeBytes: 1024n,
+    slug: "review-registration-file",
+    storageKey: "test/review-registration.pdf",
+    uploadedById: manager.id,
   });
 
-  const company = await db.company.create({
-    data: {
-      address: "1 Review Street",
-      contactEmail: "review@example.com",
-      contactPhone: "+63 2 555 0109",
-      industry: "Technology",
-      institutionId: institution,
-      registeredName: "Review Company",
-      slug: "review-company",
-      source: "employer_registered",
-      status: "pending_verification",
-      submittedById: manager.id,
-    },
+  const company = await db.orm.public.Company.create({
+    address: "1 Review Street",
+    contactEmail: "review@example.com",
+    contactPhone: "+63 2 555 0109",
+    industry: "Technology",
+    institutionId: institution,
+    registeredName: "Review Company",
+    slug: "review-company",
+    source: "employer_registered",
+    status: "pending_verification",
+    submittedById: manager.id,
   });
 
-  await db.companyDocument.create({
-    data: {
-      companyId: company.id,
-      documentType: "registration",
-      fileId: file.id,
-      slug: "review-registration-v1",
-      status: "submitted",
-      versionNo: 1,
-    },
+  await db.orm.public.CompanyDocument.create({
+    companyId: company.id,
+    documentType: "registration",
+    fileId: file.id,
+    slug: "review-registration-v1",
+    status: "submitted",
+    versionNo: 1,
   });
 
   return {
@@ -351,13 +343,13 @@ describe("decideReviewRequest through the verification facade", () => {
         })
       );
 
-      const company = await db.company.findUniqueOrThrow({
-        where: { slug: seed.requestId },
-      });
+      const company = await db.orm.public.Company.where({
+        slug: seed.requestId,
+      }).firstOrThrow();
 
-      const review = await db.companyVerificationReview.findFirstOrThrow({
-        where: { companyId: company.id },
-      });
+      const review = await db.orm.public.CompanyVerificationReview.where({
+        companyId: company.id,
+      }).firstOrThrow();
 
       expect({
         companyStatus: company.status,

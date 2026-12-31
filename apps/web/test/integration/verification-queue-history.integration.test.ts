@@ -8,6 +8,7 @@ import { createPrismaClient } from "@db/index";
 import { ManagedRuntime } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
+import { all } from "../orm-client";
 import { testDatabaseUrl } from "./env";
 
 const db = createPrismaClient({ DATABASE_URL: testDatabaseUrl() });
@@ -21,8 +22,9 @@ const sortedUnique = (values: readonly (string | null)[]) =>
   sorted([...new Set(values.map((value) => value ?? ""))]);
 
 const fixture = async (prefix: string) => {
-  const institution = await db.institution.create({
-    data: { name: prefix, slug: prefix },
+  const institution = await db.orm.public.Institution.create({
+    name: prefix,
+    slug: prefix,
   });
 
   const institutionId = String(institution.id);
@@ -35,17 +37,15 @@ const fixture = async (prefix: string) => {
   ) => {
     const slug = `${prefix}-${key}`;
 
-    const row = await db.user.create({
-      data: {
-        email: `${slug}@example.org`,
-        givenName: slug,
-        institutionId: institution.id,
-        name: slug,
-        role,
-        slug,
-        status: "active",
-        surname: slug,
-      },
+    const row = await db.orm.public.User.create({
+      email: `${slug}@example.org`,
+      givenName: slug,
+      institutionId: institution.id,
+      name: slug,
+      role,
+      slug,
+      status: "active",
+      surname: slug,
     });
 
     return {
@@ -101,7 +101,7 @@ const fixture = async (prefix: string) => {
 describe("verification queue history and outbox", () => {
   afterAll(async () => {
     await runtime.dispose();
-    await db.$disconnect();
+    await db.close();
   });
 
   it("records ownership audit and history values and queues notice jobs", async () => {
@@ -117,26 +117,22 @@ describe("verification queue history and outbox", () => {
 
     expect([claimed, reassigned]).toStrictEqual([true, true]);
 
-    await db.verificationRequest.update({
-      data: { activityAt: new Date(Date.now() - 6 * 86_400_000) },
-      where: { reference },
+    await db.orm.public.VerificationRequest.where(all()).updateFirst({
+      activityAt: new Date(Date.now() - 6 * 86_400_000),
     });
 
     await run(sweepVerification());
 
-    const audits = await db.auditLog.findMany({
-      orderBy: { id: "asc" },
-      where: {
-        action: {
-          in: [
-            "verification.claim",
-            "verification.reassign",
-            "verification.release",
-          ],
-        },
-        entitySlug: reference,
-      },
-    });
+    const audits = await db.orm.public.AuditLog.where((x) =>
+      x.action.in([
+        "verification.claim",
+        "verification.reassign",
+        "verification.release",
+      ])
+    )
+      .where({ entitySlug: reference })
+      .orderBy((x) => x.id.asc())
+      .all();
 
     expect(
       audits.map((row) => ({
@@ -190,13 +186,11 @@ describe("verification queue history and outbox", () => {
       },
     ]);
 
-    const events = await db.verificationEvent.findMany({
-      orderBy: { id: "asc" },
-      where: {
-        action: { in: ["claim", "reassign", "release"] },
-        reference,
-      },
-    });
+    const events = await db.orm.public.VerificationEvent.where((x) =>
+      x.action.in(["claim", "reassign", "release"])
+    )
+      .orderBy((x) => x.id.asc())
+      .all();
 
     expect(
       events.map((row) => ({
@@ -235,19 +229,20 @@ describe("verification queue history and outbox", () => {
       },
     ]);
 
-    const notices = await db.notification.findMany({
-      orderBy: { id: "asc" },
-      select: {
-        body: true,
-        notificationType: true,
-        recipientId: true,
-        slug: true,
-        subjectSlug: true,
-        subjectType: true,
-        title: true,
-      },
-      where: { subjectSlug: reference },
-    });
+    const notices = await db.orm.public.Notification.where({
+      subjectSlug: reference,
+    })
+      .select(
+        "body",
+        "notificationType",
+        "recipientId",
+        "slug",
+        "subjectSlug",
+        "subjectType",
+        "title"
+      )
+      .orderBy((x) => x.id.asc())
+      .all();
 
     expect({
       bodies: notices.map((row) => row.body),
@@ -268,12 +263,11 @@ describe("verification queue history and outbox", () => {
       types: ["company_verification"],
     });
 
-    const jobs = await db.job.findMany({
-      where: {
-        subjectSlug: { in: notices.map((row) => row.slug) },
-        subjectType: "notification",
-      },
-    });
+    const jobs = await db.orm.public.Job.where((x) =>
+      x.subjectSlug.in(notices.map((row) => row.slug))
+    )
+      .where({ subjectType: "notification" })
+      .all();
 
     expect({
       count: jobs.length,

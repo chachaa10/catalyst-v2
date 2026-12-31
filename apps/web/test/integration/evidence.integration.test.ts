@@ -51,6 +51,9 @@ const jpegImage = () =>
 const addDays = (date: Date, days: number) =>
   new Date(date.getTime() + days * 86_400_000);
 
+const addDayKey = (date: Date, days: number) =>
+  addDays(date, days).toISOString().slice(0, 10);
+
 const currentDay = () => evidenceToday(new Date());
 
 const futureKey = (days: number) =>
@@ -79,48 +82,42 @@ const seedWorld = async (db: Database) => {
     slug: string,
     role: "auditor" | "company_representative" | "student"
   ) =>
-    await db.user.create({
-      data: {
-        email: `${slug}@evidence.test`,
-        givenName: "Test",
-        institutionId: institution,
-        name: slug,
-        role,
-        slug,
-        status: "active",
-        surname: "User",
-      },
+    await db.orm.public.User.create({
+      email: `${slug}@evidence.test`,
+      givenName: "Test",
+      institutionId: institution,
+      name: slug,
+      role,
+      slug,
+      status: "active",
+      surname: "User",
     });
 
   const auditor = await makeUser("evidence-auditor", "auditor");
   const rep = await makeUser("evidence-rep", "company_representative");
 
-  const company = await db.company.create({
-    data: {
-      address: "Manila",
-      contactEmail: rep.email,
-      contactPhone: "123",
-      employerUserId: rep.id,
-      industry: "Technology",
-      institutionId: institution,
-      registeredName: "Cedar Works",
-      slug: "cedar-works",
-      source: "employer_registered",
-      status: "verified",
-    },
+  const company = await db.orm.public.Company.create({
+    address: "Manila",
+    contactEmail: rep.email,
+    contactPhone: "123",
+    employerUserId: rep.id,
+    industry: "Technology",
+    institutionId: institution,
+    registeredName: "Cedar Works",
+    slug: "cedar-works",
+    source: "employer_registered",
+    status: "verified",
   });
 
-  await db.companyRepresentative.create({
-    data: {
-      companyId: company.id,
-      email: rep.email,
-      fullName: rep.name,
-      isAuthorizedRepresentative: true,
-      jobTitle: "Director",
-      slug: "evidence-rep-member",
-      status: "active",
-      userId: rep.id,
-    },
+  await db.orm.public.CompanyRepresentative.create({
+    companyId: company.id,
+    email: rep.email,
+    fullName: rep.name,
+    isAuthorizedRepresentative: true,
+    jobTitle: "Director",
+    slug: "evidence-rep-member",
+    status: "active",
+    userId: rep.id,
   });
 
   const auditorActor: Actor = {
@@ -145,41 +142,35 @@ const seedWorld = async (db: Database) => {
 const seedAcademics = async (db: Database, institution: bigint) => {
   const now = new Date();
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "EVID-2026",
-      endDate: addDays(now, 180),
-      institutionId: institution,
-      name: "Evidence Term",
-      semester: "first",
-      slug: "evidence-term",
-      startDate: addDays(now, -30),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "EVID-2026",
+    endDate: addDayKey(now, 180),
+    institutionId: institution,
+    name: "Evidence Term",
+    semester: "first",
+    slug: "evidence-term",
+    startDate: addDayKey(now, -30),
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId: institution,
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: "evidence-bsit",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId: institution,
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: "evidence-bsit",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "evidence-bsit-3a",
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "evidence-bsit-3a",
+    termId: term.id,
+    yearLevel: 3,
   });
 
   return { program, section, term };
@@ -197,32 +188,29 @@ const seedStudent = async (
 ) => {
   const slug = `evidence-student-${input.number}`;
 
-  const user = await db.user.create({
-    data: {
-      email: `${slug}@evidence.test`,
-      givenName: "Test",
-      institutionId: input.institution,
-      name: slug,
-      role: "student",
-      slug,
-      status: "active",
-      surname: "Student",
-    },
+  const user = await db.orm.public.User.create({
+    email: `${slug}@evidence.test`,
+    givenName: "Test",
+    institutionId: input.institution,
+    name: slug,
+    role: "student",
+    slug,
+    status: "active",
+    surname: "Student",
   });
 
-  await db.studentProfile.create({
-    data: { studentId: `2026990${input.number}`, userId: user.id },
+  await db.orm.public.StudentProfile.create({
+    studentId: `2026990${input.number}`,
+    userId: user.id,
   });
 
-  const enrollment = await db.enrollment.create({
-    data: {
-      programId: input.programId,
-      sectionId: input.sectionId,
-      slug: `evidence-enrollment-${input.number}`,
-      studentId: user.id,
-      termId: input.termId,
-      yearLevel: 3,
-    },
+  const enrollment = await db.orm.public.Enrollment.create({
+    programId: input.programId,
+    sectionId: input.sectionId,
+    slug: `evidence-enrollment-${input.number}`,
+    studentId: user.id,
+    termId: input.termId,
+    yearLevel: 3,
   });
 
   const actor: Actor = {
@@ -370,9 +358,9 @@ describe("company evidence renewals", () => {
       assert.ok(submitted);
       assert.equal(submitted.ruleVersion, 2);
 
-      const stored = await db.evidenceVersion.findFirstOrThrow({
-        where: { reference: submitted.reference },
-      });
+      const stored = await db.orm.public.EvidenceVersion.where({
+        reference: submitted.reference,
+      }).firstOrThrow();
 
       assert.equal(stored.ruleId, BigInt(second.id));
       assert.equal(stored.ruleVersion, 2);
@@ -471,17 +459,15 @@ describe("company evidence renewals", () => {
       const beforeDesk = await run(evidenceDesk(world.auditorActor));
       assert.equal(beforeDesk?.items.length, 0);
 
-      const repUser = await db.user.create({
-        data: {
-          email: "new-cedar-rep@evidence.test",
-          givenName: "New",
-          institutionId: world.institution,
-          name: "New Rep",
-          role: "company_representative",
-          slug: "new-cedar-rep",
-          status: "active",
-          surname: "Rep",
-        },
+      const repUser = await db.orm.public.User.create({
+        email: "new-cedar-rep@evidence.test",
+        givenName: "New",
+        institutionId: world.institution,
+        name: "New Rep",
+        role: "company_representative",
+        slug: "new-cedar-rep",
+        status: "active",
+        surname: "Rep",
       });
 
       const repActor: Actor = {
@@ -538,24 +524,28 @@ describe("company evidence renewals", () => {
         true
       );
 
-      const newCompany = await db.company.findFirstOrThrow({
-        select: { id: true },
-        where: { employerUserId: repUser.id },
-      });
+      const newCompany = await db.orm.public.Company.where({
+        employerUserId: repUser.id,
+      })
+        .select("id")
+        .firstOrThrow();
 
-      const obligations = await db.evidenceObligation.findMany({
-        select: { name: true },
-        where: { companyId: newCompany.id },
-      });
+      const obligations = await db.orm.public.EvidenceObligation.where({
+        companyId: newCompany.id,
+      })
+        .select("name")
+        .all();
 
       assert.deepEqual(
         obligations.map((item) => item.name),
         ["New applicant permit"]
       );
       assert.equal(
-        await db.evidenceObligation.count({
-          where: { companyId: world.company.id },
-        }),
+        await db.orm.public.EvidenceObligation.where({
+          companyId: world.company.id,
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         0
       );
     });
@@ -583,10 +573,9 @@ describe("company evidence renewals", () => {
           rule.id
         );
 
-        await db.evidenceObligation.update({
-          data: { expiry: addDays(currentDay(), entry.days) },
-          where: { id: BigInt(requested.obligationId) },
-        });
+        await db.orm.public.EvidenceObligation.where({
+          id: BigInt(requested.obligationId),
+        }).updateFirst({ expiry: addDayKey(currentDay(), entry.days) });
       };
 
       await seedReminder({
@@ -604,16 +593,15 @@ describe("company evidence renewals", () => {
 
       await run(sweepVerification());
 
-      const reminderWhere = {
-        recipientId: world.rep.id,
-        subjectType: "evidence_obligation",
-        title: { startsWith: "Company evidence expires in" },
-      };
+      const reminderNotifications = () =>
+        db.orm.public.Notification.where({
+          recipientId: world.rep.id,
+          subjectType: "evidence_obligation",
+        }).where((x) => x.title.like("Company evidence expires in%"));
 
-      const first = await db.notification.findMany({
-        orderBy: { title: "asc" },
-        where: reminderWhere,
-      });
+      const first = await reminderNotifications()
+        .orderBy((x) => x.title.asc())
+        .all();
 
       assert.deepEqual(
         first.map((notice) => notice.title),
@@ -624,7 +612,12 @@ describe("company evidence renewals", () => {
         ]
       );
       await run(sweepVerification());
-      assert.equal(await db.notification.count({ where: reminderWhere }), 3);
+      assert.equal(
+        await reminderNotifications()
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
+        3
+      );
 
       const item = await itemFor(run, world.repActor, "Permit 30");
 
@@ -659,7 +652,7 @@ describe("company evidence renewals", () => {
       assert.ok(approved);
       assert.equal(approved.expiry, futureKey(14));
       await run(sweepVerification());
-      const after = await db.notification.findMany({ where: reminderWhere });
+      const after = await reminderNotifications().all();
 
       assert.equal(after.length, 4);
       assert.equal(
@@ -685,14 +678,13 @@ describe("company evidence renewals", () => {
       const obligationId = BigInt(requested.obligationId);
 
       const expire = async (
-        expiry: Date,
-        submitted: Date | null,
+        expiry: string,
+        submitted: string | null,
         pending: boolean
       ) => {
-        await db.evidenceObligation.update({
-          data: { expiry, pending, submitted },
-          where: { id: obligationId },
-        });
+        await db.orm.public.EvidenceObligation.where({
+          id: obligationId,
+        }).updateFirst({ expiry, pending, submitted });
       };
 
       const gate = async () =>
@@ -705,10 +697,10 @@ describe("company evidence renewals", () => {
           )
         );
 
-      await expire(addDays(currentDay(), -30), null, false);
+      await expire(addDayKey(currentDay(), -30), null, false);
       assert.deepEqual(await gate(), { code: "ok", message: "" });
 
-      await expire(addDays(currentDay(), -31), null, false);
+      await expire(addDayKey(currentDay(), -31), null, false);
       assert.deepEqual(await gate(), {
         code: "FORBIDDEN",
         message:
@@ -729,7 +721,11 @@ describe("company evidence renewals", () => {
       const day31Item = await itemFor(run, world.repActor, "Business permit");
       assert.equal(day31Item.restricted, true);
 
-      await expire(addDays(currentDay(), -31), addDays(currentDay(), -2), true);
+      await expire(
+        addDayKey(currentDay(), -31),
+        addDayKey(currentDay(), -2),
+        true
+      );
       assert.deepEqual(await gate(), { code: "ok", message: "" });
 
       const timelyDeskItem = await itemFor(
@@ -756,10 +752,9 @@ describe("company evidence renewals", () => {
 
       const obligationId = BigInt(requested.obligationId);
 
-      await db.evidenceObligation.update({
-        data: { expiry: addDays(currentDay(), -35), pending: false },
-        where: { id: obligationId },
-      });
+      await db.orm.public.EvidenceObligation.where({
+        id: obligationId,
+      }).updateFirst({ expiry: addDayKey(currentDay(), -35), pending: false });
       const item = await itemFor(run, world.repActor, "Business permit");
 
       const submitted = await run(
@@ -772,13 +767,12 @@ describe("company evidence renewals", () => {
       );
 
       assert.ok(submitted);
-      await db.evidenceObligation.update({
-        data: {
-          expiry: addDays(currentDay(), -35),
-          pending: true,
-          submitted: addDays(currentDay(), -20),
-        },
-        where: { id: obligationId },
+      await db.orm.public.EvidenceObligation.where({
+        id: obligationId,
+      }).updateFirst({
+        expiry: addDayKey(currentDay(), -35),
+        pending: true,
+        submitted: addDayKey(currentDay(), -20),
       });
       await run(
         updateVerification(world.auditorActor, {
@@ -892,7 +886,7 @@ describe("company evidence renewals", () => {
       });
 
       const now = new Date();
-      const future = addDays(now, 20);
+      const future = addDayKey(now, 20);
 
       const postingData = {
         availableSlots: 5,
@@ -906,12 +900,16 @@ describe("company evidence renewals", () => {
         workArrangement: "onsite" as const,
       };
 
-      const posting = await db.posting.create({
-        data: { ...postingData, slug: "evidence-posting", status: "published" },
+      const posting = await db.orm.public.Posting.create({
+        ...postingData,
+        slug: "evidence-posting",
+        status: "published",
       });
 
-      const draft = await db.posting.create({
-        data: { ...postingData, slug: "evidence-draft", status: "draft" },
+      const draft = await db.orm.public.Posting.create({
+        ...postingData,
+        slug: "evidence-draft",
+        status: "draft",
       });
 
       const rule = await defineRule(run, world.auditorActor, ruleInput());
@@ -925,10 +923,9 @@ describe("company evidence renewals", () => {
 
       const obligationId = BigInt(requested.obligationId);
 
-      await db.evidenceObligation.update({
-        data: { expiry: addDays(currentDay(), -31), pending: false },
-        where: { id: obligationId },
-      });
+      await db.orm.public.EvidenceObligation.where({
+        id: obligationId,
+      }).updateFirst({ expiry: addDayKey(currentDay(), -31), pending: false });
 
       const gate = async () =>
         await run(
@@ -974,14 +971,12 @@ describe("company evidence renewals", () => {
         message: restricted.message,
       });
 
-      const application = await db.application.create({
-        data: {
-          enrollmentId: student.enrollment.id,
-          postingId: posting.id,
-          slug: "evidence-application",
-          status: "submitted",
-          studentId: student.user.id,
-        },
+      const application = await db.orm.public.Application.create({
+        enrollmentId: student.enrollment.id,
+        postingId: posting.id,
+        slug: "evidence-application",
+        status: "submitted",
+        studentId: student.user.id,
       });
 
       assert.deepEqual(
@@ -1010,14 +1005,12 @@ describe("company evidence renewals", () => {
         { code: "ok", message: "" }
       );
 
-      const offerApplication = await db.application.create({
-        data: {
-          enrollmentId: studentTwo.enrollment.id,
-          postingId: posting.id,
-          slug: "evidence-offer-application",
-          status: "submitted",
-          studentId: studentTwo.user.id,
-        },
+      const offerApplication = await db.orm.public.Application.create({
+        enrollmentId: studentTwo.enrollment.id,
+        postingId: posting.id,
+        slug: "evidence-offer-application",
+        status: "submitted",
+        studentId: studentTwo.user.id,
       });
 
       assert.deepEqual(
@@ -1033,24 +1026,20 @@ describe("company evidence renewals", () => {
         { code: "CONFLICT", message: restricted.message }
       );
 
-      const pendingApplication = await db.application.create({
-        data: {
-          enrollmentId: studentThree.enrollment.id,
-          postingId: posting.id,
-          slug: "evidence-pending-offer-application",
-          status: "offered",
-          studentId: studentThree.user.id,
-        },
+      const pendingApplication = await db.orm.public.Application.create({
+        enrollmentId: studentThree.enrollment.id,
+        postingId: posting.id,
+        slug: "evidence-pending-offer-application",
+        status: "offered",
+        studentId: studentThree.user.id,
       });
 
-      const offer = await db.offer.create({
-        data: {
-          applicationId: pendingApplication.id,
-          expiresAt: addDays(now, 7),
-          offeredById: world.rep.id,
-          slug: "evidence-offer",
-          status: "pending",
-        },
+      const offer = await db.orm.public.Offer.create({
+        applicationId: pendingApplication.id,
+        expiresAt: addDays(now, 7),
+        offeredById: world.rep.id,
+        slug: "evidence-offer",
+        status: "pending",
       });
 
       assert.deepEqual(
@@ -1067,23 +1056,21 @@ describe("company evidence renewals", () => {
         { code: "CONFLICT", message: restricted.message }
       );
 
-      const placement = await db.placement.create({
-        data: {
-          companyId: world.company.id,
-          confirmedAt: addDays(now, -10),
-          creditCeilingHoursSnapshot: 480,
-          deployedAt: addDays(now, -5),
-          enrollmentId: studentThree.enrollment.id,
-          officialStartDate: addDays(currentDay(), -5),
-          positionTitle: "OJT Developer",
-          programId: academics.program.id,
-          requiredHoursSnapshot: 300,
-          sectionId: academics.section.id,
-          slug: "evidence-placement",
-          source: "internal",
-          status: "active",
-          studentId: studentThree.user.id,
-        },
+      const placement = await db.orm.public.Placement.create({
+        companyId: world.company.id,
+        confirmedAt: addDays(now, -10),
+        creditCeilingHoursSnapshot: 480,
+        deployedAt: addDays(now, -5),
+        enrollmentId: studentThree.enrollment.id,
+        officialStartDate: addDayKey(currentDay(), -5),
+        positionTitle: "OJT Developer",
+        programId: academics.program.id,
+        requiredHoursSnapshot: 300,
+        sectionId: academics.section.id,
+        slug: "evidence-placement",
+        source: "internal",
+        status: "active",
+        studentId: studentThree.user.id,
       });
 
       const item = await itemFor(run, world.repActor, "Business permit");
@@ -1119,9 +1106,8 @@ describe("company evidence renewals", () => {
       assert.ok(approved);
       assert.deepEqual(await gate(), { code: "ok", message: "" });
 
-      await db.company.update({
-        data: { status: "suspended" },
-        where: { id: world.company.id },
+      await db.orm.public.Company.where({ id: world.company.id }).updateFirst({
+        status: "suspended",
       });
 
       const clearance = await run(
@@ -1136,14 +1122,14 @@ describe("company evidence renewals", () => {
       const secondGate = await gate();
       assert.equal(secondGate.code, "FORBIDDEN");
 
-      const kept = await db.placement.findUniqueOrThrow({
-        where: { id: placement.id },
-      });
+      const kept = await db.orm.public.Placement.where({
+        id: placement.id,
+      }).firstOrThrow();
 
       assert.equal(kept.status, "active");
       assert.deepEqual(kept.deployedAt, addDays(now, -5));
       assert.equal(kept.creditCeilingHoursSnapshot, 480);
-      assert.deepEqual(kept.officialStartDate, addDays(currentDay(), -5));
+      assert.equal(kept.officialStartDate, addDayKey(currentDay(), -5));
     });
   });
 
@@ -1161,13 +1147,11 @@ describe("company evidence renewals", () => {
 
       const obligationId = BigInt(requested.obligationId);
 
-      await db.evidenceObligation.update({
-        data: { expiry: addDays(currentDay(), -31), pending: false },
-        where: { id: obligationId },
-      });
-      await db.company.update({
-        data: { status: "suspended" },
-        where: { id: world.company.id },
+      await db.orm.public.EvidenceObligation.where({
+        id: obligationId,
+      }).updateFirst({ expiry: addDayKey(currentDay(), -31), pending: false });
+      await db.orm.public.Company.where({ id: world.company.id }).updateFirst({
+        status: "suspended",
       });
 
       const submitted = await run(
@@ -1228,10 +1212,11 @@ describe("company evidence renewals", () => {
         }
       );
 
-      const company = await db.company.findUniqueOrThrow({
-        select: { status: true },
-        where: { id: world.company.id },
-      });
+      const company = await db.orm.public.Company.where({
+        id: world.company.id,
+      })
+        .select("status")
+        .firstOrThrow();
 
       assert.equal(company.status, "suspended");
     });
@@ -1251,10 +1236,9 @@ describe("company evidence renewals", () => {
 
       const obligationId = BigInt(requested.obligationId);
 
-      await db.evidenceObligation.update({
-        data: { expiry: addDays(currentDay(), 10) },
-        where: { id: obligationId },
-      });
+      await db.orm.public.EvidenceObligation.where({
+        id: obligationId,
+      }).updateFirst({ expiry: addDayKey(currentDay(), 10) });
 
       const item = await itemFor(run, world.repActor, rule.name);
 
@@ -1269,20 +1253,18 @@ describe("company evidence renewals", () => {
 
       assert.ok(submitted);
 
-      const ruleAudit = await db.auditLog.findFirst({
-        where: { action: "verification.evidence_rule.define" },
-      });
+      const ruleAudit = await db.orm.public.AuditLog.where({
+        action: "verification.evidence_rule.define",
+      }).first();
 
       assert.ok(ruleAudit);
       assert.deepEqual(ruleAudit.previousValues, {});
       assert.equal(ruleAudit.reason, "Annual policy review");
 
-      const requestAudit = await db.auditLog.findFirst({
-        where: {
-          action: "verification.evidence.request",
-          entityId: world.company.id,
-        },
-      });
+      const requestAudit = await db.orm.public.AuditLog.where({
+        action: "verification.evidence.request",
+        entityId: world.company.id,
+      }).first();
 
       assert.ok(requestAudit);
       assert.deepEqual(requestAudit.previousValues, {});
@@ -1295,12 +1277,10 @@ describe("company evidence renewals", () => {
         ruleVersion: 1,
       });
 
-      const submitAudit = await db.auditLog.findFirst({
-        where: {
-          action: "verification.evidence.submit",
-          entityId: world.company.id,
-        },
-      });
+      const submitAudit = await db.orm.public.AuditLog.where({
+        action: "verification.evidence.submit",
+        entityId: world.company.id,
+      }).first();
 
       assert.ok(submitAudit);
       assert.deepEqual(submitAudit.previousValues, {
@@ -1330,13 +1310,12 @@ describe("company evidence renewals", () => {
       assert.ok(returned);
       assert.equal(returned.action, "returned");
 
-      const decisionAudit = await db.auditLog.findFirst({
-        orderBy: { id: "desc" },
-        where: {
-          action: "verification.evidence.revision",
-          entityId: world.company.id,
-        },
-      });
+      const decisionAudit = await db.orm.public.AuditLog.where({
+        action: "verification.evidence.revision",
+        entityId: world.company.id,
+      })
+        .orderBy((x) => x.id.desc())
+        .first();
 
       assert.ok(decisionAudit);
       assert.deepEqual(decisionAudit.previousValues, {
@@ -1359,13 +1338,12 @@ describe("company evidence renewals", () => {
       });
       assert.equal(decisionAudit.reason, "Replace the cropped copy.");
 
-      const event = await db.verificationEvent.findFirst({
-        orderBy: { id: "desc" },
-        where: {
-          action: "revision",
-          reference: submitted.reference,
-        },
-      });
+      const event = await db.orm.public.VerificationEvent.where({
+        action: "revision",
+        reference: submitted.reference,
+      })
+        .orderBy((x) => x.id.desc())
+        .first();
 
       assert.ok(event);
       assert.deepEqual(event.previousValues, {
@@ -1380,20 +1358,19 @@ describe("company evidence renewals", () => {
       });
       assert.equal(event.reason, "Replace the cropped copy.");
 
-      const notice = await db.notification.findFirst({
-        where: {
-          recipientId: world.rep.id,
-          subjectSlug: submitted.reference,
-          title: "Evidence returned for correction: Business permit",
-        },
-      });
+      const notice = await db.orm.public.Notification.where({
+        recipientId: world.rep.id,
+        subjectSlug: submitted.reference,
+        title: "Evidence returned for correction: Business permit",
+      }).first();
 
       assert.ok(notice);
       assert.ok((notice.body ?? "").includes("Replace the cropped copy."));
 
-      const job = await db.job.findFirst({
-        where: { subjectId: notice.id, subjectType: "notification" },
-      });
+      const job = await db.orm.public.Job.where({
+        subjectId: notice.id,
+        subjectType: "notification",
+      }).first();
 
       assert.ok(job);
       assert.equal(job.jobType, "email_notification");
@@ -1415,10 +1392,9 @@ describe("company evidence renewals", () => {
 
       const obligationId = BigInt(requested.obligationId);
 
-      await db.evidenceObligation.update({
-        data: { expiry: addDays(currentDay(), 10) },
-        where: { id: obligationId },
-      });
+      await db.orm.public.EvidenceObligation.where({
+        id: obligationId,
+      }).updateFirst({ expiry: addDayKey(currentDay(), 10) });
 
       const item = await itemFor(run, world.repActor, rule.name);
 
@@ -1468,37 +1444,36 @@ describe("company evidence renewals", () => {
       assert.equal(rejected.action, "rejected");
       assert.equal(rejected.correctionDeadline, "");
 
-      const versionRow = await db.evidenceVersion.findFirstOrThrow({
-        where: { reference: submitted.reference, revision: 1 },
-      });
+      const versionRow = await db.orm.public.EvidenceVersion.where({
+        reference: submitted.reference,
+        revision: 1,
+      }).firstOrThrow();
 
       assert.equal(versionRow.status, "rejected");
 
-      const requestRow = await db.verificationRequest.findUniqueOrThrow({
-        where: { reference: submitted.reference },
-      });
+      const requestRow = await db.orm.public.VerificationRequest.where({
+        reference: submitted.reference,
+      }).firstOrThrow();
 
       assert.equal(requestRow.status, "rejected");
 
-      const obligation = await db.evidenceObligation.findUniqueOrThrow({
-        where: { id: obligationId },
-      });
+      const obligation = await db.orm.public.EvidenceObligation.where({
+        id: obligationId,
+      }).firstOrThrow();
 
       assert.equal(obligation.pending, false);
       assert.equal(obligation.reference, null);
 
-      const desk = await db.registrationDesk.findUnique({
-        where: { applicantId: world.rep.id },
-      });
+      const desk = await db.orm.public.RegistrationDesk.where({
+        applicantId: world.rep.id,
+      }).first();
 
       assert.equal(desk?.blocked, true);
 
-      const audit = await db.auditLog.findFirst({
-        where: {
-          action: "verification.evidence.reject",
-          entityId: world.company.id,
-        },
-      });
+      const audit = await db.orm.public.AuditLog.where({
+        action: "verification.evidence.reject",
+        entityId: world.company.id,
+      }).first();
 
       assert.ok(audit);
       assert.deepEqual(audit.newValues, {
@@ -1514,10 +1489,12 @@ describe("company evidence renewals", () => {
         submissionRevision: 1,
       });
 
-      const event = await db.verificationEvent.findFirst({
-        orderBy: { id: "desc" },
-        where: { action: "reject", reference: submitted.reference },
-      });
+      const event = await db.orm.public.VerificationEvent.where({
+        action: "reject",
+        reference: submitted.reference,
+      })
+        .orderBy((x) => x.id.desc())
+        .first();
 
       assert.ok(event);
       assert.deepEqual(event.newValues, {
@@ -1526,13 +1503,11 @@ describe("company evidence renewals", () => {
         status: "rejected",
       });
 
-      const notice = await db.notification.findFirst({
-        where: {
-          recipientId: world.rep.id,
-          subjectSlug: submitted.reference,
-          title: "Evidence rejected: Business permit",
-        },
-      });
+      const notice = await db.orm.public.Notification.where({
+        recipientId: world.rep.id,
+        subjectSlug: submitted.reference,
+        title: "Evidence rejected: Business permit",
+      }).first();
 
       assert.ok(notice);
       assert.ok((notice.body ?? "").includes("Category: Suspected fraud"));
@@ -1553,10 +1528,9 @@ describe("company evidence renewals", () => {
 
       const obligationId = BigInt(requested.obligationId);
 
-      await db.evidenceObligation.update({
-        data: { expiry: addDays(currentDay(), 10) },
-        where: { id: obligationId },
-      });
+      await db.orm.public.EvidenceObligation.where({
+        id: obligationId,
+      }).updateFirst({ expiry: addDayKey(currentDay(), 10) });
 
       const item = await itemFor(run, world.repActor, rule.name);
 
@@ -1589,41 +1563,36 @@ describe("company evidence renewals", () => {
 
       assert.ok(returned);
 
-      const successor = await db.user.create({
-        data: {
-          email: "successor@evidence.test",
-          givenName: "Successor",
-          institutionId: world.institution,
-          name: "Successor Rep",
-          role: "company_representative",
-          slug: "evidence-successor",
-          status: "active",
-          surname: "Rep",
-        },
+      const successor = await db.orm.public.User.create({
+        email: "successor@evidence.test",
+        givenName: "Successor",
+        institutionId: world.institution,
+        name: "Successor Rep",
+        role: "company_representative",
+        slug: "evidence-successor",
+        status: "active",
+        surname: "Rep",
       });
 
-      await db.companyRepresentative.updateMany({
-        data: {
-          isAuthorizedRepresentative: false,
-          status: "replaced",
-          validTo: new Date(),
-        },
-        where: { companyId: world.company.id, status: "active" },
+      await db.orm.public.CompanyRepresentative.where({
+        companyId: world.company.id,
+        status: "active",
+      }).updateAndCount({
+        isAuthorizedRepresentative: false,
+        status: "replaced",
+        validTo: new Date(),
       });
-      await db.companyRepresentative.create({
-        data: {
-          companyId: world.company.id,
-          email: successor.email,
-          fullName: successor.name,
-          isAuthorizedRepresentative: true,
-          slug: "evidence-successor-member",
-          status: "active",
-          userId: successor.id,
-        },
+      await db.orm.public.CompanyRepresentative.create({
+        companyId: world.company.id,
+        email: successor.email,
+        fullName: successor.name,
+        isAuthorizedRepresentative: true,
+        slug: "evidence-successor-member",
+        status: "active",
+        userId: successor.id,
       });
-      await db.company.update({
-        data: { employerUserId: successor.id },
-        where: { id: world.company.id },
+      await db.orm.public.Company.where({ id: world.company.id }).updateFirst({
+        employerUserId: successor.id,
       });
 
       const successorActor: Actor = {
@@ -1649,26 +1618,25 @@ describe("company evidence renewals", () => {
       assert.equal(resubmitted.reference, submitted.reference);
       assert.equal(resubmitted.revision, 2);
 
-      const storedRequest = await db.verificationRequest.findUniqueOrThrow({
-        where: { reference: submitted.reference },
-      });
+      const storedRequest = await db.orm.public.VerificationRequest.where({
+        reference: submitted.reference,
+      }).firstOrThrow();
 
       assert.equal(storedRequest.status, "resubmitted");
       assert.equal(storedRequest.applicantId, world.rep.id);
 
-      const notice = await db.notification.findFirst({
-        where: {
-          recipientId: BigInt(world.auditorActor.userId),
-          subjectSlug: submitted.reference,
-          title: "Verification request: resubmit",
-        },
-      });
+      const notice = await db.orm.public.Notification.where({
+        recipientId: BigInt(world.auditorActor.userId),
+        subjectSlug: submitted.reference,
+        title: "Verification request: resubmit",
+      }).first();
 
       assert.ok(notice);
 
-      const job = await db.job.findFirst({
-        where: { subjectId: notice.id, subjectType: "notification" },
-      });
+      const job = await db.orm.public.Job.where({
+        subjectId: notice.id,
+        subjectType: "notification",
+      }).first();
 
       assert.ok(job);
       assert.equal(job.jobType, "email_notification");
@@ -1679,38 +1647,34 @@ describe("company evidence renewals", () => {
     await withTestDatabase(async ({ db, run }) => {
       const world = await seedWorld(db);
 
-      await db.company.update({
-        data: { address: "Manila, Metro Manila", industry: "Technology" },
-        where: { id: world.company.id },
+      await db.orm.public.Company.where({ id: world.company.id }).updateFirst({
+        address: "Manila, Metro Manila",
+        industry: "Technology",
       });
-      await db.verificationRequest.create({
-        data: {
-          applicantId: world.rep.id,
+      await db.orm.public.VerificationRequest.create({
+        applicantId: world.rep.id,
+        city: "Manila",
+        companyName: "Cedar Works",
+        completedAt: new Date(),
+        duplicates: [],
+        industry: "Technology",
+        institutionId: world.institution,
+        kind: "registration",
+        missing: [],
+        organizationType: "Corporation",
+        province: "Metro Manila",
+        reference: "REG-EVIDENCE-FIELDS",
+        status: "approved",
+      });
+      await db.orm.public.RegistrationVersion.create({
+        companyId: world.company.id,
+        payload: JSON.stringify({
           city: "Manila",
-          companyName: "Cedar Works",
-          completedAt: new Date(),
-          duplicates: [],
-          industry: "Technology",
-          institutionId: world.institution,
-          kind: "registration",
-          missing: [],
           organizationType: "Corporation",
           province: "Metro Manila",
-          reference: "REG-EVIDENCE-FIELDS",
-          status: "approved",
-        },
-      });
-      await db.registrationVersion.create({
-        data: {
-          companyId: world.company.id,
-          payload: JSON.stringify({
-            city: "Manila",
-            organizationType: "Corporation",
-            province: "Metro Manila",
-          }),
-          reference: "REG-EVIDENCE-FIELDS",
-          revision: 1,
-        },
+        }),
+        reference: "REG-EVIDENCE-FIELDS",
+        revision: 1,
       });
 
       const rule = await defineRule(run, world.auditorActor, ruleInput());
@@ -1763,26 +1727,24 @@ describe("company evidence renewals", () => {
         rule.id
       );
 
-      await db.evidenceObligation.update({
-        data: { expiry: addDays(currentDay(), 7) },
-        where: { id: BigInt(requested.obligationId) },
-      });
+      await db.orm.public.EvidenceObligation.where({
+        id: BigInt(requested.obligationId),
+      }).updateFirst({ expiry: addDayKey(currentDay(), 7) });
 
       await run(sweepVerification());
 
-      const notice = await db.notification.findFirstOrThrow({
-        where: {
-          recipientId: world.rep.id,
-          subjectType: "evidence_obligation",
-          title: "Company evidence expires in 7 days",
-        },
-      });
+      const notice = await db.orm.public.Notification.where({
+        recipientId: world.rep.id,
+        subjectType: "evidence_obligation",
+        title: "Company evidence expires in 7 days",
+      }).firstOrThrow();
 
       assert.ok(notice.slug.startsWith("evidence-reminder-"));
 
-      const job = await db.job.findFirst({
-        where: { subjectId: notice.id, subjectType: "notification" },
-      });
+      const job = await db.orm.public.Job.where({
+        subjectId: notice.id,
+        subjectType: "notification",
+      }).first();
 
       assert.ok(job);
       assert.equal(job.jobType, "email_notification");
@@ -1793,7 +1755,7 @@ describe("company evidence renewals", () => {
         entityId: world.company.id,
       };
 
-      const audit = await db.auditLog.findFirst({ where: auditWhere });
+      const audit = await db.orm.public.AuditLog.where(auditWhere).first();
 
       assert.ok(audit);
       assert.equal(audit.actorRole, "system");
@@ -1811,16 +1773,21 @@ describe("company evidence renewals", () => {
       await run(sweepVerification());
 
       assert.equal(
-        await db.notification.count({
-          where: {
-            recipientId: world.rep.id,
-            subjectType: "evidence_obligation",
-            title: "Company evidence expires in 7 days",
-          },
-        }),
+        await db.orm.public.Notification.where({
+          recipientId: world.rep.id,
+          subjectType: "evidence_obligation",
+          title: "Company evidence expires in 7 days",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         1
       );
-      assert.equal(await db.auditLog.count({ where: auditWhere }), 1);
+      assert.equal(
+        await db.orm.public.AuditLog.where(auditWhere)
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
+        1
+      );
     });
   });
 });

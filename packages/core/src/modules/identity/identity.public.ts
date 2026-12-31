@@ -220,3 +220,23 @@ export type {
   LoadMfaEnrollmentSetupInput,
   SaveMfaEnrollmentSetupInput,
 } from "./application/mfa-enrollment-setup";
+
+export {
+  activateUser,
+  createDevSession,
+  createVerifiedTwoFactor,
+  deleteUser,
+  devLoginUsers,
+  hasUserWithEmail,
+  hasVerifiedTwoFactor,
+  setUserTwoFactorEnabled,
+  systemActorId,
+  updateVerifiedTwoFactor,
+  userBySlug,
+  userRoleForEmail,
+  userSlugById,
+  verificationValue,
+  verifiedTwoFactorSecret,
+} from "./application/transport-support";
+
+export type { DevLoginUser } from "./application/transport-support";

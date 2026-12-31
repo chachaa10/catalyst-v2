@@ -46,8 +46,9 @@ const fields = {
 };
 
 const fixture = async (prefix: string) => {
-  const institution = await db.institution.create({
-    data: { name: prefix, slug: prefix },
+  const institution = await db.orm.public.Institution.create({
+    name: prefix,
+    slug: prefix,
   });
 
   const institutionId = String(institution.id);
@@ -60,17 +61,15 @@ const fixture = async (prefix: string) => {
   ) => {
     const slug = `${prefix}-${key}`;
 
-    const row = await db.user.create({
-      data: {
-        email: `${slug}@example.org`,
-        givenName: slug,
-        institutionId: institution.id,
-        name: slug,
-        role,
-        slug,
-        status: "active",
-        surname: slug,
-      },
+    const row = await db.orm.public.User.create({
+      email: `${slug}@example.org`,
+      givenName: slug,
+      institutionId: institution.id,
+      name: slug,
+      role,
+      slug,
+      status: "active",
+      surname: slug,
     });
 
     return {
@@ -122,43 +121,37 @@ const setupProposal = async (input: {
   const actorId = BigInt(input.actor.userId);
   const overrides = input.companyOverrides ?? {};
 
-  const company = await db.company.create({
-    data: {
-      address: overrides["address"] ?? "11 Road",
-      contactEmail: overrides["contactEmail"] ?? "cedar@example.org",
-      contactPhone: "12345",
-      industry: overrides["industry"] ?? "Design",
-      institutionId: input.institutionId,
-      registeredName: overrides["companyName"] ?? "Cedar Works",
-      registrationNumber: overrides["registrationNumber"] ?? "CW123",
-      slug: `${input.reference}-company`,
-      source: "student_submitted",
-      status: "pending_verification",
-      submittedById: actorId,
-    },
+  const company = await db.orm.public.Company.create({
+    address: overrides["address"] ?? "11 Road",
+    contactEmail: overrides["contactEmail"] ?? "cedar@example.org",
+    contactPhone: "12345",
+    industry: overrides["industry"] ?? "Design",
+    institutionId: input.institutionId,
+    registeredName: overrides["companyName"] ?? "Cedar Works",
+    registrationNumber: overrides["registrationNumber"] ?? "CW123",
+    slug: `${input.reference}-company`,
+    source: "student_submitted",
+    status: "pending_verification",
+    submittedById: actorId,
   });
 
-  const file = await db.file.create({
-    data: {
-      mimeType: "image/jpeg",
-      originalFilename: `${input.reference}.jpg`,
-      sizeBytes: 20n,
-      slug: `${input.reference}-proof`,
-      storageKey: `${input.reference}-proof`,
-      uploadedById: actorId,
-    },
+  const file = await db.orm.public.File.create({
+    mimeType: "image/jpeg",
+    originalFilename: `${input.reference}.jpg`,
+    sizeBytes: 20n,
+    slug: `${input.reference}-proof`,
+    storageKey: `${input.reference}-proof`,
+    uploadedById: actorId,
   });
 
-  await db.externalPlacementRequest.create({
-    data: {
-      companyId: company.id,
-      companyReviewStatus: "pending",
-      positionTitle: "Designer",
-      proofOfAcceptanceFileId: file.id,
-      slug: input.reference,
-      status: "submitted",
-      studentId: actorId,
-    },
+  await db.orm.public.ExternalPlacementRequest.create({
+    companyId: company.id,
+    companyReviewStatus: "pending",
+    positionTitle: "Designer",
+    proofOfAcceptanceFileId: file.id,
+    slug: input.reference,
+    status: "submitted",
+    studentId: actorId,
   });
 
   return company;
@@ -203,21 +196,20 @@ const registrationRace = async (prefix: string, order: "ab" | "ba") => {
     queue.rows.find((row) => row.reference === reference)
   );
 
-  const companies = await db.company.findMany({
-    where: {
-      institutionId: BigInt(auditor.scopeId),
-      registeredName: { in: ["Cedar Works", "Maple Studio"] },
-    },
-    orderBy: { id: "asc" },
-  });
+  const companies = await db.orm.public.Company.where({
+    institutionId: BigInt(auditor.scopeId),
+  })
+    .where((x) => x.registeredName.in(["Cedar Works", "Maple Studio"]))
+    .orderBy((x) => x.id.asc())
+    .all();
 
   return {
     duplicateCounts: await Promise.all(
       keys.map(
         async (reference) =>
-          await db.companyDuplicateReview.count({
-            where: { reference },
-          })
+          await db.orm.public.CompanyDuplicateReview.where({ reference })
+            .aggregate((a) => ({ total: a.count() }))
+            .then((r) => r.total)
       )
     ),
     references,
@@ -277,9 +269,9 @@ const proposalRace = async (prefix: string, order: "ab" | "ba") => {
     duplicateCounts: await Promise.all(
       references.map(
         async (reference) =>
-          await db.companyDuplicateReview.count({
-            where: { reference },
-          })
+          await db.orm.public.CompanyDuplicateReview.where({ reference })
+            .aggregate((a) => ({ total: a.count() }))
+            .then((r) => r.total)
       )
     ),
     outcomes,
@@ -297,7 +289,7 @@ const proposalRace = async (prefix: string, order: "ab" | "ba") => {
 describe("registration workflow", () => {
   afterAll(async () => {
     await runtime.dispose();
-    await db.$disconnect();
+    await db.close();
   });
 
   it("commits decision audits, old and new history values and outbox notices", async () => {
@@ -316,33 +308,30 @@ describe("registration workflow", () => {
       })
     );
 
-    const company = await db.company.findFirstOrThrow({
-      where: { registeredName: fields.companyName },
-    });
+    const company = await db.orm.public.Company.where({
+      registeredName: fields.companyName,
+    }).firstOrThrow();
 
-    const revisionEvent = await db.verificationEvent.findFirstOrThrow({
-      orderBy: { id: "desc" },
-      where: { action: "revision", reference },
-    });
+    const revisionEvent = await db.orm.public.VerificationEvent.where({
+      action: "revision",
+    })
+      .orderBy((x) => x.id.desc())
+      .firstOrThrow();
 
-    const revisionAudit = await db.auditLog.findFirstOrThrow({
-      where: {
-        action: "verification.registration.revision",
-        entityId: company.id,
-      },
-    });
+    const revisionAudit = await db.orm.public.AuditLog.where({
+      action: "verification.registration.revision",
+      entityId: company.id,
+    }).firstOrThrow();
 
-    const revisionNotice = await db.notification.findFirstOrThrow({
-      where: {
-        recipientId: BigInt(rep.userId),
-        subjectSlug: reference,
-        title: "Company registration: revision",
-      },
-    });
+    const revisionNotice = await db.orm.public.Notification.where({
+      recipientId: BigInt(rep.userId),
+      subjectSlug: reference,
+      title: "Company registration: revision",
+    }).firstOrThrow();
 
-    const revisionRow = await db.verificationRequest.findUniqueOrThrow({
-      where: { reference },
-    });
+    const revisionRow = await db.orm.public.VerificationRequest.where({
+      reference,
+    }).firstOrThrow();
 
     const revisionStatus = revisionRow.status;
 
@@ -350,11 +339,9 @@ describe("registration workflow", () => {
       "Authority evidence: Replace the letter"
     );
 
-    const revisionJob = await db.job.findFirstOrThrow({
-      where: {
-        idempotencyKey: `notification:${revisionNotice.slug}`,
-      },
-    });
+    const revisionJob = await db.orm.public.Job.where({
+      idempotencyKey: `notification:${revisionNotice.slug}`,
+    }).firstOrThrow();
 
     const resubmitted = await run(
       saveRegistration(rep, {
@@ -365,31 +352,26 @@ describe("registration workflow", () => {
       })
     );
 
-    const resubmitEvent = await db.verificationEvent.findFirstOrThrow({
-      orderBy: { id: "desc" },
-      where: { action: "resubmit", reference },
-    });
+    const resubmitEvent = await db.orm.public.VerificationEvent.where({
+      action: "resubmit",
+    })
+      .orderBy((x) => x.id.desc())
+      .firstOrThrow();
 
-    const resubmitAudit = await db.auditLog.findFirstOrThrow({
-      where: {
-        action: "verification.registration.resubmit",
-        entityId: company.id,
-      },
-    });
+    const resubmitAudit = await db.orm.public.AuditLog.where({
+      action: "verification.registration.resubmit",
+      entityId: company.id,
+    }).firstOrThrow();
 
-    const resubmitNotice = await db.notification.findFirstOrThrow({
-      where: {
-        recipientId: BigInt(auditor.userId),
-        subjectSlug: reference,
-        title: "Verification request: resubmit",
-      },
-    });
+    const resubmitNotice = await db.orm.public.Notification.where({
+      recipientId: BigInt(auditor.userId),
+      subjectSlug: reference,
+      title: "Verification request: resubmit",
+    }).firstOrThrow();
 
-    const resubmitJob = await db.job.findFirstOrThrow({
-      where: {
-        idempotencyKey: `notification:${resubmitNotice.slug}`,
-      },
-    });
+    const resubmitJob = await db.orm.public.Job.where({
+      idempotencyKey: `notification:${resubmitNotice.slug}`,
+    }).firstOrThrow();
 
     const approved = await run(
       decideRegistration(auditor, {
@@ -401,31 +383,26 @@ describe("registration workflow", () => {
       })
     );
 
-    const approveAudit = await db.auditLog.findFirstOrThrow({
-      where: {
-        action: "verification.registration.approve",
-        entityId: company.id,
-      },
-    });
+    const approveAudit = await db.orm.public.AuditLog.where({
+      action: "verification.registration.approve",
+      entityId: company.id,
+    }).firstOrThrow();
 
-    const approveEvent = await db.verificationEvent.findFirstOrThrow({
-      orderBy: { id: "desc" },
-      where: { action: "approve", reference },
-    });
+    const approveEvent = await db.orm.public.VerificationEvent.where({
+      action: "approve",
+    })
+      .orderBy((x) => x.id.desc())
+      .firstOrThrow();
 
-    const approveNotice = await db.notification.findFirstOrThrow({
-      where: {
-        recipientId: BigInt(rep.userId),
-        subjectSlug: reference,
-        title: "Company registration: approved",
-      },
-    });
+    const approveNotice = await db.orm.public.Notification.where({
+      recipientId: BigInt(rep.userId),
+      subjectSlug: reference,
+      title: "Company registration: approved",
+    }).firstOrThrow();
 
-    const approveJob = await db.job.findFirstOrThrow({
-      where: {
-        idempotencyKey: `notification:${approveNotice.slug}`,
-      },
-    });
+    const approveJob = await db.orm.public.Job.where({
+      idempotencyKey: `notification:${approveNotice.slug}`,
+    }).firstOrThrow();
 
     expect({
       approveAudit: {
@@ -534,32 +511,30 @@ describe("registration workflow", () => {
       reference,
     });
 
-    const rule = await db.evidenceRule.create({
-      data: {
-        actorId: BigInt(auditor.userId),
-        alternatives: "",
-        applicability: "new_application",
-        correctionInstructions: "Upload a clear current copy.",
-        formats: "JPEG",
-        instructions: "Upload the current document.",
-        institutionId: institution.id,
-        justification: "Policy review",
-        maxKb: 1024,
-        name: "Mayor permit",
-        organizationTypes: "*",
-        required: true,
-        trackExpiry: true,
-        version: 1,
-      },
+    const rule = await db.orm.public.EvidenceRule.create({
+      actorId: BigInt(auditor.userId),
+      alternatives: "",
+      applicability: "new_application",
+      correctionInstructions: "Upload a clear current copy.",
+      formats: "JPEG",
+      instructions: "Upload the current document.",
+      institutionId: institution.id,
+      justification: "Policy review",
+      maxKb: 1024,
+      name: "Mayor permit",
+      organizationTypes: "*",
+      required: true,
+      trackExpiry: true,
+      version: 1,
     });
 
     const queued = await run(
       enqueueProposal(student, reference, company.id, image(1))
     );
 
-    const request = await db.verificationRequest.findUniqueOrThrow({
-      where: { reference },
-    });
+    const request = await db.orm.public.VerificationRequest.where({
+      reference,
+    }).firstOrThrow();
 
     await run(updateVerification(auditor, { reference, action: "claim" }));
 
@@ -574,33 +549,27 @@ describe("registration workflow", () => {
       })
     );
 
-    await db.externalPlacementRequest.update({
-      where: { slug: reference },
-      data: { companyReviewStatus: "pending", status: "submitted" },
-    });
-    await db.company.update({
-      where: { id: company.id },
-      data: { status: "pending_verification" },
+    await db.orm.public.ExternalPlacementRequest.where({
+      slug: reference,
+    }).updateFirst({ companyReviewStatus: "pending", status: "submitted" });
+    await db.orm.public.Company.where({ id: company.id }).updateFirst({
+      status: "pending_verification",
     });
 
     const resubmitted = await run(
       enqueueProposal(student, reference, company.id, image(2))
     );
 
-    const resubmitNotice = await db.notification.findFirstOrThrow({
-      where: {
-        recipientId: BigInt(auditor.userId),
-        subjectSlug: reference,
-        title: "Verification request: resubmit",
-      },
-    });
+    const resubmitNotice = await db.orm.public.Notification.where({
+      recipientId: BigInt(auditor.userId),
+      subjectSlug: reference,
+      title: "Verification request: resubmit",
+    }).firstOrThrow();
 
-    const resubmitAudit = await db.auditLog.findFirstOrThrow({
-      where: {
-        action: "verification.proposal.resubmit",
-        entityId: company.id,
-      },
-    });
+    const resubmitAudit = await db.orm.public.AuditLog.where({
+      action: "verification.proposal.resubmit",
+      entityId: company.id,
+    }).firstOrThrow();
 
     const approved = await run(
       decideRegistration(auditor, {
@@ -615,26 +584,25 @@ describe("registration workflow", () => {
       })
     );
 
-    const obligations = await db.evidenceObligation.findMany({
-      where: { companyId: company.id },
-    });
+    const obligations = await db.orm.public.EvidenceObligation.where({
+      companyId: company.id,
+    }).all();
 
-    const approveNotice = await db.notification.findFirstOrThrow({
-      orderBy: { id: "desc" },
-      where: {
-        recipientId: BigInt(student.userId),
-        subjectSlug: reference,
-        title: `External host: ${company.registeredName}`,
-      },
-    });
+    const approveNotice = await db.orm.public.Notification.where({
+      recipientId: BigInt(student.userId),
+      subjectSlug: reference,
+      title: `External host: ${company.registeredName}`,
+    })
+      .orderBy((x) => x.id.desc())
+      .firstOrThrow();
 
-    const approveJob = await db.job.findFirstOrThrow({
-      where: { idempotencyKey: `notification:${approveNotice.slug}` },
-    });
+    const approveJob = await db.orm.public.Job.where({
+      idempotencyKey: `notification:${approveNotice.slug}`,
+    }).firstOrThrow();
 
-    const storedCompany = await db.company.findUniqueOrThrow({
-      where: { id: company.id },
-    });
+    const storedCompany = await db.orm.public.Company.where({
+      id: company.id,
+    }).firstOrThrow();
 
     expect({
       approved,
@@ -734,9 +702,9 @@ describe("registration workflow", () => {
       enqueueProposal(student, secondReference, secondCompany.id, image(1))
     );
 
-    const blockedDesk = await db.registrationDesk.findUnique({
-      where: { applicantId: BigInt(student.userId) },
-    });
+    const blockedDesk = await db.orm.public.RegistrationDesk.where({
+      applicantId: BigInt(student.userId),
+    }).first();
 
     const ordinaryReference = "proposal-rejection-ordinary";
 
@@ -773,23 +741,19 @@ describe("registration workflow", () => {
       })
     );
 
-    const ordinaryDesk = await db.registrationDesk.findUnique({
-      where: { applicantId: BigInt(studentTwo.userId) },
-    });
+    const ordinaryDesk = await db.orm.public.RegistrationDesk.where({
+      applicantId: BigInt(studentTwo.userId),
+    }).first();
 
-    const rejectAudit = await db.auditLog.findFirstOrThrow({
-      where: {
-        action: "verification.registration.reject",
-        entityId: blockedCompany.id,
-      },
-    });
+    const rejectAudit = await db.orm.public.AuditLog.where({
+      action: "verification.registration.reject",
+      entityId: blockedCompany.id,
+    }).firstOrThrow();
 
-    const rejectNotice = await db.notification.findFirstOrThrow({
-      where: {
-        recipientId: BigInt(student.userId),
-        subjectSlug: blockedReference,
-      },
-    });
+    const rejectNotice = await db.orm.public.Notification.where({
+      recipientId: BigInt(student.userId),
+      subjectSlug: blockedReference,
+    }).firstOrThrow();
 
     expect({
       blockedDesk: blockedDesk?.blocked ?? false,
@@ -831,19 +795,17 @@ describe("registration workflow", () => {
   it("keeps private draft companies out of the Auditor directory and marks submitted registrations pending verification", async () => {
     const { auditor, rep } = await fixture("registration-draft");
 
-    const draft = await db.company.create({
-      data: {
-        address: fields.address,
-        contactEmail: fields.contactEmail,
-        contactPhone: fields.contactPhone,
-        employerUserId: BigInt(rep.userId),
-        industry: fields.industry,
-        institutionId: BigInt(rep.scopeId),
-        registeredName: fields.companyName,
-        slug: "registration-draft-private",
-        source: "employer_registered",
-        status: "draft",
-      },
+    const draft = await db.orm.public.Company.create({
+      address: fields.address,
+      contactEmail: fields.contactEmail,
+      contactPhone: fields.contactPhone,
+      employerUserId: BigInt(rep.userId),
+      industry: fields.industry,
+      institutionId: BigInt(rep.scopeId),
+      registeredName: fields.companyName,
+      slug: "registration-draft-private",
+      source: "employer_registered",
+      status: "draft",
     });
 
     const beforeDirectory = await run(
@@ -852,9 +814,9 @@ describe("registration workflow", () => {
 
     const { reference } = await submitRegistration(rep);
 
-    const submittedCompany = await db.company.findUniqueOrThrow({
-      where: { id: draft.id },
-    });
+    const submittedCompany = await db.orm.public.Company.where({
+      id: draft.id,
+    }).firstOrThrow();
 
     const afterDirectory = await run(
       listCompanyDirectory({ actor: auditor, search: "Cedar" })
@@ -868,9 +830,9 @@ describe("registration workflow", () => {
       })
     );
 
-    const draftDetail = await db.company.findUniqueOrThrow({
-      where: { id: draft.id },
-    });
+    const draftDetail = await db.orm.public.Company.where({
+      id: draft.id,
+    }).firstOrThrow();
 
     expect({
       afterDirectory: afterDirectory.map((row) => ({
@@ -962,13 +924,11 @@ describe("registration workflow", () => {
     const resolved = await run(
       resolveDuplicate(auditor, {
         candidateCompanyId: String(
-          await db.company
-            .findFirstOrThrow({
-              where: {
-                institutionId: BigInt(auditor.scopeId),
-                registeredName: "Cedar Works",
-              },
-            })
+          await db.orm.public.Company.where({
+            institutionId: BigInt(auditor.scopeId),
+            registeredName: "Cedar Works",
+          })
+            .firstOrThrow()
             .then((row) => row.id)
         ),
         reason: "Same registration number",
@@ -977,9 +937,9 @@ describe("registration workflow", () => {
       })
     );
 
-    const resolvedCompany = await db.company.findFirstOrThrow({
-      where: { registeredName: "Maple Studio" },
-    });
+    const resolvedCompany = await db.orm.public.Company.where({
+      registeredName: "Maple Studio",
+    }).firstOrThrow();
 
     expect({
       candidateNames: review?.duplicates.candidates.map((row) => row.name),

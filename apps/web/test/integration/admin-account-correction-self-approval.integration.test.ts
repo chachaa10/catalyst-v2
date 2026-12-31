@@ -20,39 +20,36 @@ describe("Admin account correction self-approval", () => {
     await withTestDatabase(async ({ db, run }) => {
       const base = await seedAdmin(db);
 
-      const admin = await db.user.findUniqueOrThrow({
-        where: { id: BigInt(base.actor.userId) },
+      const admin = await db.orm.public.User.where({
+        id: BigInt(base.actor.userId),
+      }).firstOrThrow();
+
+      const student = await db.orm.public.User.create({
+        email: "self-approval-student@test.local",
+        givenName: "Dana",
+        institutionId: admin.institutionId,
+        name: "Dana Student",
+        role: "student",
+        slug: "self-approval-student",
+        status: "active",
+        surname: "Student",
       });
 
-      const student = await db.user.create({
-        data: {
-          email: "self-approval-student@test.local",
-          givenName: "Dana",
-          institutionId: admin.institutionId,
-          name: "Dana Student",
-          role: "student",
-          slug: "self-approval-student",
-          status: "active",
-          surname: "Student",
-        },
+      await db.orm.public.StudentProfile.create({
+        studentId: "20260151",
+        userId: student.id,
       });
 
-      await db.studentProfile.create({
-        data: { studentId: "20260151", userId: student.id },
-      });
-
-      const request = await db.accountCorrectionRequest.create({
-        data: {
-          previousValues: { givenName: "Dana" },
-          proposedChanges: { givenName: "Changed" },
-          reason: "School record correction requested by the Admin",
-          recordVersion: 1,
-          requesterId: admin.id,
-          reviewerId: admin.id,
-          slug: "self-approval-correction",
-          status: "pending",
-          targetUserId: student.id,
-        },
+      const request = await db.orm.public.AccountCorrectionRequest.create({
+        previousValues: { givenName: "Dana" },
+        proposedChanges: { givenName: "Changed" },
+        reason: "School record correction requested by the Admin",
+        recordVersion: 1,
+        requesterId: admin.id,
+        reviewerId: admin.id,
+        slug: "self-approval-correction",
+        status: "pending",
+        targetUserId: student.id,
       });
 
       const queue = await run(listAssignedCorrections({ actor: base.actor }));
@@ -68,17 +65,19 @@ describe("Admin account correction self-approval", () => {
         )
       );
 
-      const stored = await db.accountCorrectionRequest.findUniqueOrThrow({
-        where: { id: request.id },
-      });
+      const stored = await db.orm.public.AccountCorrectionRequest.where({
+        id: request.id,
+      }).firstOrThrow();
 
-      const target = await db.user.findUniqueOrThrow({
-        where: { id: student.id },
-      });
+      const target = await db.orm.public.User.where({
+        id: student.id,
+      }).firstOrThrow();
 
-      const approvals = await db.auditLog.count({
-        where: { action: "account_correction_request.approved" },
-      });
+      const approvals = await db.orm.public.AuditLog.where({
+        action: "account_correction_request.approved",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       expect({
         approvals,

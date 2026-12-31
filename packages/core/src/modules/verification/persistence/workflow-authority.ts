@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 
+import { and } from "@catalyst-v2/db";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
   AuthorityAccountWorkflowContract,
@@ -430,10 +431,9 @@ const allowedAuthorityRequest = (input: {
     const blocked = yield* dbCall(
       "could_not_complete_the_action",
       async (db) =>
-        await db.registrationDesk.findUnique({
-          select: { blocked: true },
-          where: { applicantId },
-        })
+        await db.orm.public.RegistrationDesk.select("blocked")
+          .where({ applicantId })
+          .first()
     );
 
     if (blocked?.blocked === true) {
@@ -443,14 +443,15 @@ const allowedAuthorityRequest = (input: {
     const pending = yield* dbCall(
       "could_not_complete_the_action",
       async (db) =>
-        await db.verificationRequest.findFirst({
-          select: { id: true },
-          where: {
-            applicantId,
-            completedAt: null,
-            kind: { in: ["claim", "registration", "replacement"] },
-          },
-        })
+        await db.orm.public.VerificationRequest.select("id")
+          .where((x) =>
+            and(
+              x.applicantId.eq(applicantId),
+              x.completedAt.isNull(),
+              x.kind.in(["claim", "registration", "replacement"])
+            )
+          )
+          .first()
     );
 
     return pending === null;
@@ -546,11 +547,10 @@ const queueDetailsForCompany = async (
   db: DatabaseClient,
   host: AuthorityCompanyHost
 ) => {
-  const version = await db.registrationVersion.findFirst({
-    orderBy: { revision: "desc" },
-    select: { payload: true },
-    where: { companyId: BigInt(host.id) },
-  });
+  const version = await db.orm.public.RegistrationVersion.select("payload")
+    .where({ companyId: BigInt(host.id) })
+    .orderBy((x) => x.revision.desc())
+    .first();
 
   let organizationType = "Not provided";
   let city = "";
@@ -778,55 +778,54 @@ const createAuthorityRequest = (input: {
     );
 
     const row = yield* dbCall(reason, async (db) => {
-      const created = await db.verificationRequest.create({
-        data: {
-          applicantId: BigInt(prepared.context.id),
-          city: queueDetails.city,
-          companyName: prepared.host.registeredName,
-          duplicates: [],
-          events: {
-            create: {
-              action: "submit",
-              actorId: BigInt(prepared.context.id),
-              newValues: {
-                field: prepared.request.field,
-                kind: prepared.kind,
-                status: "submitted",
-              },
-              previousValues: {
-                employerUserId: prepared.previous,
-                value: prepared.from.length > 0 ? prepared.from : null,
-              },
+      const created = await db.orm.public.VerificationRequest.select(
+        "companyName",
+        "id",
+        "reference"
+      ).create({
+        applicantId: BigInt(prepared.context.id),
+        city: queueDetails.city,
+        companyName: prepared.host.registeredName,
+        duplicates: [],
+        events: (e) =>
+          e.create({
+            action: "submit",
+            actorId: BigInt(prepared.context.id),
+            newValues: {
+              field: prepared.request.field,
+              kind: prepared.kind,
+              status: "submitted",
             },
-          },
-          industry: prepared.host.industry,
-          institutionId: BigInt(prepared.context.institutionId),
-          kind: prepared.kind,
-          missing: [],
-          organizationType: queueDetails.organizationType,
-          province: queueDetails.province,
-          reference: prepared.reference,
-        },
-        select: { companyName: true, id: true, reference: true },
+            previousValues: {
+              employerUserId: prepared.previous,
+              value: prepared.from.length > 0 ? prepared.from : null,
+            },
+            reference: prepared.reference,
+          }),
+        industry: prepared.host.industry,
+        institutionId: BigInt(prepared.context.institutionId),
+        kind: prepared.kind,
+        missing: [],
+        organizationType: queueDetails.organizationType,
+        province: queueDetails.province,
+        reference: prepared.reference,
       });
 
-      await db.registrationVersion.create({
-        data: {
-          companyId: BigInt(prepared.host.id),
-          payload: JSON.stringify({
-            ...prepared.request,
-            applicant: prepared.context.name,
-            evidence: prepared.values.evidence,
-            field: prepared.request.field,
-            from: prepared.from,
-            previous: prepared.previous ?? "",
-            reason: prepared.values.reason,
-            value: prepared.values.value,
-            version: prepared.host.recordVersion,
-          }),
-          reference: prepared.reference,
-          revision: 1,
-        },
+      await db.orm.public.RegistrationVersion.create({
+        companyId: BigInt(prepared.host.id),
+        payload: JSON.stringify({
+          ...prepared.request,
+          applicant: prepared.context.name,
+          evidence: prepared.values.evidence,
+          field: prepared.request.field,
+          from: prepared.from,
+          previous: prepared.previous ?? "",
+          reason: prepared.values.reason,
+          value: prepared.values.value,
+          version: prepared.host.recordVersion,
+        }),
+        reference: prepared.reference,
+        revision: 1,
       });
 
       return created;
@@ -908,15 +907,15 @@ const ownedRow = (input: {
   readonly reference: string;
 }) =>
   dbCall("could_not_read_the_request", async (db) => {
-    const row = await db.verificationRequest.findFirst({
-      where: {
-        completedAt: null,
-        institutionId: BigInt(input.institutionId),
-        kind: { in: ["claim", "replacement", "change"] },
-        ownerId: BigInt(input.actorId),
-        reference: input.reference,
-      },
-    });
+    const row = await db.orm.public.VerificationRequest.where((x) =>
+      and(
+        x.completedAt.isNull(),
+        x.institutionId.eq(BigInt(input.institutionId)),
+        x.kind.in(["claim", "replacement", "change"]),
+        x.ownerId.eq(BigInt(input.actorId)),
+        x.reference.eq(input.reference)
+      )
+    ).first();
 
     if (
       row === null ||
@@ -1002,11 +1001,10 @@ const reviewContextFor = (input: {
     const version = yield* dbCall(
       "could_not_read_the_request",
       async (db) =>
-        await db.registrationVersion.findUnique({
-          where: {
-            reference_revision: { reference: input.reference, revision: 1 },
-          },
-        })
+        await db.orm.public.RegistrationVersion.where({
+          reference: input.reference,
+          revision: 1,
+        }).first()
     );
 
     if (version === null) {
@@ -1096,14 +1094,15 @@ const successorConflict = (input: {
     const pendingRegistration = yield* dbCall(
       reason,
       async (db) =>
-        await db.verificationRequest.findFirst({
-          select: { id: true },
-          where: {
-            applicantId: input.applicantId,
-            completedAt: null,
-            kind: "registration",
-          },
-        })
+        await db.orm.public.VerificationRequest.select("id")
+          .where((x) =>
+            and(
+              x.applicantId.eq(input.applicantId),
+              x.completedAt.isNull(),
+              x.kind.eq("registration")
+            )
+          )
+          .first()
     );
 
     if (pendingRegistration !== null) {
@@ -1642,37 +1641,35 @@ const recordAuthorityDecisionEvent = (input: {
   dbCall("could_not_complete_the_action", async (db) => {
     const { context } = input;
 
-    await db.verificationEvent.create({
-      data: {
-        action: input.action,
-        actorId: input.actorId,
-        newValues: {
-          category: input.action === "reject" ? (input.category ?? null) : null,
-          field: context.input.field,
-          ownerId: ownerText(context.row.ownerId),
-          status: input.status,
-          to: decisionToValue(
-            input.action,
-            context.input.field,
-            context.row.applicantId,
-            context.input.value
-          ),
-        },
-        ownerId: context.row.ownerId,
-        previousOwner: context.row.ownerId,
-        previousValues: {
-          field: context.input.field,
-          from:
-            context.input.field === "authority"
-              ? context.input.previous
-              : (context.input.from ?? ""),
-          ownerId: ownerText(context.row.ownerId),
-          status: context.row.status,
-        },
-        reason: input.detail,
-        reference: context.row.reference,
-        text: input.detail,
+    await db.orm.public.VerificationEvent.create({
+      action: input.action,
+      actorId: input.actorId,
+      newValues: {
+        category: input.action === "reject" ? (input.category ?? null) : null,
+        field: context.input.field,
+        ownerId: ownerText(context.row.ownerId),
+        status: input.status,
+        to: decisionToValue(
+          input.action,
+          context.input.field,
+          context.row.applicantId,
+          context.input.value
+        ),
       },
+      ownerId: context.row.ownerId,
+      previousOwner: context.row.ownerId,
+      previousValues: {
+        field: context.input.field,
+        from:
+          context.input.field === "authority"
+            ? context.input.previous
+            : (context.input.from ?? ""),
+        ownerId: ownerText(context.row.ownerId),
+        status: context.row.status,
+      },
+      reason: input.detail,
+      reference: context.row.reference,
+      text: input.detail,
     });
 
     return true;
@@ -1691,10 +1688,10 @@ const blockFraudulentApplicant = (input: {
   }
 
   return dbCall("could_not_complete_the_action", async (db) => {
-    await db.registrationDesk.upsert({
+    await db.orm.public.RegistrationDesk.upsert({
       create: { applicantId: input.applicantId, blocked: true },
       update: { blocked: true },
-      where: { applicantId: input.applicantId },
+      conflictOn: ["applicantId"],
     });
 
     return true;
@@ -1718,7 +1715,11 @@ export const decideAuthority = (input: {
     }
 
     yield* dbCall("could_not_complete_the_action", async (db) => {
-      await db.$queryRaw`SELECT id FROM verification_requests WHERE reference = ${input.reference} FOR UPDATE`;
+      await db.orm.public.VerificationRequest.where({
+        reference: input.reference,
+      })
+        .forUpdate()
+        .first();
 
       return true;
     });
@@ -1749,21 +1750,18 @@ export const decideAuthority = (input: {
     const updated = yield* dbCall(
       "could_not_complete_the_action",
       async (db) =>
-        await db.verificationRequest.updateMany({
-          data: {
-            completedAt: input.now,
-            status,
-            version: { increment: 1 },
-          },
-          where: {
-            completedAt: null,
-            id: context.row.id,
-            version: context.row.version,
-          },
-        })
+        await db.orm.public.VerificationRequest.where({
+          completedAt: null,
+          id: context.row.id,
+          version: context.row.version,
+        }).updateAndCount((x, { fns }) => ({
+          completedAt: input.now,
+          status,
+          version: fns.raw`${x.version} + 1`.returns("pg/int4@1"),
+        }))
     );
 
-    if (updated.count === 0) {
+    if (updated === 0) {
       return empty;
     }
 

@@ -47,17 +47,15 @@ const mustFind = <T>(value: T | undefined, label: string) => {
 const setupPrerequisites = async (suite: TestSuite) => {
   const { actor, institutionId } = await seedAdmin(suite.db);
 
-  const adviserUser = await suite.db.user.create({
-    data: {
-      email: "ada-adviser@test.local",
-      givenName: "Ada",
-      institutionId: BigInt(institutionId),
-      name: "Ada Adviser",
-      role: "adviser",
-      slug: "test-adviser",
-      status: "active",
-      surname: "Adviser",
-    },
+  const adviserUser = await suite.db.orm.public.User.create({
+    email: "ada-adviser@test.local",
+    givenName: "Ada",
+    institutionId: BigInt(institutionId),
+    name: "Ada Adviser",
+    role: "adviser",
+    slug: "test-adviser",
+    status: "active",
+    surname: "Adviser",
   });
 
   const term = await suite.run(
@@ -213,43 +211,40 @@ describe("students through the students facade", () => {
         })
       );
 
-      const programRow = await suite.db.program.findUniqueOrThrow({
-        where: { slug: setup.bsceProgram.id },
+      const programRow = await suite.db.orm.public.Program.where((x) =>
+        x.slug.eq(setup.bsceProgram.id)
+      ).firstOrThrow();
+
+      const sectionRow = await suite.db.orm.public.Section.where((x) =>
+        x.slug.eq(secondSection.id)
+      ).firstOrThrow();
+
+      const termRow = await suite.db.orm.public.AcademicTerm.where((x) =>
+        x.slug.eq(secondTerm.id)
+      ).firstOrThrow();
+
+      const otherTermStudent = await suite.db.orm.public.User.create({
+        email: "term-two@test.local",
+        givenName: "Other",
+        institutionId: BigInt(setup.institutionId),
+        name: "Other Term Student",
+        role: "student",
+        slug: "other-term-student",
+        status: "active",
+        surname: "Student",
       });
 
-      const sectionRow = await suite.db.section.findUniqueOrThrow({
-        where: { slug: secondSection.id },
+      await suite.db.orm.public.StudentProfile.create({
+        studentId: "20281001",
+        userId: otherTermStudent.id,
       });
-
-      const termRow = await suite.db.academicTerm.findUniqueOrThrow({
-        where: { slug: secondTerm.id },
-      });
-
-      const otherTermStudent = await suite.db.user.create({
-        data: {
-          email: "term-two@test.local",
-          givenName: "Other",
-          institutionId: BigInt(setup.institutionId),
-          name: "Other Term Student",
-          role: "student",
-          slug: "other-term-student",
-          status: "active",
-          surname: "Student",
-        },
-      });
-
-      await suite.db.studentProfile.create({
-        data: { studentId: "20281001", userId: otherTermStudent.id },
-      });
-      await suite.db.enrollment.create({
-        data: {
-          programId: programRow.id,
-          sectionId: sectionRow.id,
-          slug: "other-term-enrollment",
-          studentId: otherTermStudent.id,
-          termId: termRow.id,
-          yearLevel: 3,
-        },
+      await suite.db.orm.public.Enrollment.create({
+        programId: programRow.id,
+        sectionId: sectionRow.id,
+        slug: "other-term-enrollment",
+        studentId: otherTermStudent.id,
+        termId: termRow.id,
+        yearLevel: 3,
       });
 
       const adviserActor: Actor = {
@@ -451,16 +446,23 @@ describe("students through the students facade", () => {
         getStudent({ actor: setup.actor, id: created.id })
       );
 
+      const auditRowsRows = await suite.db.orm.public.AuditLog.where((x) =>
+        x.action.eq("student.identity_correction")
+      ).aggregate((a) => ({ total: a.count() }));
+
+      const notificationsRows =
+        await suite.db.orm.public.Notification.aggregate((a) => ({
+          total: a.count(),
+        }));
+
       expect({
-        auditRows: await suite.db.auditLog.count({
-          where: { action: "student.identity_correction" },
-        }),
+        auditRows: auditRowsRows.total,
         detailSurname: detail.surname,
         missing:
           missing instanceof ProfileValidationError
             ? missing.fieldErrors
             : null,
-        notifications: await suite.db.notification.count(),
+        notifications: notificationsRows.total,
         tooLong:
           tooLong instanceof ProfileValidationError
             ? tooLong.fieldErrors
@@ -521,27 +523,28 @@ describe("students through the students facade", () => {
         getStudent({ actor: setup.actor, id: created.id })
       );
 
-      const audit = await suite.db.auditLog.findFirstOrThrow({
-        where: { action: "student.identity_correction" },
-      });
+      const audit = await suite.db.orm.public.AuditLog.where((x) =>
+        x.action.eq("student.identity_correction")
+      ).firstOrThrow();
 
-      const student = await suite.db.user.findFirstOrThrow({
-        where: { slug: created.id },
-      });
+      const student = await suite.db.orm.public.User.where((x) =>
+        x.slug.eq(created.id)
+      ).firstOrThrow();
 
-      const notices = await suite.db.notification.findMany({
-        where: { recipientId: student.id },
-      });
+      const notices = await suite.db.orm.public.Notification.where((x) =>
+        x.recipientId.eq(student.id)
+      ).all();
 
-      const outboxJobs = await suite.db.job.findMany({
-        where: {
-          payload: {
-            path: ["template"],
-            equals: "student_school_record_correction",
-          },
-          subjectType: "notification",
-        },
-      });
+      const outboxJobs = await suite.db.query(
+        suite.db.raw.sql`
+          SELECT "id"
+          FROM "jobs"
+          WHERE "subject_type" = 'notification'
+            AND "payload"->>'template' = ${studentNoticeTemplates.schoolRecordCorrection}
+        `
+          .returnsRow({ id: suite.db.sql.public.jobs.columns.id })
+          .build()
+      );
 
       const [notice] = notices;
 
@@ -645,21 +648,18 @@ describe("students through the students facade", () => {
         })
       );
 
-      const student = await suite.db.user.findFirstOrThrow({
-        where: { slug: created.id },
+      const student = await suite.db.orm.public.User.where((x) =>
+        x.slug.eq(created.id)
+      ).firstOrThrow();
+
+      await suite.db.orm.public.User.where({ id: student.id }).updateFirst({
+        emailVerified: true,
       });
 
-      await suite.db.user.update({
-        data: { emailVerified: true },
-        where: { id: student.id },
-      });
-
-      await suite.db.session.create({
-        data: {
-          expiresAt: new Date(Date.now() + 86_400_000),
-          token: "student-email-change-session",
-          userId: student.id,
-        },
+      await suite.db.orm.public.Session.create({
+        expiresAt: new Date(Date.now() + 86_400_000),
+        token: "student-email-change-session",
+        userId: student.id,
       });
 
       await suite.run(
@@ -681,21 +681,23 @@ describe("students through the students facade", () => {
         })
       );
 
-      const updated = await suite.db.user.findUniqueOrThrow({
-        where: { id: student.id },
-      });
+      const updated = await suite.db.orm.public.User.where({
+        id: student.id,
+      }).firstOrThrow();
 
-      const sessions = await suite.db.session.count({
-        where: { userId: student.id },
-      });
+      const sessionsRows = await suite.db.orm.public.Session.where((x) =>
+        x.userId.eq(student.id)
+      ).aggregate((a) => ({ total: a.count() }));
 
-      const verification = await suite.db.verification.findFirst({
-        where: { identifier: { startsWith: "account-correction-email:" } },
-      });
+      const sessions = sessionsRows.total;
 
-      const verificationJob = await suite.db.job.findFirstOrThrow({
-        where: { subjectType: "authentication" },
-      });
+      const verification = await suite.db.orm.public.Verification.where((x) =>
+        x.identifier.like("account-correction-email:%")
+      ).first();
+
+      const verificationJob = await suite.db.orm.public.Job.where((x) =>
+        x.subjectType.eq("authentication")
+      ).firstOrThrow();
 
       const payload = Option.getOrElse(
         Schema.decodeUnknownOption(
@@ -719,15 +721,17 @@ describe("students through the students facade", () => {
       const beforeProof = updated.emailVerified;
       const verified = await suite.run(verifyCorrectionEmail({ token }));
 
-      const afterProof = await suite.db.user.findUniqueOrThrow({
-        where: { id: student.id },
-      });
+      const afterProof = await suite.db.orm.public.User.where({
+        id: student.id,
+      }).firstOrThrow();
 
       const repeated = await suite.run(verifyCorrectionEmail({ token }));
 
-      const remaining = await suite.db.verification.count({
-        where: { identifier: { startsWith: "account-correction-email:" } },
-      });
+      const remainingRows = await suite.db.orm.public.Verification.where((x) =>
+        x.identifier.like("account-correction-email:%")
+      ).aggregate((a) => ({ total: a.count() }));
+
+      const remaining = remainingRows.total;
 
       expect({
         afterProofVerified: afterProof.emailVerified,
@@ -776,9 +780,9 @@ describe("students through the students facade", () => {
         })
       );
 
-      const student = await suite.db.user.findFirstOrThrow({
-        where: { slug: created.id },
-      });
+      const student = await suite.db.orm.public.User.where((x) =>
+        x.slug.eq(created.id)
+      ).firstOrThrow();
 
       const nonAdmin = {
         ...setup.actor,
@@ -876,23 +880,21 @@ describe("students through the students facade", () => {
     await withTestDatabase(async (suite) => {
       const setup = await setupPrerequisites(suite);
 
-      const programRow = await suite.db.program.findFirstOrThrow({
-        where: { slug: setup.bsceProgram.id },
-      });
+      const programRow = await suite.db.orm.public.Program.where({
+        slug: setup.bsceProgram.id,
+      }).firstOrThrow();
 
-      const termRow = await suite.db.academicTerm.findFirstOrThrow({
-        where: { slug: setup.bsceSectionCourse.termId },
-      });
+      const termRow = await suite.db.orm.public.AcademicTerm.where({
+        slug: setup.bsceSectionCourse.termId,
+      }).firstOrThrow();
 
-      const mismatched = await suite.db.section.create({
-        data: {
-          generatedName: "BSCE4Z",
-          programId: programRow.id,
-          sectionIdentifier: "Z",
-          slug: "bsce4z-test-section",
-          termId: termRow.id,
-          yearLevel: 4,
-        },
+      const mismatched = await suite.db.orm.public.Section.create({
+        generatedName: "BSCE4Z",
+        programId: programRow.id,
+        sectionIdentifier: "Z",
+        slug: "bsce4z-test-section",
+        termId: termRow.id,
+        yearLevel: 4,
       });
 
       const options = await suite.run(
@@ -1307,8 +1309,16 @@ describe("students through the students facade", () => {
 
       const rows = await suite.run(listStudents({ actor: setup.actor }));
       expect(rows).toHaveLength(0);
-      await expect(suite.db.job.count()).resolves.toBe(0);
-      await expect(suite.db.enrollment.count()).resolves.toBe(0);
+      await expect(
+        suite.db.orm.public.Job.aggregate((a) => ({ total: a.count() })).then(
+          (r) => r.total
+        )
+      ).resolves.toBe(0);
+      await expect(
+        suite.db.orm.public.Enrollment.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total)
+      ).resolves.toBe(0);
     });
   });
 

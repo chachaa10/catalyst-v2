@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
+import type { DatabaseClient } from "@catalyst-v2/db";
 import type { NoticeOutboxPayload } from "@core/modules/notifications/domain/notification";
 import {
   isMessageNoticeTemplate,
@@ -11,7 +11,7 @@ import {
 import { toBigIntId } from "@core/shared/keys";
 import { Option, Schema } from "effect";
 
-type NoticeClient = Pick<Database, "job" | "notification" | "systemSetting">;
+type NoticeClient = DatabaseClient;
 
 const messageEmailSettingSchema = Schema.Union([
   Schema.Boolean,
@@ -31,7 +31,10 @@ export const appendNoticeOutbox = async (
     variables: input.payload.variables,
   });
 
-  const existing = await client.notification.upsert({
+  const existing = await client.orm.public.Notification.select(
+    "id",
+    "slug"
+  ).upsert({
     create: {
       body: content.body,
       notificationType: content.notificationType,
@@ -41,16 +44,14 @@ export const appendNoticeOutbox = async (
       subjectType: input.payload.relatedType,
       title: content.title,
     },
-    select: { id: true, slug: true },
     update: {},
-    where: { slug },
+    conflictOn: ["slug"],
   });
 
   if (isMessageNoticeTemplate(input.payload.template)) {
-    const setting = await client.systemSetting.findUnique({
-      select: { settingValue: true },
-      where: { settingKey: messageEmailSettingKey },
-    });
+    const setting = await client.orm.public.SystemSetting.select("settingValue")
+      .where({ settingKey: messageEmailSettingKey })
+      .first();
 
     const decoded =
       setting === null
@@ -67,7 +68,7 @@ export const appendNoticeOutbox = async (
     }
   }
 
-  const job = await client.job.upsert({
+  const job = await client.orm.public.Job.select("id").upsert({
     create: {
       idempotencyKey: `notification:${existing.slug}`,
       jobType: "email_notification",
@@ -82,9 +83,8 @@ export const appendNoticeOutbox = async (
       subjectSlug: existing.slug,
       subjectType: "notification",
     },
-    select: { id: true },
     update: {},
-    where: { idempotencyKey: `notification:${existing.slug}` },
+    conflictOn: ["idempotencyKey"],
   });
 
   return { id: String(job.id) };

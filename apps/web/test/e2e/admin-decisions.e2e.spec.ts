@@ -56,13 +56,13 @@ test("Admin has no membership decision screen or actions", async ({ page }) => {
   const db = createPrismaClient({ DATABASE_URL: databaseUrl });
 
   try {
-    const claim = await db.employerClaim.findUniqueOrThrow({
-      where: { slug: "dec-mem-approve" },
-    });
+    const claim = await db.orm.public.EmployerClaim.where({
+      slug: "dec-mem-approve",
+    }).firstOrThrow();
 
-    const company = await db.company.findUniqueOrThrow({
-      where: { slug: "dec-comp-approve" },
-    });
+    const company = await db.orm.public.Company.where({
+      slug: "dec-comp-approve",
+    }).firstOrThrow();
 
     expect({
       claimStatus: claim.status,
@@ -74,6 +74,6 @@ test("Admin has no membership decision screen or actions", async ({ page }) => {
       employerUserId: null,
     });
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 });

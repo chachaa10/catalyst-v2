@@ -1,8 +1,4 @@
 import {
-  hoursGate,
-  readWorkCreditSummary,
-} from "@core/modules/ojt-records/ojt-records.public";
-import {
   redactDraftText,
   redactWarWeeks,
 } from "@core/modules/placements/domain/placement-views";
@@ -23,6 +19,11 @@ import {
   placementNotFoundError,
 } from "./placement-errors";
 import { PlacementReadsRepository } from "./ports/placement-reads-repository";
+
+const loadOjtRecords = () =>
+  Effect.promise(
+    async () => await import("@core/modules/ojt-records/ojt-records.public")
+  );
 
 const forbiddenError = placementForbiddenError;
 const notFoundError = placementNotFoundError;
@@ -53,6 +54,8 @@ export const readStudentPlacement = Effect.fn(
   if (!placement) {
     return yield* notFoundError("student_no_placement");
   }
+
+  const { readWorkCreditSummary } = yield* loadOjtRecords();
 
   const credit = yield* readWorkCreditSummary({
     actor: input.actor,
@@ -311,7 +314,7 @@ export const readAdviserPlacement = Effect.fn(
 
   return {
     narratives,
-    narrativeGate: hoursGate(placement.hours),
+    narrativeGate: (yield* loadOjtRecords()).hoursGate(placement.hours),
     placement,
     warWeeks: redactWarWeeks(warWeeks, input.actor.role),
   };

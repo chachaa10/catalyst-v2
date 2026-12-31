@@ -42,15 +42,12 @@ describe("assisted recovery", () => {
       await auth.api.signUpEmail({
         body: { email, name: "Adviser Recovery", password: initialPassword },
       });
-      await db.user.update({
-        where: { email },
-        data: {
-          status: "active",
-          emailVerified: true,
-          twoFactorEnabled: true,
-          role: "adviser",
-          institutionId: BigInt(institutionId),
-        },
+      await db.orm.public.User.where({ email }).updateFirst({
+        status: "active",
+        emailVerified: true,
+        twoFactorEnabled: true,
+        role: "adviser",
+        institutionId: BigInt(institutionId),
       });
 
       const challenge = await auth.api.signInEmail({
@@ -176,29 +173,24 @@ describe("assisted recovery", () => {
       await auth.api.signUpEmail({
         body: { email, name: "Adviser Test", password: "Original1!" },
       });
-      await db.user.update({
-        where: { email },
-        data: {
-          status: "active",
-          emailVerified: true,
-          role: "adviser",
-          institutionId: BigInt(institutionId),
-        },
+      await db.orm.public.User.where({ email }).updateFirst({
+        status: "active",
+        emailVerified: true,
+        role: "adviser",
+        institutionId: BigInt(institutionId),
       });
       const recovery = await run(issueRecovery({ actor, email }));
       const temporaryPassword = recovery?.temporaryPassword ?? "";
 
-      const recoveredUser = await db.user.findUniqueOrThrow({
-        where: { email },
-      });
+      const recoveredUser = await db.orm.public.User.where({
+        email,
+      }).firstOrThrow();
 
-      const recoveryJobs = await db.job.findMany({
-        where: {
-          jobType: "email_notification",
-          subjectId: recoveredUser.id,
-          subjectType: "assisted_recovery",
-        },
-      });
+      const recoveryJobs = await db.orm.public.Job.where({
+        jobType: "email_notification",
+        subjectId: recoveredUser.id,
+        subjectType: "assisted_recovery",
+      }).all();
 
       const password = "Permanent!2";
       await expect(

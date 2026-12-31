@@ -9,7 +9,7 @@ const program = Effect.gen(function* runSweep() {
 
   const db = yield* Effect.acquireRelease(
     Effect.sync(() => createPrismaClient({ DATABASE_URL: url })),
-    (client) =>
+    (client: { $disconnect: () => Promise<void> }) =>
       Effect.promise(async () => {
         await client.$disconnect();
       })

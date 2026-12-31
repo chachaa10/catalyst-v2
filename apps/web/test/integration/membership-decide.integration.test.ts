@@ -15,31 +15,27 @@ const seedUser = async (
   institutionId: bigint,
   input: { email: string; name: string; slug: string }
 ) =>
-  await db.user.create({
-    data: {
-      email: input.email,
-      givenName: input.name,
-      institutionId,
-      name: input.name,
-      role: "company_representative",
-      slug: input.slug,
-      status: "active",
-      surname: "Claimant",
-    },
+  await db.orm.public.User.create({
+    email: input.email,
+    givenName: input.name,
+    institutionId,
+    name: input.name,
+    role: "company_representative",
+    slug: input.slug,
+    status: "active",
+    surname: "Claimant",
   });
 
 const seedAuditor = async (db: Database, institutionId: string) => {
-  const auditor = await db.user.create({
-    data: {
-      email: "membership-decide-auditor@test.local",
-      givenName: "Audit",
-      institutionId: BigInt(institutionId),
-      name: "Audit Reviewer",
-      role: "auditor",
-      slug: "membership-decide-auditor",
-      status: "active",
-      surname: "Reviewer",
-    },
+  const auditor = await db.orm.public.User.create({
+    email: "membership-decide-auditor@test.local",
+    givenName: "Audit",
+    institutionId: BigInt(institutionId),
+    name: "Audit Reviewer",
+    role: "auditor",
+    slug: "membership-decide-auditor",
+    status: "active",
+    surname: "Reviewer",
   });
 
   return {
@@ -83,87 +79,73 @@ const seedFixture = async (db: Database, institutionId: string) => {
     slug: "other-employer",
   });
 
-  const companyPending = await db.company.create({
-    data: {
-      address: "1 Pending Street",
-      contactEmail: "pending@example.com",
-      contactPhone: "+63 2 555 0101",
-      industry: "Technology",
-      institutionId: institution,
-      registeredName: "Pending Company",
-      slug: "pending-company",
-      source: "employer_registered",
-      status: "draft",
-    },
+  const companyPending = await db.orm.public.Company.create({
+    address: "1 Pending Street",
+    contactEmail: "pending@example.com",
+    contactPhone: "+63 2 555 0101",
+    industry: "Technology",
+    institutionId: institution,
+    registeredName: "Pending Company",
+    slug: "pending-company",
+    source: "employer_registered",
+    status: "draft",
   });
 
-  const companyHeld = await db.company.create({
-    data: {
-      address: "2 Held Street",
-      contactEmail: "held@example.com",
-      contactPhone: "+63 2 555 0102",
-      employerUserId: claimantHeld.id,
-      industry: "Technology",
-      institutionId: institution,
-      registeredName: "Held Company",
-      slug: "held-company",
-      source: "employer_registered",
-      status: "draft",
-    },
+  const companyHeld = await db.orm.public.Company.create({
+    address: "2 Held Street",
+    contactEmail: "held@example.com",
+    contactPhone: "+63 2 555 0102",
+    employerUserId: claimantHeld.id,
+    industry: "Technology",
+    institutionId: institution,
+    registeredName: "Held Company",
+    slug: "held-company",
+    source: "employer_registered",
+    status: "draft",
   });
 
-  const companyOther = await db.company.create({
-    data: {
-      address: "3 Other Street",
-      contactEmail: "other@example.com",
-      contactPhone: "+63 2 555 0103",
-      employerUserId: otherEmployer.id,
-      industry: "Technology",
-      institutionId: institution,
-      registeredName: "Other Company",
-      slug: "other-company",
-      source: "employer_registered",
-      status: "draft",
-    },
+  const companyOther = await db.orm.public.Company.create({
+    address: "3 Other Street",
+    contactEmail: "other@example.com",
+    contactPhone: "+63 2 555 0103",
+    employerUserId: otherEmployer.id,
+    industry: "Technology",
+    institutionId: institution,
+    registeredName: "Other Company",
+    slug: "other-company",
+    source: "employer_registered",
+    status: "draft",
   });
 
-  const proof = await db.file.create({
-    data: {
-      mimeType: "application/pdf",
-      originalFilename: "proof-of-authority.pdf",
-      sizeBytes: 1234n,
-      slug: "membership-decide-proof",
-      storageKey: "test/membership-decide-proof.pdf",
-      uploadedById: claimantPending.id,
-    },
+  const proof = await db.orm.public.File.create({
+    mimeType: "application/pdf",
+    originalFilename: "proof-of-authority.pdf",
+    sizeBytes: 1234n,
+    slug: "membership-decide-proof",
+    storageKey: "test/membership-decide-proof.pdf",
+    uploadedById: claimantPending.id,
   });
 
-  await db.employerClaim.create({
-    data: {
-      claimantId: claimantPending.id,
-      companyId: companyPending.id,
-      proofFileId: proof.id,
-      slug: "claim-pending-clean",
-      status: "pending",
-    },
+  await db.orm.public.EmployerClaim.create({
+    claimantId: claimantPending.id,
+    companyId: companyPending.id,
+    proofFileId: proof.id,
+    slug: "claim-pending-clean",
+    status: "pending",
   });
-  await db.employerClaim.create({
-    data: {
-      claimantId: claimantHeld.id,
-      companyId: companyPending.id,
-      proofFileId: proof.id,
-      slug: "claim-pending-held",
-      status: "pending",
-    },
+  await db.orm.public.EmployerClaim.create({
+    claimantId: claimantHeld.id,
+    companyId: companyPending.id,
+    proofFileId: proof.id,
+    slug: "claim-pending-held",
+    status: "pending",
   });
-  await db.employerClaim.create({
-    data: {
-      claimantId: claimantPending.id,
-      companyId: companyOther.id,
-      proofFileId: proof.id,
-      slug: "claim-approved-other",
-      status: "approved",
-    },
+  await db.orm.public.EmployerClaim.create({
+    claimantId: claimantPending.id,
+    companyId: companyOther.id,
+    proofFileId: proof.id,
+    slug: "claim-approved-other",
+    status: "approved",
   });
 
   return {
@@ -293,13 +275,13 @@ describe("decideMembership error mapping", () => {
         })
       );
 
-      const storedClaim = await db.employerClaim.findUniqueOrThrow({
-        where: { slug: fixture.claimApproved },
-      });
+      const storedClaim = await db.orm.public.EmployerClaim.where({
+        slug: fixture.claimApproved,
+      }).firstOrThrow();
 
-      const storedCompany = await db.company.findUniqueOrThrow({
-        where: { slug: "other-company" },
-      });
+      const storedCompany = await db.orm.public.Company.where({
+        slug: "other-company",
+      }).firstOrThrow();
 
       expect({
         employerUserId: storedCompany.employerUserId,
@@ -337,9 +319,9 @@ describe("decideMembership error mapping", () => {
         status: "active",
       });
 
-      const company = await db.company.findUnique({
-        where: { id: fixture.companyPending },
-      });
+      const company = await db.orm.public.Company.where({
+        id: fixture.companyPending,
+      }).first();
 
       expect(company?.employerUserId).toBe(fixture.claimantPending);
     });

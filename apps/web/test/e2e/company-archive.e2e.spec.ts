@@ -2,6 +2,7 @@ import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { or } from "../orm-client";
 import { seedAuthRolesFixture } from "./auth-roles.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import { createSignedSessionCookie } from "./session.fixture";
@@ -27,46 +28,23 @@ const seedArchiveFixture = async () => {
   const now = new Date();
   const activity = new Date(now.getTime() - 3 * 86_400_000);
 
-  await db.auditLog.deleteMany({
-    where: {
-      OR: [
-        { entitySlug: archiveCompanySlug },
-        { entitySlug: blockedCompanySlug },
-      ],
-    },
-  });
-  await db.notification.deleteMany({
-    where: {
-      OR: [
-        { subjectSlug: archiveCompanySlug },
-        { subjectSlug: blockedCompanySlug },
-      ],
-    },
-  });
-  await db.posting.deleteMany({
-    where: { slug: { in: [blockedPostingSlug, "e2e-archive-activity"] } },
-  });
-  await db.evidenceObligation.deleteMany({
-    where: {
-      company: {
-        slug: { in: [archiveCompanySlug, blockedCompanySlug] },
-      },
-    },
-  });
+  await db.orm.public.AuditLog.where((x) =>
+    or(x.entitySlug.eq(archiveCompanySlug), x.entitySlug.eq(blockedCompanySlug))
+  ).deleteAll();
+  await db.orm.public.Notification.where((x) =>
+    or(
+      x.subjectSlug.eq(archiveCompanySlug),
+      x.subjectSlug.eq(blockedCompanySlug)
+    )
+  ).deleteAll();
+  await db.orm.public.Posting.where((x) =>
+    x.slug.in([blockedPostingSlug, "e2e-archive-activity"])
+  ).deleteAll();
+  await db.orm.public.EvidenceObligation.where((x) =>
+    x.company.some((r) => r.slug.in([archiveCompanySlug, blockedCompanySlug]))
+  ).deleteAll();
 
-  const company = await db.company.upsert({
-    where: { slug: archiveCompanySlug },
-    update: {
-      archivedAt: null,
-      archivedById: null,
-      archivedFromStatus: null,
-      archiveReason: null,
-      employerUserId: representative.id,
-      institutionId: seeded.institution.id,
-      registeredName: "E2E Archive Company",
-      restorationPending: false,
-      status: "verified",
-    },
+  const company = await db.orm.public.Company.upsert({
     create: {
       address: "Manila",
       contactEmail: representative.email,
@@ -79,21 +57,21 @@ const seedArchiveFixture = async () => {
       source: "employer_registered",
       status: "verified",
     },
-  });
-
-  const blockedCompany = await db.company.upsert({
-    where: { slug: blockedCompanySlug },
     update: {
       archivedAt: null,
       archivedById: null,
       archivedFromStatus: null,
       archiveReason: null,
-      employerUserId: null,
+      employerUserId: representative.id,
       institutionId: seeded.institution.id,
-      registeredName: "E2E Archive Blocked Company",
+      registeredName: "E2E Archive Company",
       restorationPending: false,
       status: "verified",
     },
+    conflictOn: ["slug"],
+  });
+
+  const blockedCompany = await db.orm.public.Company.upsert({
     create: {
       address: "Manila",
       contactEmail: representative.email,
@@ -106,18 +84,21 @@ const seedArchiveFixture = async () => {
       source: "employer_registered",
       status: "verified",
     },
+    update: {
+      archivedAt: null,
+      archivedById: null,
+      archivedFromStatus: null,
+      archiveReason: null,
+      employerUserId: null,
+      institutionId: seeded.institution.id,
+      registeredName: "E2E Archive Blocked Company",
+      restorationPending: false,
+      status: "verified",
+    },
+    conflictOn: ["slug"],
   });
 
-  await db.companyRepresentative.upsert({
-    where: { slug: "e2e-archive-representative" },
-    update: {
-      companyId: company.id,
-      email: representative.email,
-      fullName: representative.name,
-      isAuthorizedRepresentative: true,
-      status: "active",
-      userId: representative.id,
-    },
+  await db.orm.public.CompanyRepresentative.upsert({
     create: {
       companyId: company.id,
       email: representative.email,
@@ -128,41 +109,52 @@ const seedArchiveFixture = async () => {
       status: "active",
       userId: representative.id,
     },
+    update: {
+      companyId: company.id,
+      email: representative.email,
+      fullName: representative.name,
+      isAuthorizedRepresentative: true,
+      status: "active",
+      userId: representative.id,
+    },
+    conflictOn: ["slug"],
   });
 
-  await db.posting.create({
-    data: {
-      availableSlots: 2,
-      closedAt: activity,
-      companyId: company.id,
-      createdAt: activity,
-      createdById: representative.id,
-      deadline: new Date(activity.getTime() + 10 * 86_400_000),
-      description: "A closed posting that records recent recruitment activity.",
-      location: "Manila",
-      positionTitle: "Former Opening",
-      publishedAt: activity,
-      slug: "e2e-archive-activity",
-      status: "closed",
-      updatedAt: activity,
-      workArrangement: "onsite",
-    },
+  await db.orm.public.Posting.create({
+    availableSlots: 2,
+    closedAt: activity,
+    companyId: company.id,
+    createdAt: activity,
+    createdById: representative.id,
+    deadline: new Date(activity.getTime() + 10 * 86_400_000)
+      .toISOString()
+      .slice(0, 10),
+    description: "A closed posting that records recent recruitment activity.",
+    location: "Manila",
+    positionTitle: "Former Opening",
+    publishedAt: activity,
+    slug: "e2e-archive-activity",
+    status: "closed",
+    updatedAt: activity,
+    workArrangement: "onsite",
   });
-  await db.posting.create({
-    data: {
-      availableSlots: 2,
-      companyId: blockedCompany.id,
-      createdById: representative.id,
-      deadline: new Date(now.getTime() + 10 * 86_400_000),
-      description: "An active posting that blocks company archival.",
-      expectedStartDate: new Date(now.getTime() + 20 * 86_400_000),
-      location: "Manila",
-      positionTitle: "Blocking Opening",
-      publishedAt: now,
-      slug: blockedPostingSlug,
-      status: "published",
-      workArrangement: "onsite",
-    },
+  await db.orm.public.Posting.create({
+    availableSlots: 2,
+    companyId: blockedCompany.id,
+    createdById: representative.id,
+    deadline: new Date(now.getTime() + 10 * 86_400_000)
+      .toISOString()
+      .slice(0, 10),
+    description: "An active posting that blocks company archival.",
+    expectedStartDate: new Date(now.getTime() + 20 * 86_400_000)
+      .toISOString()
+      .slice(0, 10),
+    location: "Manila",
+    positionTitle: "Blocking Opening",
+    publishedAt: now,
+    slug: blockedPostingSlug,
+    status: "published",
+    workArrangement: "onsite",
   });
 
   return { auditor, db };
@@ -274,7 +266,7 @@ test("Auditor archives and restores a company from the company directory", async
     ).toBeVisible();
   } finally {
     await page.close();
-    await db.$disconnect();
+    await db.close();
   }
 });
 
@@ -305,6 +297,6 @@ test("Auditor sees archival blockers instead of an archive action", async ({
     ).toHaveCount(0);
   } finally {
     await page.close();
-    await db.$disconnect();
+    await db.close();
   }
 });

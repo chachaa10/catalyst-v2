@@ -35,6 +35,64 @@ const rawTransactionFile =
 
 const sharedTransactionFile = "/repo/packages/core/src/shared/transaction.ts";
 
+tester.run("no-prisma-7", architecture.rules["no-prisma-7"], {
+  valid: [
+    {
+      code: 'import { createPrismaClient } from "@catalyst-v2/db";',
+      filename: persistenceFile,
+    },
+    {
+      code: 'import type { Contract } from "@catalyst-v2/db/generated8";',
+      filename: persistenceFile,
+    },
+    {
+      code: "await db.orm.public.User.where({ id: 1 }).first();",
+      filename: persistenceFile,
+    },
+    {
+      code: 'if (info.sqlState !== "23505") return false;',
+      filename: persistenceFile,
+    },
+  ],
+  invalid: [
+    {
+      code: 'import { PrismaClient } from "@prisma/client";',
+      filename: persistenceFile,
+      errors: [{ messageId: "import" }],
+    },
+    {
+      code: 'import { PrismaPg } from "@prisma/adapter-pg";',
+      filename: persistenceFile,
+      errors: [{ messageId: "import" }],
+    },
+    {
+      code: 'import type { Prisma } from "@catalyst-v2/db/generated";',
+      filename: persistenceFile,
+      errors: [{ messageId: "import" }],
+    },
+    {
+      code: "await db.user.findMany({});",
+      filename: persistenceFile,
+      errors: [{ messageId: "query" }],
+    },
+    {
+      code: "await db.$queryRaw`SELECT 1`;",
+      filename: persistenceFile,
+      errors: [{ messageId: "query" }],
+    },
+    {
+      code: 'if (error.code === "P2002") return true;',
+      filename: persistenceFile,
+      errors: [{ messageId: "errorCode" }],
+    },
+    {
+      code: "if (error instanceof PrismaClientKnownRequestError) return true;",
+      filename: persistenceFile,
+      errors: [{ messageId: "errorType" }],
+    },
+  ],
+});
+
 tester.run(
   "persistence-public-imports",
   architecture.rules["persistence-public-imports"],

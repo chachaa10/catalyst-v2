@@ -23,17 +23,15 @@ const makeUser = async (
   slug: string,
   role: "adviser" | "auditor" | "company_representative" | "student"
 ) =>
-  await db.user.create({
-    data: {
-      email: `${slug}@file-access.test`,
-      givenName: "File",
-      institutionId: BigInt(institutionId),
-      name: slug,
-      role,
-      slug,
-      status: "active",
-      surname: "Access",
-    },
+  await db.orm.public.User.create({
+    email: `${slug}@file-access.test`,
+    givenName: "File",
+    institutionId: BigInt(institutionId),
+    name: slug,
+    role,
+    slug,
+    status: "active",
+    surname: "Access",
   });
 
 const actorOf = (
@@ -59,17 +57,15 @@ const createFile = async (
     visibility?: "private" | "public";
   } = {}
 ) =>
-  await db.file.create({
-    data: {
-      mimeType: "application/pdf",
-      originalFilename: "document.pdf",
-      scanStatus: overrides.scanStatus ?? "clean",
-      sizeBytes: 1024n,
-      slug: storageKey.replaceAll("/", "-"),
-      storageKey,
-      uploadedById,
-      visibility: overrides.visibility ?? "private",
-    },
+  await db.orm.public.File.create({
+    mimeType: "application/pdf",
+    originalFilename: "document.pdf",
+    scanStatus: overrides.scanStatus ?? "clean",
+    sizeBytes: 1024n,
+    slug: storageKey.replaceAll("/", "-"),
+    storageKey,
+    uploadedById,
+    visibility: overrides.visibility ?? "private",
   });
 
 const addRepresentative = async (
@@ -82,16 +78,14 @@ const addRepresentative = async (
     user: { email: string; id: bigint; name: string };
   }
 ) =>
-  await db.companyRepresentative.create({
-    data: {
-      companyId: input.companyId,
-      email: input.user.email,
-      fullName: input.user.name,
-      isAuthorizedRepresentative: input.authorized ?? true,
-      slug: input.slug,
-      status: input.status ?? "active",
-      userId: input.user.id,
-    },
+  await db.orm.public.CompanyRepresentative.create({
+    companyId: input.companyId,
+    email: input.user.email,
+    fullName: input.user.name,
+    isAuthorizedRepresentative: input.authorized ?? true,
+    slug: input.slug,
+    status: input.status ?? "active",
+    userId: input.user.id,
   });
 
 describe("stored file download access", () => {
@@ -150,19 +144,17 @@ describe("stored file download access", () => {
         "auditor"
       );
 
-      const company = await db.company.create({
-        data: {
-          address: "Manila",
-          contactEmail: representative.email,
-          contactPhone: "12345",
-          employerUserId: representative.id,
-          industry: "Technology",
-          institutionId: BigInt(institutionId),
-          registeredName: "File Access Company",
-          slug: "file-access-company",
-          source: "employer_registered",
-          status: "verified",
-        },
+      const company = await db.orm.public.Company.create({
+        address: "Manila",
+        contactEmail: representative.email,
+        contactPhone: "12345",
+        employerUserId: representative.id,
+        industry: "Technology",
+        institutionId: BigInt(institutionId),
+        registeredName: "File Access Company",
+        slug: "file-access-company",
+        source: "employer_registered",
+        status: "verified",
       });
 
       const representativeRow = await addRepresentative(db, {
@@ -177,15 +169,13 @@ describe("stored file download access", () => {
         "files/2026/12/company-evidence"
       );
 
-      await db.companyDocument.create({
-        data: {
-          companyId: company.id,
-          documentType: "registration",
-          fileId: file.id,
-          slug: "file-access-company-registration",
-          status: "submitted",
-          versionNo: 1,
-        },
+      await db.orm.public.CompanyDocument.create({
+        companyId: company.id,
+        documentType: "registration",
+        fileId: file.id,
+        slug: "file-access-company-registration",
+        status: "submitted",
+        versionNo: 1,
       });
 
       const representativeActor = actorOf(
@@ -247,10 +237,9 @@ describe("stored file download access", () => {
         })
       );
 
-      await db.companyRepresentative.update({
-        data: { isAuthorizedRepresentative: false },
-        where: { id: representativeRow.id },
-      });
+      await db.orm.public.CompanyRepresentative.where({
+        id: representativeRow.id,
+      }).updateFirst({ isAuthorizedRepresentative: false });
 
       const unauthorizedAccess = await run(
         authorizeStoredFileDownload({
@@ -261,10 +250,9 @@ describe("stored file download access", () => {
         })
       );
 
-      await db.companyRepresentative.update({
-        data: { isAuthorizedRepresentative: true, status: "replaced" },
-        where: { id: representativeRow.id },
-      });
+      await db.orm.public.CompanyRepresentative.where({
+        id: representativeRow.id,
+      }).updateFirst({ isAuthorizedRepresentative: true, status: "replaced" });
 
       const replacedAccess = await run(
         authorizeStoredFileDownload({
@@ -275,13 +263,11 @@ describe("stored file download access", () => {
         })
       );
 
-      await db.companyRepresentative.update({
-        data: { status: "active" },
-        where: { id: representativeRow.id },
-      });
-      await db.company.update({
-        data: { employerUserId: null },
-        where: { id: company.id },
+      await db.orm.public.CompanyRepresentative.where({
+        id: representativeRow.id,
+      }).updateFirst({ status: "active" });
+      await db.orm.public.Company.where({ id: company.id }).updateFirst({
+        employerUserId: null,
       });
 
       const withoutMembershipAccess = await run(
@@ -348,19 +334,17 @@ describe("stored file download access", () => {
         { visibility: "public" }
       );
 
-      await db.company.create({
-        data: {
-          address: "Manila",
-          contactEmail: "logo@file-access.test",
-          contactPhone: "12345",
-          industry: "Technology",
-          institutionId: BigInt(institutionId),
-          logoFileId: logoFile.id,
-          registeredName: "Public Logo Company",
-          slug: "public-logo-company",
-          source: "employer_registered",
-          status: "verified",
-        },
+      await db.orm.public.Company.create({
+        address: "Manila",
+        contactEmail: "logo@file-access.test",
+        contactPhone: "12345",
+        industry: "Technology",
+        institutionId: BigInt(institutionId),
+        logoFileId: logoFile.id,
+        registeredName: "Public Logo Company",
+        slug: "public-logo-company",
+        source: "employer_registered",
+        status: "verified",
       });
 
       const unbound = async (storageKey: string) =>
@@ -378,9 +362,8 @@ describe("stored file download access", () => {
       const logoAccess = await unbound(logoFile.storageKey);
       const orphanAccess = await unbound(orphanPublicFile.storageKey);
 
-      await db.file.update({
-        data: { scanStatus: "infected" },
-        where: { id: logoFile.id },
+      await db.orm.public.File.where({ id: logoFile.id }).updateFirst({
+        scanStatus: "infected",
       });
 
       const infectedLogoAccess = await unbound(logoFile.storageKey);
@@ -506,19 +489,17 @@ describe("stored file download access", () => {
         "student"
       );
 
-      const company = await db.company.create({
-        data: {
-          address: "Manila",
-          contactEmail: representative.email,
-          contactPhone: "12345",
-          employerUserId: representative.id,
-          industry: "Technology",
-          institutionId: BigInt(institutionId),
-          registeredName: "Authority Access Company",
-          slug: "authority-access-company",
-          source: "employer_registered",
-          status: "verified",
-        },
+      const company = await db.orm.public.Company.create({
+        address: "Manila",
+        contactEmail: representative.email,
+        contactPhone: "12345",
+        employerUserId: representative.id,
+        industry: "Technology",
+        institutionId: BigInt(institutionId),
+        registeredName: "Authority Access Company",
+        slug: "authority-access-company",
+        source: "employer_registered",
+        status: "verified",
       });
 
       await addRepresentative(db, {
@@ -545,31 +526,29 @@ describe("stored file download access", () => {
         "files/2026/12/current-authority"
       );
 
-      await db.companyDocument.createMany({
-        data: [
-          {
-            companyId: company.id,
-            documentType: "registration",
-            fileId: registrationFile.id,
-            slug: "authority-registration-document",
-            status: "accepted",
-          },
-          {
-            companyId: company.id,
-            documentType: "proof_of_authority",
-            fileId: oldAuthorityFile.id,
-            slug: "former-authority-document",
-            status: "superseded",
-          },
-          {
-            companyId: company.id,
-            documentType: "proof_of_authority",
-            fileId: ownAuthorityFile.id,
-            slug: "current-authority-document",
-            status: "accepted",
-          },
-        ],
-      });
+      await db.orm.public.CompanyDocument.createAll([
+        {
+          companyId: company.id,
+          documentType: "registration",
+          fileId: registrationFile.id,
+          slug: "authority-registration-document",
+          status: "accepted",
+        },
+        {
+          companyId: company.id,
+          documentType: "proof_of_authority",
+          fileId: oldAuthorityFile.id,
+          slug: "former-authority-document",
+          status: "superseded",
+        },
+        {
+          companyId: company.id,
+          documentType: "proof_of_authority",
+          fileId: ownAuthorityFile.id,
+          slug: "current-authority-document",
+          status: "accepted",
+        },
+      ]);
 
       const externalProofFile = await createFile(
         db,
@@ -577,15 +556,13 @@ describe("stored file download access", () => {
         "files/2026/12/external-proof"
       );
 
-      await db.externalPlacementRequest.create({
-        data: {
-          companyId: company.id,
-          positionTitle: "External Intern",
-          proofOfAcceptanceFileId: externalProofFile.id,
-          slug: "authority-external-request",
-          status: "confirmed",
-          studentId: student.id,
-        },
+      await db.orm.public.ExternalPlacementRequest.create({
+        companyId: company.id,
+        positionTitle: "External Intern",
+        proofOfAcceptanceFileId: externalProofFile.id,
+        slug: "authority-external-request",
+        status: "confirmed",
+        studentId: student.id,
       });
 
       const actor = actorOf(
@@ -617,19 +594,17 @@ describe("stored file download access", () => {
         "company_representative"
       );
 
-      const noMembershipCompany = await db.company.create({
-        data: {
-          address: "Cebu",
-          contactEmail: rep.email,
-          contactPhone: "12345",
-          employerUserId: rep.id,
-          industry: "Retail",
-          institutionId: BigInt(institutionId),
-          registeredName: "No Membership Company",
-          slug: "no-membership-company",
-          source: "employer_registered",
-          status: "verified",
-        },
+      const noMembershipCompany = await db.orm.public.Company.create({
+        address: "Cebu",
+        contactEmail: rep.email,
+        contactPhone: "12345",
+        employerUserId: rep.id,
+        industry: "Retail",
+        institutionId: BigInt(institutionId),
+        registeredName: "No Membership Company",
+        slug: "no-membership-company",
+        source: "employer_registered",
+        status: "verified",
       });
 
       const noMembershipFile = await createFile(
@@ -638,14 +613,12 @@ describe("stored file download access", () => {
         "files/2026/12/no-membership-document"
       );
 
-      await db.companyDocument.create({
-        data: {
-          companyId: noMembershipCompany.id,
-          documentType: "registration",
-          fileId: noMembershipFile.id,
-          slug: "no-membership-document",
-          status: "submitted",
-        },
+      await db.orm.public.CompanyDocument.create({
+        companyId: noMembershipCompany.id,
+        documentType: "registration",
+        fileId: noMembershipFile.id,
+        slug: "no-membership-document",
+        status: "submitted",
       });
 
       const noMembershipAccess = await run(
@@ -703,19 +676,17 @@ describe("stored file download access", () => {
         "student"
       );
 
-      const company = await db.company.create({
-        data: {
-          address: "Manila",
-          contactEmail: representative.email,
-          contactPhone: "12345",
-          employerUserId: representative.id,
-          industry: "Technology",
-          institutionId: BigInt(institutionId),
-          registeredName: "Offer Access Company",
-          slug: "offer-access-company",
-          source: "employer_registered",
-          status: "verified",
-        },
+      const company = await db.orm.public.Company.create({
+        address: "Manila",
+        contactEmail: representative.email,
+        contactPhone: "12345",
+        employerUserId: representative.id,
+        industry: "Technology",
+        institutionId: BigInt(institutionId),
+        registeredName: "Offer Access Company",
+        slug: "offer-access-company",
+        source: "employer_registered",
+        status: "verified",
       });
 
       await addRepresentative(db, {
@@ -724,19 +695,17 @@ describe("stored file download access", () => {
         user: representative,
       });
 
-      const posting = await db.posting.create({
-        data: {
-          availableSlots: 2,
-          companyId: company.id,
-          createdById: representative.id,
-          deadline: new Date("2027-01-01"),
-          description: "Training role",
-          location: "Manila",
-          positionTitle: "Intern",
-          slug: "offer-access-posting",
-          status: "published",
-          workArrangement: "onsite",
-        },
+      const posting = await db.orm.public.Posting.create({
+        availableSlots: 2,
+        companyId: company.id,
+        createdById: representative.id,
+        deadline: "2027-01-01",
+        description: "Training role",
+        location: "Manila",
+        positionTitle: "Intern",
+        slug: "offer-access-posting",
+        status: "published",
+        workArrangement: "onsite",
       });
 
       const resumeFile = await createFile(
@@ -745,23 +714,19 @@ describe("stored file download access", () => {
         "files/2026/12/application-resume"
       );
 
-      const application = await db.application.create({
-        data: {
-          postingId: posting.id,
-          resumeFileId: resumeFile.id,
-          slug: "offer-access-application",
-          status: "submitted",
-          studentId: student.id,
-        },
+      const application = await db.orm.public.Application.create({
+        postingId: posting.id,
+        resumeFileId: resumeFile.id,
+        slug: "offer-access-application",
+        status: "submitted",
+        studentId: student.id,
       });
 
-      const offerApplication = await db.application.create({
-        data: {
-          postingId: posting.id,
-          slug: "offer-access-offer-application",
-          status: "offered",
-          studentId: offerStudent.id,
-        },
+      const offerApplication = await db.orm.public.Application.create({
+        postingId: posting.id,
+        slug: "offer-access-offer-application",
+        status: "offered",
+        studentId: offerStudent.id,
       });
 
       const replacedPdf = await createFile(
@@ -776,25 +741,21 @@ describe("stored file download access", () => {
         "files/2026/12/current-offer-pdf"
       );
 
-      const replacedOffer = await db.offer.create({
-        data: {
-          applicationId: offerApplication.id,
-          companyPdfFileId: replacedPdf.id,
-          offeredById: representative.id,
-          slug: "offer-access-replaced",
-          status: "withdrawn",
-        },
+      const replacedOffer = await db.orm.public.Offer.create({
+        applicationId: offerApplication.id,
+        companyPdfFileId: replacedPdf.id,
+        offeredById: representative.id,
+        slug: "offer-access-replaced",
+        status: "withdrawn",
       });
 
-      await db.offer.create({
-        data: {
-          applicationId: offerApplication.id,
-          companyPdfFileId: currentPdf.id,
-          offeredById: representative.id,
-          previousOfferId: replacedOffer.id,
-          slug: "offer-access-current",
-          status: "pending",
-        },
+      await db.orm.public.Offer.create({
+        applicationId: offerApplication.id,
+        companyPdfFileId: currentPdf.id,
+        offeredById: representative.id,
+        previousOfferId: replacedOffer.id,
+        slug: "offer-access-current",
+        status: "pending",
       });
 
       const actor = actorOf(
@@ -818,28 +779,24 @@ describe("stored file download access", () => {
       const replacedOfferAccess = await access(replacedPdf.storageKey);
       const currentOfferAccess = await access(currentPdf.storageKey);
 
-      await db.application.update({
-        data: { status: "rejected" },
-        where: { id: application.id },
-      });
+      await db.orm.public.Application.where({ id: application.id }).updateFirst(
+        { status: "rejected" }
+      );
       const rejectedDocumentAccess = await access(resumeFile.storageKey);
 
-      await db.application.update({
-        data: { status: "withdrawn" },
-        where: { id: application.id },
-      });
+      await db.orm.public.Application.where({ id: application.id }).updateFirst(
+        { status: "withdrawn" }
+      );
       const withdrawnDocumentAccess = await access(resumeFile.storageKey);
 
-      await db.application.update({
-        data: { status: "closed" },
-        where: { id: application.id },
-      });
+      await db.orm.public.Application.where({ id: application.id }).updateFirst(
+        { status: "closed" }
+      );
       const closedDocumentAccess = await access(resumeFile.storageKey);
 
-      await db.application.update({
-        data: { status: "rejected" },
-        where: { id: offerApplication.id },
-      });
+      await db.orm.public.Application.where({
+        id: offerApplication.id,
+      }).updateFirst({ status: "rejected" });
 
       const revokedOfferAccess = await access(currentPdf.storageKey);
 
@@ -910,34 +867,30 @@ describe("stored file download access", () => {
           "adviser"
         );
 
-        const companyA = await db.company.create({
-          data: {
-            address: "Manila",
-            contactEmail: repA.email,
-            contactPhone: "12345",
-            employerUserId: repA.id,
-            industry: "Technology",
-            institutionId: BigInt(institutionId),
-            registeredName: "Logo Company A",
-            slug: "logo-company-a",
-            source: "employer_registered",
-            status: "verified",
-          },
+        const companyA = await db.orm.public.Company.create({
+          address: "Manila",
+          contactEmail: repA.email,
+          contactPhone: "12345",
+          employerUserId: repA.id,
+          industry: "Technology",
+          institutionId: BigInt(institutionId),
+          registeredName: "Logo Company A",
+          slug: "logo-company-a",
+          source: "employer_registered",
+          status: "verified",
         });
 
-        const companyB = await db.company.create({
-          data: {
-            address: "Cebu",
-            contactEmail: repB.email,
-            contactPhone: "12345",
-            employerUserId: repB.id,
-            industry: "Retail",
-            institutionId: BigInt(institutionId),
-            registeredName: "Logo Company B",
-            slug: "logo-company-b",
-            source: "employer_registered",
-            status: "verified",
-          },
+        const companyB = await db.orm.public.Company.create({
+          address: "Cebu",
+          contactEmail: repB.email,
+          contactPhone: "12345",
+          employerUserId: repB.id,
+          industry: "Retail",
+          institutionId: BigInt(institutionId),
+          registeredName: "Logo Company B",
+          slug: "logo-company-b",
+          source: "employer_registered",
+          status: "verified",
         });
 
         const repARow = await addRepresentative(db, {
@@ -977,7 +930,11 @@ describe("stored file download access", () => {
           "company"
         );
 
-        const beforeCount = await db.file.count();
+        const beforeTotals = await db.orm.public.File.aggregate((a) => ({
+          total: a.count(),
+        }));
+
+        const beforeCount = beforeTotals.total;
 
         const studentOutcome = await run(
           outcomeOf(
@@ -1009,43 +966,48 @@ describe("stored file download access", () => {
           outcomeOf(storeCompanyLogo(logoInput(repAActor, companyB.slug)))
         );
 
-        await db.companyRepresentative.update({
-          data: { isAuthorizedRepresentative: false },
-          where: { id: repARow.id },
-        });
+        await db.orm.public.CompanyRepresentative.where({
+          id: repARow.id,
+        }).updateFirst({ isAuthorizedRepresentative: false });
 
         const unauthorizedOutcome = await run(
           outcomeOf(storeCompanyLogo(logoInput(repAActor, companyA.slug)))
         );
 
-        await db.companyRepresentative.update({
-          data: { isAuthorizedRepresentative: true, status: "replaced" },
-          where: { id: repARow.id },
+        await db.orm.public.CompanyRepresentative.where({
+          id: repARow.id,
+        }).updateFirst({
+          isAuthorizedRepresentative: true,
+          status: "replaced",
         });
 
         const replacedOutcome = await run(
           outcomeOf(storeCompanyLogo(logoInput(repAActor, companyA.slug)))
         );
 
-        const afterDeniedCount = await db.file.count();
+        const afterDeniedTotals = await db.orm.public.File.aggregate((a) => ({
+          total: a.count(),
+        }));
+
+        const afterDeniedCount = afterDeniedTotals.total;
+
         const deniedUploads = uploads.length;
 
-        await db.companyRepresentative.update({
-          data: { status: "active" },
-          where: { id: repARow.id },
-        });
+        await db.orm.public.CompanyRepresentative.where({
+          id: repARow.id,
+        }).updateFirst({ status: "active" });
 
         const stored = await run(
           storeCompanyLogo(logoInput(repAActor, companyA.slug))
         );
 
-        const companyAfter = await db.company.findUniqueOrThrow({
-          where: { id: companyA.id },
-        });
+        const companyAfter = await db.orm.public.Company.where({
+          id: companyA.id,
+        }).firstOrThrow();
 
-        const logoFile = await db.file.findUniqueOrThrow({
-          where: { slug: stored.slug },
-        });
+        const logoFile = await db.orm.public.File.where({
+          slug: stored.slug,
+        }).firstOrThrow();
 
         expect({
           adviserOutcome: adviserOutcome.code,
@@ -1097,19 +1059,17 @@ describe("stored file download access", () => {
         "student"
       );
 
-      const company = await db.company.create({
-        data: {
-          address: "Manila",
-          contactEmail: representative.email,
-          contactPhone: "12345",
-          employerUserId: representative.id,
-          industry: "Technology",
-          institutionId: BigInt(institutionId),
-          registeredName: "Thread Company",
-          slug: "thread-company",
-          source: "employer_registered",
-          status: "verified",
-        },
+      const company = await db.orm.public.Company.create({
+        address: "Manila",
+        contactEmail: representative.email,
+        contactPhone: "12345",
+        employerUserId: representative.id,
+        industry: "Technology",
+        institutionId: BigInt(institutionId),
+        registeredName: "Thread Company",
+        slug: "thread-company",
+        source: "employer_registered",
+        status: "verified",
       });
 
       const representativeRow = await addRepresentative(db, {
@@ -1118,36 +1078,28 @@ describe("stored file download access", () => {
         user: representative,
       });
 
-      const correction = await db.accountCorrectionRequest.create({
-        data: {
-          proposedChanges: { name: "Corrected" },
-          reason: "Update account details",
-          requesterId: representative.id,
-          targetUserId: student.id,
-          recordVersion: 1,
-          slug: "thread-account-correction",
-        },
+      const correction = await db.orm.public.AccountCorrectionRequest.create({
+        proposedChanges: { name: "Corrected" },
+        reason: "Update account details",
+        requesterId: representative.id,
+        targetUserId: student.id,
+        recordVersion: 1,
+        slug: "thread-account-correction",
       });
 
-      const thread = await db.communicationThread.create({
-        data: {
-          createdById: representative.id,
-          slug: "thread-account-correction-thread",
-          subjectId: correction.id,
-          subjectType: "account_correction",
-          threadParticipants: {
-            create: [{ userId: representative.id }],
-          },
-        },
+      const thread = await db.orm.public.CommunicationThread.create({
+        createdById: representative.id,
+        slug: "thread-account-correction-thread",
+        subjectId: correction.id,
+        subjectType: "account_correction",
+        threadParticipants: (r) => r.create([{ userId: representative.id }]),
       });
 
-      const message = await db.threadMessage.create({
-        data: {
-          body: "Attached correction evidence",
-          senderId: representative.id,
-          slug: "thread-account-correction-message",
-          threadId: thread.id,
-        },
+      const message = await db.orm.public.ThreadMessage.create({
+        body: "Attached correction evidence",
+        senderId: representative.id,
+        slug: "thread-account-correction-message",
+        threadId: thread.id,
       });
 
       const attachment = await createFile(
@@ -1156,8 +1108,9 @@ describe("stored file download access", () => {
         "files/2026/12/thread-account-correction"
       );
 
-      await db.threadMessageFile.create({
-        data: { fileId: attachment.id, messageId: message.id },
+      await db.orm.public.ThreadMessageFile.create({
+        fileId: attachment.id,
+        messageId: message.id,
       });
 
       const actor = actorOf(
@@ -1176,10 +1129,9 @@ describe("stored file download access", () => {
         })
       );
 
-      await db.companyRepresentative.update({
-        data: { isAuthorizedRepresentative: false, status: "replaced" },
-        where: { id: representativeRow.id },
-      });
+      await db.orm.public.CompanyRepresentative.where({
+        id: representativeRow.id,
+      }).updateFirst({ isAuthorizedRepresentative: false, status: "replaced" });
 
       const after = await run(
         authorizeStoredFileDownload({

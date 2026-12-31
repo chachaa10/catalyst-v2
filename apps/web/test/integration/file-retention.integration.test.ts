@@ -8,21 +8,20 @@ import { withTestDatabase } from "./harness";
 const dayMs = 86_400_000;
 
 const seedOwner = async (db: Database) => {
-  const institution = await db.institution.create({
-    data: { name: "Retention College", slug: "retention-college" },
+  const institution = await db.orm.public.Institution.create({
+    name: "Retention College",
+    slug: "retention-college",
   });
 
-  const user = await db.user.create({
-    data: {
-      email: "retention-admin@test.local",
-      givenName: "Ada",
-      institutionId: institution.id,
-      name: "Ada Admin",
-      role: "admin",
-      slug: "retention-admin",
-      status: "active",
-      surname: "Admin",
-    },
+  const user = await db.orm.public.User.create({
+    email: "retention-admin@test.local",
+    givenName: "Ada",
+    institutionId: institution.id,
+    name: "Ada Admin",
+    role: "admin",
+    slug: "retention-admin",
+    status: "active",
+    surname: "Admin",
   });
 
   return { institution, user };
@@ -48,14 +47,12 @@ const seedFile = async (
   };
 
   if (input.retentionExpiresAt === undefined) {
-    return await db.file.create({ data });
+    return await db.orm.public.File.create(data);
   }
 
-  return await db.file.create({
-    data: {
-      ...data,
-      retentionExpiresAt: input.retentionExpiresAt,
-    },
+  return await db.orm.public.File.create({
+    ...data,
+    retentionExpiresAt: input.retentionExpiresAt,
   });
 };
 
@@ -136,21 +133,17 @@ describe("file retention", () => {
           storageKey: "files/2026/06/legacy-null",
         });
 
-        const announcement = await db.announcement.create({
-          data: {
-            authorId: user.id,
-            body: "Announcement body",
-            scopeType: "system_wide",
-            slug: "retention-announcement",
-            title: "Retention announcement",
-          },
+        const announcement = await db.orm.public.Announcement.create({
+          authorId: user.id,
+          body: "Announcement body",
+          scopeType: "system_wide",
+          slug: "retention-announcement",
+          title: "Retention announcement",
         });
 
-        await db.announcementFile.create({
-          data: {
-            announcementId: announcement.id,
-            fileId: referenced.id,
-          },
+        await db.orm.public.AnnouncementFile.create({
+          announcementId: announcement.id,
+          fileId: referenced.id,
         });
 
         const result = await run(purgeExpiredFiles({ limit: 10, now }));
@@ -158,19 +151,16 @@ describe("file retention", () => {
         expect(result).toStrictEqual({ removed: 1, skipped: 0 });
         expect(deletedKeys).toStrictEqual(["files/2026/06/expired-free"]);
 
-        const remaining = await db.file.findMany({
-          select: { slug: true },
-          where: {
-            slug: {
-              in: [
-                "expired-free",
-                "expired-linked",
-                "active-file",
-                "legacy-null",
-              ],
-            },
-          },
-        });
+        const remaining = await db.orm.public.File.where((x) =>
+          x.slug.in([
+            "expired-free",
+            "expired-linked",
+            "active-file",
+            "legacy-null",
+          ])
+        )
+          .select("slug")
+          .all();
 
         expect(remaining.map((row) => row.slug).toSorted()).toStrictEqual([
           "active-file",

@@ -17,6 +17,7 @@ import { createPrismaClient } from "@db/index";
 import { ManagedRuntime } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
+import { and } from "../orm-client";
 import { testDatabaseUrl } from "./env";
 
 const db = createPrismaClient({ DATABASE_URL: testDatabaseUrl() });
@@ -46,8 +47,9 @@ const fields = {
 };
 
 const fixture = async (prefix: string) => {
-  const institution = await db.institution.create({
-    data: { slug: prefix, name: prefix },
+  const institution = await db.orm.public.Institution.create({
+    slug: prefix,
+    name: prefix,
   });
 
   const institutionId = String(institution.id);
@@ -60,17 +62,15 @@ const fixture = async (prefix: string) => {
   ) => {
     const slug = `${prefix}-${key}`;
 
-    const row = await db.user.create({
-      data: {
-        slug,
-        email: `${slug}@example.org`,
-        name: slug,
-        givenName: slug,
-        surname: slug,
-        institutionId: institution.id,
-        status: "active",
-        role,
-      },
+    const row = await db.orm.public.User.create({
+      slug,
+      email: `${slug}@example.org`,
+      name: slug,
+      givenName: slug,
+      surname: slug,
+      institutionId: institution.id,
+      status: "active",
+      role,
     });
 
     return {
@@ -142,7 +142,7 @@ const approve = async (auditor: Actor, reference: string) => {
 describe("company duplicate review", () => {
   afterAll(async () => {
     await runtime.dispose();
-    await db.$disconnect();
+    await db.close();
   });
 
   it("shows possible duplicates before claim and compares registration facts and history side by side", async () => {
@@ -218,12 +218,10 @@ describe("company duplicate review", () => {
       },
     });
 
-    const company = await db.company.findFirstOrThrow({
-      where: {
-        registeredName: "Cedar Works",
-        institutionId: BigInt(first.scopeId),
-      },
-    });
+    const company = await db.orm.public.Company.where({
+      registeredName: "Cedar Works",
+      institutionId: BigInt(first.scopeId),
+    }).firstOrThrow();
 
     const resolved = await run(
       resolveDuplicate(first, {
@@ -240,27 +238,24 @@ describe("company duplicate review", () => {
 
     const [originalCompany, duplicateCompany, originalReps, audit, notice] =
       await Promise.all([
-        db.company.findUniqueOrThrow({ where: { id: company.id } }),
-        db.company.findFirstOrThrow({
-          where: {
-            registeredName: "Maple Studio",
-            institutionId: BigInt(first.scopeId),
-          },
-        }),
-        db.companyRepresentative.count({ where: { companyId: company.id } }),
-        db.auditLog.findFirst({
-          where: {
-            action: "company.duplicate.confirm",
-            entitySlug: duplicate.reference,
-          },
-        }),
-        db.notification.findFirst({
-          where: {
-            subjectSlug: duplicate.reference,
-            recipientId: BigInt(otherRep.userId),
-          },
-          orderBy: { id: "desc" },
-        }),
+        db.orm.public.Company.where({ id: company.id }).firstOrThrow(),
+        db.orm.public.Company.where({
+          registeredName: "Maple Studio",
+          institutionId: BigInt(first.scopeId),
+        }).firstOrThrow(),
+        db.orm.public.CompanyRepresentative.where({ companyId: company.id })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
+        db.orm.public.AuditLog.where({
+          action: "company.duplicate.confirm",
+          entitySlug: duplicate.reference,
+        }).first(),
+        db.orm.public.Notification.where({
+          subjectSlug: duplicate.reference,
+          recipientId: BigInt(otherRep.userId),
+        })
+          .orderBy((x) => x.id.desc())
+          .first(),
       ]);
 
     expect({
@@ -320,12 +315,10 @@ describe("company duplicate review", () => {
       contactPhone: "55555",
     });
 
-    const company = await db.company.findFirstOrThrow({
-      where: {
-        registeredName: "Cedar Works",
-        institutionId: BigInt(first.scopeId),
-      },
-    });
+    const company = await db.orm.public.Company.where({
+      registeredName: "Cedar Works",
+      institutionId: BigInt(first.scopeId),
+    }).firstOrThrow();
 
     const input = {
       reference: duplicate.reference,
@@ -336,9 +329,11 @@ describe("company duplicate review", () => {
 
     await claim(first, duplicate.reference);
 
-    const noticesBefore = await db.notification.count({
-      where: { subjectSlug: duplicate.reference },
-    });
+    const noticesBefore = await db.orm.public.Notification.where({
+      subjectSlug: duplicate.reference,
+    })
+      .aggregate((a) => ({ total: a.count() }))
+      .then((r) => r.total);
 
     const denied = [
       await run(resolveDuplicate(second, input)),
@@ -354,15 +349,15 @@ describe("company duplicate review", () => {
     );
 
     const [dismissAuditCount, dismissedNotices] = await Promise.all([
-      db.auditLog.count({
-        where: {
-          action: "company.duplicate.dismiss",
-          entitySlug: duplicate.reference,
-        },
-      }),
-      db.notification.count({
-        where: { subjectSlug: duplicate.reference },
-      }),
+      db.orm.public.AuditLog.where({
+        action: "company.duplicate.dismiss",
+        entitySlug: duplicate.reference,
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total),
+      db.orm.public.Notification.where({ subjectSlug: duplicate.reference })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total),
     ]);
 
     expect({
@@ -385,24 +380,26 @@ describe("company duplicate review", () => {
 
     const [confirmedNotices, duplicateCompany, duplicateReps, originalReps] =
       await Promise.all([
-        db.notification.count({
-          where: { subjectSlug: duplicate.reference },
-        }),
-        db.company.findFirstOrThrow({
-          where: {
-            registeredName: "Maple Studio",
-            institutionId: BigInt(first.scopeId),
-          },
-        }),
-        db.companyRepresentative.count({
-          where: {
-            company: {
-              registeredName: "Maple Studio",
-              institutionId: BigInt(first.scopeId),
-            },
-          },
-        }),
-        db.companyRepresentative.count({ where: { companyId: company.id } }),
+        db.orm.public.Notification.where({ subjectSlug: duplicate.reference })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
+        db.orm.public.Company.where({
+          registeredName: "Maple Studio",
+          institutionId: BigInt(first.scopeId),
+        }).firstOrThrow(),
+        db.orm.public.CompanyRepresentative.where((x) =>
+          x.company.some((r) =>
+            and(
+              r.registeredName.eq("Maple Studio"),
+              r.institutionId.eq(BigInt(first.scopeId))
+            )
+          )
+        )
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
+        db.orm.public.CompanyRepresentative.where({ companyId: company.id })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
       ]);
 
     expect({
@@ -428,43 +425,37 @@ describe("company duplicate review", () => {
     const original = await submitRegistration(verifiedRep);
     await approve(first, original.reference);
 
-    const company = await db.company.create({
-      data: {
-        address: "11 Road",
-        contactEmail: "maple@example.org",
-        contactPhone: "99999",
-        industry: "Design",
-        institutionId: BigInt(first.scopeId),
-        registeredName: "Maple Studio",
-        slug: "proposal-duplicate",
-        source: "student_submitted",
-        status: "pending_verification",
-        submittedById: studentId,
-      },
+    const company = await db.orm.public.Company.create({
+      address: "11 Road",
+      contactEmail: "maple@example.org",
+      contactPhone: "99999",
+      industry: "Design",
+      institutionId: BigInt(first.scopeId),
+      registeredName: "Maple Studio",
+      slug: "proposal-duplicate",
+      source: "student_submitted",
+      status: "pending_verification",
+      submittedById: studentId,
     });
 
-    const file = await db.file.create({
-      data: {
-        mimeType: "image/jpeg",
-        originalFilename: "proof.jpg",
-        sizeBytes: 20n,
-        slug: "proposal-duplicate-proof",
-        storageKey: "proposal-duplicate-proof",
-        uploadedById: studentId,
-      },
+    const file = await db.orm.public.File.create({
+      mimeType: "image/jpeg",
+      originalFilename: "proof.jpg",
+      sizeBytes: 20n,
+      slug: "proposal-duplicate-proof",
+      storageKey: "proposal-duplicate-proof",
+      uploadedById: studentId,
     });
 
     const reference = "duplicate-proposal";
-    await db.externalPlacementRequest.create({
-      data: {
-        companyId: company.id,
-        companyReviewStatus: "pending",
-        positionTitle: "Designer",
-        proofOfAcceptanceFileId: file.id,
-        slug: reference,
-        status: "submitted",
-        studentId,
-      },
+    await db.orm.public.ExternalPlacementRequest.create({
+      companyId: company.id,
+      companyReviewStatus: "pending",
+      positionTitle: "Designer",
+      proofOfAcceptanceFileId: file.id,
+      slug: reference,
+      status: "submitted",
+      studentId,
     });
 
     const queued = await run(
@@ -505,12 +496,10 @@ describe("company duplicate review", () => {
       proposal: true,
     });
 
-    const originalCompany = await db.company.findFirstOrThrow({
-      where: {
-        registeredName: "Cedar Works",
-        institutionId: BigInt(first.scopeId),
-      },
-    });
+    const originalCompany = await db.orm.public.Company.where({
+      registeredName: "Cedar Works",
+      institutionId: BigInt(first.scopeId),
+    }).firstOrThrow();
 
     const resolved = await run(
       resolveDuplicate(first, {
@@ -525,17 +514,15 @@ describe("company duplicate review", () => {
       await run(proposalHistory(student, reference))
     );
 
-    const notice = await db.notification.findFirstOrThrow({
-      where: {
-        recipientId: studentId,
-        subjectSlug: reference,
-        title: "Verification request: duplicate marked",
-      },
-    });
+    const notice = await db.orm.public.Notification.where({
+      recipientId: studentId,
+      subjectSlug: reference,
+      title: "Verification request: duplicate marked",
+    }).firstOrThrow();
 
-    const proposal = await db.externalPlacementRequest.findUniqueOrThrow({
-      where: { slug: reference },
-    });
+    const proposal = await db.orm.public.ExternalPlacementRequest.where({
+      slug: reference,
+    }).firstOrThrow();
 
     const noticeBody = notice.body ?? "";
     expect({
@@ -579,12 +566,10 @@ describe("company duplicate review", () => {
       registrationNumber: "MS999",
     });
 
-    const company = await db.company.findFirstOrThrow({
-      where: {
-        registeredName: "Cedar Works",
-        institutionId: BigInt(first.scopeId),
-      },
-    });
+    const company = await db.orm.public.Company.where({
+      registeredName: "Cedar Works",
+      institutionId: BigInt(first.scopeId),
+    }).firstOrThrow();
 
     await claim(first, duplicate.reference);
 
@@ -604,31 +589,31 @@ describe("company duplicate review", () => {
 
     const [originalCompany, duplicateCompany, originalReps, duplicateReps] =
       await Promise.all([
-        db.company.findUniqueOrThrow({ where: { id: company.id } }),
-        db.company.findFirstOrThrow({
-          where: {
-            registeredName: "Maple Studio",
-            institutionId: BigInt(first.scopeId),
-          },
-        }),
-        db.companyRepresentative.count({ where: { companyId: company.id } }),
-        db.companyRepresentative.count({
-          where: {
-            company: {
-              registeredName: "Maple Studio",
-              institutionId: BigInt(first.scopeId),
-            },
-          },
-        }),
+        db.orm.public.Company.where({ id: company.id }).firstOrThrow(),
+        db.orm.public.Company.where({
+          registeredName: "Maple Studio",
+          institutionId: BigInt(first.scopeId),
+        }).firstOrThrow(),
+        db.orm.public.CompanyRepresentative.where({ companyId: company.id })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
+        db.orm.public.CompanyRepresentative.where((x) =>
+          x.company.some((r) =>
+            and(
+              r.registeredName.eq("Maple Studio"),
+              r.institutionId.eq(BigInt(first.scopeId))
+            )
+          )
+        )
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
       ]);
 
-    const notice = await db.notification.findFirstOrThrow({
-      where: {
-        recipientId: BigInt(otherRep.userId),
-        subjectSlug: duplicate.reference,
-        title: "Company registration: rejected",
-      },
-    });
+    const notice = await db.orm.public.Notification.where({
+      recipientId: BigInt(otherRep.userId),
+      subjectSlug: duplicate.reference,
+      title: "Company registration: rejected",
+    }).firstOrThrow();
 
     const noticeBody = notice.body ?? "";
 
@@ -707,18 +692,14 @@ describe("company duplicate review", () => {
     });
 
     const [firstCompany, secondCompany] = await Promise.all([
-      db.company.findFirstOrThrow({
-        where: {
-          registeredName: "Cedar Works",
-          institutionId: BigInt(first.scopeId),
-        },
-      }),
-      db.company.findFirstOrThrow({
-        where: {
-          registeredName: "Maple Studio",
-          institutionId: BigInt(first.scopeId),
-        },
-      }),
+      db.orm.public.Company.where({
+        registeredName: "Cedar Works",
+        institutionId: BigInt(first.scopeId),
+      }).firstOrThrow(),
+      db.orm.public.Company.where({
+        registeredName: "Maple Studio",
+        institutionId: BigInt(first.scopeId),
+      }).firstOrThrow(),
     ]);
 
     const resolved = await run(
@@ -731,13 +712,13 @@ describe("company duplicate review", () => {
     );
 
     const [firstAfter, secondAfter, reps] = await Promise.all([
-      db.company.findUniqueOrThrow({ where: { id: firstCompany.id } }),
-      db.company.findUniqueOrThrow({ where: { id: secondCompany.id } }),
-      db.companyRepresentative.count({
-        where: {
-          companyId: { in: [firstCompany.id, secondCompany.id] },
-        },
-      }),
+      db.orm.public.Company.where({ id: firstCompany.id }).firstOrThrow(),
+      db.orm.public.Company.where({ id: secondCompany.id }).firstOrThrow(),
+      db.orm.public.CompanyRepresentative.where((x) =>
+        x.companyId.in([firstCompany.id, secondCompany.id])
+      )
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total),
     ]);
 
     expect({
@@ -769,12 +750,10 @@ describe("company duplicate review", () => {
       registrationNumber: "MS999",
     });
 
-    const company = await db.company.findFirstOrThrow({
-      where: {
-        registeredName: "Cedar Works",
-        institutionId: BigInt(first.scopeId),
-      },
-    });
+    const company = await db.orm.public.Company.where({
+      registeredName: "Cedar Works",
+      institutionId: BigInt(first.scopeId),
+    }).firstOrThrow();
 
     await claim(first, duplicate.reference);
 
@@ -788,26 +767,20 @@ describe("company duplicate review", () => {
     );
 
     const [audit, notice] = await Promise.all([
-      db.auditLog.findFirstOrThrow({
-        where: {
-          action: "company.duplicate.confirm",
-          entitySlug: duplicate.reference,
-        },
-      }),
-      db.notification.findFirstOrThrow({
-        where: {
-          recipientId: BigInt(otherRep.userId),
-          subjectSlug: duplicate.reference,
-        },
-      }),
+      db.orm.public.AuditLog.where({
+        action: "company.duplicate.confirm",
+        entitySlug: duplicate.reference,
+      }).firstOrThrow(),
+      db.orm.public.Notification.where({
+        recipientId: BigInt(otherRep.userId),
+        subjectSlug: duplicate.reference,
+      }).firstOrThrow(),
     ]);
 
-    const job = await db.job.findFirstOrThrow({
-      where: {
-        idempotencyKey: `notification:${notice.slug}`,
-        subjectType: "notification",
-      },
-    });
+    const job = await db.orm.public.Job.where({
+      idempotencyKey: `notification:${notice.slug}`,
+      subjectType: "notification",
+    }).firstOrThrow();
 
     expect(audit.newValues).toMatchObject({
       candidateCompanyId: String(company.id),

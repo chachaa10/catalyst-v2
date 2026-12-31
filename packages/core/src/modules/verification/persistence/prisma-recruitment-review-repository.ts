@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type { Prisma } from "@catalyst-v2/db/generated";
+import type { DatabaseClient } from "@catalyst-v2/db";
 import type {
   DecideRequestInput,
   RecruitmentClearance,
@@ -18,6 +18,7 @@ import {
 } from "@core/modules/verification/application/verification-errors";
 import type { VerificationDatabaseReason } from "@core/modules/verification/application/verification-errors";
 import {
+  evidenceDateFromInput,
   evidenceRestrictedAt,
   evidenceToday,
 } from "@core/modules/verification/domain/evidence";
@@ -25,7 +26,6 @@ import type { RecruitmentSubmissionStatus } from "@core/modules/verification/dom
 import { statusForDecision } from "@core/modules/verification/domain/recruitment-review";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult } from "@core/shared/persistence-row";
-import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect, Result } from "effect";
 import type { Schema } from "effect";
@@ -69,6 +69,12 @@ type RecruitmentReviewRepositoryPort =
 
 type TxClient = DatabaseClient;
 
+interface CompanyVerificationUpdate {
+  registrationNumber?: string | null;
+  status?: "pending_verification";
+  statusReason?: null;
+}
+
 const asVerificationError = (
   cause: unknown,
   reason: VerificationDatabaseReason
@@ -80,20 +86,21 @@ const reviewerName = async (client: TxClient, reviewerId: bigint | null) => {
     return null;
   }
 
-  const reviewer = await client.user.findUnique({
-    select: { name: true },
-    where: { id: reviewerId },
-  });
+  const reviewer = await client.orm.public.User.select("name")
+    .where({ id: reviewerId })
+    .first();
 
   return reviewer === null ? null : decode(nameRowSchema, reviewer).name;
 };
 
 const companyRow = async (client: TxClient, company: CompanyFacts) => {
-  const latestDocRow = await client.companyDocument.findFirst({
-    orderBy: { versionNo: "desc" },
-    select: { createdAt: true, versionNo: true },
-    where: { companyId: company.id, documentType: "registration" },
-  });
+  const latestDocRow = await client.orm.public.CompanyDocument.select(
+    "createdAt",
+    "versionNo"
+  )
+    .where({ companyId: company.id, documentType: "registration" })
+    .orderBy((d) => d.versionNo.desc())
+    .first();
 
   const latestDoc =
     latestDocRow === null
@@ -183,10 +190,9 @@ const rowForSubject = async (
 };
 
 const requireSubject = async (client: TxClient, requestId: string) => {
-  const queued = await client.verificationRequest.findUnique({
-    where: { reference: requestId },
-    select: { id: true },
-  });
+  const queued = await client.orm.public.VerificationRequest.select("id")
+    .where({ reference: requestId })
+    .first();
 
   const subject = await resolveRecruitmentSubject(client, requestId);
 
@@ -213,15 +219,14 @@ const requireManager = async (client: TxClient, managerId: string) => {
   const manager =
     managerIdBigInt === null
       ? null
-      : await client.user.findFirst({
-          select: { id: true },
-          where: {
+      : await client.orm.public.User.select("id")
+          .where({
             archivedAt: null,
             id: managerIdBigInt,
             role: "auditor",
             status: "active",
-          },
-        });
+          })
+          .first();
 
   if (manager === null) {
     throw verificationValidationError("choose_an_company_manager");
@@ -234,10 +239,14 @@ const isOpenStatus = (status: RecruitmentSubmissionStatus | null) =>
   status === "in_review" || status === "returned";
 
 const resolveFiles = async (client: TxClient, input: SubmitEvidenceInput) => {
-  const fileRows = await client.file.findMany({
-    select: { id: true, scanStatus: true, slug: true, uploadedById: true },
-    where: { slug: { in: [...input.documentIds] } },
-  });
+  const fileRows = await client.orm.public.File.select(
+    "id",
+    "scanStatus",
+    "slug",
+    "uploadedById"
+  )
+    .where((f) => f.slug.in([...input.documentIds]))
+    .all();
 
   const files = fileRows.map((row) => decode(fileRowSchema, row));
 
@@ -273,10 +282,9 @@ const ensureRepresentative = async (
   const actor =
     actorId === null
       ? null
-      : await client.user.findUnique({
-          select: { email: true, name: true },
-          where: { id: actorId },
-        });
+      : await client.orm.public.User.select("email", "name")
+          .where({ id: actorId })
+          .first();
 
   if (actor === null || actorId === null) {
     throw verificationValidationError("the_submitting_account_is_invalid");
@@ -286,26 +294,23 @@ const ensureRepresentative = async (
 
   return decode(
     representativeCreatedSchema,
-    await client.companyRepresentative.create({
-      data: {
-        companyId: company.id,
-        email: decodedActor.email,
-        fullName: decodedActor.name,
-        slug: randomUUID(),
-        userId: actorId,
-      },
-      select: {
-        companyId: true,
-        createdAt: true,
-        email: true,
-        fullName: true,
-        id: true,
-        isAuthorizedRepresentative: true,
-        slug: true,
-        status: true,
-        updatedAt: true,
-        userId: true,
-      },
+    await client.orm.public.CompanyRepresentative.select(
+      "companyId",
+      "createdAt",
+      "email",
+      "fullName",
+      "id",
+      "isAuthorizedRepresentative",
+      "slug",
+      "status",
+      "updatedAt",
+      "userId"
+    ).create({
+      companyId: company.id,
+      email: decodedActor.email,
+      fullName: decodedActor.name,
+      slug: randomUUID(),
+      userId: actorId,
     })
   );
 };
@@ -323,16 +328,13 @@ const linkEvidence = async (
     files.map(async (file, index) => {
       const created = decode(
         slugRowSchema,
-        await client.companyDocument.create({
-          data: {
-            companyId: company.id,
-            documentType,
-            fileId: file.id,
-            slug: randomUUID(),
-            status: "submitted",
-            versionNo: versionNo + index,
-          },
-          select: { slug: true },
+        await client.orm.public.CompanyDocument.select("slug").create({
+          companyId: company.id,
+          documentType,
+          fileId: file.id,
+          slug: randomUUID(),
+          status: "submitted",
+          versionNo: versionNo + index,
         })
       );
 
@@ -431,7 +433,12 @@ const decideCompany = async (
   const newStatus = companyDbStatusFor(input.decision);
   const dbDecision = companyDecisionFor(input.decision);
 
-  const companyData: Prisma.CompanyUncheckedUpdateInput =
+  const companyData: {
+    status: "verified" | "rejected" | "needs_revision";
+    statusReason: string | null;
+    verifiedAt?: Date;
+    verifiedById?: bigint;
+  } =
     newStatus === "verified"
       ? {
           status: newStatus,
@@ -441,20 +448,17 @@ const decideCompany = async (
         }
       : { status: newStatus, statusReason: input.reason };
 
-  await client.company.update({
-    data: companyData,
-    where: { id: company.id },
-  });
-  await client.companyVerificationReview.create({
-    data: {
-      companyId: company.id,
-      decision: dbDecision,
-      newStatus,
-      previousStatus: company.status,
-      reason: input.reason,
-      reviewerId: managerId,
-      slug: randomUUID(),
-    },
+  await client.orm.public.Company.where({ id: company.id }).updateFirst(
+    companyData
+  );
+  await client.orm.public.CompanyVerificationReview.create({
+    companyId: company.id,
+    decision: dbDecision,
+    newStatus,
+    previousStatus: company.status,
+    reason: input.reason,
+    reviewerId: managerId,
+    slug: randomUUID(),
   });
 
   return status;
@@ -480,21 +484,19 @@ const decideRepresentative = async (
     );
   }
 
-  await client.companyRepresentative.update({
-    data: {
-      isAuthorizedRepresentative: input.decision === "approve",
-      status: "active",
-    },
-    where: { id: representative.id },
+  await client.orm.public.CompanyRepresentative.where({
+    id: representative.id,
+  }).updateFirst({
+    isAuthorizedRepresentative: input.decision === "approve",
+    status: "active",
   });
 
   if (proof !== null) {
     const proofStatus = proofDbStatusFor(input.decision);
 
-    await client.companyDocument.update({
-      data: { reviewFeedback: input.reason, status: proofStatus },
-      where: { id: proof.id },
-    });
+    await client.orm.public.CompanyDocument.where({ id: proof.id }).updateFirst(
+      { reviewFeedback: input.reason, status: proofStatus }
+    );
   }
 
   return status;
@@ -540,7 +542,7 @@ const applySubmission = async (
     return representative.slug;
   }
 
-  const companyData: Prisma.CompanyUpdateInput = {};
+  const companyData: CompanyVerificationUpdate = {};
 
   if (input.registrationNumber !== null) {
     companyData.registrationNumber = input.registrationNumber;
@@ -555,10 +557,9 @@ const applySubmission = async (
     companyData.statusReason = null;
   }
 
-  await client.company.update({
-    data: companyData,
-    where: { id: company.id },
-  });
+  await client.orm.public.Company.where({ id: company.id }).updateFirst(
+    companyData
+  );
 
   return company.slug;
 };
@@ -567,17 +568,16 @@ const companyRowsFor = async (
   db: DatabaseClient,
   companyId: string | null | undefined
 ) => {
-  const where: Prisma.CompanyWhereInput = { archivedAt: null };
-
-  if (companyId !== null && companyId !== undefined && companyId !== "") {
-    where.slug = companyId;
-  }
-
-  const companyRows = await db.company.findMany({
-    orderBy: { createdAt: "asc" },
-    select: companyFactsSelect,
-    where,
-  });
+  const companyRows = await db.orm.public.Company.select(...companyFactsSelect)
+    .where({ archivedAt: null })
+    .with(
+      (q) =>
+        companyId !== undefined &&
+        companyId !== "" &&
+        q.where({ slug: companyId })
+    )
+    .orderBy((c) => c.createdAt.asc())
+    .all();
 
   const companies = companyRows.map((row) => decode(companyFactsSchema, row));
 
@@ -590,28 +590,29 @@ const representativeRowsFor = async (
   db: DatabaseClient,
   companyId: string | null | undefined
 ) => {
-  const where: Prisma.CompanyRepresentativeWhereInput = {};
+  const slug = companyId;
 
-  if (companyId !== null && companyId !== undefined && companyId !== "") {
-    where.company = { slug: companyId };
-  }
-
-  const representativeRows = await db.companyRepresentative.findMany({
-    orderBy: { createdAt: "asc" },
-    select: {
-      companyId: true,
-      createdAt: true,
-      email: true,
-      fullName: true,
-      id: true,
-      isAuthorizedRepresentative: true,
-      slug: true,
-      status: true,
-      updatedAt: true,
-      userId: true,
-    },
-    where,
-  });
+  const representativeRows = await db.orm.public.CompanyRepresentative.select(
+    "companyId",
+    "createdAt",
+    "email",
+    "fullName",
+    "id",
+    "isAuthorizedRepresentative",
+    "slug",
+    "status",
+    "updatedAt",
+    "userId"
+  )
+    .with(
+      (q) =>
+        slug !== null &&
+        slug !== undefined &&
+        slug !== "" &&
+        q.where((r) => r.company.some((c) => c.slug.eq(slug)))
+    )
+    .orderBy((r) => r.createdAt.asc())
+    .all();
 
   const representatives = representativeRows.map((row) =>
     decode(representativeFactsSchema, row)
@@ -619,10 +620,11 @@ const representativeRowsFor = async (
 
   const rows = await Promise.all(
     representatives.map(async (representative) => {
-      const companyRecord = await db.company.findUnique({
-        select: companyFactsSelect,
-        where: { id: representative.companyId },
-      });
+      const companyRecord = await db.orm.public.Company.select(
+        ...companyFactsSelect
+      )
+        .where({ id: representative.companyId })
+        .first();
 
       const company =
         companyRecord === null
@@ -807,13 +809,14 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
           );
 
           if (query.actorRole === "auditor") {
-            const assignments = await db.verificationRequest.findMany({
-              where: {
+            const assignments = await db.orm.public.VerificationRequest.select(
+              "reference"
+            )
+              .where({
                 ownerId: BigInt(query.company_managerId ?? 0),
                 completedAt: null,
-              },
-              select: { reference: true },
-            });
+              })
+              .all();
 
             const owned = new Set(assignments.map((entry) => entry.reference));
 
@@ -838,17 +841,16 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
           const company = await requireCompany(db, input.companyId);
           const membership = await membershipFor(db, company, input.userId);
 
-          const obligations = await db.evidenceObligation.findMany({
-            where: { companyId: company.id },
-            select: {
-              corrections: true,
-              expiry: true,
-              extensionStart: true,
-              pending: true,
-              required: true,
-              submitted: true,
-            },
-          });
+          const obligations = await db.orm.public.EvidenceObligation.select(
+            "corrections",
+            "expiry",
+            "extensionStart",
+            "pending",
+            "required",
+            "submitted"
+          )
+            .where({ companyId: company.id })
+            .all();
 
           const today = evidenceToday(input.today);
           let representativeReview: RecruitmentSubmissionStatus | null = null;
@@ -866,8 +868,21 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
             companySuspended: company.status === "suspended",
             companyVacant: company.vacantAt !== null,
             evidenceRestricted: obligations.some((item) =>
-              evidenceRestrictedAt(item, today)
+              evidenceRestrictedAt(
+                {
+                  corrections: item.corrections,
+                  expiry: evidenceDateFromInput(item.expiry ?? ""),
+                  extensionStart: evidenceDateFromInput(
+                    item.extensionStart ?? ""
+                  ),
+                  pending: item.pending,
+                  required: item.required,
+                  submitted: evidenceDateFromInput(item.submitted ?? ""),
+                },
+                today
+              )
             ),
+
             membershipActive: membership.active,
             representativeReview,
           } satisfies RecruitmentClearance;
@@ -883,10 +898,11 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
             const company = await requireCompany(db, input.companyId);
             const membership = await membershipFor(db, company, input.actorId);
 
-            const combined = await db.registrationVersion.findFirst({
-              where: { companyId: company.id },
-              select: { id: true },
-            });
+            const combined = await db.orm.public.RegistrationVersion.select(
+              "id"
+            )
+              .where({ companyId: company.id })
+              .first();
 
             assertCanSubmit(input, membership, combined !== null);
 
@@ -907,36 +923,43 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
             );
 
             if (input.kind === "company_registration") {
-              const facts = await db.company.findUniqueOrThrow({
-                where: { id: company.id },
-                select: {
-                  institutionId: true,
-                  registeredName: true,
-                  industry: true,
-                },
-              });
+              const facts = await db.orm.public.Company.select(
+                "institutionId",
+                "registeredName",
+                "industry"
+              )
+                .where({ id: company.id })
+                .firstOrThrow();
 
               const applicantId = BigInt(input.actorId);
-              await db.verificationRequest.upsert({
-                where: { reference: requestId },
-                update: {},
-                create: {
+
+              const inserted =
+                await db.orm.public.VerificationRequest.createAll(
+                  [
+                    {
+                      reference: requestId,
+                      applicantId,
+                      institutionId: facts.institutionId,
+                      companyName: facts.registeredName,
+                      industry: facts.industry,
+                      organizationType: "Not provided",
+                      city: "Not provided",
+                      province: "Not provided",
+                      kind: "registration",
+                      missing: ["Representative authority"],
+                      duplicates: [],
+                    },
+                  ],
+                  { onConflict: "skip", conflictOn: ["reference"] }
+                );
+
+              if (inserted.length > 0) {
+                await db.orm.public.VerificationEvent.create({
+                  action: "submit",
+                  actorId: applicantId,
                   reference: requestId,
-                  applicantId,
-                  institutionId: facts.institutionId,
-                  companyName: facts.registeredName,
-                  industry: facts.industry,
-                  organizationType: "Not provided",
-                  city: "Not provided",
-                  province: "Not provided",
-                  kind: "registration",
-                  missing: ["Representative authority"],
-                  duplicates: [],
-                  events: {
-                    create: { action: "submit", actorId: applicantId },
-                  },
-                },
-              });
+                });
+              }
             }
 
             return audited(

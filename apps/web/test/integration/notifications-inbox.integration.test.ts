@@ -12,6 +12,7 @@ import { InboxWritesRepository } from "@core/modules/notifications/application/p
 import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
+import { all } from "../orm-client";
 import {
   closeTestDatabase,
   outcomeOf,
@@ -22,79 +23,67 @@ import {
 const seedStudentContext = async (db: Database) => {
   const { actor: admin, institutionId } = await seedAdmin(db);
 
-  const student = await db.user.create({
-    data: {
-      email: "sofia@test.local",
-      givenName: "Sofia",
-      institutionId: BigInt(institutionId),
-      name: "Sofia Student",
-      role: "student",
-      slug: "inbox-student",
-      status: "active",
-      surname: "Student",
-    },
+  const student = await db.orm.public.User.create({
+    email: "sofia@test.local",
+    givenName: "Sofia",
+    institutionId: BigInt(institutionId),
+    name: "Sofia Student",
+    role: "student",
+    slug: "inbox-student",
+    status: "active",
+    surname: "Student",
   });
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2026-1",
-      endDate: new Date("2026-12-18"),
-      institutionId: BigInt(institutionId),
-      name: "2026-2027 First Semester",
-      semester: "first",
-      slug: "inbox-term",
-      startDate: new Date("2026-08-16"),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2026-1",
+    endDate: "2026-12-18",
+    institutionId: BigInt(institutionId),
+    name: "2026-2027 First Semester",
+    semester: "first",
+    slug: "inbox-term",
+    startDate: "2026-08-16",
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId: BigInt(institutionId),
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: "inbox-program",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId: BigInt(institutionId),
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: "inbox-program",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "inbox-section",
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "inbox-section",
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  await db.enrollment.create({
-    data: {
-      programId: program.id,
-      sectionId: section.id,
-      slug: "inbox-enrollment",
-      status: "enrolled",
-      studentId: student.id,
-      termId: term.id,
-      yearLevel: 3,
-    },
+  await db.orm.public.Enrollment.create({
+    programId: program.id,
+    sectionId: section.id,
+    slug: "inbox-enrollment",
+    status: "enrolled",
+    studentId: student.id,
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  const mentor = await db.user.create({
-    data: {
-      email: "mentor@example.test",
-      role: "adviser",
-      slug: "mentor",
-      givenName: "M",
-      surname: "Teacher",
-      name: "M Teacher",
-      institutionId: BigInt(institutionId),
-      status: "active",
-    },
+  const mentor = await db.orm.public.User.create({
+    email: "mentor@example.test",
+    role: "adviser",
+    slug: "mentor",
+    givenName: "M",
+    surname: "Teacher",
+    name: "M Teacher",
+    institutionId: BigInt(institutionId),
+    status: "active",
   });
 
   const adviser: Actor = {
@@ -103,27 +92,23 @@ const seedStudentContext = async (db: Database) => {
     role: "adviser",
   };
 
-  await db.adviserAssignment.create({
-    data: {
-      slug: "mentor-assignment",
-      adviserId: mentor.id,
-      assignedById: BigInt(admin.userId),
-      termId: term.id,
-      programId: program.id,
-    },
+  await db.orm.public.AdviserAssignment.create({
+    slug: "mentor-assignment",
+    adviserId: mentor.id,
+    assignedById: BigInt(admin.userId),
+    termId: term.id,
+    programId: program.id,
   });
-  await db.announcement.create({
-    data: {
-      authorId: mentor.id,
-      termId: term.id,
-      programId: program.id,
-      body: "Announcement body",
-      publishAt: new Date("2026-05-01T00:00:00.000Z"),
-      scopeType: "program",
-      slug: "inbox-announcement",
-      status: "published",
-      title: "Inbox announcement",
-    },
+  await db.orm.public.Announcement.create({
+    authorId: mentor.id,
+    termId: term.id,
+    programId: program.id,
+    body: "Announcement body",
+    publishAt: new Date("2026-05-01T00:00:00.000Z"),
+    scopeType: "program",
+    slug: "inbox-announcement",
+    status: "published",
+    title: "Inbox announcement",
   });
 
   const studentActor: Actor = {
@@ -154,18 +139,24 @@ describe("production-active notifications defects", () => {
   it("rejects Admin questions before creating a conversation", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { admin, studentActor } = await seedStudentContext(db);
-      await db.announcement.updateMany({
-        data: {
-          authorId: BigInt(admin.userId),
-          scopeType: "system_wide",
-          programId: null,
-          termId: null,
-        },
+      await db.orm.public.Announcement.where(all()).updateAndCount({
+        authorId: BigInt(admin.userId),
+        scopeType: "system_wide",
+        programId: null,
+        termId: null,
       });
       const result = await run(startInquiry(studentActor, new Date()));
       expect(result.kind).toBe("unavailable");
-      await expect(db.threadMessage.count()).resolves.toBe(0);
-      await expect(db.communicationThread.count()).resolves.toBe(0);
+      await expect(
+        db.orm.public.ThreadMessage.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total)
+      ).resolves.toBe(0);
+      await expect(
+        db.orm.public.CommunicationThread.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total)
+      ).resolves.toBe(0);
     });
   });
 
@@ -226,17 +217,15 @@ describe("production-active notifications defects", () => {
 
       const threadSlug = started.value.slug;
 
-      const other = await db.user.create({
-        data: {
-          email: "peer@example.test",
-          name: "Peer",
-          givenName: "A",
-          surname: "Peer",
-          slug: "peer",
-          role: "student",
-          status: "active",
-          institutionId: BigInt(studentActor.scopeId ?? 0),
-        },
+      const other = await db.orm.public.User.create({
+        email: "peer@example.test",
+        name: "Peer",
+        givenName: "A",
+        surname: "Peer",
+        slug: "peer",
+        role: "student",
+        status: "active",
+        institutionId: BigInt(studentActor.scopeId ?? 0),
       });
 
       const read = (actor: Actor) =>
@@ -249,7 +238,7 @@ describe("production-active notifications defects", () => {
       expect(peer.code).not.toBe("ok");
 
       const deniedSend = async (actor: Actor) =>
-        run(
+        await run(
           outcomeOf(
             sendInboxMessage({
               actor,
@@ -268,7 +257,11 @@ describe("production-active notifications defects", () => {
       });
 
       expect(peerSend.code).not.toBe("ok");
-      await expect(db.threadMessage.count()).resolves.toBe(1);
+      await expect(
+        db.orm.public.ThreadMessage.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total)
+      ).resolves.toBe(1);
     });
   });
 
@@ -289,7 +282,7 @@ describe("production-active notifications defects", () => {
         readInboxThread({ actor, threadSlug, now });
 
       const deniedSend = async (actor: Actor) =>
-        run(
+        await run(
           outcomeOf(
             sendInboxMessage({
               actor,
@@ -302,33 +295,30 @@ describe("production-active notifications defects", () => {
           )
         );
 
-      const replacement = await db.user.create({
-        data: {
-          name: "New Adviser",
-          givenName: "New",
-          surname: "Adviser",
-          slug: "replacement",
-          email: "replacement@example.test",
-          role: "adviser",
-          status: "active",
-          institutionId: BigInt(studentActor.scopeId ?? 0),
-        },
+      const replacement = await db.orm.public.User.create({
+        name: "New Adviser",
+        givenName: "New",
+        surname: "Adviser",
+        slug: "replacement",
+        email: "replacement@example.test",
+        role: "adviser",
+        status: "active",
+        institutionId: BigInt(studentActor.scopeId ?? 0),
       });
 
       const { programId, termId, assignedById } =
-        await db.adviserAssignment.findFirstOrThrow();
+        await db.orm.public.AdviserAssignment.firstOrThrow();
 
-      await db.adviserAssignment.updateMany({
-        data: { status: "superseded", revokedAt: now },
+      await db.orm.public.AdviserAssignment.where(all()).updateAndCount({
+        status: "superseded",
+        revokedAt: now,
       });
-      await db.adviserAssignment.create({
-        data: {
-          slug: "new-assignment",
-          adviserId: replacement.id,
-          termId,
-          programId,
-          assignedById,
-        },
+      await db.orm.public.AdviserAssignment.create({
+        slug: "new-assignment",
+        adviserId: replacement.id,
+        termId,
+        programId,
+        assignedById,
       });
       const denied = await deniedSend(adviser);
       expect(denied.code).not.toBe("ok");
@@ -338,7 +328,11 @@ describe("production-active notifications defects", () => {
       );
 
       expect(inherited.code).not.toBe("ok");
-      await expect(db.threadMessage.count()).resolves.toBe(1);
+      await expect(
+        db.orm.public.ThreadMessage.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total)
+      ).resolves.toBe(1);
 
       const revoked = await run(outcomeOf(read(adviser)));
       expect(revoked.code).not.toBe("ok");
@@ -346,59 +340,63 @@ describe("production-active notifications defects", () => {
   });
 
   it("returns one duplicate result for concurrent sends with the same nonce", async () => {
-    await withTestDatabase(async ({ db, run }) => {
-      const { studentActor } = await seedStudentContext(db);
-      const now = new Date("2026-06-01T10:00:00.000Z");
+    await withTestDatabase(
+      async ({ db, run }) => {
+        const { studentActor } = await seedStudentContext(db);
+        const now = new Date("2026-06-01T10:00:00.000Z");
 
-      const started = await run(startInquiry(studentActor, now));
+        const started = await run(startInquiry(studentActor, now));
 
-      expect(started.kind).toBe("thread");
+        expect(started.kind).toBe("thread");
 
-      if (started.kind !== "thread") {
-        return;
-      }
+        if (started.kind !== "thread") {
+          return;
+        }
 
-      const send = sendInboxMessage({
-        actor: studentActor,
-        attachments: [],
-        body: "Concurrent reply",
-        nonce: "concurrent-nonce",
-        now,
-        threadSlug: started.value.slug,
-      });
+        const send = sendInboxMessage({
+          actor: studentActor,
+          attachments: [],
+          body: "Concurrent reply",
+          nonce: "concurrent-nonce",
+          now,
+          threadSlug: started.value.slug,
+        });
 
-      const [first, second] = await Promise.allSettled([run(send), run(send)]);
+        const [first, second] = await Promise.allSettled([
+          run(send),
+          run(send),
+        ]);
 
-      expect([first.status, second.status]).toStrictEqual([
-        "fulfilled",
-        "fulfilled",
-      ]);
+        expect([first.status, second.status]).toStrictEqual([
+          "fulfilled",
+          "fulfilled",
+        ]);
 
-      if (first.status !== "fulfilled" || second.status !== "fulfilled") {
-        return;
-      }
+        if (first.status !== "fulfilled" || second.status !== "fulfilled") {
+          return;
+        }
 
-      expect(
-        [first.value.duplicate, second.value.duplicate].toSorted(
-          (left, right) => Number(left) - Number(right)
-        )
-      ).toStrictEqual([false, true]);
+        expect(
+          [first.value.duplicate, second.value.duplicate].toSorted(
+            (left, right) => Number(left) - Number(right)
+          )
+        ).toStrictEqual([false, true]);
 
-      const rows = await db.threadMessage.findMany({
-        where: { slug: "msg-concurrent-nonce" },
-      });
+        const rows = await db.orm.public.ThreadMessage.where({
+          slug: "msg-concurrent-nonce",
+        }).all();
 
-      expect(rows).toHaveLength(1);
+        expect(rows).toHaveLength(1);
 
-      const audits = await db.auditLog.findMany({
-        where: {
+        const audits = await db.orm.public.AuditLog.where({
           action: "inbox.message.send",
           entitySlug: "msg-concurrent-nonce",
-        },
-      });
+        }).all();
 
-      expect(audits).toHaveLength(1);
-    });
+        expect(audits).toHaveLength(1);
+      },
+      { isolation: "truncate" }
+    );
   });
 
   it("does not lose a message arriving during read or move lastReadAt backwards", async () => {
@@ -420,21 +418,20 @@ describe("production-active notifications defects", () => {
 
       const threadSlug = started.value.slug;
 
-      const thread = await db.communicationThread.findUniqueOrThrow({
-        select: { id: true },
-        where: { slug: threadSlug },
-      });
+      const thread = await db.orm.public.CommunicationThread.where({
+        slug: threadSlug,
+      })
+        .select("id")
+        .firstOrThrow();
 
       const threadId = String(thread.id);
 
-      await db.threadMessage.create({
-        data: {
-          body: "First incoming message",
-          createdAt: firstIncomingAt,
-          senderId: BigInt(adviser.userId),
-          slug: "msg-inbox-incoming-1",
-          threadId: BigInt(threadId),
-        },
+      await db.orm.public.ThreadMessage.create({
+        body: "First incoming message",
+        createdAt: firstIncomingAt,
+        senderId: BigInt(adviser.userId),
+        slug: "msg-inbox-incoming-1",
+        threadId: BigInt(threadId),
       });
 
       const readWithInterleavedMessage = Effect.gen(
@@ -448,15 +445,12 @@ describe("production-active notifications defects", () => {
                 const messages = yield* reads.listInboxMessages(input);
 
                 yield* Effect.promise(async () => {
-                  await db.threadMessage.create({
-                    data: {
-                      body: "Message arriving between list and mark",
-                      createdAt: interleavedAt,
-                      senderId: BigInt(adviser.userId),
-                      slug: "msg-inbox-incoming-2",
-                      threadId: BigInt(threadId),
-                    },
-                    select: { id: true },
+                  await db.orm.public.ThreadMessage.select("id").create({
+                    body: "Message arriving between list and mark",
+                    createdAt: interleavedAt,
+                    senderId: BigInt(adviser.userId),
+                    slug: "msg-inbox-incoming-2",
+                    threadId: BigInt(threadId),
                   });
                 });
 
@@ -489,12 +483,10 @@ describe("production-active notifications defects", () => {
         })
       );
 
-      const participantAfterRead = await db.threadParticipant.findFirstOrThrow({
-        where: {
-          threadId: BigInt(threadId),
-          userId: BigInt(studentActor.userId),
-        },
-      });
+      const participantAfterRead = await db.orm.public.ThreadParticipant.where({
+        threadId: BigInt(threadId),
+        userId: BigInt(studentActor.userId),
+      }).firstOrThrow();
 
       expect(participantAfterRead.lastReadAt).toStrictEqual(firstIncomingAt);
 
@@ -511,12 +503,10 @@ describe("production-active notifications defects", () => {
       );
 
       const participantAfterEarlierMark =
-        await db.threadParticipant.findFirstOrThrow({
-          where: {
-            threadId: BigInt(threadId),
-            userId: BigInt(studentActor.userId),
-          },
-        });
+        await db.orm.public.ThreadParticipant.where({
+          threadId: BigInt(threadId),
+          userId: BigInt(studentActor.userId),
+        }).firstOrThrow();
 
       expect(participantAfterEarlierMark.lastReadAt).toStrictEqual(
         firstIncomingAt
@@ -546,16 +536,16 @@ describe("production-active notifications defects", () => {
       const total = 505;
       const base = Date.parse("2026-05-01T00:00:00.000Z");
 
-      await db.notification.createMany({
-        data: Array.from({ length: total }, (...[, index]) => ({
+      await db.orm.public.Notification.createAll(
+        Array.from({ length: total }, (...[, index]) => ({
           body: `Notice body ${index}`,
           createdAt: new Date(base + index * 1000),
           notificationType: "deadline",
           recipientId: BigInt(studentActor.userId),
           slug: `notice-bulk-${index}`,
           title: `Notice ${index}`,
-        })),
-      });
+        }))
+      );
 
       const result = await run(
         listStudentNotices({

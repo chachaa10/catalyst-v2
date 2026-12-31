@@ -67,13 +67,13 @@ export const seedAdminDecisionsFixture = async (databaseUrl: string) => {
   const db = createPrismaClient({ DATABASE_URL: url });
 
   try {
-    const institution = await db.institution.findUniqueOrThrow({
-      where: { slug: "main" },
-    });
+    const institution = await db.orm.public.Institution.where({
+      slug: "main",
+    }).firstOrThrow();
 
-    const admin = await db.user.findUniqueOrThrow({
-      where: { slug: "e2e-admin" },
-    });
+    const admin = await db.orm.public.User.where({
+      slug: "e2e-admin",
+    }).firstOrThrow();
 
     const studentFields = userFields({
       email: "dec.student@catalyst.seed",
@@ -84,16 +84,16 @@ export const seedAdminDecisionsFixture = async (databaseUrl: string) => {
       surname: "Student",
     });
 
-    const student = await db.user.upsert({
-      where: { slug: studentFields.slug },
+    const student = await db.orm.public.User.upsert({
       create: studentFields,
       update: studentFields,
+      conflictOn: ["slug"],
     });
 
-    await db.studentProfile.upsert({
-      where: { userId: student.id },
+    await db.orm.public.StudentProfile.upsert({
       create: { studentId: "20530001", userId: student.id },
       update: { studentId: "20530001" },
+      conflictOn: ["userId"],
     });
 
     const employerFor = async (input: {
@@ -111,10 +111,10 @@ export const seedAdminDecisionsFixture = async (databaseUrl: string) => {
         surname: input.surname,
       });
 
-      return await db.user.upsert({
-        where: { slug: fields.slug },
+      return await db.orm.public.User.upsert({
         create: fields,
         update: fields,
+        conflictOn: ["slug"],
       });
     };
 
@@ -153,10 +153,10 @@ export const seedAdminDecisionsFixture = async (databaseUrl: string) => {
         surname: input.surname,
       });
 
-      return await db.user.upsert({
-        where: { slug: fields.slug },
+      return await db.orm.public.User.upsert({
         create: fields,
         update: fields,
+        conflictOn: ["slug"],
       });
     };
 
@@ -171,8 +171,7 @@ export const seedAdminDecisionsFixture = async (databaseUrl: string) => {
       surname: "Manager Beta",
     });
 
-    const proofFile = await db.file.upsert({
-      where: { slug: "dec-proof-file" },
+    const proofFile = await db.orm.public.File.upsert({
       create: {
         mimeType: "text/plain",
         originalFilename: "dec-proof.txt",
@@ -187,6 +186,7 @@ export const seedAdminDecisionsFixture = async (databaseUrl: string) => {
         storageKey: "e2e/dec-proof-file.txt",
         uploadedById: admin.id,
       },
+      conflictOn: ["slug"],
     });
 
     const companyFor = async (input: {
@@ -205,10 +205,10 @@ export const seedAdminDecisionsFixture = async (databaseUrl: string) => {
         statusReason: input.statusReason,
       });
 
-      return await db.company.upsert({
-        where: { slug: fields.slug },
+      return await db.orm.public.Company.upsert({
         create: fields,
         update: fields,
+        conflictOn: ["slug"],
       });
     };
 
@@ -270,10 +270,10 @@ export const seedAdminDecisionsFixture = async (databaseUrl: string) => {
         status: input.status,
       };
 
-      return await db.employerClaim.upsert({
-        where: { slug: fields.slug },
+      return await db.orm.public.EmployerClaim.upsert({
         create: fields,
         update: fields,
+        conflictOn: ["slug"],
       });
     };
 
@@ -296,6 +296,6 @@ export const seedAdminDecisionsFixture = async (databaseUrl: string) => {
       status: "approved",
     });
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };

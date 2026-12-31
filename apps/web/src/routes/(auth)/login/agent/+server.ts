@@ -1,13 +1,15 @@
 import { randomBytes } from "node:crypto";
 
 import { dev } from "$app/env";
+import { createDevSession, devLoginUsers } from "@catalyst-v2/core/identity";
 import { redirect } from "@sveltejs/kit";
+import type { Cookies } from "@sveltejs/kit";
 import { makeSignature } from "better-auth/crypto";
 
 import {
   DEV_ACCOUNT_ORDER,
   devLoginAvailable,
-  devRoleAlias
+  devRoleAlias,
 } from "#lib/server/dev-login.server.ts";
 import { roleHomeFor } from "#lib/server/role-guard.ts";
 import { settle } from "#lib/settle.ts";
@@ -22,10 +24,22 @@ const plain = (status: number, message: string) =>
   new Response(message, {
     headers: {
       "cache-control": "no-store",
-      "content-type": "text/plain; charset=utf-8"
+      "content-type": "text/plain; charset=utf-8",
     },
-    status
+    status,
   });
+
+const hasControlCharacters = (value: string) => {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.codePointAt(index) ?? 0;
+
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 const safeNext = (value: string | null) => {
   if (value === null) {
@@ -40,7 +54,7 @@ const safeNext = (value: string | null) => {
     trimmed.startsWith("//") ||
     trimmed.startsWith("/login") ||
     trimmed.includes("\\") ||
-    /[\u0000-\u001f\u007f]/u.test(trimmed)
+    hasControlCharacters(trimmed)
   ) {
     return null;
   }
@@ -62,15 +76,20 @@ const accountAlias = (value: string) => {
 
 const resolveAccount = async (account: string) => {
   const normalized = account.trim().toLowerCase();
-  const users = await db.user.findMany({
-    select: { email: true, emailVerified: true, id: true, role: true, slug: true },
-    where: {
-      archivedAt: null,
-      slug: { in: DEV_ACCOUNT_ORDER.map((entry) => entry.slug) },
-      status: "active"
-    }
-  });
-  const bySlug = new Map(users.map((user) => [user.slug, user]));
+
+  const loaded = await settle(
+    async () =>
+      await devLoginUsers(
+        db,
+        DEV_ACCOUNT_ORDER.map((entry) => entry.slug)
+      )
+  );
+
+  if (!loaded.ok) {
+    return null;
+  }
+
+  const bySlug = new Map(loaded.value.map((user) => [user.slug, user]));
 
   for (const entry of DEV_ACCOUNT_ORDER) {
     const user = bySlug.get(entry.slug);
@@ -95,71 +114,47 @@ const resolveAccount = async (account: string) => {
   return null;
 };
 
-export const GET: RequestHandler = async ({ cookies, url }) => {
-  if (!devLoginAvailable(dev, ENV.APP_ENV)) {
-    return plain(404, "Agent sign-in is not available.");
-  }
+const resolveRequestedRole = (roleParam: string | null) =>
+  roleParam === null || roleParam.trim() === ""
+    ? null
+    : devRoleAlias(roleParam);
 
-  const roleParam = url.searchParams.get("role");
-  const accountParam = url.searchParams.get("account");
-  const requestedRole =
-    roleParam === null || roleParam.trim() === ""
-      ? null
-      : devRoleAlias(roleParam);
-
-  if (roleParam !== null && roleParam.trim() !== "" && requestedRole === null) {
-    return plain(
-      400,
-      "Unknown role. Use admin, adviser, auditor, company-representative, or student."
-    );
-  }
-
-  let target = null;
-
+const targetForParams = async (
+  requestedRole: ReturnType<typeof devRoleAlias>,
+  accountParam: string | null
+) => {
   if (accountParam !== null && accountParam.trim() !== "") {
-    target = await resolveAccount(accountParam);
+    const accountTarget = await resolveAccount(accountParam);
 
     if (
-      target !== null &&
+      accountTarget !== null &&
       requestedRole !== null &&
-      target.role !== requestedRole
+      accountTarget.role !== requestedRole
     ) {
-      target = null;
+      return null;
     }
-  } else if (requestedRole !== null) {
-    const entry = DEV_ACCOUNT_ORDER.find(
-      (candidate) => candidate.role === requestedRole
-    );
 
-    if (entry !== undefined) {
-      target = await resolveAccount(entry.slug);
-    }
-  } else {
-    return plain(
-      400,
-      "Choose a role or account. Example: /login/agent?role=student&next=/student/postings"
-    );
+    return accountTarget;
   }
 
-  if (target === null) {
-    return plain(
-      404,
-      "Development account not found. Check the role or account, then run bun run db:seed."
-    );
+  if (requestedRole === null) {
+    return null;
   }
 
-  if (target.emailVerified !== true) {
-    return plain(403, "This development account is not email verified.");
-  }
+  const entry = DEV_ACCOUNT_ORDER.find(
+    (candidate) => candidate.role === requestedRole
+  );
 
+  return entry === undefined ? null : await resolveAccount(entry.slug);
+};
+
+const establishSession = async (cookies: Cookies, userId: string) => {
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
-  const created = await settle(
-    async () =>
-      await db.session.create({
-        data: { expiresAt, token, userId: target.id }
-      })
-  );
+
+  const created = await settle(async () => {
+    await createDevSession(db, { expiresAt, token, userId });
+  });
 
   if (!created.ok) {
     return plain(503, "Could not create the development session. Try again.");
@@ -183,9 +178,57 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
       maxAge: SESSION_TTL_SECONDS,
       path: "/",
       sameSite: "lax",
-      secure
+      secure,
     }
   );
 
-  redirect(303, safeNext(url.searchParams.get("next")) ?? roleHomeFor(target.role));
+  return null;
+};
+
+export const GET: RequestHandler = async ({ cookies, url }) => {
+  if (!devLoginAvailable(dev, ENV.APP_ENV)) {
+    return plain(404, "Agent sign-in is not available.");
+  }
+
+  const roleParam = url.searchParams.get("role");
+  const accountParam = url.searchParams.get("account");
+  const requestedRole = resolveRequestedRole(roleParam);
+
+  if (roleParam !== null && roleParam.trim() !== "" && requestedRole === null) {
+    return plain(
+      400,
+      "Unknown role. Use admin, adviser, auditor, company-representative, or student."
+    );
+  }
+
+  const target = await targetForParams(requestedRole, accountParam);
+
+  if (target === null) {
+    if (accountParam === null || accountParam.trim() === "") {
+      return plain(
+        400,
+        "Choose a role or account. Example: /login/agent?role=student&next=/student/postings"
+      );
+    }
+
+    return plain(
+      404,
+      "Development account not found. Check the role or account, then run bun run db:seed."
+    );
+  }
+
+  if (!target.emailVerified) {
+    return plain(403, "This development account is not email verified.");
+  }
+
+  const sessionFailure = await establishSession(cookies, target.id);
+
+  if (sessionFailure !== null) {
+    return sessionFailure;
+  }
+
+  return redirect(
+    303,
+    safeNext(url.searchParams.get("next")) ?? roleHomeFor(target.role)
+  );
 };

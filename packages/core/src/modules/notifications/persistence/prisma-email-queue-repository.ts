@@ -1,4 +1,5 @@
-import { Prisma } from "@catalyst-v2/db/generated";
+import type { DatabaseClient } from "@catalyst-v2/db";
+import { and, or } from "@catalyst-v2/db";
 import type {
   EmailQueueClaimInput,
   EmailQueueJobRecord,
@@ -18,7 +19,6 @@ import { toBigIntId } from "@core/shared/keys";
 import { liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
-import type { DatabaseClient } from "@core/shared/transaction";
 import type { Result } from "effect";
 import { Effect, Schema, Option } from "effect";
 
@@ -72,87 +72,108 @@ const usedSchema = Schema.Struct({
   used: Schema.Finite,
 });
 
-const prioritySql = Prisma.sql`CASE
-  WHEN "subject_type" IN (${Prisma.join([...authenticationEmailSubjectTypes])}) THEN 0
+const inList = (db: DatabaseClient, values: readonly string[]) => {
+  if (values.length === 0) {
+    return db.raw.sql`NULL`.returns("pg/text@1");
+  }
+
+  const strings = ["", ...values.slice(1).map(() => ", "), ""];
+
+  const template: TemplateStringsArray = Object.assign(strings, {
+    raw: [...strings],
+  });
+
+  return db.raw.sql(template, ...values).returns("pg/text@1");
+};
+
+const prioritySql = (db: DatabaseClient) =>
+  db.raw.sql`CASE
+  WHEN "subject_type" IN (${inList(db, [...authenticationEmailSubjectTypes])}) THEN 0
   WHEN "payload"->>'category' IN ('authentication', 'recovery') THEN 0
   WHEN "subject_type" = 'activation' THEN 2
-  WHEN "payload"->>'template' IN (${Prisma.join([...routineNoticeTemplates])}) THEN 3
+  WHEN "payload"->>'template' IN (${inList(db, [...routineNoticeTemplates])}) THEN 3
   ELSE 1
-END`;
+END`.returns("pg/int4@1");
 
-const dueSql = (now: Date) => Prisma.sql`(
+const dueSql = (db: DatabaseClient, now: Date) =>
+  db.raw.sql`(
   (
     "status" IN ('pending'::"JobStatus", 'retry'::"JobStatus")
-    AND ("next_attempt_at" IS NULL OR "next_attempt_at" <= ${now})
+    AND ("next_attempt_at" IS NULL OR "next_attempt_at" <= ${now.toISOString()}::timestamptz)
   )
   OR (
     "status" = 'processing'::"JobStatus"
-    AND ("lease_expires_at" IS NULL OR "lease_expires_at" <= ${now})
-    AND ("next_attempt_at" IS NULL OR "next_attempt_at" <= ${now})
+    AND ("lease_expires_at" IS NULL OR "lease_expires_at" <= ${now.toISOString()}::timestamptz)
+    AND ("next_attempt_at" IS NULL OR "next_attempt_at" <= ${now.toISOString()}::timestamptz)
   )
-)`;
+)`.returns("pg/bool@1");
 
-const countUsed = async (db: DatabaseClient, day: Date) => {
-  const rows = await db.$queryRaw<unknown[]>(Prisma.sql`
-    SELECT COUNT(*)::int AS "used"
-    FROM "jobs"
-    WHERE "job_type" = 'email_notification'::"JobType"
-      AND "subject_type" NOT IN (${Prisma.join([...authenticationEmailSubjectTypes])})
-      AND COALESCE("payload"->>'category', '') NOT IN ('authentication', 'recovery')
-      AND (
-        ("status" = 'completed'::"JobStatus" AND "completed_at" >= ${day})
-        OR "status" = 'processing'::"JobStatus"
-        OR ("last_error" = 'uncertain' AND "updated_at" >= ${day})
-      )
-  `);
-
-  return rows;
-};
+const countUsed = async (db: DatabaseClient, day: Date) =>
+  await db.query(
+    db.raw.sql`
+      SELECT COUNT(*)::int AS "used"
+      FROM "jobs"
+      WHERE "job_type" = 'email_notification'::"JobType"
+        AND "subject_type" NOT IN (${inList(db, [...authenticationEmailSubjectTypes])})
+        AND COALESCE("payload"->>'category', '') NOT IN ('authentication', 'recovery')
+        AND (
+          ("status" = 'completed'::"JobStatus" AND "completed_at" >= ${day.toISOString()}::timestamptz)
+          OR "status" = 'processing'::"JobStatus"
+          OR ("last_error" = 'uncertain' AND "updated_at" >= ${day.toISOString()}::timestamptz)
+        )
+    `
+      .returnsRow({ used: "pg/int4@1" })
+      .build()
+  );
 
 const reclaimStaleJobs = async (
   db: DatabaseClient,
   input: { maxAttempts: number; now: Date }
 ) => {
-  await db.$executeRaw`
-    UPDATE "jobs"
-    SET "status" = 'failed'::"JobStatus",
-        "lease_expires_at" = NULL,
-        "next_attempt_at" = NULL,
-        "last_error" = COALESCE("last_error", ${maxAttemptsError}),
-        "updated_at" = ${input.now}
-    WHERE "job_type" = 'email_notification'::"JobType"
-      AND "attempts" >= ${input.maxAttempts}
-      AND (
-        (
-          "status" = 'processing'::"JobStatus"
-          AND ("lease_expires_at" IS NULL OR "lease_expires_at" <= ${input.now})
+  await db.execute(
+    db.raw.sql`
+      UPDATE "jobs"
+      SET "status" = 'failed'::"JobStatus",
+          "lease_expires_at" = NULL,
+          "next_attempt_at" = NULL,
+          "last_error" = COALESCE("last_error", ${maxAttemptsError}),
+          "updated_at" = ${input.now.toISOString()}::timestamptz
+      WHERE "job_type" = 'email_notification'::"JobType"
+        AND "attempts" >= ${input.maxAttempts}
+        AND (
+          (
+            "status" = 'processing'::"JobStatus"
+            AND ("lease_expires_at" IS NULL OR "lease_expires_at" <= ${input.now.toISOString()}::timestamptz)
+          )
+          OR (
+            "status" IN ('pending'::"JobStatus", 'retry'::"JobStatus")
+            AND ("next_attempt_at" IS NULL OR "next_attempt_at" <= ${input.now.toISOString()}::timestamptz)
+          )
         )
-        OR (
-          "status" IN ('pending'::"JobStatus", 'retry'::"JobStatus")
-          AND ("next_attempt_at" IS NULL OR "next_attempt_at" <= ${input.now})
-        )
-      )
-  `;
+    `
+      .affectedCount()
+      .build()
+  );
 
-  await db.job.updateMany({
-    data: { leaseExpiresAt: null },
-    where: {
-      jobType: "email_notification",
-      leaseExpiresAt: { lte: input.now },
-      status: "completed",
-    },
-  });
+  await db.orm.public.Job.where((job) =>
+    and(
+      job.jobType.eq("email_notification"),
+      job.leaseExpiresAt.lte(input.now),
+      job.status.eq("completed")
+    )
+  ).updateAndCount({ leaseExpiresAt: null });
 };
 
 const quotaPaused = async (db: DatabaseClient, now: Date) =>
-  (await db.job.findFirst({
-    select: { id: true },
-    where: {
-      jobType: "email_notification",
-      lastError: "quota",
-      nextAttemptAt: { gt: now },
-    },
-  })) !== null;
+  (await db.orm.public.Job.select("id")
+    .where((job) =>
+      and(
+        job.jobType.eq("email_notification"),
+        job.lastError.eq("quota"),
+        job.nextAttemptAt.gt(now)
+      )
+    )
+    .first()) !== null;
 
 const minPriorityFor = async (
   db: DatabaseClient,
@@ -161,20 +182,21 @@ const minPriorityFor = async (
     now: Date;
     remaining: number;
   }
-) => {
-  const rows = await db.$queryRaw<unknown[]>(Prisma.sql`
-    SELECT (${prioritySql}) AS "priority"
-    FROM "jobs"
-    WHERE "job_type" = 'email_notification'::"JobType"
-      AND "attempts" < ${input.maxAttempts}
-      AND ${dueSql(input.now)}
-      AND ((${prioritySql}) = 0 OR ${input.remaining} > 0)
-    ORDER BY 1 ASC
-    LIMIT 1
-  `);
-
-  return rows;
-};
+) =>
+  await db.query(
+    db.raw.sql`
+      SELECT (${prioritySql(db)}) AS "priority"
+      FROM "jobs"
+      WHERE "job_type" = 'email_notification'::"JobType"
+        AND "attempts" < ${input.maxAttempts}
+        AND ${dueSql(db, input.now)}
+        AND ((${prioritySql(db)}) = 0 OR ${input.remaining} > 0)
+      ORDER BY 1 ASC
+      LIMIT 1
+    `
+      .returnsRow({ priority: "pg/int4@1" })
+      .build()
+  );
 
 const selectDueRows = async (
   db: DatabaseClient,
@@ -200,56 +222,85 @@ const selectDueRows = async (
 
   const subjectFilter =
     subjectTypes === undefined
-      ? Prisma.sql``
-      : Prisma.sql`AND "subject_type" IN (${Prisma.join([...subjectTypes])})`;
+      ? db.raw.sql`AND TRUE`.returns("pg/bool@1")
+      : db.raw
+          .sql`AND "subject_type" IN (${inList(db, [...subjectTypes])})`.returns(
+          "pg/bool@1"
+        );
 
   const excludeSubjectFilter =
     excludeSubjectTypes === undefined || excludeSubjectTypes.length === 0
-      ? Prisma.sql``
-      : Prisma.sql`AND "subject_type" NOT IN (${Prisma.join([...excludeSubjectTypes])})`;
+      ? db.raw.sql`AND TRUE`.returns("pg/bool@1")
+      : db.raw
+          .sql`AND "subject_type" NOT IN (${inList(db, [...excludeSubjectTypes])})`.returns(
+          "pg/bool@1"
+        );
 
   const subjectIdFilter =
     input.subjectId === undefined
-      ? Prisma.sql``
-      : Prisma.sql`AND "subject_id" = ${input.subjectId}`;
+      ? db.raw.sql`AND TRUE`.returns("pg/bool@1")
+      : db.raw.sql`AND "subject_id" = ${input.subjectId}`.returns("pg/bool@1");
 
-  return await db.$queryRaw<unknown[]>(Prisma.sql`
-    SELECT
-      "attempts",
-      "completed_at" AS "completedAt",
-      "created_at" AS "createdAt",
-      "id",
-      "idempotency_key" AS "idempotencyKey",
-      "last_error" AS "lastError",
-      "lease_expires_at" AS "leaseExpiresAt",
-      "next_attempt_at" AS "nextAttemptAt",
-      "payload",
-      "status",
-      "subject_id" AS "subjectId",
-      "subject_slug" AS "subjectSlug",
-      "subject_type" AS "subjectType"
-    FROM "jobs"
-    WHERE "job_type" = 'email_notification'::"JobType"
-      AND "attempts" < ${input.maxAttempts}
-      AND ${dueSql(input.now)}
-      AND ((${prioritySql}) = ${input.minPriority})
-      AND ((${prioritySql}) = 0 OR ${input.remaining} > 0)
-      ${subjectFilter}
-      ${excludeSubjectFilter}
-      ${subjectIdFilter}
-    ORDER BY
-      COALESCE("next_attempt_at", '-infinity'::timestamptz) ASC,
-      "created_at" ASC,
-      "id" ASC
-    LIMIT ${claimLimit}
-    FOR UPDATE
-  `);
+  return await db.query(
+    db.raw.sql`
+      SELECT
+        "attempts",
+        "completed_at" AS "completedAt",
+        "created_at" AS "createdAt",
+        "id",
+        "idempotency_key" AS "idempotencyKey",
+        "last_error" AS "lastError",
+        "lease_expires_at" AS "leaseExpiresAt",
+        "next_attempt_at" AS "nextAttemptAt",
+        "payload",
+        "status",
+        "subject_id" AS "subjectId",
+        "subject_slug" AS "subjectSlug",
+        "subject_type" AS "subjectType"
+      FROM "jobs"
+      WHERE "job_type" = 'email_notification'::"JobType"
+        AND "attempts" < ${input.maxAttempts}
+        AND ${dueSql(db, input.now)}
+        AND ((${prioritySql(db)}) = ${input.minPriority})
+        AND ((${prioritySql(db)}) = 0 OR ${input.remaining} > 0)
+        ${subjectFilter}
+        ${excludeSubjectFilter}
+        ${subjectIdFilter}
+      ORDER BY
+        COALESCE("next_attempt_at", '-infinity'::timestamptz) ASC,
+        "created_at" ASC,
+        "id" ASC
+      LIMIT ${claimLimit}
+      FOR UPDATE
+    `
+      .returnsRow({
+        attempts: db.sql.public.jobs.columns.attempts,
+        completedAt: db.sql.public.jobs.columns.completed_at,
+        createdAt: db.sql.public.jobs.columns.created_at,
+        id: db.sql.public.jobs.columns.id,
+        idempotencyKey: db.sql.public.jobs.columns.idempotency_key,
+        lastError: db.sql.public.jobs.columns.last_error,
+        leaseExpiresAt: db.sql.public.jobs.columns.lease_expires_at,
+        nextAttemptAt: db.sql.public.jobs.columns.next_attempt_at,
+        payload: db.sql.public.jobs.columns.payload,
+        status: db.sql.public.jobs.columns.status,
+        subjectId: db.sql.public.jobs.columns.subject_id,
+        subjectSlug: db.sql.public.jobs.columns.subject_slug,
+        subjectType: db.sql.public.jobs.columns.subject_type,
+      })
+      .build()
+  );
 };
 
 const claimDueJobsImpl = (db: DatabaseClient, input: EmailQueueClaimInput) =>
   Effect.gen(function* claimDueJobsEffect() {
     const paused = yield* dbCall("read_notice_queue", async () => {
-      await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-email-queue'))`;
+      await db.execute(
+        db.raw
+          .sql`SELECT pg_advisory_xact_lock(hashtext('catalyst-email-queue'))`
+          .affectedCount()
+          .build()
+      );
 
       return await quotaPaused(db, input.now);
     });
@@ -268,7 +319,7 @@ const claimDueJobsImpl = (db: DatabaseClient, input: EmailQueueClaimInput) =>
 
     const used = yield* decode(
       "read_notice_queue",
-      Schema.decodeUnknownResult(Schema.Array(usedSchema))(usedRows)
+      Schema.decodeResult(Schema.Array(usedSchema))(usedRows)
     );
 
     const remaining = paused ? 0 : input.dailyLimit - (used[0]?.used ?? 0);
@@ -285,7 +336,7 @@ const claimDueJobsImpl = (db: DatabaseClient, input: EmailQueueClaimInput) =>
 
     const min = yield* decode(
       "read_notice_queue",
-      Schema.decodeUnknownResult(Schema.Array(prioritySchema))(minRows)
+      Schema.decodeResult(Schema.Array(prioritySchema))(minRows)
     );
 
     const minPriority = min[0]?.priority;
@@ -306,7 +357,7 @@ const claimDueJobsImpl = (db: DatabaseClient, input: EmailQueueClaimInput) =>
 
     const selected = yield* decode(
       "read_notice_queue",
-      Schema.decodeUnknownResult(Schema.Array(queueRowSchema))(dueRows)
+      Schema.decodeResult(Schema.Array(queueRowSchema))(dueRows)
     );
 
     if (selected.length === 0) {
@@ -316,17 +367,16 @@ const claimDueJobsImpl = (db: DatabaseClient, input: EmailQueueClaimInput) =>
     const ids = selected.map((row) => row.id);
 
     yield* dbCall("read_notice_queue", async () => {
-      await db.job.updateMany({
-        data: {
-          attempts: { increment: 1 },
+      await db.orm.public.Job.where((job) => job.id.in(ids)).updateAndCount(
+        (job, { fns }) => ({
+          attempts: fns.raw`${job.attempts} + 1`.returns("pg/int4@1"),
           lastError: null,
           leaseExpiresAt: input.leaseExpiresAt,
           nextAttemptAt: null,
           status: "processing",
           updatedAt: input.now,
-        },
-        where: { id: { in: ids } },
-      });
+        })
+      );
     });
 
     return selected.map((row) => ({
@@ -346,23 +396,22 @@ const recordOutcomeImpl = (
   const failed = input.status !== "completed";
 
   return dbCall("record_notice_delivery", async () => {
-    await db.job.updateMany({
-      data: {
-        completedAt: input.status === "completed" ? input.now : null,
-        lastError: failed ? (input.lastError ?? "unknown") : null,
-        leaseExpiresAt:
-          input.status === "completed" && input.releaseLease !== true
-            ? input.leaseExpiresAt
-            : null,
-        nextAttemptAt:
-          input.status === "retry" ? (input.nextAttemptAt ?? null) : null,
-        status: input.status,
-      },
-      where: {
-        id: input.jobId,
-        leaseExpiresAt: input.leaseExpiresAt,
-        status: { in: ["processing", "completed"] },
-      },
+    await db.orm.public.Job.where((job) =>
+      and(
+        job.id.eq(input.jobId),
+        job.leaseExpiresAt.eq(input.leaseExpiresAt),
+        job.status.in(["processing", "completed"])
+      )
+    ).updateAndCount({
+      completedAt: input.status === "completed" ? input.now : null,
+      lastError: failed ? (input.lastError ?? "unknown") : null,
+      leaseExpiresAt:
+        input.status === "completed" && input.releaseLease !== true
+          ? input.leaseExpiresAt
+          : null,
+      nextAttemptAt:
+        input.status === "retry" ? (input.nextAttemptAt ?? null) : null,
+      status: input.status,
     });
   }).pipe(Effect.asVoid);
 };
@@ -377,19 +426,18 @@ const releaseClaimedImpl = (
     }
 
     yield* dbCall("record_notice_delivery", async () => {
-      await db.job.updateMany({
-        data: {
-          attempts: { decrement: 1 },
-          leaseExpiresAt: null,
-          status: "pending",
-          updatedAt: input.now,
-        },
-        where: {
-          id: { in: [...input.ids] },
-          leaseExpiresAt: input.leaseExpiresAt,
-          status: "processing",
-        },
-      });
+      await db.orm.public.Job.where((job) =>
+        and(
+          job.id.in([...input.ids]),
+          job.leaseExpiresAt.eq(input.leaseExpiresAt),
+          job.status.eq("processing")
+        )
+      ).updateAndCount((job, { fns }) => ({
+        attempts: fns.raw`${job.attempts} - 1`.returns("pg/int4@1"),
+        leaseExpiresAt: null,
+        status: "pending",
+        updatedAt: input.now,
+      }));
     });
   });
 
@@ -399,10 +447,9 @@ const resolveDailyLimitImpl = (db: DatabaseClient, override?: number) => {
   }
 
   return dbCall("read_notice_queue", async () => {
-    const setting = await db.systemSetting.findUnique({
-      select: { settingValue: true },
-      where: { settingKey: "email.daily_limit" },
-    });
+    const setting = await db.orm.public.SystemSetting.select("settingValue")
+      .where({ settingKey: "email.daily_limit" })
+      .first();
 
     return dailyBulkLimitFromSetting(setting?.settingValue);
   });
@@ -453,18 +500,21 @@ const prepareReminder = async (
 
   const { recipientId, payload, applicationSlug } = identity;
 
-  const round = await db.interviewRound.findFirst({
-    where: {
-      slug: payload.roundSlug,
-      scheduleVersion: payload.scheduleVersion,
-      applicationId: job.subjectId,
-      application: { slug: applicationSlug },
-      startsAt: { gt: now },
-      cancelledAt: null,
-      attendanceOutcome: null,
-    },
-    select: { startsAt: true },
-  });
+  const round = await db.orm.public.InterviewRound.select("startsAt")
+    .where((interviewRound) =>
+      and(
+        interviewRound.slug.eq(payload.roundSlug),
+        interviewRound.scheduleVersion.eq(payload.scheduleVersion),
+        interviewRound.applicationId.eq(job.subjectId),
+        interviewRound.application.some((application) =>
+          application.slug.eq(applicationSlug)
+        ),
+        interviewRound.startsAt.gt(now),
+        interviewRound.cancelledAt.eq(null),
+        interviewRound.attendanceOutcome.eq(null)
+      )
+    )
+    .first();
 
   if (
     round === null ||
@@ -482,28 +532,28 @@ const prepareReminder = async (
     return null;
   }
 
-  const recipient = await db.user.findFirst({
-    where: {
-      id: recipientId,
-      role:
-        payload.template === "student_interview_reminder"
-          ? "student"
-          : "company_representative",
-      status: "active",
-      archivedAt: null,
-      banned: { not: true },
-    },
-    select: { email: true },
-  });
+  const recipient = await db.orm.public.User.select("email")
+    .where((user) =>
+      and(
+        user.id.eq(recipientId),
+        user.role.eq(
+          payload.template === "student_interview_reminder"
+            ? "student"
+            : "company_representative"
+        ),
+        user.status.eq("active"),
+        user.archivedAt.eq(null),
+        user.banned.neq(true)
+      )
+    )
+    .first();
 
   if (recipient === null) {
     return null;
   }
 
   const slug = `interview-reminder-${String(job.id)}`;
-  await db.notification.upsert({
-    where: { slug },
-    update: {},
+  await db.orm.public.Notification.upsert({
     create: {
       ...noticeContentOf(payload),
       slug,
@@ -511,6 +561,8 @@ const prepareReminder = async (
       subjectSlug: applicationSlug,
       subjectType: "application",
     },
+    update: {},
+    conflictOn: ["slug"],
   });
 
   return recipient.email;
@@ -526,14 +578,15 @@ const mailStatus = async (db: DatabaseClient, now: Date) => {
     return "Quota paused";
   }
 
-  const latest = await db.job.findFirst({
-    where: {
-      jobType: "email_notification",
-      status: { in: ["completed", "failed", "retry"] },
-    },
-    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-    select: { status: true, lastError: true },
-  });
+  const latest = await db.orm.public.Job.select("status", "lastError")
+    .where((job) =>
+      and(
+        job.jobType.eq("email_notification"),
+        job.status.in(["completed", "failed", "retry"])
+      )
+    )
+    .orderBy([(job) => job.updatedAt.desc(), (job) => job.id.desc()])
+    .first();
 
   if (!latest) {
     return null;
@@ -555,11 +608,10 @@ const mailStatus = async (db: DatabaseClient, now: Date) => {
 };
 
 const processingStatus = async (db: DatabaseClient, now: Date) => {
-  const current = await db.job.findFirst({
-    where: { status: "processing" },
-    orderBy: { leaseExpiresAt: "asc" },
-    select: { leaseExpiresAt: true },
-  });
+  const current = await db.orm.public.Job.select("leaseExpiresAt")
+    .where({ status: "processing" })
+    .orderBy((job) => job.leaseExpiresAt.asc())
+    .first();
 
   if (!current) {
     return "Idle";
@@ -576,7 +628,7 @@ const incidentKey = "health.open_incidents";
 
 const backupSetting = (settingKey: string) =>
   metric(async (db) => {
-    const row = await db.systemSetting.findUnique({ where: { settingKey } });
+    const row = await db.orm.public.SystemSetting.where({ settingKey }).first();
 
     return Schema.is(Schema.String)(row?.settingValue)
       ? row.settingValue
@@ -585,12 +637,17 @@ const backupSetting = (settingKey: string) =>
 
 const health: EmailQueueRepositoryContract["health"] = {
   lock: metric(async (db) => {
-    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-system-health'))`;
+    await db.execute(
+      db.raw
+        .sql`SELECT pg_advisory_xact_lock(hashtext('catalyst-system-health'))`
+        .affectedCount()
+        .build()
+    );
   }),
   open: metric(async (db) => {
-    const row = await db.systemSetting.findUnique({
-      where: { settingKey: incidentKey },
-    });
+    const row = await db.orm.public.SystemSetting.where({
+      settingKey: incidentKey,
+    }).first();
 
     return Schema.is(Schema.Array(Schema.String))(row?.settingValue)
       ? row.settingValue
@@ -598,23 +655,22 @@ const health: EmailQueueRepositoryContract["health"] = {
   }),
   save: (open, alerts) =>
     metric(async (db) => {
-      await db.systemSetting.upsert({
-        where: { settingKey: incidentKey },
+      await db.orm.public.SystemSetting.upsert({
         create: { settingKey: incidentKey, settingValue: [...open] },
         update: { settingValue: [...open] },
+        conflictOn: ["settingKey"],
       });
 
       if (!alerts.length) {
         return;
       }
 
-      const admins = await db.user.findMany({
-        where: { role: "admin", status: "active", archivedAt: null },
-        select: { id: true },
-      });
+      const admins = await db.orm.public.User.select("id")
+        .where({ role: "admin", status: "active", archivedAt: null })
+        .all();
 
-      await db.notification.createMany({
-        data: admins.flatMap((admin) =>
+      await db.orm.public.Notification.createAll(
+        admins.flatMap((admin) =>
           alerts.map((alert) => ({
             recipientId: admin.id,
             slug: crypto.randomUUID(),
@@ -624,21 +680,22 @@ const health: EmailQueueRepositoryContract["health"] = {
             title: alert.title,
             body: "Review System Health in the Admin portal.",
           }))
-        ),
-      });
+        )
+      );
     }),
   backupFailure: backupSetting("backup.last_failure_at"),
   repeated: metric(async (db) => {
-    const jobs = await db.job.findMany({
-      where: {
-        jobType: "email_notification",
-        status: { in: ["completed", "failed", "retry"] },
-        OR: [{ lastError: null }, { lastError: { not: "quota" } }],
-      },
-      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-      take: 3,
-      select: { status: true },
-    });
+    const jobs = await db.orm.public.Job.select("status")
+      .where((job) =>
+        and(
+          job.jobType.eq("email_notification"),
+          job.status.in(["completed", "failed", "retry"]),
+          or(job.lastError.eq(null), job.lastError.neq("quota"))
+        )
+      )
+      .orderBy([(job) => job.updatedAt.desc(), (job) => job.id.desc()])
+      .limit(3)
+      .all();
 
     if (!jobs.length) {
       return null;
@@ -647,31 +704,38 @@ const health: EmailQueueRepositoryContract["health"] = {
     return jobs.length === 3 && jobs.every((job) => job.status !== "completed");
   }),
   database: metric(async (db) => {
-    await db.$queryRaw`SELECT 1`;
+    await db.query(
+      db.raw.sql`SELECT 1 AS "ok"`.returnsRow({ ok: "pg/int4@1" }).build()
+    );
 
     return "Connected";
   }),
   storageBytes: metric(async (db) => {
-    const sizes = await db.file.aggregate({ _sum: { sizeBytes: true } });
+    const sizes = await db.orm.public.File.aggregate((aggregate) => ({
+      total: aggregate.sum("sizeBytes"),
+    }));
 
-    return String(sizes._sum.sizeBytes ?? 0n);
+    return String(sizes.total ?? 0n);
   }),
   backup: backupSetting("backup.last_success_at"),
-  queued: metric(
-    async (db) =>
-      await db.job.count({
-        where: {
-          jobType: "email_notification",
-          status: { in: ["pending", "retry"] },
-        },
-      })
-  ),
-  failed: metric(
-    async (db) =>
-      await db.job.count({
-        where: { jobType: "email_notification", status: "failed" },
-      })
-  ),
+  queued: metric(async (db) => {
+    const rows = await db.orm.public.Job.where((job) =>
+      and(
+        job.jobType.eq("email_notification"),
+        job.status.in(["pending", "retry"])
+      )
+    ).aggregate((aggregate) => ({ total: aggregate.count() }));
+
+    return rows.total;
+  }),
+  failed: metric(async (db) => {
+    const rows = await db.orm.public.Job.where({
+      jobType: "email_notification",
+      status: "failed",
+    }).aggregate((aggregate) => ({ total: aggregate.count() }));
+
+    return rows.total;
+  }),
   processing: (now: Date) =>
     metric(async (db) => await processingStatus(db, now)),
   email: (now: Date) => metric(async (db) => await mailStatus(db, now)),
@@ -696,7 +760,12 @@ export const createPrismaEmailQueueRepository = () =>
       ),
     acquireLock: withActiveDatabase((db) =>
       dbCall("read_notice_queue", async () => {
-        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-email-queue'))`;
+        await db.execute(
+          db.raw
+            .sql`SELECT pg_advisory_xact_lock(hashtext('catalyst-email-queue'))`
+            .affectedCount()
+            .build()
+        );
       }).pipe(Effect.asVoid)
     ),
     claimDueJobs: (input) =>

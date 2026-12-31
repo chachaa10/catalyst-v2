@@ -28,21 +28,20 @@ const firstRuntime = ManagedRuntime.make(createAppLayer(firstClient));
 const secondRuntime = ManagedRuntime.make(createAppLayer(secondClient));
 
 const seedRecipient = async (db: Database) => {
-  const institution = await db.institution.create({
-    data: { name: "Outbox College", slug: "outbox-college" },
+  const institution = await db.orm.public.Institution.create({
+    name: "Outbox College",
+    slug: "outbox-college",
   });
 
-  const user = await db.user.create({
-    data: {
-      email: "outbox-recipient@test.local",
-      givenName: "Ada",
-      institutionId: institution.id,
-      name: "Ada Outbox",
-      role: "admin",
-      slug: "outbox-recipient",
-      status: "active",
-      surname: "Tester",
-    },
+  const user = await db.orm.public.User.create({
+    email: "outbox-recipient@test.local",
+    givenName: "Ada",
+    institutionId: institution.id,
+    name: "Ada Outbox",
+    role: "admin",
+    slug: "outbox-recipient",
+    status: "active",
+    surname: "Tester",
   });
 
   return { institution, user };
@@ -64,33 +63,29 @@ const seedOutboxJob = async (
     variables: {},
   });
 
-  const notification = await db.notification.create({
-    data: {
-      body: content.body,
-      notificationType: content.notificationType,
-      recipientId,
-      slug: `outbox-notice-${input.slug}`,
-      title: content.title,
-    },
+  const notification = await db.orm.public.Notification.create({
+    body: content.body,
+    notificationType: content.notificationType,
+    recipientId,
+    slug: `outbox-notice-${input.slug}`,
+    title: content.title,
   });
 
-  const job = await db.job.create({
-    data: {
-      attempts: input.attempts ?? 0,
-      idempotencyKey: `notification:${notification.slug}`,
-      jobType: "email_notification",
-      leaseExpiresAt: input.leaseExpiresAt ?? null,
-      nextAttemptAt: input.nextAttemptAt,
-      payload: {
-        recipientEmail: "student@test.local",
-        template: "admin_data_request",
-        variables: {},
-      },
-      status: input.status ?? "pending",
-      subjectId: notification.id,
-      subjectSlug: notification.slug,
-      subjectType: "notification",
+  const job = await db.orm.public.Job.create({
+    attempts: input.attempts ?? 0,
+    idempotencyKey: `notification:${notification.slug}`,
+    jobType: "email_notification",
+    leaseExpiresAt: input.leaseExpiresAt ?? null,
+    nextAttemptAt: input.nextAttemptAt,
+    payload: {
+      recipientEmail: "student@test.local",
+      template: "admin_data_request",
+      variables: {},
     },
+    status: input.status ?? "pending",
+    subjectId: notification.id,
+    subjectSlug: notification.slug,
+    subjectType: "notification",
   });
 
   return { job, notification };
@@ -144,9 +139,9 @@ describe("notice outbox concurrency and recovery", () => {
     await firstRuntime.dispose();
     await secondRuntime.dispose();
     await Promise.all([
-      seedClient.$disconnect(),
-      firstClient.$disconnect(),
-      secondClient.$disconnect(),
+      seedClient.close(),
+      firstClient.close(),
+      secondClient.close(),
     ]);
   });
 
@@ -197,17 +192,21 @@ describe("notice outbox concurrency and recovery", () => {
       ),
     ]);
 
-    const job = await seedClient.job.findUniqueOrThrow({
-      where: { id: seeded.job.id },
-    });
+    const job = await seedClient.orm.public.Job.where({
+      id: seeded.job.id,
+    }).firstOrThrow();
 
-    const notificationCount = await seedClient.notification.count({
-      where: { recipientId: user.id },
-    });
+    const notificationCount = await seedClient.orm.public.Notification.where({
+      recipientId: user.id,
+    })
+      .aggregate((a) => ({ total: a.count() }))
+      .then((r) => r.total);
 
-    const jobCount = await seedClient.job.count({
-      where: { subjectType: "notification" },
-    });
+    const jobCount = await seedClient.orm.public.Job.where({
+      subjectType: "notification",
+    })
+      .aggregate((a) => ({ total: a.count() }))
+      .then((r) => r.total);
 
     expect({
       claimedEvents,
@@ -255,9 +254,8 @@ describe("notice outbox concurrency and recovery", () => {
       return;
     }
 
-    await seedClient.job.update({
-      data: { leaseExpiresAt: new Date(now.getTime() - 1000) },
-      where: { id: seeded.job.id },
+    await seedClient.orm.public.Job.where({ id: seeded.job.id }).updateFirst({
+      leaseExpiresAt: new Date(now.getTime() - 1000),
     });
 
     const relayResult = await firstRuntime.runPromise(
@@ -268,9 +266,9 @@ describe("notice outbox concurrency and recovery", () => {
 
     await firstRuntime.runPromise(callCompleteOutboxEvent(claimed.id));
 
-    const job = await seedClient.job.findUniqueOrThrow({
-      where: { id: seeded.job.id },
-    });
+    const job = await seedClient.orm.public.Job.where({
+      id: seeded.job.id,
+    }).firstOrThrow();
 
     const laterResult = await firstRuntime.runPromise(
       relayDueNotices({ now: new Date(resumedAt.getTime() + 86_400_000) }).pipe(
@@ -334,13 +332,13 @@ describe("notice outbox concurrency and recovery", () => {
       secondRuntime.runPromise(concurrentCreate()),
     ]);
 
-    const notifications = await seedClient.notification.findMany({
-      where: { recipientId: user.id },
-    });
+    const notifications = await seedClient.orm.public.Notification.where({
+      recipientId: user.id,
+    }).all();
 
-    const jobs = await seedClient.job.findMany({
-      where: { subjectType: "notification" },
-    });
+    const jobs = await seedClient.orm.public.Job.where({
+      subjectType: "notification",
+    }).all();
 
     expect({
       ids: [first.id, second.id],
@@ -382,9 +380,9 @@ describe("notice outbox concurrency and recovery", () => {
       })
     );
 
-    const job = await seedClient.job.findUniqueOrThrow({
-      where: { id: seeded.job.id },
-    });
+    const job = await seedClient.orm.public.Job.where({
+      id: seeded.job.id,
+    }).firstOrThrow();
 
     expect({
       failed: { status: failed.status },

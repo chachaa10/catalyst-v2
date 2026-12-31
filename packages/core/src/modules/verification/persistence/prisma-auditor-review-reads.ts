@@ -1,3 +1,4 @@
+import type { DatabaseClient } from "@catalyst-v2/db";
 import type {
   CompanyManagerReviewDetail,
   RecruitmentReviewRepository as RecruitmentReviewRepositoryKey,
@@ -5,7 +6,6 @@ import type {
 } from "@core/modules/verification/application/ports/recruitment-review-repository";
 import { verificationDatabaseError } from "@core/modules/verification/application/verification-errors";
 import { decodeRowResult } from "@core/shared/persistence-row";
-import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect, Result } from "effect";
 import type { Schema } from "effect";
 
@@ -61,10 +61,9 @@ const namesFor = async (db: DatabaseClient, ids: readonly bigint[]) => {
     return new Map<string, string>();
   }
 
-  const rows = await db.user.findMany({
-    select: { id: true, name: true },
-    where: { id: { in: unique } },
-  });
+  const rows = await db.orm.public.User.select("id", "name")
+    .where((u) => u.id.in(unique))
+    .all();
 
   return new Map(
     rows
@@ -90,11 +89,14 @@ const buildRepresentativeRow = async (
   const { company, representative } = subject;
   const proofStatus = await latestProofStatus(db, company.id);
 
-  const latestProofRow = await db.companyDocument.findFirst({
-    orderBy: { versionNo: "desc" },
-    select: { createdAt: true, reviewFeedback: true, versionNo: true },
-    where: { companyId: company.id, documentType: "proof_of_authority" },
-  });
+  const latestProofRow = await db.orm.public.CompanyDocument.select(
+    "createdAt",
+    "reviewFeedback",
+    "versionNo"
+  )
+    .where({ companyId: company.id, documentType: "proof_of_authority" })
+    .orderBy((d) => d.versionNo.desc())
+    .first();
 
   const latestProof =
     latestProofRow === null
@@ -130,11 +132,13 @@ const buildCompanyRow = async (
 ) => {
   const { company } = subject;
 
-  const latestDocRow = await db.companyDocument.findFirst({
-    orderBy: { versionNo: "desc" },
-    select: { createdAt: true, versionNo: true },
-    where: { companyId: company.id, documentType: "registration" },
-  });
+  const latestDocRow = await db.orm.public.CompanyDocument.select(
+    "createdAt",
+    "versionNo"
+  )
+    .where({ companyId: company.id, documentType: "registration" })
+    .orderBy((d) => d.versionNo.desc())
+    .first();
 
   const latestDoc =
     latestDocRow === null
@@ -178,27 +182,24 @@ const evidenceFor = async (db: DatabaseClient, subject: RecruitmentSubject) => {
       ? "proof_of_authority"
       : "registration";
 
-  const documentRows = await db.companyDocument.findMany({
-    orderBy: { versionNo: "asc" },
-    select: {
-      createdAt: true,
-      file: {
-        select: {
-          originalFilename: true,
-          sizeBytes: true,
-          slug: true,
-          uploadedById: true,
-        },
-      },
-      status: true,
-      versionNo: true,
-    },
-    where: { companyId: subject.company.id, documentType },
-  });
+  const documentRows = await db.orm.public.CompanyDocument.select(
+    "createdAt",
+    "status",
+    "versionNo"
+  )
+    .include("file", (f) =>
+      f.select("originalFilename", "sizeBytes", "slug", "uploadedById")
+    )
+    .where({ companyId: subject.company.id, documentType })
+    .orderBy((d) => d.versionNo.asc())
+    .all();
 
-  const documents = documentRows.map((row) =>
-    decode(representativeDocumentRowSchema, row)
-  );
+  const documents = documentRows
+    .filter(
+      (row): row is typeof row & { file: NonNullable<(typeof row)["file"]> } =>
+        row.file !== null
+    )
+    .map((row) => decode(representativeDocumentRowSchema, row));
 
   return documents
     .filter((document) => {
@@ -237,22 +238,24 @@ const documentHistory = async (
       ? "proof_of_authority"
       : "registration";
 
-  const documentRows = await db.companyDocument.findMany({
-    orderBy: { createdAt: "asc" },
-    select: {
-      createdAt: true,
-      file: { select: { uploadedById: true } },
-      reviewFeedback: true,
-      slug: true,
-      status: true,
-      updatedAt: true,
-    },
-    where: { companyId: subject.company.id, documentType },
-  });
+  const documentRows = await db.orm.public.CompanyDocument.select(
+    "createdAt",
+    "reviewFeedback",
+    "slug",
+    "status",
+    "updatedAt"
+  )
+    .include("file", (f) => f.select("uploadedById"))
+    .where({ companyId: subject.company.id, documentType })
+    .orderBy((d) => d.createdAt.asc())
+    .all();
 
-  const documents = documentRows.map((row) =>
-    decode(documentHistoryRowSchema, row)
-  );
+  const documents = documentRows
+    .filter(
+      (row): row is typeof row & { file: NonNullable<(typeof row)["file"]> } =>
+        row.file !== null
+    )
+    .map((row) => decode(documentHistoryRowSchema, row));
 
   for (const document of documents) {
     history.push({
@@ -289,17 +292,16 @@ const companyReviewHistory = async (
     return [];
   }
 
-  const reviewRows = await db.companyVerificationReview.findMany({
-    orderBy: { createdAt: "asc" },
-    select: {
-      createdAt: true,
-      decision: true,
-      reason: true,
-      reviewerId: true,
-      slug: true,
-    },
-    where: { companyId: subject.company.id },
-  });
+  const reviewRows = await db.orm.public.CompanyVerificationReview.select(
+    "createdAt",
+    "decision",
+    "reason",
+    "reviewerId",
+    "slug"
+  )
+    .where({ companyId: subject.company.id })
+    .orderBy((r) => r.createdAt.asc())
+    .all();
 
   const reviews = reviewRows.map((row) => decode(reviewHistoryRowSchema, row));
 
@@ -333,10 +335,9 @@ const ownerIdentity = async (db: DatabaseClient, subject: CompanySubject) => {
     return { representativeEmail: null, representativeName: null };
   }
 
-  const ownerRow = await db.user.findUnique({
-    select: { email: true, name: true },
-    where: { id: ownerId },
-  });
+  const ownerRow = await db.orm.public.User.select("email", "name")
+    .where({ id: ownerId })
+    .first();
 
   const owner =
     ownerRow === null ? null : decode(ownerIdentityRowSchema, ownerRow);
@@ -348,11 +349,12 @@ const ownerIdentity = async (db: DatabaseClient, subject: CompanySubject) => {
 };
 
 const companyIdentity = async (db: DatabaseClient, subject: CompanySubject) => {
-  const representativeRow = await db.companyRepresentative.findFirst({
-    orderBy: { createdAt: "asc" },
-    select: representativeFactsSelect,
-    where: { companyId: subject.company.id, status: "active" },
-  });
+  const representativeRow = await db.orm.public.CompanyRepresentative.select(
+    ...representativeFactsSelect
+  )
+    .where({ companyId: subject.company.id, status: "active" })
+    .orderBy((r) => r.createdAt.asc())
+    .first();
 
   const representative =
     representativeRow === null
@@ -390,25 +392,23 @@ const assigned = async (
 ) => {
   const ownerId = BigInt(actorId);
 
-  const owner = await db.user.findFirst({
-    where: { id: ownerId, status: "active", role: "auditor", banned: false },
-    select: { institutionId: true },
-  });
+  const owner = await db.orm.public.User.select("institutionId")
+    .where({ id: ownerId, status: "active", role: "auditor", banned: false })
+    .first();
 
   if (!owner || owner.institutionId === null) {
     return false;
   }
 
-  const entry = await db.verificationRequest.findFirst({
-    where: {
+  const entry = await db.orm.public.VerificationRequest.select("id")
+    .where({
       reference,
       institutionId: owner.institutionId,
       ownerId,
       completedAt: null,
-      activityAt: { gt: new Date(Date.now() - 5 * 86_400_000) },
-    },
-    select: { id: true },
-  });
+    })
+    .where((r) => r.activityAt.gt(new Date(Date.now() - 5 * 86_400_000)))
+    .first();
 
   return entry !== null;
 };

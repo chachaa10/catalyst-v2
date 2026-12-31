@@ -20,6 +20,7 @@ import type { Database } from "@catalyst-v2/db";
 import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
+import { all, or } from "../orm-client";
 import {
   closeTestDatabase,
   outcomeOf,
@@ -51,17 +52,15 @@ const seedAuditor = async (
   institutionId: bigint,
   input: { email: string; name: string; slug: string }
 ) =>
-  await db.user.create({
-    data: {
-      email: input.email,
-      givenName: input.name.split(" ")[0] ?? input.name,
-      institutionId,
-      name: input.name,
-      role: "auditor",
-      slug: input.slug,
-      status: "active",
-      surname: input.name.split(" ").at(-1) ?? input.name,
-    },
+  await db.orm.public.User.create({
+    email: input.email,
+    givenName: input.name.split(" ")[0] ?? input.name,
+    institutionId,
+    name: input.name,
+    role: "auditor",
+    slug: input.slug,
+    status: "active",
+    surname: input.name.split(" ").at(-1) ?? input.name,
   });
 
 const seedStudent = async (
@@ -69,17 +68,15 @@ const seedStudent = async (
   institutionId: bigint,
   input: { email: string; name: string; slug: string }
 ) =>
-  await db.user.create({
-    data: {
-      email: input.email,
-      givenName: input.name.split(" ")[0] ?? input.name,
-      institutionId,
-      name: input.name,
-      role: "student",
-      slug: input.slug,
-      status: "active",
-      surname: input.name.split(" ").at(-1) ?? input.name,
-    },
+  await db.orm.public.User.create({
+    email: input.email,
+    givenName: input.name.split(" ")[0] ?? input.name,
+    institutionId,
+    name: input.name,
+    role: "student",
+    slug: input.slug,
+    status: "active",
+    surname: input.name.split(" ").at(-1) ?? input.name,
   });
 
 const submit = async (
@@ -135,27 +132,23 @@ const createRegistrationVersion = async (
     slug: string;
   }
 ) => {
-  const company = await db.company.create({
-    data: {
-      address: "1 Main Street",
-      contactEmail: "cedar@test.local",
-      contactPhone: "12345",
-      industry: "Tech",
-      institutionId: input.institutionId,
-      registeredName: input.companyName,
-      slug: input.slug,
-      source: "employer_registered",
-      status: "draft",
-    },
+  const company = await db.orm.public.Company.create({
+    address: "1 Main Street",
+    contactEmail: "cedar@test.local",
+    contactPhone: "12345",
+    industry: "Tech",
+    institutionId: input.institutionId,
+    registeredName: input.companyName,
+    slug: input.slug,
+    source: "employer_registered",
+    status: "draft",
   });
 
-  await db.registrationVersion.create({
-    data: {
-      companyId: company.id,
-      payload: JSON.stringify(registrationFields(input.companyName)),
-      reference: input.reference,
-      revision: 1,
-    },
+  await db.orm.public.RegistrationVersion.create({
+    companyId: company.id,
+    payload: JSON.stringify(registrationFields(input.companyName)),
+    reference: input.reference,
+    revision: 1,
   });
 
   return company;
@@ -388,21 +381,20 @@ describe("Admin verification reassignment", () => {
           text: "Saved review progress",
         })
       );
-      await db.session.create({
-        data: {
-          expiresAt: new Date(Date.now() + 86_400_000),
-          token: "last-auditor-session",
-          userId: auditor.id,
-        },
+      await db.orm.public.Session.create({
+        expiresAt: new Date(Date.now() + 86_400_000),
+        token: "last-auditor-session",
+        userId: auditor.id,
       });
 
-      const requestBefore = await db.verificationRequest.findUniqueOrThrow({
-        where: { reference },
-      });
+      const requestBefore =
+        await db.orm.public.VerificationRequest.where(all()).firstOrThrow();
 
-      const eventCountBefore = await db.verificationEvent.count({
-        where: { reference },
-      });
+      const eventCountBefore = await db.orm.public.VerificationEvent.where(
+        all()
+      )
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       const outcome = await run(
         outcomeOf(
@@ -414,31 +406,32 @@ describe("Admin verification reassignment", () => {
         )
       );
 
-      const requestAfter = await db.verificationRequest.findUniqueOrThrow({
-        where: { reference },
-      });
+      const requestAfter =
+        await db.orm.public.VerificationRequest.where(all()).firstOrThrow();
 
-      const userAfter = await db.user.findUniqueOrThrow({
-        where: { id: auditor.id },
-      });
+      const userAfter = await db.orm.public.User.where({
+        id: auditor.id,
+      }).firstOrThrow();
 
       expect({
-        events: await db.verificationEvent.count({ where: { reference } }),
-        notice: await db.notification.count({
-          where: {
-            recipientId: BigInt(admin.userId),
-            title: "Company Auditor deactivated",
-          },
-        }),
+        events: await db.orm.public.VerificationEvent.where(all())
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
+        notice: await db.orm.public.Notification.where({
+          recipientId: BigInt(admin.userId),
+          title: "Company Auditor deactivated",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         outcome,
         request: {
           ownerId: requestAfter.ownerId,
           status: requestAfter.status,
           version: requestAfter.version,
         },
-        sessionCount: await db.session.count({
-          where: { userId: auditor.id },
-        }),
+        sessionCount: await db.orm.public.Session.where({ userId: auditor.id })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         user: { banned: userAfter.banned, status: userAfter.status },
       }).toStrictEqual({
         events: eventCountBefore,
@@ -539,48 +532,40 @@ describe("Admin verification reassignment", () => {
         registrationPreview(leavingActor, activeReference, 1, "business")
       );
 
-      await db.verificationRequest.update({
-        data: { activityAt: new Date(Date.now() - 4 * 86_400_000) },
-        where: { reference: activeReference },
-      });
+      await db.orm.public.VerificationRequest.where({
+        reference: activeReference,
+      }).updateFirst({ activityAt: new Date(Date.now() - 4 * 86_400_000) });
       await run(sweepVerification());
 
-      const reminderBefore = await db.notification.count({
-        where: {
-          recipientId: leaving.id,
-          title: "Review this request before automatic release",
-        },
-      });
+      const reminderBefore = await db.orm.public.Notification.where({
+        recipientId: leaving.id,
+        title: "Review this request before automatic release",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
-      await db.session.createMany({
-        data: [
-          {
-            expiresAt: new Date(Date.now() + 86_400_000),
-            token: "leaving-own-session",
-            userId: leaving.id,
-          },
-          {
-            expiresAt: new Date(Date.now() + 86_400_000),
-            impersonatedById: leaving.id,
-            token: "leaving-impersonation-session",
-            userId: student.id,
-          },
-        ],
-      });
-      await db.user.update({
-        data: {
-          invitationTokenExpiresAt: new Date(Date.now() + 86_400_000),
-          invitationTokenHash: "pending-link-hash",
-        },
-        where: { id: leaving.id },
-      });
-      await db.verification.create({
-        data: {
-          createdAt: new Date(),
+      await db.orm.public.Session.createAll([
+        {
           expiresAt: new Date(Date.now() + 86_400_000),
-          identifier: "reset-password:continuity",
-          value: String(leaving.id),
+          token: "leaving-own-session",
+          userId: leaving.id,
         },
+        {
+          expiresAt: new Date(Date.now() + 86_400_000),
+          impersonatedById: leaving.id,
+          token: "leaving-impersonation-session",
+          userId: student.id,
+        },
+      ]);
+      await db.orm.public.User.where({ id: leaving.id }).updateFirst({
+        invitationTokenExpiresAt: new Date(Date.now() + 86_400_000),
+        invitationTokenHash: "pending-link-hash",
+      });
+      await db.orm.public.Verification.create({
+        createdAt: new Date(),
+        expiresAt: new Date(Date.now() + 86_400_000),
+        identifier: "reset-password:continuity",
+        value: String(leaving.id),
       });
 
       const outcome = await run(
@@ -591,48 +576,49 @@ describe("Admin verification reassignment", () => {
         })
       );
 
-      const storedUser = await db.user.findUniqueOrThrow({
-        where: { id: leaving.id },
-      });
+      const storedUser = await db.orm.public.User.where({
+        id: leaving.id,
+      }).firstOrThrow();
 
-      const sessions = await db.session.count({
-        where: {
-          OR: [{ impersonatedById: leaving.id }, { userId: leaving.id }],
-        },
-      });
+      const sessions = await db.orm.public.Session.where((x) =>
+        or(x.impersonatedById.eq(leaving.id), x.userId.eq(leaving.id))
+      )
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
-      const linkTokens = await db.verification.count({
-        where: { value: String(leaving.id) },
-      });
+      const linkTokens = await db.orm.public.Verification.where({
+        value: String(leaving.id),
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       const actorAfter = await run(getActor({ userId: String(leaving.id) }));
 
-      const activeRequest = await db.verificationRequest.findUniqueOrThrow({
-        where: { reference: activeReference },
-      });
+      const activeRequest = await db.orm.public.VerificationRequest.where({
+        reference: activeReference,
+      }).firstOrThrow();
 
-      const revisionRequest = await db.verificationRequest.findUniqueOrThrow({
-        where: { reference: revisionReference },
-      });
+      const revisionRequest = await db.orm.public.VerificationRequest.where({
+        reference: revisionReference,
+      }).firstOrThrow();
 
-      const events = await db.verificationEvent.findMany({
-        orderBy: { id: "asc" },
-        where: { reference: activeReference },
-      });
+      const events = await db.orm.public.VerificationEvent.where({
+        reference: activeReference,
+      })
+        .orderBy((x) => x.id.asc())
+        .all();
 
-      const reminderAfter = await db.notification.count({
-        where: {
-          recipientId: leaving.id,
-          title: "Review this request before automatic release",
-        },
-      });
+      const reminderAfter = await db.orm.public.Notification.where({
+        recipientId: leaving.id,
+        title: "Review this request before automatic release",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
-      const adminNotice = await db.notification.findFirstOrThrow({
-        where: {
-          recipientId: BigInt(admin.userId),
-          title: "Company Auditor deactivated",
-        },
-      });
+      const adminNotice = await db.orm.public.Notification.where({
+        recipientId: BigInt(admin.userId),
+        title: "Company Auditor deactivated",
+      }).firstOrThrow();
 
       const revisionQueue = await run(
         verificationQueue(remainingActor, { view: "revision" })
@@ -801,9 +787,9 @@ describe("Admin verification reassignment", () => {
         })
       );
 
-      const afterResubmit = await db.verificationRequest.findUniqueOrThrow({
-        where: { reference: revisionReference },
-      });
+      const afterResubmit = await db.orm.public.VerificationRequest.where({
+        reference: revisionReference,
+      }).firstOrThrow();
 
       const queueAfterResubmit = await run(
         verificationQueue(remainingActor, { view: "unassigned" })
@@ -908,13 +894,15 @@ describe("Admin verification reassignment", () => {
         )
       );
 
-      const active = await db.user.findFirstOrThrow({
-        where: { role: "auditor", status: "active" },
-      });
+      const active = await db.orm.public.User.where({
+        role: "auditor",
+        status: "active",
+      }).firstOrThrow();
 
-      const deactivated = await db.user.findFirstOrThrow({
-        where: { role: "auditor", status: "deactivated" },
-      });
+      const deactivated = await db.orm.public.User.where({
+        role: "auditor",
+        status: "deactivated",
+      }).firstOrThrow();
 
       const deactivatedReference =
         deactivated.id === first.id ? firstReference : secondReference;
@@ -922,20 +910,22 @@ describe("Admin verification reassignment", () => {
       const activeReference =
         active.id === first.id ? firstReference : secondReference;
 
-      const activeRequest = await db.verificationRequest.findUniqueOrThrow({
-        where: { reference: activeReference },
-      });
+      const activeRequest = await db.orm.public.VerificationRequest.where({
+        reference: activeReference,
+      }).firstOrThrow();
 
-      const deactivatedRequest = await db.verificationRequest.findUniqueOrThrow(
-        {
-          where: { reference: deactivatedReference },
-        }
-      );
+      const deactivatedRequest = await db.orm.public.VerificationRequest.where({
+        reference: deactivatedReference,
+      }).firstOrThrow();
 
       expect({
-        activeAuditors: await db.user.count({
-          where: { banned: false, role: "auditor", status: "active" },
-        }),
+        activeAuditors: await db.orm.public.User.where({
+          banned: false,
+          role: "auditor",
+          status: "active",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         activeRequest: {
           ownerId: activeRequest.ownerId,
           status: activeRequest.status,
@@ -944,12 +934,12 @@ describe("Admin verification reassignment", () => {
           ownerId: deactivatedRequest.ownerId,
           status: deactivatedRequest.status,
         },
-        notices: await db.notification.count({
-          where: {
-            recipientId: BigInt(admin.userId),
-            title: "Company Auditor deactivated",
-          },
-        }),
+        notices: await db.orm.public.Notification.where({
+          recipientId: BigInt(admin.userId),
+          title: "Company Auditor deactivated",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         outcomes: {
           conflicts: outcomes.filter((outcome) => outcome.code === "CONFLICT"),
           successes: outcomes.filter((outcome) => outcome.code === "ok"),

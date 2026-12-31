@@ -71,17 +71,15 @@ const seedAdviser = async (
   slug: string,
   name: string
 ) =>
-  await db.user.create({
-    data: {
-      email: `${slug}@test.local`,
-      givenName: name,
-      institutionId: BigInt(institutionId),
-      name,
-      role: "adviser",
-      slug,
-      status: "active",
-      surname: "Adviser",
-    },
+  await db.orm.public.User.create({
+    email: `${slug}@test.local`,
+    givenName: name,
+    institutionId: BigInt(institutionId),
+    name,
+    role: "adviser",
+    slug,
+    status: "active",
+    surname: "Adviser",
   });
 
 describe("sections, section courses, and course and program settings through the academics facade", () => {
@@ -106,10 +104,9 @@ describe("sections, section courses, and course and program settings through the
         termCode: term.code,
       });
 
-      const stored = await db.section.findFirst({
-        select: { yearLevel: true },
-        where: { slug: created.id },
-      });
+      const stored = await db.orm.public.Section.where({ slug: created.id })
+        .select("yearLevel")
+        .first();
 
       expect(stored?.yearLevel).toBe(3);
 
@@ -149,12 +146,9 @@ describe("sections, section courses, and course and program settings through the
 
       await makeBsceSection(run, actor, term.code);
 
-      await db.program.update({
-        data: {
-          abbreviation: "BSCE",
-          name: "Bachelor of Science in Civil Engineering",
-        },
-        where: { slug: "bsce" },
+      await db.orm.public.Program.where({ slug: "bsce" }).updateFirst({
+        abbreviation: "BSCE",
+        name: "Bachelor of Science in Civil Engineering",
       });
 
       await run(
@@ -166,10 +160,9 @@ describe("sections, section courses, and course and program settings through the
         })
       );
 
-      const program = await db.program.findUniqueOrThrow({
-        select: { abbreviation: true, name: true },
-        where: { slug: "bsce" },
-      });
+      const program = await db.orm.public.Program.where({ slug: "bsce" })
+        .select("abbreviation", "name")
+        .firstOrThrow();
 
       expect(program).toStrictEqual({
         abbreviation: "BSCE",
@@ -383,17 +376,17 @@ describe("sections, section courses, and course and program settings through the
         })
       );
 
-      const storedAssignment = await db.adviserAssignment.findUnique({
-        where: { slug: created.id },
-      });
+      const storedAssignment = await db.orm.public.AdviserAssignment.where({
+        slug: created.id,
+      }).first();
 
-      const storedProgram = await db.program.findFirst({
-        where: { slug: "bsce" },
-      });
+      const storedProgram = await db.orm.public.Program.where({
+        slug: "bsce",
+      }).first();
 
-      const storedTerm = await db.academicTerm.findFirst({
-        where: { slug: term.code },
-      });
+      const storedTerm = await db.orm.public.AcademicTerm.where({
+        slug: term.code,
+      }).first();
 
       expect({
         adviserId: created.adviserId,
@@ -626,13 +619,13 @@ describe("sections, section courses, and course and program settings through the
       const term = await makeFirstTerm(run, actor);
       const secondTerm = await makeSecondTerm(run, actor);
 
-      const termRow = await db.academicTerm.findUniqueOrThrow({
-        where: { slug: term.id },
-      });
+      const termRow = await db.orm.public.AcademicTerm.where({
+        slug: term.id,
+      }).firstOrThrow();
 
-      const secondTermRow = await db.academicTerm.findUniqueOrThrow({
-        where: { slug: secondTerm.id },
-      });
+      const secondTermRow = await db.orm.public.AcademicTerm.where({
+        slug: secondTerm.id,
+      }).firstOrThrow();
 
       const bsceSection = await makeBsceSection(run, actor, term.code);
 
@@ -660,17 +653,17 @@ describe("sections, section courses, and course and program settings through the
         secondTerm.code
       );
 
-      const bsceRow = await db.program.findUniqueOrThrow({
-        where: { slug: "bsce" },
-      });
+      const bsceRow = await db.orm.public.Program.where({
+        slug: "bsce",
+      }).firstOrThrow();
 
-      const bsbaRow = await db.program.findUniqueOrThrow({
-        where: { slug: "bsba" },
-      });
+      const bsbaRow = await db.orm.public.Program.where({
+        slug: "bsba",
+      }).firstOrThrow();
 
-      const bsceSectionRow = await db.section.findUniqueOrThrow({
-        where: { slug: bsceSection.id },
-      });
+      const bsceSectionRow = await db.orm.public.Section.where({
+        slug: bsceSection.id,
+      }).firstOrThrow();
 
       const bsceAdviser = await seedAdviser(
         db,
@@ -686,26 +679,24 @@ describe("sections, section courses, and course and program settings through the
         "Ben Bsba"
       );
 
-      await db.adviserAssignment.createMany({
-        data: [
-          {
-            adviserId: bsceAdviser.id,
-            assignedById: BigInt(actor.userId),
-            programId: bsceRow.id,
-            slug: "scope-bsce-owner",
-            status: "active",
-            termId: termRow.id,
-          },
-          {
-            adviserId: bsbaAdviser.id,
-            assignedById: BigInt(actor.userId),
-            programId: bsbaRow.id,
-            slug: "scope-bsba-owner",
-            status: "active",
-            termId: termRow.id,
-          },
-        ],
-      });
+      await db.orm.public.AdviserAssignment.createAll([
+        {
+          adviserId: bsceAdviser.id,
+          assignedById: BigInt(actor.userId),
+          programId: bsceRow.id,
+          slug: "scope-bsce-owner",
+          status: "active",
+          termId: termRow.id,
+        },
+        {
+          adviserId: bsbaAdviser.id,
+          assignedById: BigInt(actor.userId),
+          programId: bsbaRow.id,
+          slug: "scope-bsba-owner",
+          status: "active",
+          termId: termRow.id,
+        },
+      ]);
 
       const bsceCourse = await run(
         createSectionCourse({
@@ -725,15 +716,13 @@ describe("sections, section courses, and course and program settings through the
         })
       );
 
-      const secondTermCourse = await db.adviserAssignment.create({
-        data: {
-          adviserId: bsbaAdviser.id,
-          assignedById: BigInt(actor.userId),
-          programId: bsceRow.id,
-          slug: "scope-second-term-course",
-          status: "active",
-          termId: secondTermRow.id,
-        },
+      const secondTermCourse = await db.orm.public.AdviserAssignment.create({
+        adviserId: bsbaAdviser.id,
+        assignedById: BigInt(actor.userId),
+        programId: bsceRow.id,
+        slug: "scope-second-term-course",
+        status: "active",
+        termId: secondTermRow.id,
       });
 
       const seedStudent = async (input: {
@@ -741,21 +730,20 @@ describe("sections, section courses, and course and program settings through the
         slug: string;
         studentCode: string;
       }) => {
-        const user = await db.user.create({
-          data: {
-            email: `${input.slug}@test.local`,
-            givenName: input.name,
-            institutionId: BigInt(institutionId),
-            name: input.name,
-            role: "student",
-            slug: input.slug,
-            status: "active",
-            surname: "Student",
-          },
+        const user = await db.orm.public.User.create({
+          email: `${input.slug}@test.local`,
+          givenName: input.name,
+          institutionId: BigInt(institutionId),
+          name: input.name,
+          role: "student",
+          slug: input.slug,
+          status: "active",
+          surname: "Student",
         });
 
-        await db.studentProfile.create({
-          data: { studentId: input.studentCode, userId: user.id },
+        await db.orm.public.StudentProfile.create({
+          studentId: input.studentCode,
+          userId: user.id,
         });
 
         return user;
@@ -773,28 +761,26 @@ describe("sections, section courses, and course and program settings through the
         studentCode: "20270002",
       });
 
-      await db.enrollment.createMany({
-        data: [
-          {
-            programId: bsceRow.id,
-            sectionId: bsceSectionRow.id,
-            slug: "scope-own-enrollment",
-            status: "enrolled",
-            studentId: ownStudent.id,
-            termId: termRow.id,
-            yearLevel: 3,
-          },
-          {
-            programId: bsceRow.id,
-            sectionId: bsceSectionRow.id,
-            slug: "scope-other-enrollment",
-            status: "enrolled",
-            studentId: otherStudent.id,
-            termId: termRow.id,
-            yearLevel: 3,
-          },
-        ],
-      });
+      await db.orm.public.Enrollment.createAll([
+        {
+          programId: bsceRow.id,
+          sectionId: bsceSectionRow.id,
+          slug: "scope-own-enrollment",
+          status: "enrolled",
+          studentId: ownStudent.id,
+          termId: termRow.id,
+          yearLevel: 3,
+        },
+        {
+          programId: bsceRow.id,
+          sectionId: bsceSectionRow.id,
+          slug: "scope-other-enrollment",
+          status: "enrolled",
+          studentId: otherStudent.id,
+          termId: termRow.id,
+          yearLevel: 3,
+        },
+      ]);
 
       const makeActor = (
         user: { id: bigint; slug: string },
@@ -811,30 +797,26 @@ describe("sections, section courses, and course and program settings through the
       const bsceAdviserActor = makeActor(bsceAdviser, "adviser");
       const ownStudentActor = makeActor(ownStudent, "student");
 
-      const representative = await db.user.create({
-        data: {
-          email: "scope-representative@test.local",
-          givenName: "Ria",
-          institutionId: BigInt(institutionId),
-          name: "Ria Representative",
-          role: "company_representative",
-          slug: "scope-representative",
-          status: "active",
-          surname: "Rep",
-        },
+      const representative = await db.orm.public.User.create({
+        email: "scope-representative@test.local",
+        givenName: "Ria",
+        institutionId: BigInt(institutionId),
+        name: "Ria Representative",
+        role: "company_representative",
+        slug: "scope-representative",
+        status: "active",
+        surname: "Rep",
       });
 
-      const auditor = await db.user.create({
-        data: {
-          email: "scope-auditor@test.local",
-          givenName: "Ari",
-          institutionId: BigInt(institutionId),
-          name: "Ari Auditor",
-          role: "auditor",
-          slug: "scope-auditor",
-          status: "active",
-          surname: "Audit",
-        },
+      const auditor = await db.orm.public.User.create({
+        email: "scope-auditor@test.local",
+        givenName: "Ari",
+        institutionId: BigInt(institutionId),
+        name: "Ari Auditor",
+        role: "auditor",
+        slug: "scope-auditor",
+        status: "active",
+        surname: "Audit",
       });
 
       const representativeActor = makeActor(

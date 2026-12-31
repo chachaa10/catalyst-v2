@@ -1,11 +1,21 @@
-import type { Prisma } from "@catalyst-v2/db/generated";
+import { and, or } from "@catalyst-v2/db";
+import type { Condition, ModelAccessor } from "@catalyst-v2/db";
+import type { Contract } from "@catalyst-v2/db/generated8";
 import { decodeRowResult } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Result } from "effect";
 
 import { placementAdviserScopeAssignmentSchema } from "./placements-row-schemas";
 
-type AdviserScopeClient = Pick<DatabaseClient, "adviserAssignment">;
+type AdviserScopeClient = Pick<DatabaseClient, "orm">;
+
+type PlacementAccessor = ModelAccessor<Contract, "Placement", "public">;
+
+type PlacementPredicate = (x: PlacementAccessor) => Condition<Contract>;
+
+type AnnouncementAccessor = ModelAccessor<Contract, "Announcement", "public">;
+
+type AnnouncementPredicate = (x: AnnouncementAccessor) => Condition<Contract>;
 
 export interface AdviserPlacementScope {
   readonly programId: bigint;
@@ -17,16 +27,13 @@ export const activeAdviserPlacementScopes = async (
   client: AdviserScopeClient,
   adviserId: bigint
 ) => {
-  const rows = await client.adviserAssignment.findMany({
-    orderBy: { createdAt: "asc" },
-    select: {
-      programId: true,
-      section: { select: { programId: true, termId: true } },
-      sectionId: true,
-      termId: true,
-    },
-    where: { adviserId, revokedAt: null, status: "active" },
-  });
+  const rows = await client.orm.public.AdviserAssignment.where((x) =>
+    and(x.adviserId.eq(adviserId), x.revokedAt.eq(null), x.status.eq("active"))
+  )
+    .select("programId", "sectionId", "termId")
+    .include("section", (s) => s.select("programId", "termId"))
+    .orderBy((x) => x.createdAt.asc())
+    .all();
 
   return Result.all(
     rows.map((row) =>
@@ -51,28 +58,28 @@ export const activeAdviserPlacementScopes = async (
   );
 };
 
-const placementTermWhere = (termId: bigint) =>
-  ({
-    OR: [
-      { enrollment: { is: { termId } } },
-      { enrollmentId: null, section: { is: { termId } } },
-    ],
-  }) satisfies Prisma.PlacementWhereInput;
+const placementTermWhere = (termId: bigint) => (x: PlacementAccessor) =>
+  or(
+    x.enrollment.some((r) => r.termId.eq(termId)),
+    and(
+      x.enrollmentId.eq(null),
+      x.section.some((r) => r.termId.eq(termId))
+    )
+  );
 
-export const placementScopeWheres = (
+export const placementScopeWheres: (
   scopes: readonly AdviserPlacementScope[]
-) =>
+) => PlacementPredicate[] = (scopes) =>
   scopes.map((scope) => {
-    const where: Prisma.PlacementWhereInput = {
-      ...placementTermWhere(scope.termId),
-      programId: scope.programId,
-    };
+    const termWhere = placementTermWhere(scope.termId);
+    const { programId, sectionId } = scope;
 
-    if (scope.sectionId !== null) {
-      where.sectionId = scope.sectionId;
-    }
-
-    return where;
+    return (x) =>
+      and(
+        termWhere(x),
+        x.programId.eq(programId),
+        ...(sectionId === null ? [] : [x.sectionId.eq(sectionId)])
+      );
   });
 
 export const adviserPlacementWhere = async (
@@ -83,12 +90,16 @@ export const adviserPlacementWhere = async (
 
   return scopesResult.pipe(
     Result.map((scopes) => {
-      const where =
+      const where: PlacementPredicate =
         scopes.length === 0
-          ? { id: -1n }
-          : { adviserId, OR: placementScopeWheres(scopes) };
+          ? (x) => x.id.eq(-1n)
+          : (x) =>
+              and(
+                x.adviserId.eq(adviserId),
+                or(...placementScopeWheres(scopes).map((scope) => scope(x)))
+              );
 
-      return where satisfies Prisma.PlacementWhereInput;
+      return where;
     })
   );
 };
@@ -139,26 +150,26 @@ export const adviserAnnouncementWhere = async (
 
   return scopesResult.pipe(
     Result.map((scopes) => {
-      const where =
+      const where: AnnouncementPredicate =
         scopes.length === 0
-          ? { id: -1n }
-          : {
-              authorId: adviserId,
-              OR: scopes.map((scope) => {
-                const entry: Prisma.AnnouncementWhereInput = {
-                  programId: scope.programId,
-                  termId: scope.termId,
-                };
+          ? (x) => x.id.eq(-1n)
+          : (x) =>
+              and(
+                x.authorId.eq(adviserId),
+                or(
+                  ...scopes.map((scope) =>
+                    and(
+                      x.programId.eq(scope.programId),
+                      x.termId.eq(scope.termId),
+                      ...(scope.sectionId === null
+                        ? []
+                        : [x.sectionId.eq(scope.sectionId)])
+                    )
+                  )
+                )
+              );
 
-                if (scope.sectionId !== null) {
-                  entry.sectionId = scope.sectionId;
-                }
-
-                return entry;
-              }),
-            };
-
-      return where satisfies Prisma.AnnouncementWhereInput;
+      return where;
     })
   );
 };

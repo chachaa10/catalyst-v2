@@ -62,17 +62,15 @@ const seedOfferWorld = async (
   const studentCount = input?.studentCount ?? 4;
 
   const makeUser = async (slug: string, role: Actor["role"]) =>
-    await db.user.create({
-      data: {
-        email: `${slug}@offer.test`,
-        givenName: "Test",
-        institutionId: institution,
-        name: slug,
-        role,
-        slug,
-        status: "active",
-        surname: "User",
-      },
+    await db.orm.public.User.create({
+      email: `${slug}@offer.test`,
+      givenName: "Test",
+      institutionId: institution,
+      name: slug,
+      role,
+      slug,
+      status: "active",
+      surname: "User",
     });
 
   const representative = await makeUser(
@@ -80,77 +78,69 @@ const seedOfferWorld = async (
     "company_representative"
   );
 
-  const company = await db.company.create({
-    data: {
-      address: "Manila",
-      contactEmail: representative.email,
-      contactPhone: "02-8123-4567",
-      employerUserId: representative.id,
-      industry: "Technology",
-      institutionId: institution,
-      registeredName: "Offer Test Company",
-      slug: "offer-test-company",
-      source: "employer_registered",
-      status: "verified",
-    },
+  const company = await db.orm.public.Company.create({
+    address: "Manila",
+    contactEmail: representative.email,
+    contactPhone: "02-8123-4567",
+    employerUserId: representative.id,
+    industry: "Technology",
+    institutionId: institution,
+    registeredName: "Offer Test Company",
+    slug: "offer-test-company",
+    source: "employer_registered",
+    status: "verified",
   });
 
-  const representativeRow = await db.companyRepresentative.create({
-    data: {
-      companyId: company.id,
-      email: representative.email,
-      fullName: representative.name,
-      isAuthorizedRepresentative: true,
-      jobTitle: "Recruiter",
-      slug: "offer-representative-member",
-      status: "active",
-      userId: representative.id,
-    },
+  const representativeRow = await db.orm.public.CompanyRepresentative.create({
+    companyId: company.id,
+    email: representative.email,
+    fullName: representative.name,
+    isAuthorizedRepresentative: true,
+    jobTitle: "Recruiter",
+    slug: "offer-representative-member",
+    status: "active",
+    userId: representative.id,
   });
 
-  const manilaLocation = await db.companyBranch.create({
-    data: { address: "Manila", companyId: company.id },
+  const manilaLocation = await db.orm.public.CompanyBranch.create({
+    address: "Manila",
+    companyId: company.id,
   });
 
-  const cebuLocation = await db.companyBranch.create({
-    data: { address: "Cebu City", companyId: company.id },
+  const cebuLocation = await db.orm.public.CompanyBranch.create({
+    address: "Cebu City",
+    companyId: company.id,
   });
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2026-1-offer",
-      endDate: addDays(now, 180),
-      institutionId: institution,
-      name: "2026-2027 Offer Term",
-      semester: "first",
-      slug: "2026-1-offer",
-      startDate: addDays(now, -30),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2026-1-offer",
+    endDate: addDays(now, 180).toISOString().slice(0, 10),
+    institutionId: institution,
+    name: "2026-2027 Offer Term",
+    semester: "first",
+    slug: "2026-1-offer",
+    startDate: addDays(now, -30).toISOString().slice(0, 10),
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId: institution,
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: "offer-bsit",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId: institution,
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: "offer-bsit",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "offer-bsit-3a",
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "offer-bsit-3a",
+    termId: term.id,
+    yearLevel: 3,
   });
 
   const students = await Promise.all(
@@ -158,19 +148,18 @@ const seedOfferWorld = async (
       const suffix = index + 1;
       const user = await makeUser(`offer-student-${suffix}`, "student");
 
-      await db.studentProfile.create({
-        data: { studentId: String(20_263_000 + suffix), userId: user.id },
+      await db.orm.public.StudentProfile.create({
+        studentId: String(20_263_000 + suffix),
+        userId: user.id,
       });
-      await db.enrollment.create({
-        data: {
-          programId: program.id,
-          sectionId: section.id,
-          slug: `offer-enrollment-${suffix}`,
-          status: "enrolled",
-          studentId: user.id,
-          termId: term.id,
-          yearLevel: 3,
-        },
+      await db.orm.public.Enrollment.create({
+        programId: program.id,
+        sectionId: section.id,
+        slug: `offer-enrollment-${suffix}`,
+        status: "enrolled",
+        studentId: user.id,
+        termId: term.id,
+        yearLevel: 3,
       });
 
       return {
@@ -180,39 +169,37 @@ const seedOfferWorld = async (
     })
   );
 
-  const draftPosting = await db.posting.create({
-    data: {
-      allowanceCategory: "with_allowance",
-      allowanceCentavos: 50_000n,
-      availableSlots: (input?.manilaTarget ?? 1) + 2,
-      branchBased: true,
-      branches: {
-        create: [
-          { locationId: manilaLocation.id, target: input?.manilaTarget ?? 1 },
-          { locationId: cebuLocation.id, target: 2 },
-        ],
-      },
-      companyId: company.id,
-      createdById: representative.id,
-      deadline: addDays(now, 30),
-      description: "Build and test software applications with the team.",
-      eligibleAllPrograms: true,
-      location: "Manila, Cebu City",
-      positionTitle: "OJT Software Developer",
-      responsibilities: "Write code and review changes with a mentor.",
-      schedule: "Monday to Friday, 8 AM to 5 PM",
-      slug: "offer-posting",
-      status: "draft",
-      workArrangement: "onsite",
-    },
-    include: { branches: true },
+  const draftPosting = await db.orm.public.Posting.include("branches").create({
+    allowanceCategory: "with_allowance",
+    allowanceCentavos: 50_000n,
+    availableSlots: (input?.manilaTarget ?? 1) + 2,
+    branchBased: true,
+    branches: (branches) =>
+      branches.create([
+        { locationId: manilaLocation.id, target: input?.manilaTarget ?? 1 },
+        { locationId: cebuLocation.id, target: 2 },
+      ]),
+    companyId: company.id,
+    createdById: representative.id,
+    deadline: addDays(now, 30).toISOString().slice(0, 10),
+    description: "Build and test software applications with the team.",
+    eligibleAllPrograms: true,
+    location: "Manila, Cebu City",
+    positionTitle: "OJT Software Developer",
+    responsibilities: "Write code and review changes with a mentor.",
+    schedule: "Monday to Friday, 8 AM to 5 PM",
+    slug: "offer-posting",
+    status: "draft",
+    workArrangement: "onsite",
   });
 
-  const posting = await db.posting.update({
-    data: { publishedAt: now, status: "published" },
-    include: { branches: true },
-    where: { id: draftPosting.id },
-  });
+  const posting = await db.orm.public.Posting.where({ id: draftPosting.id })
+    .include("branches")
+    .updateFirst({ publishedAt: now, status: "published" });
+
+  if (posting === null) {
+    throw new Error("Missing published posting");
+  }
 
   const manilaBranch = posting.branches.find(
     (branch) => branch.locationId === manilaLocation.id
@@ -228,19 +215,17 @@ const seedOfferWorld = async (
 
   const applications = await Promise.all(
     students.map(async (student, index) => {
-      const enrollment = await db.enrollment.findFirstOrThrow({
-        where: { studentId: student.user.id },
-      });
+      const enrollment = await db.orm.public.Enrollment.where({
+        studentId: student.user.id,
+      }).firstOrThrow();
 
-      return await db.application.create({
-        data: {
-          branchId: manilaBranch.id,
-          enrollmentId: enrollment.id,
-          postingId: posting.id,
-          slug: `offer-application-${index + 1}`,
-          status: "submitted",
-          studentId: student.user.id,
-        },
+      return await db.orm.public.Application.create({
+        branchId: manilaBranch.id,
+        enrollmentId: enrollment.id,
+        postingId: posting.id,
+        slug: `offer-application-${index + 1}`,
+        status: "submitted",
+        studentId: student.user.id,
       });
     })
   );
@@ -295,53 +280,51 @@ const createBranchPosting = async (
   world: OfferWorld,
   slug: string
 ) => {
-  const draftPosting = await db.posting.create({
-    data: {
-      availableSlots: 1,
-      branchBased: true,
-      branches: {
-        create: [{ locationId: world.manilaBranch.locationId, target: 1 }],
-      },
-      companyId: world.company.id,
-      createdById: world.representative.id,
-      deadline: addDays(new Date(), 30),
-      description: "Support role for comparison testing.",
-      eligibleAllPrograms: true,
-      location: "Manila",
-      positionTitle: `Role ${slug}`,
-      slug,
-      status: "draft",
-      workArrangement: "onsite",
-    },
-    include: { branches: true },
+  const draftPosting = await db.orm.public.Posting.include("branches").create({
+    availableSlots: 1,
+    branchBased: true,
+    branches: (branches) =>
+      branches.create([
+        { locationId: world.manilaBranch.locationId, target: 1 },
+      ]),
+    companyId: world.company.id,
+    createdById: world.representative.id,
+    deadline: addDays(new Date(), 30).toISOString().slice(0, 10),
+    description: "Support role for comparison testing.",
+    eligibleAllPrograms: true,
+    location: "Manila",
+    positionTitle: `Role ${slug}`,
+    slug,
+    status: "draft",
+    workArrangement: "onsite",
   });
 
-  const posting = await db.posting.update({
-    data: { publishedAt: new Date(), status: "published" },
-    include: { branches: true },
-    where: { id: draftPosting.id },
-  });
+  const posting = await db.orm.public.Posting.where({ id: draftPosting.id })
+    .include("branches")
+    .updateFirst({ publishedAt: new Date(), status: "published" });
+
+  if (posting === null) {
+    throw new Error("Missing published posting");
+  }
 
   const [branch] = posting.branches;
   const student = studentAt(world, 0);
 
-  const enrollment = await db.enrollment.findFirstOrThrow({
-    where: { studentId: student.user.id },
-  });
+  const enrollment = await db.orm.public.Enrollment.where({
+    studentId: student.user.id,
+  }).firstOrThrow();
 
   if (branch === undefined) {
     throw new Error("Missing branch");
   }
 
-  const application = await db.application.create({
-    data: {
-      branchId: branch.id,
-      enrollmentId: enrollment.id,
-      postingId: posting.id,
-      slug: `${slug}-application`,
-      status: "submitted",
-      studentId: student.user.id,
-    },
+  const application = await db.orm.public.Application.create({
+    branchId: branch.id,
+    enrollmentId: enrollment.id,
+    postingId: posting.id,
+    slug: `${slug}-application`,
+    status: "submitted",
+    studentId: student.user.id,
   });
 
   return { application, branch, posting };
@@ -365,58 +348,50 @@ describe("internship offer lifecycle", () => {
         const { actor, user } = studentAt(world, 0);
         const application = applicationAt(world, 0);
 
-        const adviser = await db.user.create({
-          data: {
-            email: "assigned@offer.test",
-            givenName: "Assigned",
-            institutionId: BigInt(world.institutionId),
-            name: "Assigned Adviser",
-            role: "adviser",
-            slug: "assigned",
-            status: "active",
-            surname: "Adviser",
-          },
+        const adviser = await db.orm.public.User.create({
+          email: "assigned@offer.test",
+          givenName: "Assigned",
+          institutionId: BigInt(world.institutionId),
+          name: "Assigned Adviser",
+          role: "adviser",
+          slug: "assigned",
+          status: "active",
+          surname: "Adviser",
         });
 
-        await db.adviserAssignment.create({
-          data: {
-            adviserId: adviser.id,
-            assignedById: BigInt(world.adminActor.userId),
-            programId: world.program.id,
-            sectionId: world.section.id,
-            slug: "assigned-section",
-            termId: world.term.id,
-          },
+        await db.orm.public.AdviserAssignment.create({
+          adviserId: adviser.id,
+          assignedById: BigInt(world.adminActor.userId),
+          programId: world.program.id,
+          sectionId: world.section.id,
+          slug: "assigned-section",
+          termId: world.term.id,
         });
 
-        const proof = await db.file.create({
-          data: {
-            mimeType: "application/pdf",
-            originalFilename: "acceptance.pdf",
-            scanStatus: "clean",
-            sizeBytes: 2048n,
-            slug: "acceptance",
-            storageKey: "files/acceptance",
-            uploadedById: user.id,
-          },
+        const proof = await db.orm.public.File.create({
+          mimeType: "application/pdf",
+          originalFilename: "acceptance.pdf",
+          scanStatus: "clean",
+          sizeBytes: 2048n,
+          slug: "acceptance",
+          storageKey: "files/acceptance",
+          uploadedById: user.id,
         });
 
-        const request = await db.externalPlacementRequest.create({
-          data: {
-            slug: "external-review",
-            studentId: user.id,
-            enrollmentId: application.enrollmentId,
-            companyId: world.company.id,
-            companyReviewStatus: "not_required",
-            positionTitle: "External intern",
-            supervisorName: "Supervisor",
-            supervisorContact: "supervisor@offer.test",
-            workLocation: "Manila",
-            schedule: "Weekdays",
-            proofOfAcceptanceFileId: proof.id,
-            status: "submitted",
-            submittedAt: new Date(),
-          },
+        const request = await db.orm.public.ExternalPlacementRequest.create({
+          slug: "external-review",
+          studentId: user.id,
+          enrollmentId: application.enrollmentId,
+          companyId: world.company.id,
+          companyReviewStatus: "not_required",
+          positionTitle: "External intern",
+          supervisorName: "Supervisor",
+          supervisorContact: "supervisor@offer.test",
+          workLocation: "Manila",
+          schedule: "Weekdays",
+          proofOfAcceptanceFileId: proof.id,
+          status: "submitted",
+          submittedAt: new Date(),
         });
 
         const service = createExternalRegistrationService();
@@ -474,45 +449,69 @@ describe("internship offer lifecycle", () => {
             ? ([external, internal] as const)
             : ([internal, external] as const);
 
-        await db.programCohortSettings.create({
-          data: {
-            slug: "locked-target",
-            programId: world.program.id,
-            termId: world.term.id,
-            requiredHours: 450,
-            pefThresholdHours: 430,
-            lockedAt: new Date(),
-            createdById: BigInt(world.adminActor.userId),
-          },
+        await db.orm.public.ProgramCohortSettings.create({
+          slug: "locked-target",
+          programId: world.program.id,
+          termId: world.term.id,
+          requiredHours: 450,
+          pefThresholdHours: 430,
+          lockedAt: new Date(),
+          createdById: BigInt(world.adminActor.userId),
         });
-        await db.$executeRaw`ALTER TABLE notifications ADD CONSTRAINT reject_confirmation CHECK (subject_type <> 'placement')`;
+        await db.execute(
+          db.raw
+            .sql`ALTER TABLE notifications ADD CONSTRAINT reject_confirmation CHECK (subject_type <> 'placement')`
+            .affectedCount()
+            .build()
+        );
 
         try {
           await assert.rejects(win());
-          assert.equal(await db.placement.count(), 0);
           assert.equal(
-            await db.offer.count({ where: { status: "pending" } }),
+            await db.orm.public.Placement.aggregate((a) => ({
+              total: a.count(),
+            })).then((r) => r.total),
+            0
+          );
+          assert.equal(
+            await db.orm.public.Offer.where({ status: "pending" })
+              .aggregate((a) => ({ total: a.count() }))
+              .then((r) => r.total),
             1
           );
           assert.equal(
-            await db.externalPlacementRequest.count({
-              where: { status: "approved" },
-            }),
+            await db.orm.public.ExternalPlacementRequest.where({
+              status: "approved",
+            })
+              .aggregate((a) => ({ total: a.count() }))
+              .then((r) => r.total),
             1
           );
           assert.equal(
-            await db.auditLog.count({
-              where: { action: { in: ["offer.accept", "external.confirm"] } },
-            }),
+            await db.orm.public.AuditLog.where((x) =>
+              x.action.in(["offer.accept", "external.confirm"])
+            )
+              .aggregate((a) => ({ total: a.count() }))
+              .then((r) => r.total),
             0
           );
         } finally {
-          await db.$executeRaw`ALTER TABLE notifications DROP CONSTRAINT reject_confirmation`;
+          await db.execute(
+            db.raw
+              .sql`ALTER TABLE notifications DROP CONSTRAINT reject_confirmation`
+              .affectedCount()
+              .build()
+          );
         }
 
-        const [winningResponse, losingResponse] = await db.$transaction(
+        const [winningResponse, losingResponse] = await db.transaction(
           async (tx) => {
-            await tx.$queryRaw`SELECT id FROM users WHERE id=${user.id} FOR UPDATE`;
+            await tx.query(
+              tx.raw
+                .sql`SELECT id FROM "users" WHERE "id" = ${user.id} FOR UPDATE`
+                .returnsRow({ id: tx.sql.public.users.columns.id })
+                .build()
+            );
 
             const waitForLocks: (
               count: number,
@@ -522,15 +521,22 @@ describe("internship offer lifecycle", () => {
                 assert.fail("Confirmation did not reach the student lock");
               }
 
-              const [row] = await tx.$queryRaw<
-                { blocked: bigint }[]
-              >`SELECT count(*) AS blocked FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%users%FOR UPDATE%'`;
+              const [row] = await tx.query(
+                tx.raw
+                  .sql`SELECT count(*) AS blocked FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query ILIKE '%"users"%'`
+                  .returnsRow({ blocked: "pg/int8@1" })
+                  .build()
+              );
 
               if (Number(row?.blocked) >= count) {
                 return;
               }
 
-              await tx.$queryRaw`SELECT 1 FROM pg_stat_clear_snapshot()`;
+              await tx.execute(
+                tx.raw.sql`SELECT 1 FROM pg_stat_clear_snapshot()`
+                  .affectedCount()
+                  .build()
+              );
 
               await waitForLocks(count, attempt + 1);
             };
@@ -553,33 +559,35 @@ describe("internship offer lifecycle", () => {
         await assert.rejects(lose());
         await assert.rejects(win());
 
-        const placements = await db.placement.findMany({
-          where: { studentId: user.id },
-        });
+        const placements = await db.orm.public.Placement.where({
+          studentId: user.id,
+        }).all();
 
         assert.equal(placements.length, 1);
         assert.equal(placements[0]?.source, winner);
         assert.equal(placements[0]?.requiredHoursSnapshot, 450);
 
-        const notice = await db.notification.findFirstOrThrow({
-          where: { subjectType: "placement", recipientId: user.id },
-        });
+        const notice = await db.orm.public.Notification.where({
+          subjectType: "placement",
+          recipientId: user.id,
+        }).firstOrThrow();
 
         assert.equal(
-          await db.job.count({
-            where: { subjectSlug: notice.slug, jobType: "email_notification" },
-          }),
+          await db.orm.public.Job.where({
+            subjectSlug: notice.slug,
+            jobType: "email_notification",
+          })
+            .aggregate((a) => ({ total: a.count() }))
+            .then((r) => r.total),
           1
         );
 
-        const companyNotice = await db.notification.findFirstOrThrow({
-          where: {
-            subjectSlug: application.slug,
-            recipientId: world.representative.id,
-            title:
-              winner === "external" ? "Application closed" : "Offer accepted",
-          },
-        });
+        const companyNotice = await db.orm.public.Notification.where({
+          subjectSlug: application.slug,
+          recipientId: world.representative.id,
+          title:
+            winner === "external" ? "Application closed" : "Offer accepted",
+        }).firstOrThrow();
 
         if (winner === "external") {
           assert.equal(
@@ -592,9 +600,9 @@ describe("internship offer lifecycle", () => {
         assert.equal(placements[0]?.deployedAt, null);
         assert.equal(placements[0]?.carryOverMinutes, 0);
 
-        const resolved = await db.offer.findUniqueOrThrow({
-          where: { slug: issued.offer.id },
-        });
+        const resolved = await db.orm.public.Offer.where({
+          slug: issued.offer.id,
+        }).firstOrThrow();
 
         assert.equal(
           resolved.status,
@@ -611,41 +619,44 @@ describe("internship offer lifecycle", () => {
         assert.equal(placements[0]?.status, "pending_requirements");
         assert.equal(placements[0]?.enrollmentId, application.enrollmentId);
 
-        const finalRequest =
-          await db.externalPlacementRequest.findUniqueOrThrow({
-            where: { id: request.id },
-          });
+        const finalRequest = await db.orm.public.ExternalPlacementRequest.where(
+          { id: request.id }
+        ).firstOrThrow();
 
         assert.equal(
           finalRequest.status,
           winner === "external" ? "confirmed" : "withdrawn"
         );
         assert.equal(
-          await db.job.count({
-            where: {
-              jobType: "offer_reminder",
-              subjectSlug: issued.offer.id,
-              status: "pending",
-            },
-          }),
+          await db.orm.public.Job.where({
+            jobType: "offer_reminder",
+            subjectSlug: issued.offer.id,
+            status: "pending",
+          })
+            .aggregate((a) => ({ total: a.count() }))
+            .then((r) => r.total),
           0
         );
         assert.equal(
-          await db.auditLog.count({
-            where: { action: { in: ["offer.accept", "external.confirm"] } },
-          }),
+          await db.orm.public.AuditLog.where((x) =>
+            x.action.in(["offer.accept", "external.confirm"])
+          )
+            .aggregate((a) => ({ total: a.count() }))
+            .then((r) => r.total),
           1
         );
         assert.equal(
-          await db.notification.count({
-            where: { subjectSlug: placements[0]?.slug ?? "" },
-          }),
+          await db.orm.public.Notification.where({
+            subjectSlug: placements[0]?.slug ?? "",
+          })
+            .aggregate((a) => ({ total: a.count() }))
+            .then((r) => r.total),
           1
         );
       } finally {
         await runtime.dispose();
         await truncateTestDatabase(db);
-        await db.$disconnect();
+        await db.close();
       }
     }
   );
@@ -654,16 +665,14 @@ describe("internship offer lifecycle", () => {
     await withTestDatabase(async ({ db, run }) => {
       const world = await seedOfferWorld(db);
 
-      const pdf = await db.file.create({
-        data: {
-          mimeType: "application/pdf",
-          originalFilename: "offer-terms.pdf",
-          scanStatus: "clean",
-          sizeBytes: 2048n,
-          slug: "offer-company-pdf",
-          storageKey: "files/2026/12/offer-company-pdf",
-          uploadedById: world.representative.id,
-        },
+      const pdf = await db.orm.public.File.create({
+        mimeType: "application/pdf",
+        originalFilename: "offer-terms.pdf",
+        scanStatus: "clean",
+        sizeBytes: 2048n,
+        slug: "offer-company-pdf",
+        storageKey: "files/2026/12/offer-company-pdf",
+        uploadedById: world.representative.id,
       });
 
       const started = Date.now();
@@ -692,9 +701,9 @@ describe("internship offer lifecycle", () => {
         target: 2,
       });
 
-      const stored = await db.offer.findUniqueOrThrow({
-        where: { slug: first.offer.id },
-      });
+      const stored = await db.orm.public.Offer.where({
+        slug: first.offer.id,
+      }).firstOrThrow();
 
       assert.equal(stored.offeredBranchId, world.cebuBranch.id);
       assert.equal(stored.appliedBranchId, world.manilaBranch.id);
@@ -915,9 +924,9 @@ describe("internship offer lifecycle", () => {
         );
 
       const readBranch = async () =>
-        await db.postingBranch.findUniqueOrThrow({
-          where: { id: world.manilaBranch.id },
-        });
+        await db.orm.public.PostingBranch.where({
+          id: world.manilaBranch.id,
+        }).firstOrThrow();
 
       const first = await acceptRange(0, 4);
       const below = await readBranch();
@@ -928,23 +937,23 @@ describe("internship offer lifecycle", () => {
       const remaining = await acceptRange(6, 10);
       const accepted = [...first, ...crossing, ...remaining];
 
-      const reached = await db.postingBranch.findUniqueOrThrow({
-        where: { id: world.manilaBranch.id },
-      });
+      const reached = await db.orm.public.PostingBranch.where({
+        id: world.manilaBranch.id,
+      }).firstOrThrow();
 
       assert.deepEqual(reached.targetReachedAt, threshold.targetReachedAt);
       assert.equal(
-        await db.job.count({
-          where: {
-            idempotencyKey: { startsWith: `posting-target:${reached.id}:` },
-          },
-        }),
+        await db.orm.public.Job.where((x) =>
+          x.idempotencyKey.like(`posting-target:${reached.id}:%`)
+        )
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         3
       );
 
-      const close = await db.job.findUniqueOrThrow({
-        where: { idempotencyKey: `posting-target:${reached.id}:close` },
-      });
+      const close = await db.orm.public.Job.where({
+        idempotencyKey: `posting-target:${reached.id}:close`,
+      }).firstOrThrow();
 
       assert.ok(close.nextAttemptAt);
       assert.deepEqual(
@@ -964,9 +973,9 @@ describe("internship offer lifecycle", () => {
         []
       );
 
-      const closed = await db.postingBranch.findUniqueOrThrow({
-        where: { id: reached.id },
-      });
+      const closed = await db.orm.public.PostingBranch.where({
+        id: reached.id,
+      }).firstOrThrow();
 
       assert.deepEqual(closed.closedAt, close.nextAttemptAt);
       assert.deepEqual(closed.targetReachedAt, reached.targetReachedAt);
@@ -980,7 +989,7 @@ describe("internship offer lifecycle", () => {
     } finally {
       await runtime.dispose();
       await truncateTestDatabase(db);
-      await db.$disconnect();
+      await db.close();
     }
   });
 
@@ -1020,17 +1029,17 @@ describe("internship offer lifecycle", () => {
         })
       );
 
-      const storedAccepted = await db.offer.findUniqueOrThrow({
-        where: { slug: offer.offer.id },
-      });
+      const storedAccepted = await db.orm.public.Offer.where({
+        slug: offer.offer.id,
+      }).firstOrThrow();
 
-      const acceptedApplication = await db.application.findUniqueOrThrow({
-        where: { slug: applicationAt(world, 0).slug },
-      });
+      const acceptedApplication = await db.orm.public.Application.where({
+        slug: applicationAt(world, 0).slug,
+      }).firstOrThrow();
 
-      const placement = await db.placement.findUniqueOrThrow({
-        where: { applicationId: acceptedApplication.id },
-      });
+      const placement = await db.orm.public.Placement.where({
+        applicationId: acceptedApplication.id,
+      }).firstOrThrow();
 
       assert.equal(
         accepted.confirmation?.acceptedBranchId,
@@ -1041,9 +1050,8 @@ describe("internship offer lifecycle", () => {
       assert.notEqual(storedAccepted.alternateBranchConsentAt, null);
       assert.equal(placement.branchId, world.cebuBranch.id);
       assert.equal(placement.workLocation, "Cebu City");
-      await db.placement.update({
-        where: { id: placement.id },
-        data: { status: "completed" },
+      await db.orm.public.Placement.where({ id: placement.id }).updateFirst({
+        status: "completed",
       });
 
       const completedContext = await run(
@@ -1082,9 +1090,9 @@ describe("internship offer lifecycle", () => {
         })
       );
 
-      const storedWithdrawn = await db.offer.findUniqueOrThrow({
-        where: { slug: secondOffer.offer.id },
-      });
+      const storedWithdrawn = await db.orm.public.Offer.where({
+        slug: secondOffer.offer.id,
+      }).firstOrThrow();
 
       assert.equal(withdrawn.application.status, "shortlisted");
       assert.equal(storedWithdrawn.status, "withdrawn");
@@ -1114,9 +1122,9 @@ describe("internship offer lifecycle", () => {
         })
       );
 
-      const storedDeclined = await db.offer.findUniqueOrThrow({
-        where: { slug: reissued.offer.id },
-      });
+      const storedDeclined = await db.orm.public.Offer.where({
+        slug: reissued.offer.id,
+      }).firstOrThrow();
 
       assert.equal(declined.offer.status, "declined");
       assert.equal(storedDeclined.declineReason, "I chose another role.");
@@ -1129,15 +1137,14 @@ describe("internship offer lifecycle", () => {
         })
       );
 
-      const thirdRow = await db.offer.findUniqueOrThrow({
-        where: { slug: thirdOffer.offer.id },
-      });
+      const thirdRow = await db.orm.public.Offer.where({
+        slug: thirdOffer.offer.id,
+      }).firstOrThrow();
 
       const exactDeadline = new Date(Date.now() + 60_000);
 
-      await db.offer.update({
-        data: { expiresAt: exactDeadline },
-        where: { id: thirdRow.id },
+      await db.orm.public.Offer.where({ id: thirdRow.id }).updateFirst({
+        expiresAt: exactDeadline,
       });
 
       const beforeDeadline = await run(
@@ -1158,13 +1165,13 @@ describe("internship offer lifecycle", () => {
 
       assert.equal(atDeadline.expired, 1);
 
-      const storedExpired = await db.offer.findUniqueOrThrow({
-        where: { slug: thirdOffer.offer.id },
-      });
+      const storedExpired = await db.orm.public.Offer.where({
+        slug: thirdOffer.offer.id,
+      }).firstOrThrow();
 
-      const expiredApplication = await db.application.findUniqueOrThrow({
-        where: { slug: applicationAt(world, 2).slug },
-      });
+      const expiredApplication = await db.orm.public.Application.where({
+        slug: applicationAt(world, 2).slug,
+      }).firstOrThrow();
 
       assert.equal(storedExpired.status, "expired");
       assert.equal(expiredApplication.status, "expired");
@@ -1209,17 +1216,18 @@ describe("internship offer lifecycle", () => {
         })
       );
 
-      const offerRow = await db.offer.findUniqueOrThrow({
-        where: { slug: sent.offer.id },
-      });
+      const offerRow = await db.orm.public.Offer.where({
+        slug: sent.offer.id,
+      }).firstOrThrow();
 
       const initialDeadline = offerRow.expiresAt?.toISOString() ?? "";
 
-      const initialJobs = await db.job.findMany({
-        orderBy: { idempotencyKey: "asc" },
-        select: { idempotencyKey: true, nextAttemptAt: true, status: true },
-        where: { jobType: "offer_reminder" },
-      });
+      const initialJobs = await db.orm.public.Job.where({
+        jobType: "offer_reminder",
+      })
+        .select("idempotencyKey", "nextAttemptAt", "status")
+        .orderBy((x) => x.idempotencyKey.asc())
+        .all();
 
       assert.equal(initialJobs.length, 2);
       assert.ok(
@@ -1243,22 +1251,25 @@ describe("internship offer lifecycle", () => {
 
       assert.equal(requested.request.status, "pending");
 
-      const unchangedOffer = await db.offer.findUniqueOrThrow({
-        where: { slug: sent.offer.id },
-      });
+      const unchangedOffer = await db.orm.public.Offer.where({
+        slug: sent.offer.id,
+      }).firstOrThrow();
 
       assert.equal(unchangedOffer.expiresAt?.toISOString(), initialDeadline);
 
-      const reminderCount = await db.job.count({
-        where: { jobType: "offer_reminder" },
-      });
+      const reminderCount = await db.orm.public.Job.where({
+        jobType: "offer_reminder",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       assert.equal(reminderCount, 2);
 
-      const thread = await db.communicationThread.findFirst({
-        include: { threadMessages: true },
-        where: { subjectType: "internship_application" },
-      });
+      const thread = await db.orm.public.CommunicationThread.where({
+        subjectType: "internship_application",
+      })
+        .include("threadMessages")
+        .first();
 
       assert.ok(
         thread?.threadMessages.some((message) =>
@@ -1281,11 +1292,12 @@ describe("internship offer lifecycle", () => {
         requestedUntil.toISOString()
       );
 
-      const replacedJobs = await db.job.findMany({
-        orderBy: { idempotencyKey: "asc" },
-        select: { idempotencyKey: true, status: true },
-        where: { jobType: "offer_reminder" },
-      });
+      const replacedJobs = await db.orm.public.Job.where({
+        jobType: "offer_reminder",
+      })
+        .select("idempotencyKey", "status")
+        .orderBy((x) => x.idempotencyKey.asc())
+        .all();
 
       assert.equal(replacedJobs.length, 2);
       assert.equal(
@@ -1296,9 +1308,9 @@ describe("internship offer lifecycle", () => {
         true
       );
 
-      const storedRequest = await db.offerExtensionRequest.findUniqueOrThrow({
-        where: { slug: requested.request.id },
-      });
+      const storedRequest = await db.orm.public.OfferExtensionRequest.where({
+        slug: requested.request.id,
+      }).firstOrThrow();
 
       assert.equal(storedRequest.status, "approved");
 
@@ -1318,9 +1330,9 @@ describe("internship offer lifecycle", () => {
         })
       );
 
-      const deniedOfferBefore = await db.offer.findUniqueOrThrow({
-        where: { slug: deniedOffer.offer.id },
-      });
+      const deniedOfferBefore = await db.orm.public.Offer.where({
+        slug: deniedOffer.offer.id,
+      }).firstOrThrow();
 
       const deniedDeadline = deniedOfferBefore.expiresAt?.toISOString();
 
@@ -1335,30 +1347,27 @@ describe("internship offer lifecycle", () => {
 
       assert.equal(denied.offer.responseDeadline, deniedDeadline);
 
-      const deniedOfferAfter = await db.offer.findUniqueOrThrow({
-        where: { slug: deniedOffer.offer.id },
-      });
+      const deniedOfferAfter = await db.orm.public.Offer.where({
+        slug: deniedOffer.offer.id,
+      }).firstOrThrow();
 
       assert.equal(deniedOfferAfter.expiresAt?.toISOString(), deniedDeadline);
 
-      await db.offer.update({
-        data: { expiresAt: new Date(Date.now() - 1000) },
-        where: { slug: sent.offer.id },
+      await db.orm.public.Offer.where({ slug: sent.offer.id }).updateFirst({
+        expiresAt: new Date(Date.now() - 1000),
       });
 
-      const sentApplication = await db.application.findUniqueOrThrow({
-        where: { slug: applicationAt(world, 0).slug },
-      });
+      const sentApplication = await db.orm.public.Application.where({
+        slug: applicationAt(world, 0).slug,
+      }).firstOrThrow();
 
-      const lateRequest = await db.offerExtensionRequest.create({
-        data: {
-          applicationId: sentApplication.id,
-          offerId: offerRow.id,
-          requestedById: studentAt(world, 0).user.id,
-          requestedUntil: addDays(new Date(), 12),
-          slug: "late-extension-request",
-          status: "pending",
-        },
+      const lateRequest = await db.orm.public.OfferExtensionRequest.create({
+        applicationId: sentApplication.id,
+        offerId: offerRow.id,
+        requestedById: studentAt(world, 0).user.id,
+        requestedUntil: addDays(new Date(), 12),
+        slug: "late-extension-request",
+        status: "pending",
       });
 
       const lateApproval = await run(
@@ -1373,9 +1382,9 @@ describe("internship offer lifecycle", () => {
 
       assert.equal(lateApproval.code, "CONFLICT");
 
-      const expiredOffer = await db.offer.findUniqueOrThrow({
-        where: { slug: sent.offer.id },
-      });
+      const expiredOffer = await db.orm.public.Offer.where({
+        slug: sent.offer.id,
+      }).firstOrThrow();
 
       assert.equal(expiredOffer.status, "expired");
     });
@@ -1393,9 +1402,9 @@ describe("internship offer lifecycle", () => {
         })
       );
 
-      const offerRow = await db.offer.findUniqueOrThrow({
-        where: { slug: sent.offer.id },
-      });
+      const offerRow = await db.orm.public.Offer.where({
+        slug: sent.offer.id,
+      }).firstOrThrow();
 
       const deadline = offerRow.expiresAt ?? new Date(0);
       const reminderAt24 = new Date(deadline.getTime() - 24 * HOUR_MS);
@@ -1406,9 +1415,10 @@ describe("internship offer lifecycle", () => {
 
       assert.equal(ran.reminders, 1);
 
-      const reminders = await db.notification.findMany({
-        where: { notificationType: "offer", subjectSlug: sent.offer.id },
-      });
+      const reminders = await db.orm.public.Notification.where({
+        notificationType: "offer",
+        subjectSlug: sent.offer.id,
+      }).all();
 
       assert.ok(
         reminders.some((notice) => notice.title.includes("approaching"))
@@ -1419,9 +1429,12 @@ describe("internship offer lifecycle", () => {
 
       assert.equal(secondRun.reminders, 1);
 
-      const pendingReminderJobs = await db.job.count({
-        where: { jobType: "offer_reminder", status: "pending" },
-      });
+      const pendingReminderJobs = await db.orm.public.Job.where({
+        jobType: "offer_reminder",
+        status: "pending",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       assert.equal(pendingReminderJobs, 0);
 
@@ -1433,17 +1446,17 @@ describe("internship offer lifecycle", () => {
         })
       );
 
-      const lapsedJobs = await db.job.count({
-        where: {
-          idempotencyKey: { startsWith: `offer-reminder:${lapsed.offer.id}:` },
-        },
-      });
+      const lapsedJobs = await db.orm.public.Job.where((x) =>
+        x.idempotencyKey.like(`offer-reminder:${lapsed.offer.id}:%`)
+      )
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       assert.equal(lapsedJobs, 0);
 
-      await db.posting.update({
-        data: { closedAt: new Date(), status: "closed" },
-        where: { id: world.posting.id },
+      await db.orm.public.Posting.where({ id: world.posting.id }).updateFirst({
+        closedAt: new Date(),
+        status: "closed",
       });
 
       const afterClosure = await run(
@@ -1466,9 +1479,8 @@ describe("internship offer lifecycle", () => {
 
       assert.equal(third.code, "CONFLICT");
 
-      await db.posting.update({
-        data: { archivedAt: new Date() },
-        where: { id: world.posting.id },
+      await db.orm.public.Posting.where({ id: world.posting.id }).updateFirst({
+        archivedAt: new Date(),
       });
 
       const archived = await run(
@@ -1482,13 +1494,11 @@ describe("internship offer lifecycle", () => {
 
       assert.equal(archived.code, "CONFLICT");
 
-      await db.posting.update({
-        data: { archivedAt: null },
-        where: { id: world.posting.id },
+      await db.orm.public.Posting.where({ id: world.posting.id }).updateFirst({
+        archivedAt: null,
       });
-      await db.company.update({
-        data: { status: "pending_verification" },
-        where: { id: world.company.id },
+      await db.orm.public.Company.where({ id: world.company.id }).updateFirst({
+        status: "pending_verification",
       });
 
       const reviewBlocked = await run(
@@ -1502,14 +1512,12 @@ describe("internship offer lifecycle", () => {
 
       assert.equal(reviewBlocked.code, "CONFLICT");
 
-      await db.company.update({
-        data: { status: "verified" },
-        where: { id: world.company.id },
+      await db.orm.public.Company.where({ id: world.company.id }).updateFirst({
+        status: "verified",
       });
-      await db.companyRepresentative.update({
-        data: { isAuthorizedRepresentative: false },
-        where: { id: world.representativeRow.id },
-      });
+      await db.orm.public.CompanyRepresentative.where({
+        id: world.representativeRow.id,
+      }).updateFirst({ isAuthorizedRepresentative: false });
 
       const authorityBlocked = await run(
         outcomeOf(

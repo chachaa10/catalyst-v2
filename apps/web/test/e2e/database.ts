@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { Schema } from "effect";
+
 import {
   baseDatabaseUrl,
   e2eDatabaseName,
@@ -40,30 +42,26 @@ const urlForDatabase = (name: string) => {
   return url.toString();
 };
 
-const migrationNames = () =>
-  readdirSync(path.join(repositoryRoot, "packages/db/prisma/migrations"), {
-    withFileTypes: true,
-  })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
+const migrationFiles = () => {
+  const dir = path.join(repositoryRoot, "packages/db/prisma/migrations8/app");
+
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && /^\d/u.test(entry.name))
+    .map((entry) => path.join(dir, entry.name, "migration.ts"))
     .toSorted();
+};
 
 const migrationsHash = () => {
   const hash = createHash("sha1");
 
-  for (const name of migrationNames()) {
-    const sql = readFileSync(
-      path.join(
-        repositoryRoot,
-        "packages/db/prisma/migrations",
-        name,
-        "migration.sql"
-      ),
-      "utf-8"
-    );
-
-    hash.update(name);
-    hash.update(sql);
+  for (const file of [
+    ...migrationFiles(),
+    path.join(repositoryRoot, "packages/db/prisma/contract.prisma"),
+    path.join(repositoryRoot, "packages/db/prisma/pre-baseline.sql"),
+    path.join(repositoryRoot, "packages/db/prisma/hand-sql.sql"),
+  ]) {
+    hash.update(file);
+    hash.update(readFileSync(file, "utf-8"));
   }
 
   return hash.digest("hex").slice(0, 8);
@@ -89,12 +87,26 @@ const databaseExists = (base: string, name: string) => {
 
 const templateIsMigrated = (name: string) => {
   try {
-    const applied = query(
+    const signed = query(
       urlForDatabase(name),
-      "SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL"
+      "SELECT core_hash FROM prisma.signatures WHERE space = 'app'"
     );
 
-    return Number(applied) === migrationNames().length;
+    const ref = Schema.decodeUnknownSync(
+      Schema.Struct({ hash: Schema.String })
+    )(
+      JSON.parse(
+        readFileSync(
+          path.join(
+            repositoryRoot,
+            "packages/db/prisma/migrations8/app/refs/db.json"
+          ),
+          "utf-8"
+        )
+      )
+    );
+
+    return signed === ref.hash;
   } catch {
     return false;
   }
@@ -124,9 +136,29 @@ const dropStaleTemplates = (base: string, keep: string) => {
 const migrate = (name: string) => {
   const url = guardE2eDatabase(urlForDatabase(name));
 
-  execFileSync("bunx", ["prisma", "migrate", "deploy"], {
-    cwd: path.join(repositoryRoot, "packages/db"),
-    env: { ...process.env, DATABASE_URL: url, DATABASE_URL_UNPOOLED: url },
+  const dbEnv = {
+    ...process.env,
+    DATABASE_URL: url,
+    DATABASE_URL_UNPOOLED: url,
+  };
+
+  const cwd = path.join(repositoryRoot, "packages/db");
+
+  execFileSync("bun", ["scripts/apply-pre-baseline.ts"], {
+    cwd,
+    env: dbEnv,
+    stdio: "inherit",
+  });
+
+  execFileSync("bunx", ["prisma", "db", "migrate", "--db", url], {
+    cwd,
+    env: dbEnv,
+    stdio: "inherit",
+  });
+
+  execFileSync("bun", ["scripts/apply-hand-sql.ts"], {
+    cwd,
+    env: dbEnv,
     stdio: "inherit",
   });
 };

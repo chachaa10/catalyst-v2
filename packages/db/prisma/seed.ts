@@ -281,8 +281,7 @@ const main = async () => {
     `Term: ${term.slug} (${term.academicYear} ${term.semester}); sections: ${sections.length} upserted`
   );
 
-  const systemAdviser = await db.user.upsert({
-    where: { slug: SYSTEM_ADVISER.slug },
+  const systemAdviser = await db.orm.public.User.upsert({
     create: {
       slug: SYSTEM_ADVISER.slug,
       email: SYSTEM_ADVISER.email,
@@ -300,6 +299,7 @@ const main = async () => {
       role: "adviser",
       status: "active",
     },
+    conflictOn: ["slug"],
   });
 
   log(`System adviser (no credential): ${systemAdviser.slug}`);
@@ -319,10 +319,10 @@ const main = async () => {
         versionNo: 1,
       };
 
-      return await db.requirement.upsert({
-        where: { slug: requirement.slug },
+      return await db.orm.public.Requirement.upsert({
         create: { slug: requirement.slug, ...data },
         update: data,
+        conflictOn: ["slug"],
       });
     })
   );
@@ -331,10 +331,10 @@ const main = async () => {
   await Promise.all(
     SEED_SKILLS.map(
       async ([slug, name]) =>
-        await db.skill.upsert({
-          where: { slug },
+        await db.orm.public.Skill.upsert({
           create: { name, slug },
           update: { name },
+          conflictOn: ["slug"],
         })
     )
   );
@@ -407,7 +407,7 @@ const exit = await Effect.runPromiseExit(
   program.pipe(
     Effect.ensuring(
       Effect.promise(async () => {
-        await db.$disconnect();
+        await db.close();
       })
     )
   )

@@ -122,26 +122,25 @@ test("student autosaves, resumes, discards and submits a private branch applicat
   });
 
   try {
-    const applications = await db.application.findMany({
-      select: { branchId: true, status: true },
-      where: {
-        posting: { slug: APPLICATION_E2E_POSTING_SLUG },
-        student: { slug: "e2e-role-student" },
-      },
-    });
+    const applications = await db.orm.public.Application.where((x) =>
+      x.posting.some((r) => r.slug.eq(APPLICATION_E2E_POSTING_SLUG))
+    )
+      .where((x) => x.student.some((r) => r.slug.eq("e2e-role-student")))
+      .select("branchId", "status")
+      .all();
 
     expect(applications).toHaveLength(1);
     expect(applications[0]?.status).toBe("submitted");
     expect(applications[0]?.branchId).not.toBeNull();
     expect(
-      await db.applicationDraft.count({
-        where: {
-          posting: { slug: APPLICATION_E2E_POSTING_SLUG },
-          student: { slug: "e2e-role-student" },
-        },
-      })
+      await db.orm.public.ApplicationDraft.where((x) =>
+        x.posting.some((r) => r.slug.eq(APPLICATION_E2E_POSTING_SLUG))
+      )
+        .where((x) => x.student.some((r) => r.slug.eq("e2e-role-student")))
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total)
     ).toBe(0);
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 });

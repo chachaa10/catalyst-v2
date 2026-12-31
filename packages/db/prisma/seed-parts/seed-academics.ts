@@ -5,8 +5,8 @@ const INSTITUTION = {
   name: "La Concepcion College",
 } as const;
 
-const SEED_TERM_START = new Date("2026-06-01T00:00:00.000Z");
-const SEED_TERM_END = new Date("2026-11-30T00:00:00.000Z");
+const SEED_TERM_START = "2026-06-01";
+const SEED_TERM_END = "2026-11-30";
 
 interface ProgramSeed {
   slug: string;
@@ -139,10 +139,10 @@ const PROGRAMS: readonly ProgramSeed[] = [
 ];
 
 export const seedAcademics = async (prisma: Database) => {
-  const institution = await prisma.institution.upsert({
-    where: { slug: INSTITUTION.slug },
+  const institution = await prisma.orm.public.Institution.upsert({
     create: { slug: INSTITUTION.slug, name: INSTITUTION.name },
     update: { archivedAt: null, name: INSTITUTION.name },
+    conflictOn: ["slug"],
   });
 
   const programs = await Promise.all(
@@ -159,16 +159,15 @@ export const seedAcademics = async (prisma: Database) => {
         totalYearLevels: program.totalYearLevels,
       };
 
-      return await prisma.program.upsert({
-        where: { slug: program.slug },
+      return await prisma.orm.public.Program.upsert({
         create: { slug: program.slug, ...data },
         update: data,
+        conflictOn: ["slug"],
       });
     })
   );
 
-  const term = await prisma.academicTerm.upsert({
-    where: { slug: "seed-term" },
+  const term = await prisma.orm.public.AcademicTerm.upsert({
     create: {
       academicYear: "2026-2027",
       archivedAt: null,
@@ -192,6 +191,7 @@ export const seedAcademics = async (prisma: Database) => {
       startDate: SEED_TERM_START,
       status: "active",
     },
+    conflictOn: ["slug"],
   });
 
   const sections = await Promise.all(
@@ -211,10 +211,10 @@ export const seedAcademics = async (prisma: Database) => {
 
       const slug = `seed-section-${program.slug}`;
 
-      return await prisma.section.upsert({
-        where: { slug },
+      return await prisma.orm.public.Section.upsert({
         create: { slug, ...data },
         update: data,
+        conflictOn: ["slug"],
       });
     })
   );

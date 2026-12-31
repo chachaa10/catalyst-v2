@@ -32,6 +32,7 @@
     "./layers": "./src/layers.ts",
     "./shared/errors": "./src/shared/errors.ts",
     "./shared/keys": "./src/shared/keys.ts",
+    "./database": "./src/shared/request-database.ts",
     "./transaction": "./src/shared/transaction.ts",
     "./academics/contract": "./src/modules/academics/academics.contract.ts"
   },
@@ -41,6 +42,7 @@
   "dependencies": {
     "@catalyst-v2/auth": "workspace:*",
     "@catalyst-v2/db": "workspace:*",
+    "@prisma/orm-postgres": "catalog:",
     "effect": "catalog:",
     "fflate": "^0.8.4",
     "jpeg-js": "^0.4.4",

@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { hashPassword } from "better-auth/crypto";
 
+import { and, not } from "../orm-client";
 import { generateE2eTotp, emailOtpForChallenge } from "./admin.fixture";
 import { AUTH_ROLE_USERS, seedAuthRolesFixture } from "./auth-roles.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
@@ -50,17 +51,17 @@ const seedFreshAdmin = async () => {
   const db = createPrismaClient({ DATABASE_URL: databaseUrl() });
 
   try {
-    const institution = await db.institution.findUniqueOrThrow({
-      where: { slug: "main" },
-    });
+    const institution = await db.orm.public.Institution.where({
+      slug: "main",
+    }).firstOrThrow();
 
-    const termsPolicy = await db.policyDocument.findUniqueOrThrow({
-      where: { slug: "e2e-terms-and-conditions-v1" },
-    });
+    const termsPolicy = await db.orm.public.PolicyDocument.where({
+      slug: "e2e-terms-and-conditions-v1",
+    }).firstOrThrow();
 
-    const privacyPolicy = await db.policyDocument.findUniqueOrThrow({
-      where: { slug: "e2e-data-privacy-notice-v1" },
-    });
+    const privacyPolicy = await db.orm.public.PolicyDocument.where({
+      slug: "e2e-data-privacy-notice-v1",
+    }).firstOrThrow();
 
     const name = deriveDisplayName({
       givenName: FRESH_ADMIN.givenName,
@@ -83,31 +84,30 @@ const seedFreshAdmin = async () => {
       twoFactorEnabled: false,
     };
 
-    await db.user.updateMany({
-      data: {
-        banReason: "e2e mfa fixture handover",
-        banned: true,
-        status: "deactivated",
-      },
-      where: {
-        NOT: { slug: FRESH_ADMIN.slug },
-        role: "admin",
-        status: "active",
-      },
+    await db.orm.public.User.where((x) =>
+      and(
+        not(x.slug.eq(FRESH_ADMIN.slug)),
+        x.role.eq("admin"),
+        x.status.eq("active")
+      )
+    ).updateAndCount({
+      banReason: "e2e mfa fixture handover",
+      banned: true,
+      status: "deactivated",
     });
 
-    const user = await db.user.upsert({
+    const user = await db.orm.public.User.upsert({
       create: { slug: FRESH_ADMIN.slug, ...fields },
       update: fields,
-      where: { slug: FRESH_ADMIN.slug },
+      conflictOn: ["slug"],
     });
 
-    await db.twoFactor.deleteMany({ where: { userId: user.id } });
-    await db.session.deleteMany({ where: { userId: user.id } });
+    await db.orm.public.TwoFactor.where({ userId: user.id }).deleteAll();
+    await db.orm.public.Session.where({ userId: user.id }).deleteAll();
 
     const passwordHash = await hashPassword(FRESH_ADMIN.password);
 
-    await db.account.upsert({
+    await db.orm.public.Account.upsert({
       create: {
         accountId: String(user.id),
         password: passwordHash,
@@ -115,32 +115,21 @@ const seedFreshAdmin = async () => {
         userId: user.id,
       },
       update: { password: passwordHash },
-      where: {
-        providerId_accountId: {
-          accountId: String(user.id),
-          providerId: "credential",
-        },
-      },
+      conflictOn: ["providerId", "accountId"],
     });
-    await db.policyAcceptance.upsert({
+    await db.orm.public.PolicyAcceptance.upsert({
       create: {
         privacyPolicyId: privacyPolicy.id,
         termsPolicyId: termsPolicy.id,
         userId: user.id,
       },
       update: {},
-      where: {
-        userId_termsPolicyId_privacyPolicyId: {
-          privacyPolicyId: privacyPolicy.id,
-          termsPolicyId: termsPolicy.id,
-          userId: user.id,
-        },
-      },
+      conflictOn: ["userId", "termsPolicyId", "privacyPolicyId"],
     });
 
     return user;
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };
 
@@ -166,19 +155,16 @@ test.describe.serial(mfaSuite, () => {
   test.afterAll(async () => {
     const db = createPrismaClient({ DATABASE_URL: databaseUrl() });
 
-    await db.user.updateMany({
-      data: {
-        banReason: "restored after e2e mfa",
-        banned: true,
-        status: "deactivated",
-      },
-      where: { slug: FRESH_ADMIN.slug },
+    await db.orm.public.User.where({ slug: FRESH_ADMIN.slug }).updateAndCount({
+      banReason: "restored after e2e mfa",
+      banned: true,
+      status: "deactivated",
     });
-    await db.user.updateMany({
-      data: { banned: false, status: "active" },
-      where: { slug: "e2e-admin" },
+    await db.orm.public.User.where({ slug: "e2e-admin" }).updateAndCount({
+      banned: false,
+      status: "active",
     });
-    await db.$disconnect();
+    await db.close();
   });
 
   test("non-Admin first sign-in requires an email code and exposes account security", async ({

@@ -61,17 +61,15 @@ const seedWorld = async (db: Database) => {
   const now = new Date();
 
   const makeUser = async (slug: string, role: Actor["role"]) =>
-    await db.user.create({
-      data: {
-        email: `${slug}@submission.test`,
-        givenName: "Test",
-        institutionId: institution,
-        name: slug,
-        role,
-        slug,
-        status: "active",
-        surname: "User",
-      },
+    await db.orm.public.User.create({
+      email: `${slug}@submission.test`,
+      givenName: "Test",
+      institutionId: institution,
+      name: slug,
+      role,
+      slug,
+      status: "active",
+      surname: "User",
     });
 
   const representative = await makeUser(
@@ -82,47 +80,39 @@ const seedWorld = async (db: Database) => {
   const student = await makeUser("submission-student", "student");
   const otherStudent = await makeUser("submission-other-student", "student");
 
-  await db.studentProfile.createMany({
-    data: [
-      { studentId: "20261401", userId: student.id },
-      { studentId: "20261402", userId: otherStudent.id },
-    ],
+  await db.orm.public.StudentProfile.createAll([
+    { studentId: "20261401", userId: student.id },
+    { studentId: "20261402", userId: otherStudent.id },
+  ]);
+
+  const company = await db.orm.public.Company.create({
+    address: "Manila",
+    contactEmail: representative.email,
+    contactPhone: "02-8123-4567",
+    employerUserId: representative.id,
+    industry: "Technology",
+    institutionId: institution,
+    registeredName: "Submission Test Company",
+    slug: "submission-test-company",
+    source: "employer_registered",
+    status: "verified",
   });
 
-  const company = await db.company.create({
-    data: {
-      address: "Manila",
-      contactEmail: representative.email,
-      contactPhone: "02-8123-4567",
-      employerUserId: representative.id,
-      industry: "Technology",
-      institutionId: institution,
-      registeredName: "Submission Test Company",
-      slug: "submission-test-company",
-      source: "employer_registered",
-      status: "verified",
-    },
+  await db.orm.public.CompanyRepresentative.create({
+    companyId: company.id,
+    email: representative.email,
+    fullName: representative.name,
+    isAuthorizedRepresentative: true,
+    jobTitle: "Recruiter",
+    slug: "submission-representative-member",
+    status: "active",
+    userId: representative.id,
   });
 
-  await db.companyRepresentative.create({
-    data: {
-      companyId: company.id,
-      email: representative.email,
-      fullName: representative.name,
-      isAuthorizedRepresentative: true,
-      jobTitle: "Recruiter",
-      slug: "submission-representative-member",
-      status: "active",
-      userId: representative.id,
-    },
-  });
-
-  const branches = await db.companyBranch.createManyAndReturn({
-    data: [
-      { address: "Manila", companyId: company.id },
-      { address: "Cebu City", companyId: company.id },
-    ],
-  });
+  const branches = await db.orm.public.CompanyBranch.createAll([
+    { address: "Manila", companyId: company.id },
+    { address: "Cebu City", companyId: company.id },
+  ]);
 
   const manilaBranch = branches.find((branch) => branch.address === "Manila");
   const cebuBranch = branches.find((branch) => branch.address === "Cebu City");
@@ -131,57 +121,49 @@ const seedWorld = async (db: Database) => {
     throw new Error("Missing seeded company branches");
   }
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2026-1-submission",
-      endDate: addDays(now, 180),
-      institutionId: institution,
-      name: "2026-2027 Submission Term",
-      semester: "first",
-      slug: "2026-1-submission",
-      startDate: addDays(now, -30),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2026-1-submission",
+    endDate: dateOf(addDays(now, 180)),
+    institutionId: institution,
+    name: "2026-2027 Submission Term",
+    semester: "first",
+    slug: "2026-1-submission",
+    startDate: dateOf(addDays(now, -30)),
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId: institution,
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: "submission-bsit",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId: institution,
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: "submission-bsit",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "submission-bsit-3a",
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "submission-bsit-3a",
+    termId: term.id,
+    yearLevel: 3,
   });
 
   const enrollments = new Map<string, { id: bigint }>();
 
   const createdEnrollments = await Promise.all(
     [student, otherStudent].map(async (user, index) => ({
-      enrollment: await db.enrollment.create({
-        data: {
-          programId: program.id,
-          sectionId: section.id,
-          slug: `submission-enrollment-${index}`,
-          status: "enrolled",
-          studentId: user.id,
-          termId: term.id,
-          yearLevel: 3,
-        },
+      enrollment: await db.orm.public.Enrollment.create({
+        programId: program.id,
+        sectionId: section.id,
+        slug: `submission-enrollment-${index}`,
+        status: "enrolled",
+        studentId: user.id,
+        termId: term.id,
+        yearLevel: 3,
       }),
       userId: user.id,
     }))
@@ -191,30 +173,26 @@ const seedWorld = async (db: Database) => {
     enrollments.set(String(created.userId), { id: created.enrollment.id });
   }
 
-  const requirement = await db.requirement.create({
-    data: {
-      createdById: BigInt(adminActor.userId),
-      instructions: "Upload a short portfolio PDF.",
-      isCurrent: true,
-      isRequired: true,
-      name: "Portfolio",
-      slug: "portfolio",
-      stage: "pre_deployment",
-      status: "active",
-    },
+  const requirement = await db.orm.public.Requirement.create({
+    createdById: BigInt(adminActor.userId),
+    instructions: "Upload a short portfolio PDF.",
+    isCurrent: true,
+    isRequired: true,
+    name: "Portfolio",
+    slug: "portfolio",
+    stage: "pre_deployment",
+    status: "active",
   });
 
-  const duplicateEndorsement = await db.requirement.create({
-    data: {
-      createdById: BigInt(adminActor.userId),
-      instructions: "Duplicate label from the school catalog.",
-      isCurrent: true,
-      isRequired: true,
-      name: "Endorsement Letter",
-      slug: "endorsement-letter-copy",
-      stage: "pre_deployment",
-      status: "active",
-    },
+  const duplicateEndorsement = await db.orm.public.Requirement.create({
+    createdById: BigInt(adminActor.userId),
+    instructions: "Duplicate label from the school catalog.",
+    isCurrent: true,
+    isRequired: true,
+    name: "Endorsement Letter",
+    slug: "endorsement-letter-copy",
+    stage: "pre_deployment",
+    status: "active",
   });
 
   const addFile = async (
@@ -223,28 +201,24 @@ const seedWorld = async (db: Database) => {
     fileName: string,
     type: "endorsement_letter" | "other" | "resume"
   ) => {
-    const file = await db.file.create({
-      data: {
-        mimeType: type === "resume" ? "application/pdf" : "application/pdf",
-        originalFilename: fileName,
-        scanStatus: "clean",
-        sizeBytes: 1024n,
-        slug,
-        storageKey: `files/2026/12/${slug}`,
-        uploadedById: user.id,
-      },
+    const file = await db.orm.public.File.create({
+      mimeType: type === "resume" ? "application/pdf" : "application/pdf",
+      originalFilename: fileName,
+      scanStatus: "clean",
+      sizeBytes: 1024n,
+      slug,
+      storageKey: `files/2026/12/${slug}`,
+      uploadedById: user.id,
     });
 
-    await db.auditLog.create({
-      data: {
-        action: "document.upload",
-        actorId: user.id,
-        actorRole: "student",
-        entityId: file.id,
-        entitySlug: file.slug,
-        entityType: "file",
-        newValues: { type },
-      },
+    await db.orm.public.AuditLog.create({
+      action: "document.upload",
+      actorId: user.id,
+      actorRole: "student",
+      entityId: file.id,
+      entitySlug: file.slug,
+      entityType: "file",
+      newValues: { type },
     });
 
     return file;
@@ -416,7 +390,9 @@ describe("private application drafts and branch submission", () => {
         requirementKeys: [world.requirement.slug],
       });
 
-      const jobsBefore = await db.job.count();
+      const jobsBefore = await db.orm.public.Job.aggregate((a) => ({
+        total: a.count(),
+      })).then((r) => r.total);
 
       const branchId = branchIdOf(posting, "Manila");
 
@@ -468,8 +444,18 @@ describe("private application drafts and branch submission", () => {
       );
 
       assert.deepStrictEqual(representativeApps, []);
-      assert.strictEqual(await db.notification.count(), 0);
-      assert.strictEqual(await db.job.count(), jobsBefore);
+      assert.strictEqual(
+        await db.orm.public.Notification.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total),
+        0
+      );
+      assert.strictEqual(
+        await db.orm.public.Job.aggregate((a) => ({ total: a.count() })).then(
+          (r) => r.total
+        ),
+        jobsBefore
+      );
 
       await run(
         discardStudentApplicationDraft({
@@ -491,8 +477,18 @@ describe("private application drafts and branch submission", () => {
       );
 
       assert.strictEqual(discarded.draft, null);
-      assert.strictEqual(await db.notification.count(), 0);
-      assert.strictEqual(await db.job.count(), jobsBefore);
+      assert.strictEqual(
+        await db.orm.public.Notification.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total),
+        0
+      );
+      assert.strictEqual(
+        await db.orm.public.Job.aggregate((a) => ({ total: a.count() })).then(
+          (r) => r.total
+        ),
+        jobsBefore
+      );
     });
   });
 
@@ -583,11 +579,9 @@ describe("private application drafts and branch submission", () => {
         message: "Choose every supporting document required by this posting.",
       });
 
-      await db.systemSetting.create({
-        data: {
-          settingKey: "applications.endorsement_required",
-          settingValue: false,
-        },
+      await db.orm.public.SystemSetting.create({
+        settingKey: "applications.endorsement_required",
+        settingValue: false,
       });
 
       const offPosting = await createPublishedPosting(run, world, {
@@ -701,37 +695,31 @@ describe("private application drafts and branch submission", () => {
         })
       );
 
-      const replacement = await db.file.create({
-        data: {
-          mimeType: "application/pdf",
-          originalFilename: "resume-version-two.pdf",
-          scanStatus: "clean",
-          sizeBytes: 2048n,
-          slug: "submission-resume-replacement",
-          storageKey: "files/2026/12/submission-resume-replacement",
-          uploadedById: world.student.id,
-        },
+      const replacement = await db.orm.public.File.create({
+        mimeType: "application/pdf",
+        originalFilename: "resume-version-two.pdf",
+        scanStatus: "clean",
+        sizeBytes: 2048n,
+        slug: "submission-resume-replacement",
+        storageKey: "files/2026/12/submission-resume-replacement",
+        uploadedById: world.student.id,
       });
 
-      await db.auditLog.create({
-        data: {
-          action: "document.upload",
-          actorId: world.student.id,
-          actorRole: "student",
-          entityId: replacement.id,
-          entitySlug: replacement.slug,
-          entityType: "file",
-          newValues: { type: "resume" },
-        },
+      await db.orm.public.AuditLog.create({
+        action: "document.upload",
+        actorId: world.student.id,
+        actorRole: "student",
+        entityId: replacement.id,
+        entitySlug: replacement.slug,
+        entityType: "file",
+        newValues: { type: "resume" },
       });
-      await db.studentProfile.update({
-        data: { resumeFileId: replacement.id },
-        where: { userId: world.student.id },
-      });
-      await db.requirement.update({
-        data: { name: "Updated Portfolio" },
-        where: { id: world.requirement.id },
-      });
+      await db.orm.public.StudentProfile.where({
+        userId: world.student.id,
+      }).updateFirst({ resumeFileId: replacement.id });
+      await db.orm.public.Requirement.where({
+        id: world.requirement.id,
+      }).updateFirst({ name: "Updated Portfolio" });
 
       const preserved = await run(
         getStudentApplicationDetail({
@@ -763,15 +751,16 @@ describe("private application drafts and branch submission", () => {
 
       assert.strictEqual(document.fileName, "resume-version-one.pdf");
 
-      const stored = await db.application.findUniqueOrThrow({
-        select: {
-          acknowledgmentText: true,
-          acknowledgmentVersion: true,
-          branchId: true,
-          termsSnapshot: true,
-        },
-        where: { slug: submitted.applicationId },
-      });
+      const stored = await db.orm.public.Application.where({
+        slug: submitted.applicationId,
+      })
+        .select(
+          "acknowledgmentText",
+          "acknowledgmentVersion",
+          "branchId",
+          "termsSnapshot"
+        )
+        .firstOrThrow();
 
       assert.strictEqual(stored.branchId, BigInt(branchId));
       assert.strictEqual(stored.acknowledgmentVersion, "1");
@@ -816,10 +805,9 @@ describe("private application drafts and branch submission", () => {
         message: "The posting is not open.",
       });
 
-      await db.enrollment.updateMany({
-        data: { status: "withdrawn" },
-        where: { studentId: world.student.id },
-      });
+      await db.orm.public.Enrollment.where({
+        studentId: world.student.id,
+      }).updateAndCount({ status: "withdrawn" });
 
       const ineligible = await run(
         outcomeOf(
@@ -833,7 +821,9 @@ describe("private application drafts and branch submission", () => {
       });
 
       assert.strictEqual(
-        await db.application.count({ where: { studentId: world.student.id } }),
+        await db.orm.public.Application.where({ studentId: world.student.id })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         0
       );
     });
@@ -927,10 +917,12 @@ describe("private application drafts and branch submission", () => {
         ]
       );
 
-      const applications = await seedClient.application.findMany({
-        select: { branchId: true, status: true },
-        where: { studentId: world.student.id, posting: { slug: posting.id } },
-      });
+      const applications = await seedClient.orm.public.Application.where({
+        studentId: world.student.id,
+      })
+        .where((x) => x.posting.some((r) => r.slug.eq(posting.id)))
+        .select("branchId", "status")
+        .all();
 
       assert.strictEqual(applications.length, 1);
       assert.strictEqual(applications[0]?.status, "submitted");
@@ -942,9 +934,9 @@ describe("private application drafts and branch submission", () => {
       await firstRuntime.dispose();
       await secondRuntime.dispose();
       await Promise.all([
-        seedClient.$disconnect(),
-        firstClient.$disconnect(),
-        secondClient.$disconnect(),
+        seedClient.close(),
+        firstClient.close(),
+        secondClient.close(),
       ]);
     }
   });

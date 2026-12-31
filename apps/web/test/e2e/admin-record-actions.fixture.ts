@@ -18,17 +18,17 @@ export const seedRecAdviser2Fixture = async (databaseUrl: string) => {
   const db = createPrismaClient({ DATABASE_URL: url });
 
   try {
-    const institution = await db.institution.findUniqueOrThrow({
-      where: { slug: "main" },
-    });
+    const institution = await db.orm.public.Institution.where({
+      slug: "main",
+    }).firstOrThrow();
 
-    const termsPolicy = await db.policyDocument.findUniqueOrThrow({
-      where: { slug: "e2e-terms-and-conditions-v1" },
-    });
+    const termsPolicy = await db.orm.public.PolicyDocument.where({
+      slug: "e2e-terms-and-conditions-v1",
+    }).firstOrThrow();
 
-    const privacyPolicy = await db.policyDocument.findUniqueOrThrow({
-      where: { slug: "e2e-data-privacy-notice-v1" },
-    });
+    const privacyPolicy = await db.orm.public.PolicyDocument.where({
+      slug: "e2e-data-privacy-notice-v1",
+    }).firstOrThrow();
 
     const name = deriveDisplayName({
       givenName: "Second",
@@ -50,21 +50,15 @@ export const seedRecAdviser2Fixture = async (databaseUrl: string) => {
       termsPolicyId: termsPolicy.id,
     };
 
-    const adviser = await db.user.upsert({
-      where: { slug: "rec-adviser-2" },
+    const adviser = await db.orm.public.User.upsert({
       create: { slug: "rec-adviser-2", ...fields },
       update: fields,
+      conflictOn: ["slug"],
     });
 
     const passwordHash = await hashPassword("RecAdviser1234!");
 
-    await db.account.upsert({
-      where: {
-        providerId_accountId: {
-          accountId: String(adviser.id),
-          providerId: "credential",
-        },
-      },
+    await db.orm.public.Account.upsert({
       create: {
         accountId: String(adviser.id),
         password: passwordHash,
@@ -72,36 +66,31 @@ export const seedRecAdviser2Fixture = async (databaseUrl: string) => {
         userId: adviser.id,
       },
       update: { password: passwordHash },
+      conflictOn: ["providerId", "accountId"],
     });
 
-    await db.staffProfile.upsert({
-      where: { userId: adviser.id },
+    await db.orm.public.StaffProfile.upsert({
       create: {
         slug: "rec-adviser-2-staff",
         userId: adviser.id,
         employeeId: "REC-EMP-002",
       },
       update: { employeeId: "REC-EMP-002" },
+      conflictOn: ["userId"],
     });
 
-    await db.policyAcceptance.upsert({
-      where: {
-        userId_termsPolicyId_privacyPolicyId: {
-          privacyPolicyId: privacyPolicy.id,
-          termsPolicyId: termsPolicy.id,
-          userId: adviser.id,
-        },
-      },
+    await db.orm.public.PolicyAcceptance.upsert({
       create: {
         privacyPolicyId: privacyPolicy.id,
         termsPolicyId: termsPolicy.id,
         userId: adviser.id,
       },
       update: {},
+      conflictOn: ["userId", "termsPolicyId", "privacyPolicyId"],
     });
 
     return adviser;
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };

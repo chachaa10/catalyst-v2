@@ -1,5 +1,4 @@
-import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
+import { all, and, not, or } from "@catalyst-v2/db";
 import { auditDatabaseError } from "@core/modules/audit/application/audit-errors";
 import type { AuditRepositoryContract } from "@core/modules/audit/application/ports/audit-repository";
 import type { AdminAuditVisibility } from "@core/modules/audit/domain/admin-audit";
@@ -18,8 +17,6 @@ import { Effect, Result, Schema } from "effect";
 import { toAuditRow } from "./audit-row-mappers";
 import type { AuditRowSource } from "./audit-row-mappers";
 import { auditLogRowSchema, auditMetadataSchema } from "./audit-row-schemas";
-
-type AuditClient = Pick<Database, "auditLog">;
 
 const hasText = (value: string | null | undefined): value is string =>
   value !== null && value !== undefined && value.length > 0;
@@ -69,30 +66,26 @@ const parseRequestId = (value: string | null | undefined) => {
 };
 
 export const appendAuditRow = async (
-  client: AuditClient,
+  client: DatabaseClient,
   input: AuditInput
 ) => {
-  await client.auditLog.create({ data: auditDataFor(input) });
+  await client.orm.public.AuditLog.create(auditDataFor(input));
 };
 
-const actorNameFor = async (
-  db: Pick<Database, "user">,
-  actorId: bigint | null
-) => {
+const actorNameFor = async (db: DatabaseClient, actorId: bigint | null) => {
   if (actorId === null) {
     return null;
   }
 
-  const actor = await db.user.findUnique({
-    select: { name: true },
-    where: { id: actorId },
-  });
+  const actor = await db.orm.public.User.select("name")
+    .where({ id: actorId })
+    .first();
 
   return actor?.name ?? null;
 };
 
 const actorNamesFor = async (
-  db: Pick<Database, "user">,
+  db: DatabaseClient,
   actorIds: (bigint | null)[]
 ) => {
   const names = new Map<string, string>();
@@ -102,10 +95,9 @@ const actorNamesFor = async (
     return names;
   }
 
-  const actors = await db.user.findMany({
-    select: { id: true, name: true },
-    where: { id: { in: ids } },
-  });
+  const actors = await db.orm.public.User.select("id", "name")
+    .where((u) => u.id.in(ids))
+    .all();
 
   for (const actor of actors) {
     if (hasText(actor.name)) {
@@ -126,76 +118,6 @@ const inclusiveEnd = (value: string) => {
   return end;
 };
 
-const deniedOutcomeWhere = () => ({
-  newValues: { equals: "denied", path: ["outcome"] },
-});
-
-const adminVisibilityWhere = (visibility: AdminAuditVisibility) => {
-  const hiddenActions = visibility.hiddenActionPrefixes.map((prefix) => ({
-    action: { startsWith: prefix },
-  }));
-
-  return {
-    AND: [
-      {
-        OR: [
-          { entityType: { in: [...visibility.targetTypes] } },
-          deniedOutcomeWhere(),
-        ],
-      },
-      {
-        OR: [{ NOT: { OR: hiddenActions } }, deniedOutcomeWhere()],
-      },
-    ],
-  };
-};
-
-const whereFor = (
-  filter: AuditFilter & { adminVisibility?: AdminAuditVisibility }
-) => {
-  const where: Prisma.AuditLogWhereInput = {};
-
-  if (hasText(filter.action)) {
-    where.action = filter.action;
-  }
-
-  if (hasText(filter.actorId)) {
-    where.actorId = toBigIntId(filter.actorId) ?? -1n;
-  }
-
-  if (hasText(filter.targetType)) {
-    where.entityType = filter.targetType;
-  }
-
-  if (hasText(filter.targetId)) {
-    if (isNumericId(filter.targetId)) {
-      where.entityId = toBigIntId(filter.targetId);
-    } else {
-      where.entitySlug = filter.targetId;
-    }
-  }
-
-  if (hasText(filter.from) || hasText(filter.to)) {
-    const createdAt: Prisma.DateTimeFilter = {};
-
-    if (hasText(filter.from)) {
-      createdAt.gte = new Date(filter.from);
-    }
-
-    if (hasText(filter.to)) {
-      createdAt.lte = inclusiveEnd(filter.to);
-    }
-
-    where.createdAt = createdAt;
-  }
-
-  if (filter.adminVisibility) {
-    where.AND = [adminVisibilityWhere(filter.adminVisibility)];
-  }
-
-  return where;
-};
-
 const nameFor = (
   row: { readonly actorId: bigint | null },
   names: Map<string, string>
@@ -205,7 +127,7 @@ const matchesOutcome = (row: AuditRow, outcome: string | null) =>
   outcome === null || row.outcome === outcome;
 
 type AuditLogRowInput = Awaited<
-  ReturnType<Database["auditLog"]["findMany"]>
+  ReturnType<DatabaseClient["orm"]["public"]["AuditLog"]["all"]>
 >[number];
 
 const decodeRow = (
@@ -258,28 +180,91 @@ const listAuditRows = (
   }
 ) =>
   Effect.gen(function* listAuditRowsEffect() {
-    const where = whereFor(filter);
-    const outcomeFilter = hasText(filter.outcome) ? filter.outcome : null;
+    const {
+      action,
+      actorId,
+      targetType,
+      targetId,
+      from,
+      to,
+      outcome,
+      allRows,
+      limit,
+      page,
+    } = filter;
 
-    const offset = (filter.page - 1) * filter.limit;
-    const paginate = outcomeFilter === null && filter.allRows !== true;
+    const outcomeFilter = hasText(outcome) ? outcome : null;
 
-    const query: Prisma.AuditLogFindManyArgs = {
-      where,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    };
+    const offset = (page - 1) * limit;
+    const paginate = outcomeFilter === null && allRows !== true;
 
-    if (paginate) {
-      query.skip = offset;
-      query.take = filter.limit;
-    }
+    const { adminVisibility } = filter;
+
+    const base = db.orm.public.AuditLog.with(
+      (q) => hasText(action) && q.where((a) => a.action.eq(action))
+    )
+      .with(
+        (q) =>
+          hasText(actorId) &&
+          q.where((a) => a.actorId.eq(toBigIntId(actorId) ?? -1n))
+      )
+      .with(
+        (q) =>
+          hasText(targetType) && q.where((a) => a.entityType.eq(targetType))
+      )
+      .with(
+        (q) =>
+          hasText(targetId) &&
+          (isNumericId(targetId)
+            ? q.where((a) => a.entityId.eq(toBigIntId(targetId)))
+            : q.where((a) => a.entitySlug.eq(targetId)))
+      )
+      .with(
+        (q) => hasText(from) && q.where((a) => a.createdAt.gte(new Date(from)))
+      )
+      .with(
+        (q) => hasText(to) && q.where((a) => a.createdAt.lte(inclusiveEnd(to)))
+      )
+      .with((q) => {
+        if (adminVisibility === undefined) {
+          return false;
+        }
+
+        const targetTypes = [...adminVisibility.targetTypes];
+
+        const hiddenPrefixes = adminVisibility.hiddenActionPrefixes.map(
+          (prefix) => `${prefix}%`
+        );
+
+        return q.where((a, { fns }) => {
+          const denied =
+            fns.raw`${a.newValues} ->> 'outcome' = 'denied'`.returns(
+              "pg/bool@1"
+            );
+
+          const notHidden =
+            hiddenPrefixes.length === 0
+              ? all()
+              : not(
+                  or(...hiddenPrefixes.map((prefix) => a.action.like(prefix)))
+                );
+
+          return and(
+            or(a.entityType.in(targetTypes), denied),
+            or(notHidden, denied)
+          );
+        });
+      });
 
     const [rows, total] = yield* Effect.tryPromise({
       catch: (cause) => auditDatabaseError("read_audit_trail", cause),
       try: async () =>
         await Promise.all([
-          db.auditLog.findMany(query),
-          db.auditLog.count({ where }),
+          base
+            .orderBy([(a) => a.createdAt.desc(), (a) => a.id.desc()])
+            .with((q) => paginate && q.limit(limit).offset(offset))
+            .all(),
+          base.aggregate((a) => ({ total: a.count() })),
         ]),
     });
 
@@ -300,10 +285,10 @@ const listAuditRows = (
 
     return {
       rows:
-        paginate || filter.allRows === true
+        paginate || allRows === true
           ? filtered
-          : filtered.slice(offset, offset + filter.limit),
-      total: outcomeFilter === null ? total : filtered.length,
+          : filtered.slice(offset, offset + limit),
+      total: outcomeFilter === null ? total.total : filtered.length,
     } satisfies AuditPage;
   });
 
@@ -315,9 +300,9 @@ export const createPrismaAuditRepository = () =>
           const { created, actorName } = yield* Effect.tryPromise({
             catch: (cause) => auditDatabaseError("append_audit_row", cause),
             try: async () => {
-              const createdRow = await db.auditLog.create({
-                data: auditDataFor(input),
-              });
+              const createdRow = await db.orm.public.AuditLog.create(
+                auditDataFor(input)
+              );
 
               return {
                 actorName: await actorNameFor(db, createdRow.actorId),
@@ -351,13 +336,10 @@ export const createPrismaAuditRepository = () =>
       withActiveDatabase((db) =>
         Effect.tryPromise({
           catch: (cause) => auditDatabaseError("archive_audit_rows", cause),
-          try: async () => {
-            const result = await db.auditLog.deleteMany({
-              where: { createdAt: { lt: cutoff } },
-            });
-
-            return result.count;
-          },
+          try: async () =>
+            await db.orm.public.AuditLog.where((a) =>
+              a.createdAt.lt(cutoff)
+            ).deleteAndCount(),
         })
       ),
 
@@ -371,16 +353,17 @@ export const createPrismaAuditRepository = () =>
           const rows = yield* Effect.tryPromise({
             catch: (cause) => auditDatabaseError("read_audit_target", cause),
             try: async () =>
-              await db.auditLog.findMany({
-                orderBy: { createdAt: "desc" },
-                take: 200,
-                where: {
-                  entityType: input.targetType,
-                  ...(numeric === null
-                    ? { entitySlug: input.targetId }
-                    : { entityId: numeric }),
-                },
-              }),
+              await db.orm.public.AuditLog.where((a) =>
+                and(
+                  a.entityType.eq(input.targetType),
+                  numeric === null
+                    ? a.entitySlug.eq(input.targetId)
+                    : a.entityId.eq(numeric)
+                )
+              )
+                .orderBy((a) => a.createdAt.desc())
+                .limit(200)
+                .all(),
           });
 
           const names = yield* Effect.tryPromise({

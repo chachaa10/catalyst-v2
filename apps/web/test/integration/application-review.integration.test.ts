@@ -23,10 +23,10 @@ import {
   savePublicationDraft,
 } from "@catalyst-v2/core/internships";
 import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
-import { Effect, Predicate } from "effect";
+import { Effect, Predicate, Schema } from "effect";
 import { afterAll, describe, it } from "vite-plus/test";
 
+import { or } from "../orm-client";
 import {
   closeTestDatabase,
   outcomeOf,
@@ -50,8 +50,8 @@ const itemAt = <T>(items: readonly T[], index: number) => {
   return value;
 };
 
-const jsonStringField = (value: Prisma.JsonValue, key: string) => {
-  if (!Predicate.isObject(value)) {
+const jsonStringField = (value: Schema.Json, key: string) => {
+  if (!Schema.is(Schema.JsonObject)(value)) {
     return null;
   }
 
@@ -80,17 +80,15 @@ const seedWorld = async (db: Database) => {
   const now = new Date();
 
   const makeUser = async (slug: string, role: Actor["role"]) =>
-    await db.user.create({
-      data: {
-        email: `${slug}@review.test`,
-        givenName: "Test",
-        institutionId: institution,
-        name: slug,
-        role,
-        slug,
-        status: "active",
-        surname: "User",
-      },
+    await db.orm.public.User.create({
+      email: `${slug}@review.test`,
+      givenName: "Test",
+      institutionId: institution,
+      name: slug,
+      role,
+      slug,
+      status: "active",
+      surname: "User",
     });
 
   const representative = await makeUser(
@@ -112,76 +110,66 @@ const seedWorld = async (db: Database) => {
     ].map(async (slug) => await makeUser(slug, "student"))
   );
 
-  await db.studentProfile.createMany({
-    data: studentUsers.map((user, index) => ({
+  await db.orm.public.StudentProfile.createAll(
+    studentUsers.map((user, index) => ({
       studentId: `2026150${index}`,
       userId: user.id,
-    })),
+    }))
+  );
+
+  const company = await db.orm.public.Company.create({
+    address: "Manila",
+    contactEmail: representative.email,
+    contactPhone: "02-8123-4567",
+    employerUserId: representative.id,
+    industry: "Technology",
+    institutionId: institution,
+    registeredName: "Review Test Company",
+    slug: "review-test-company",
+    source: "employer_registered",
+    status: "verified",
   });
 
-  const company = await db.company.create({
-    data: {
-      address: "Manila",
-      contactEmail: representative.email,
-      contactPhone: "02-8123-4567",
-      employerUserId: representative.id,
-      industry: "Technology",
-      institutionId: institution,
-      registeredName: "Review Test Company",
-      slug: "review-test-company",
-      source: "employer_registered",
-      status: "verified",
-    },
+  await db.orm.public.CompanyRepresentative.create({
+    companyId: company.id,
+    email: representative.email,
+    fullName: representative.name,
+    isAuthorizedRepresentative: true,
+    jobTitle: "Recruiter",
+    slug: "review-representative-member",
+    status: "active",
+    userId: representative.id,
   });
 
-  await db.companyRepresentative.create({
-    data: {
-      companyId: company.id,
-      email: representative.email,
-      fullName: representative.name,
-      isAuthorizedRepresentative: true,
-      jobTitle: "Recruiter",
-      slug: "review-representative-member",
-      status: "active",
-      userId: representative.id,
-    },
+  const otherCompany = await db.orm.public.Company.create({
+    address: "Cebu City",
+    contactEmail: otherRepresentative.email,
+    contactPhone: "02-8123-9999",
+    employerUserId: otherRepresentative.id,
+    industry: "Finance",
+    institutionId: institution,
+    registeredName: "Other Review Company",
+    slug: "other-review-company",
+    source: "employer_registered",
+    status: "verified",
   });
 
-  const otherCompany = await db.company.create({
-    data: {
-      address: "Cebu City",
-      contactEmail: otherRepresentative.email,
-      contactPhone: "02-8123-9999",
-      employerUserId: otherRepresentative.id,
-      industry: "Finance",
-      institutionId: institution,
-      registeredName: "Other Review Company",
-      slug: "other-review-company",
-      source: "employer_registered",
-      status: "verified",
-    },
+  await db.orm.public.CompanyRepresentative.create({
+    companyId: otherCompany.id,
+    email: otherRepresentative.email,
+    fullName: otherRepresentative.name,
+    isAuthorizedRepresentative: true,
+    jobTitle: "Recruiter",
+    slug: "review-other-representative-member",
+    status: "active",
+    userId: otherRepresentative.id,
   });
 
-  await db.companyRepresentative.create({
-    data: {
-      companyId: otherCompany.id,
-      email: otherRepresentative.email,
-      fullName: otherRepresentative.name,
-      isAuthorizedRepresentative: true,
-      jobTitle: "Recruiter",
-      slug: "review-other-representative-member",
-      status: "active",
-      userId: otherRepresentative.id,
-    },
-  });
-
-  const branches = await db.companyBranch.createManyAndReturn({
-    data: [
-      { address: "Manila", companyId: company.id },
-      { address: "Cebu City", companyId: company.id },
-      { address: "Cebu City", companyId: otherCompany.id },
-    ],
-  });
+  const branches = await db.orm.public.CompanyBranch.createAll([
+    { address: "Manila", companyId: company.id },
+    { address: "Cebu City", companyId: company.id },
+    { address: "Cebu City", companyId: otherCompany.id },
+  ]);
 
   const manilaBranch = branches.find((branch) => branch.address === "Manila");
 
@@ -194,57 +182,49 @@ const seedWorld = async (db: Database) => {
     throw new Error("Missing seeded company branches");
   }
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2026-1-review",
-      endDate: addDays(now, 180),
-      institutionId: institution,
-      name: "2026-2027 Review Term",
-      semester: "first",
-      slug: "2026-1-review",
-      startDate: addDays(now, -30),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2026-1-review",
+    endDate: dateOf(addDays(now, 180)),
+    institutionId: institution,
+    name: "2026-2027 Review Term",
+    semester: "first",
+    slug: "2026-1-review",
+    startDate: dateOf(addDays(now, -30)),
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId: institution,
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: "review-bsit",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId: institution,
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: "review-bsit",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "review-bsit-3a",
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "review-bsit-3a",
+    termId: term.id,
+    yearLevel: 3,
   });
 
   const enrollments = new Map<string, bigint>();
 
   const createdEnrollments = await Promise.all(
     studentUsers.map(async (user, index) => ({
-      enrollment: await db.enrollment.create({
-        data: {
-          programId: program.id,
-          sectionId: section.id,
-          slug: `review-enrollment-${index}`,
-          status: "enrolled",
-          studentId: user.id,
-          termId: term.id,
-          yearLevel: 3,
-        },
+      enrollment: await db.orm.public.Enrollment.create({
+        programId: program.id,
+        sectionId: section.id,
+        slug: `review-enrollment-${index}`,
+        status: "enrolled",
+        studentId: user.id,
+        termId: term.id,
+        yearLevel: 3,
       }),
       userId: user.id,
     }))
@@ -254,13 +234,11 @@ const seedWorld = async (db: Database) => {
     enrollments.set(String(created.userId), created.enrollment.id);
   }
 
-  const skills = await db.skill.createManyAndReturn({
-    data: [
-      { name: "React", slug: "review-react" },
-      { name: "Node", slug: "review-node" },
-      { name: "Python", slug: "review-python" },
-    ],
-  });
+  const skills = await db.orm.public.Skill.createAll([
+    { name: "React", slug: "review-react" },
+    { name: "Node", slug: "review-node" },
+    { name: "Python", slug: "review-python" },
+  ]);
 
   const reactSkill = skills.find((skill) => skill.slug === "review-react");
   const nodeSkill = skills.find((skill) => skill.slug === "review-node");
@@ -269,13 +247,11 @@ const seedWorld = async (db: Database) => {
     throw new Error("Missing seeded skills");
   }
 
-  await db.studentSkill.createMany({
-    data: [
-      { skillId: reactSkill.id, studentId: itemAt(studentUsers, 0).id },
-      { skillId: nodeSkill.id, studentId: itemAt(studentUsers, 0).id },
-      { skillId: reactSkill.id, studentId: itemAt(studentUsers, 1).id },
-    ],
-  });
+  await db.orm.public.StudentSkill.createAll([
+    { skillId: reactSkill.id, studentId: itemAt(studentUsers, 0).id },
+    { skillId: nodeSkill.id, studentId: itemAt(studentUsers, 0).id },
+    { skillId: reactSkill.id, studentId: itemAt(studentUsers, 1).id },
+  ]);
 
   const addFile = async (
     user: { id: bigint },
@@ -283,28 +259,24 @@ const seedWorld = async (db: Database) => {
     fileName: string,
     type: "endorsement_letter" | "other" | "resume"
   ) => {
-    const file = await db.file.create({
-      data: {
-        mimeType: "application/pdf",
-        originalFilename: fileName,
-        scanStatus: "clean",
-        sizeBytes: 1024n,
-        slug,
-        storageKey: `files/2026/12/${slug}`,
-        uploadedById: user.id,
-      },
+    const file = await db.orm.public.File.create({
+      mimeType: "application/pdf",
+      originalFilename: fileName,
+      scanStatus: "clean",
+      sizeBytes: 1024n,
+      slug,
+      storageKey: `files/2026/12/${slug}`,
+      uploadedById: user.id,
     });
 
-    await db.auditLog.create({
-      data: {
-        action: "document.upload",
-        actorId: user.id,
-        actorRole: "student",
-        entityId: file.id,
-        entitySlug: file.slug,
-        entityType: "file",
-        newValues: { type },
-      },
+    await db.orm.public.AuditLog.create({
+      action: "document.upload",
+      actorId: user.id,
+      actorRole: "student",
+      entityId: file.id,
+      entitySlug: file.slug,
+      entityType: "file",
+      newValues: { type },
     });
 
     return file;
@@ -545,9 +517,9 @@ describe("application review, resolution and scoped history", () => {
       assert.equal("studentId" in opened.applicant, false);
       assert.equal(JSON.stringify(opened.applicant).includes("2026150"), false);
 
-      const firstRow = await db.application.findUniqueOrThrow({
-        where: { slug: first.applicationId },
-      });
+      const firstRow = await db.orm.public.Application.where({
+        slug: first.applicationId,
+      }).firstOrThrow();
 
       assert.equal(firstRow.status, "submitted");
       assert.notEqual(firstRow.readAt, null);
@@ -608,14 +580,13 @@ describe("application review, resolution and scoped history", () => {
       assert.equal(shortlisted.outcome, "shortlisted");
       assert.equal(shortlisted.status, "shortlisted");
 
-      const reviewAudit = await db.auditLog.findFirstOrThrow({
-        orderBy: { id: "desc" },
-        where: {
-          action: "application.review",
-          entitySlug: first.applicationId,
-          entityType: "application",
-        },
-      });
+      const reviewAudit = await db.orm.public.AuditLog.where({
+        action: "application.review",
+        entitySlug: first.applicationId,
+        entityType: "application",
+      })
+        .orderBy((x) => x.id.desc())
+        .firstOrThrow();
 
       assert.equal(jsonStringField(reviewAudit.newValues, "from"), "submitted");
       assert.equal(jsonStringField(reviewAudit.newValues, "to"), "shortlisted");
@@ -850,13 +821,14 @@ describe("application review, resolution and scoped history", () => {
         true
       );
 
-      const startedAudits = await db.auditLog.findMany({
-        where: {
-          action: "application.review",
-          entityType: "application",
-          entitySlug: { in: applications.map((item) => item.applicationId) },
-        },
-      });
+      const startedAudits = await db.orm.public.AuditLog.where({
+        action: "application.review",
+        entityType: "application",
+      })
+        .where((x) =>
+          x.entitySlug.in(applications.map((item) => item.applicationId))
+        )
+        .all();
 
       assert.equal(
         startedAudits.filter(
@@ -923,13 +895,11 @@ describe("application review, resolution and scoped history", () => {
         true
       );
 
-      const skippedAudit = await db.auditLog.findFirstOrThrow({
-        where: {
-          action: "application.review_skipped",
-          entitySlug: changedApp.applicationId,
-          entityType: "application",
-        },
-      });
+      const skippedAudit = await db.orm.public.AuditLog.where({
+        action: "application.review_skipped",
+        entitySlug: changedApp.applicationId,
+        entityType: "application",
+      }).firstOrThrow();
 
       assert.equal(
         jsonStringField(skippedAudit.newValues, "batchId"),
@@ -971,13 +941,9 @@ describe("application review, resolution and scoped history", () => {
         true
       );
 
-      const rejectedRoles = await db.application.findMany({
-        where: {
-          slug: {
-            in: applications.slice(0, 2).map((item) => item.applicationId),
-          },
-        },
-      });
+      const rejectedRoles = await db.orm.public.Application.where((x) =>
+        x.slug.in(applications.slice(0, 2).map((item) => item.applicationId))
+      ).all();
 
       assert.equal(
         rejectedRoles.every((row) => row.rejectionReason === rejectedReason),
@@ -1061,9 +1027,9 @@ describe("application review, resolution and scoped history", () => {
         "I accepted another opportunity."
       );
 
-      const storedOffer = await db.offer.findUniqueOrThrow({
-        where: { slug: offer.offer.id },
-      });
+      const storedOffer = await db.orm.public.Offer.where({
+        slug: offer.offer.id,
+      }).firstOrThrow();
 
       assert.equal(storedOffer.status, "withdrawn");
 
@@ -1133,28 +1099,24 @@ describe("application review, resolution and scoped history", () => {
 
       assert.equal(ownDocument.fileName, files.resume.originalFilename);
 
-      const newResume = await db.file.create({
-        data: {
-          mimeType: "application/pdf",
-          originalFilename: "resume-new-version.pdf",
-          scanStatus: "clean",
-          sizeBytes: 2048n,
-          slug: "review-resume-new-version",
-          storageKey: "files/2026/12/review-resume-new-version",
-          uploadedById: itemAt(world.studentUsers, 0).id,
-        },
+      const newResume = await db.orm.public.File.create({
+        mimeType: "application/pdf",
+        originalFilename: "resume-new-version.pdf",
+        scanStatus: "clean",
+        sizeBytes: 2048n,
+        slug: "review-resume-new-version",
+        storageKey: "files/2026/12/review-resume-new-version",
+        uploadedById: itemAt(world.studentUsers, 0).id,
       });
 
-      await db.auditLog.create({
-        data: {
-          action: "document.upload",
-          actorId: itemAt(world.studentUsers, 0).id,
-          actorRole: "student",
-          entityId: newResume.id,
-          entitySlug: newResume.slug,
-          entityType: "file",
-          newValues: { type: "resume" },
-        },
+      await db.orm.public.AuditLog.create({
+        action: "document.upload",
+        actorId: itemAt(world.studentUsers, 0).id,
+        actorRole: "student",
+        entityId: newResume.id,
+        entitySlug: newResume.slug,
+        entityType: "file",
+        newValues: { type: "resume" },
       });
 
       const reapplied = await applyAs(run, world, {
@@ -1378,35 +1340,31 @@ describe("application review, resolution and scoped history", () => {
 
       assert.equal(publishedArchive.code, "CONFLICT");
 
-      const acceptedApp = await db.application.findUniqueOrThrow({
-        where: { slug: resolvedApplication.applicationId },
-      });
+      const acceptedApp = await db.orm.public.Application.where({
+        slug: resolvedApplication.applicationId,
+      }).firstOrThrow();
 
-      await db.application.update({
-        data: { status: "offer_accepted" },
-        where: { id: acceptedApp.id },
-      });
+      await db.orm.public.Application.where({ id: acceptedApp.id }).updateFirst(
+        { status: "offer_accepted" }
+      );
 
-      const postingRow = await db.posting.findUniqueOrThrow({
-        select: { id: true },
-        where: { slug: posting.id },
-      });
+      const postingRow = await db.orm.public.Posting.where({ slug: posting.id })
+        .select("id")
+        .firstOrThrow();
 
-      const placement = await db.placement.create({
-        data: {
-          applicationId: acceptedApp.id,
-          companyId: world.company.id,
-          enrollmentId:
-            world.enrollments.get(String(itemAt(world.studentUsers, 0).id)) ??
-            null,
-          positionTitle: posting.title,
-          programId: world.program.id,
-          requiredHoursSnapshot: 300,
-          slug: "review-archive-placement",
-          source: "internal",
-          studentId: itemAt(world.studentUsers, 0).id,
-          postingId: postingRow.id,
-        },
+      const placement = await db.orm.public.Placement.create({
+        applicationId: acceptedApp.id,
+        companyId: world.company.id,
+        enrollmentId:
+          world.enrollments.get(String(itemAt(world.studentUsers, 0).id)) ??
+          null,
+        positionTitle: posting.title,
+        programId: world.program.id,
+        requiredHoursSnapshot: 300,
+        slug: "review-archive-placement",
+        source: "internal",
+        studentId: itemAt(world.studentUsers, 0).id,
+        postingId: postingRow.id,
       });
 
       await run(
@@ -1428,9 +1386,9 @@ describe("application review, resolution and scoped history", () => {
 
       assert.equal(unresolved.code, "CONFLICT");
 
-      const stillOpenPosting = await db.posting.findUniqueOrThrow({
-        where: { slug: posting.id },
-      });
+      const stillOpenPosting = await db.orm.public.Posting.where({
+        slug: posting.id,
+      }).firstOrThrow();
 
       assert.equal(stillOpenPosting.archivedAt, null);
 
@@ -1443,21 +1401,17 @@ describe("application review, resolution and scoped history", () => {
         })
       );
 
-      const auditCountBefore = await db.auditLog.count({
-        where: {
-          OR: [
-            { entitySlug: posting.id },
-            {
-              entitySlug: {
-                in: [
-                  resolvedApplication.applicationId,
-                  remainingApplication.applicationId,
-                ],
-              },
-            },
-          ],
-        },
-      });
+      const auditCountBefore = await db.orm.public.AuditLog.where((x) =>
+        or(
+          x.entitySlug.eq(posting.id),
+          x.entitySlug.in([
+            resolvedApplication.applicationId,
+            remainingApplication.applicationId,
+          ])
+        )
+      )
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       const archived = await run(
         archivePosting({
@@ -1471,46 +1425,42 @@ describe("application review, resolution and scoped history", () => {
       assert.notEqual(archived.archivedAt, null);
       assert.equal(archived.archiveReason, "Recruitment cycle completed.");
 
-      const storedPosting = await db.posting.findUniqueOrThrow({
-        where: { slug: posting.id },
-      });
+      const storedPosting = await db.orm.public.Posting.where({
+        slug: posting.id,
+      }).firstOrThrow();
 
       assert.equal(storedPosting.status, "archived");
       assert.notEqual(storedPosting.archivedAt, null);
       assert.equal(storedPosting.archiveReason, "Recruitment cycle completed.");
 
-      const placementAfter = await db.placement.findUniqueOrThrow({
-        where: { slug: placement.slug },
-      });
+      const placementAfter = await db.orm.public.Placement.where({
+        slug: placement.slug,
+      }).firstOrThrow();
 
       assert.equal(placementAfter.status, placement.status);
       assert.equal(placementAfter.applicationId, acceptedApp.id);
 
-      const auditCountAfter = await db.auditLog.count({
-        where: {
-          OR: [
-            { entitySlug: posting.id },
-            {
-              entitySlug: {
-                in: [
-                  resolvedApplication.applicationId,
-                  remainingApplication.applicationId,
-                ],
-              },
-            },
-          ],
-        },
-      });
+      const auditCountAfter = await db.orm.public.AuditLog.where((x) =>
+        or(
+          x.entitySlug.eq(posting.id),
+          x.entitySlug.in([
+            resolvedApplication.applicationId,
+            remainingApplication.applicationId,
+          ])
+        )
+      )
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       assert.ok(auditCountAfter > auditCountBefore);
       assert.equal(
-        await db.auditLog.count({
-          where: {
-            action: "posting.archive",
-            entitySlug: posting.id,
-            entityType: "posting",
-          },
-        }),
+        await db.orm.public.AuditLog.where({
+          action: "posting.archive",
+          entitySlug: posting.id,
+          entityType: "posting",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         1
       );
     });

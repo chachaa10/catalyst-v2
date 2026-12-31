@@ -1,7 +1,18 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
+import type {
+  Database,
+  ResultType,
+  Collection,
+  CollectionRowOf,
+  DefaultCollectionTypeState,
+  HasRow,
+  HasTypeState,
+  Condition,
+  ModelAccessor,
+  PostgresClient,
+} from "@catalyst-v2/db";
+import { and, or } from "@catalyst-v2/db";
 import { FileStorage } from "@core/modules/documents/documents.public";
 import { studentNoticeTemplates } from "@core/modules/notifications/notifications.public";
 import type { StudentNoticeInput } from "@core/modules/notifications/notifications.public";
@@ -85,7 +96,88 @@ import { assertRecordingAllowedOnDates } from "./work-record-guards";
 
 type TransactionClient = DatabaseClient;
 
-const decodeWeeklyRow = Schema.decodeUnknownResult(workflowWeeklyRecordSchema);
+interface PlacementDeploymentUpdate {
+  deployedAt?: Date;
+  officialStartDate?: string;
+  status?: "active";
+}
+
+type DbContract<T> = T extends PostgresClient<infer C> ? C : never;
+
+type Contract = DbContract<Database>;
+
+type PlacementPredicate = (
+  x: ModelAccessor<Contract, "Placement", "public">
+) => Condition<Contract>;
+
+type IncludeRefinement<Model extends string> = Pick<
+  Collection<Contract, Model>,
+  "select" | "include" | "orderBy" | "limit" | "where"
+> &
+  HasRow<CollectionRowOf<Collection<Contract, Model>>> &
+  HasTypeState<DefaultCollectionTypeState> & { readonly modelName: Model };
+
+const requireRow = <T>(
+  value: T | null,
+  reason: "placement" | "signed_report" | "submission" | "note"
+) => {
+  if (value === null) {
+    throw notFoundError(reason);
+  }
+
+  return value;
+};
+
+const asDate = (value: Date | string) =>
+  value instanceof Date ? value : dateOnlyToUtc(value);
+
+const asOptionalDate = (value: Date | string | null) =>
+  value === null ? null : asDate(value);
+
+const asDateOnly = (value: Date | string) =>
+  value instanceof Date ? utcToDateOnly(value) : value;
+
+const normalizePlacementDates = <
+  T extends {
+    officialCompletionDate?: Date | string | null;
+    officialStartDate: Date | string | null;
+  },
+>(
+  placement: T | null
+) => {
+  if (placement === null) {
+    return null;
+  }
+
+  const normalized: Omit<T, "officialCompletionDate" | "officialStartDate"> & {
+    officialCompletionDate?: Date | null | undefined;
+    officialStartDate: Date | null;
+  } = {
+    ...placement,
+    officialCompletionDate: undefined,
+    officialStartDate: asOptionalDate(placement.officialStartDate),
+  };
+
+  if (placement.officialCompletionDate !== undefined) {
+    normalized.officialCompletionDate = asOptionalDate(
+      placement.officialCompletionDate
+    );
+  }
+
+  return normalized;
+};
+
+const decodeWeeklyRow = (row: WeeklyQueryRecord) =>
+  Schema.decodeUnknownResult(workflowWeeklyRecordSchema)({
+    ...row,
+    placement: requireRow(
+      normalizePlacementDates(row.placement),
+      "signed_report"
+    ),
+    weekEndDate: asDate(row.weekEndDate),
+    weekStartDate: asDate(row.weekStartDate),
+  });
+
 const conflictError = ojtRecordsConflictError;
 const notFoundError = ojtRecordsNotFoundError;
 const validationError = ojtRecordsValidationError;
@@ -148,21 +240,30 @@ const hasActiveAdviserAssignment = async (
     return false;
   }
 
-  const row = await tx.adviserAssignment.findFirst({
-    select: { id: true },
-    where: {
-      adviser: { archivedAt: null, role: "adviser", status: "active" },
-      adviserId: input.adviserId,
-      programId: input.programId,
-      revokedAt: null,
-      status: "active",
-      term: { archivedAt: null },
-      termId: input.termId,
-      ...(input.sectionId === null
-        ? { sectionId: null }
-        : { OR: [{ sectionId: input.sectionId }, { sectionId: null }] }),
-    },
-  });
+  const { termId } = input;
+
+  const row = await tx.orm.public.AdviserAssignment.select("id")
+    .where((x) =>
+      and(
+        x.adviser.some((a) =>
+          and(
+            a.archivedAt.isNull(),
+            a.role.eq("adviser"),
+            a.status.eq("active")
+          )
+        ),
+        x.adviserId.eq(input.adviserId),
+        x.programId.eq(input.programId),
+        x.revokedAt.isNull(),
+        x.status.eq("active"),
+        x.term.some((t) => t.archivedAt.isNull()),
+        x.termId.eq(termId),
+        input.sectionId === null
+          ? x.sectionId.isNull()
+          : or(x.sectionId.eq(input.sectionId), x.sectionId.isNull())
+      )
+    )
+    .first();
 
   return row !== null;
 };
@@ -171,34 +272,47 @@ const activeAdviserPlacementWhere = async (
   tx: TransactionClient,
   adviserId: bigint
 ) => {
-  const assignments = await tx.adviserAssignment.findMany({
-    select: { programId: true, sectionId: true, termId: true },
-    where: {
-      adviser: { archivedAt: null, role: "adviser", status: "active" },
-      adviserId,
-      programId: { not: null },
-      revokedAt: null,
-      status: "active",
-      term: { archivedAt: null },
-    },
-  });
+  const assignments = await tx.orm.public.AdviserAssignment.select(
+    "programId",
+    "sectionId",
+    "termId"
+  )
+    .where((x) =>
+      and(
+        x.adviser.some((a) =>
+          and(
+            a.archivedAt.isNull(),
+            a.role.eq("adviser"),
+            a.status.eq("active")
+          )
+        ),
+        x.adviserId.eq(adviserId),
+        x.programId.isNotNull(),
+        x.revokedAt.isNull(),
+        x.status.eq("active"),
+        x.term.some((t) => t.archivedAt.isNull())
+      )
+    )
+    .all();
 
   const scopes = assignments.flatMap((assignment) => {
     if (assignment.programId === null) {
       return [];
     }
 
-    const scope: Prisma.PlacementWhereInput = {
-      OR: [
-        { enrollment: { termId: assignment.termId } },
-        { section: { termId: assignment.termId } },
-      ],
-      programId: assignment.programId,
-    };
+    const { programId } = assignment;
+    const { sectionId } = assignment;
+    const { termId } = assignment;
 
-    if (assignment.sectionId !== null) {
-      scope.sectionId = assignment.sectionId;
-    }
+    const scope: PlacementPredicate = (p) =>
+      and(
+        or(
+          p.enrollment.some((e) => e.termId.eq(termId)),
+          p.section.some((s) => s.termId.eq(termId))
+        ),
+        p.programId.eq(programId),
+        ...(sectionId === null ? [] : [p.sectionId.eq(sectionId)])
+      );
 
     return [scope];
   });
@@ -207,10 +321,8 @@ const activeAdviserPlacementWhere = async (
     return null;
   }
 
-  return {
-    adviserId,
-    AND: [{ OR: scopes }],
-  };
+  return (p: ModelAccessor<Contract, "Placement", "public">) =>
+    and(p.adviserId.eq(adviserId), or(...scopes.map((scope) => scope(p))));
 };
 
 const placementWeekNumber = (input: {
@@ -297,23 +409,22 @@ const weekStartOf = (value: string | Date) => {
   return dateOnlyToUtc(normalized);
 };
 
-const fileSelect = {
-  checksumSha256: true,
-  id: true,
-  originalFilename: true,
-  scanStatus: true,
-  sizeBytes: true,
-  slug: true,
-  uploadedById: true,
-} as const;
+const fileFields = [
+  "checksumSha256",
+  "id",
+  "originalFilename",
+  "scanStatus",
+  "sizeBytes",
+  "slug",
+  "uploadedById",
+] as const;
 
-type FileRecord = Prisma.FileGetPayload<{ select: typeof fileSelect }>;
+type FileRecord = Schema.Schema.Type<typeof workflowFileRowSchema>;
 
 const resolveFile = async (client: TransactionClient, slug: string) => {
-  const file = await client.file.findUnique({
-    select: fileSelect,
-    where: { slug },
-  });
+  const file = await client.orm.public.File.select(...fileFields)
+    .where({ slug })
+    .first();
 
   if (file === null) {
     throw validationError("file_choose_again");
@@ -349,60 +460,90 @@ const requireOwnedCleanFile = async (
   return fileResult;
 };
 
-const placementCoreSelect = {
-  adviser: { select: { id: true, name: true } },
-  adviserId: true,
-  application: { select: { slug: true } },
-  applicationId: true,
-  carryOverMinutes: true,
-  company: { select: { registeredName: true, slug: true } },
-  companyId: true,
-  confirmedAt: true,
-  enrollment: {
-    select: {
-      id: true,
-      programId: true,
-      sectionId: true,
-      termId: true,
-    },
-  },
-  enrollmentId: true,
-  externalRequestId: true,
-  id: true,
-  officialCompletionDate: true,
-  officialStartDate: true,
-  program: {
-    select: {
-      abbreviation: true,
-      id: true,
-      institutionId: true,
-      requiredHoursDefault: true,
-    },
-  },
-  programId: true,
-  requiredHoursSnapshot: true,
-  section: { select: { generatedName: true, id: true } },
-  sectionId: true,
-  slug: true,
-  source: true,
-  status: true,
-  student: { select: { email: true, id: true, name: true } },
-  studentId: true,
-  supervisorName: true,
-} as const;
+const refinePlacement = (p: IncludeRefinement<"Placement">) =>
+  p
+    .select(
+      "adviserId",
+      "applicationId",
+      "carryOverMinutes",
+      "companyId",
+      "confirmedAt",
+      "enrollmentId",
+      "externalRequestId",
+      "id",
+      "officialCompletionDate",
+      "officialStartDate",
+      "programId",
+      "requiredHoursSnapshot",
+      "sectionId",
+      "slug",
+      "source",
+      "status",
+      "studentId",
+      "supervisorName"
+    )
+    .include("adviser", (a) => a.select("id", "name"))
+    .include("application", (a) => a.select("slug"))
+    .include("company", (c) => c.select("registeredName", "slug"))
+    .include("enrollment", (e) =>
+      e.select("id", "programId", "sectionId", "termId")
+    )
+    .include("program", (program) =>
+      program.select(
+        "abbreviation",
+        "id",
+        "institutionId",
+        "requiredHoursDefault"
+      )
+    )
+    .include("section", (s) => s.select("generatedName", "id"))
+    .include("student", (s) => s.select("email", "id", "name"));
 
-type PlacementRecord = Prisma.PlacementGetPayload<{
-  select: typeof placementCoreSelect;
-}>;
+const placementQuery = (client: TransactionClient) =>
+  client.orm.public.Placement.select(
+    "adviserId",
+    "applicationId",
+    "carryOverMinutes",
+    "companyId",
+    "confirmedAt",
+    "enrollmentId",
+    "externalRequestId",
+    "id",
+    "officialCompletionDate",
+    "officialStartDate",
+    "programId",
+    "requiredHoursSnapshot",
+    "sectionId",
+    "slug",
+    "source",
+    "status",
+    "studentId",
+    "supervisorName"
+  )
+    .include("adviser", (a) => a.select("id", "name"))
+    .include("application", (a) => a.select("slug"))
+    .include("company", (c) => c.select("registeredName", "slug"))
+    .include("enrollment", (e) =>
+      e.select("id", "programId", "sectionId", "termId")
+    )
+    .include("program", (p) =>
+      p.select("abbreviation", "id", "institutionId", "requiredHoursDefault")
+    )
+    .include("section", (s) => s.select("generatedName", "id"))
+    .include("student", (s) => s.select("email", "id", "name"));
+
+type PlacementRecord = Schema.Schema.Type<typeof workflowPlacementRecordSchema>;
 
 const approvedMinutesFor = async (
   client: TransactionClient,
   placement: PlacementRecord
 ) => {
-  const rawRows = await client.timeRecord.findMany({
-    select: { renderedMinutes: true, status: true },
-    where: { placementId: placement.id, status: "approved" },
-  });
+  const rawRows = await client.orm.public.TimeRecord.select(
+    "renderedMinutes",
+    "status"
+  )
+    .where({ placementId: placement.id, status: "approved" })
+    .all();
 
   return Result.map(
     Result.all(rawRows.map((row) => decodeRowResult(hoursRowSchema, row))),
@@ -421,17 +562,19 @@ const activePlacementFor = async (
   client: TransactionClient,
   studentId: bigint
 ) => {
-  const placement = await client.placement.findFirst({
-    orderBy: { confirmedAt: "desc" },
-    select: placementCoreSelect,
-    where: { status: "active", studentId },
-  });
+  const placement = await placementQuery(client)
+    .where({ status: "active", studentId })
+    .orderBy((p) => p.confirmedAt.desc())
+    .first();
 
   if (placement === null) {
     throw conflictError("student_no_active_placement");
   }
 
-  const decoded = decodeRowResult(workflowPlacementRecordSchema, placement);
+  const decoded = decodeRowResult(
+    workflowPlacementRecordSchema,
+    requireRow(normalizePlacementDates(placement), "placement")
+  );
 
   if (Result.isFailure(decoded)) {
     return Result.fail(decoded.failure);
@@ -514,35 +657,22 @@ const ensureRequirement = async (
     termId: bigint | null;
   }
 ) => {
-  const existing = await client.requirement.findUnique({
-    select: { id: true },
-    where: { slug: input.slug },
-  });
+  const existing = await client.orm.public.Requirement.select("id")
+    .where({ slug: input.slug })
+    .first();
 
   if (existing !== null) {
     return decodeRowResult(idRowSchema, existing);
   }
 
-  const scope: Prisma.RequirementCreateInput = {
-    createdBy: { connect: { id: input.createdById } },
+  const created = await client.orm.public.Requirement.select("id").create({
+    createdById: input.createdById,
     name: input.name,
+    scopeProgramId: input.placement.programId,
+    scopeSectionId: input.placement.sectionId,
+    scopeTermId: input.termId,
     slug: input.slug,
     stage: input.stage,
-  };
-
-  if (input.termId !== null) {
-    scope.scopeTerm = { connect: { id: input.termId } };
-  }
-
-  scope.scopeProgram = { connect: { id: input.placement.programId } };
-
-  if (input.placement.sectionId !== null) {
-    scope.scopeSection = { connect: { id: input.placement.sectionId } };
-  }
-
-  const created = await client.requirement.create({
-    data: scope,
-    select: { id: true },
   });
 
   return decodeRowResult(idRowSchema, created);
@@ -560,16 +690,16 @@ const appendVersions = async (
     uploadedById: bigint;
   }
 ) => {
-  const latest = await client.documentSubmissionVersion.findFirst({
-    orderBy: { versionNo: "desc" },
-    select: { versionNo: true },
-    where: { submissionId: input.submissionId },
-  });
+  const latest = await client.orm.public.DocumentSubmissionVersion.select(
+    "versionNo"
+  )
+    .where({ submissionId: input.submissionId })
+    .orderBy((v) => v.versionNo.desc())
+    .first();
 
-  await client.documentSubmissionVersion.updateMany({
-    data: { isCurrent: false },
-    where: { submissionId: input.submissionId },
-  });
+  await client.orm.public.DocumentSubmissionVersion.where({
+    submissionId: input.submissionId,
+  }).updateAndCount({ isCurrent: false });
 
   let baseVersion = 0;
 
@@ -586,15 +716,13 @@ const appendVersions = async (
   await Promise.all(
     input.files.map(
       async (file, index) =>
-        await client.documentSubmissionVersion.create({
-          data: {
-            fileId: file.fileId,
-            slug: randomUUID(),
-            submissionId: input.submissionId,
-            submissionNotes: notesFor({ ...input.notes, kind: file.kind }),
-            uploadedById: input.uploadedById,
-            versionNo: baseVersion + index + 1,
-          },
+        await client.orm.public.DocumentSubmissionVersion.create({
+          fileId: file.fileId,
+          slug: randomUUID(),
+          submissionId: input.submissionId,
+          submissionNotes: notesFor({ ...input.notes, kind: file.kind }),
+          uploadedById: input.uploadedById,
+          versionNo: baseVersion + index + 1,
         })
     )
   );
@@ -602,43 +730,47 @@ const appendVersions = async (
   return Result.succeed(null);
 };
 
-const submissionSelect = {
-  createdAt: true,
-  documentSubmissionVersions: {
-    orderBy: { versionNo: "asc" },
-    select: {
-      createdAt: true,
-      file: {
-        select: {
-          originalFilename: true,
-          sizeBytes: true,
-          slug: true,
-        },
-      },
-      fileId: true,
-      id: true,
-      submissionNotes: true,
-      versionNo: true,
-    },
-  },
-  id: true,
-  placement: { select: placementCoreSelect },
-  requirement: { select: { slug: true } },
-  reviewFeedback: true,
-  reviewedAt: true,
-  reviewedById: true,
-  slug: true,
-  status: true,
-  studentId: true,
-  submittedAt: true,
-  updatedAt: true,
-} as const;
+const submissionQuery = (client: TransactionClient) =>
+  client.orm.public.DocumentSubmission.select(
+    "createdAt",
+    "id",
+    "reviewFeedback",
+    "reviewedAt",
+    "reviewedById",
+    "slug",
+    "status",
+    "studentId",
+    "submittedAt",
+    "updatedAt"
+  )
+    .include("placement", (p) => refinePlacement(p))
+    .include("requirement", (r) => r.select("slug"))
+    .include("documentSubmissionVersions", (v) =>
+      v
+        .select("createdAt", "fileId", "id", "submissionNotes", "versionNo")
+        .orderBy((x) => x.versionNo.asc())
+        .include("file", (f) =>
+          f.select("originalFilename", "sizeBytes", "slug")
+        )
+    );
 
-type SubmissionRecord = Prisma.DocumentSubmissionGetPayload<{
-  select: typeof submissionSelect;
-}>;
+type SubmissionRecord = Schema.Schema.Type<
+  typeof workflowSubmissionRecordSchema
+>;
 
 type VersionRecord = SubmissionRecord["documentSubmissionVersions"][number];
+
+const normalizeSubmissionRow = (
+  row: ResultType<ReturnType<typeof submissionQuery>>
+) => ({
+  ...row,
+  placement: requireRow(normalizePlacementDates(row.placement), "placement"),
+  requirement: requireRow(row.requirement, "submission"),
+  documentSubmissionVersions: row.documentSubmissionVersions.map((version) => ({
+    ...version,
+    file: requireRow(version.file, "submission"),
+  })),
+});
 
 const revisionGroupsOf = (versions: VersionRecord[]) => {
   const groups = new Map<number, VersionRecord[]>();
@@ -664,16 +796,16 @@ const latestRevisionOf = (record: SubmissionRecord) => {
 };
 
 const readSubmission = async (client: TransactionClient, slug: string) => {
-  const record = await client.documentSubmission.findUnique({
-    select: submissionSelect,
-    where: { slug },
-  });
+  const record = await submissionQuery(client).where({ slug }).first();
 
   if (record === null) {
     throw notFoundError("submission");
   }
 
-  const decoded = decodeRowResult(workflowSubmissionRecordSchema, record);
+  const decoded = decodeRowResult(
+    workflowSubmissionRecordSchema,
+    normalizeSubmissionRow(record)
+  );
 
   if (Result.isFailure(decoded)) {
     return Result.fail(decoded.failure);
@@ -686,20 +818,24 @@ const findSubmissionFor = async (
   client: TransactionClient,
   input: { placementId: bigint; requirementSlug: string }
 ) => {
-  const record = await client.documentSubmission.findFirst({
-    orderBy: { createdAt: "desc" },
-    select: submissionSelect,
-    where: {
-      placementId: input.placementId,
-      requirement: { slug: input.requirementSlug },
-    },
-  });
+  const record = await submissionQuery(client)
+    .where((x) =>
+      and(
+        x.placementId.eq(input.placementId),
+        x.requirement.some((r) => r.slug.eq(input.requirementSlug))
+      )
+    )
+    .orderBy((x) => x.createdAt.desc())
+    .first();
 
   if (record === null) {
     return Result.succeed(null);
   }
 
-  const decoded = decodeRowResult(workflowSubmissionRecordSchema, record);
+  const decoded = decodeRowResult(
+    workflowSubmissionRecordSchema,
+    normalizeSubmissionRow(record)
+  );
 
   if (Result.isFailure(decoded)) {
     return Result.fail(decoded.failure);
@@ -722,37 +858,30 @@ const narrativeStatusOf: (
   return "in_review";
 };
 
-const toNarrativeRow = (
-  recordInput: SubmissionRecord,
-  approvedMinutes: number
-) =>
-  Result.map(
-    decodeRowResult(workflowSubmissionRecordSchema, recordInput),
-    (record) => {
-      const status: "accepted" | "in_review" | "returned" = narrativeStatusOf(
-        record.status
-      );
-
-      const latest = Math.max(
-        0,
-        ...record.documentSubmissionVersions.map((version) => version.versionNo)
-      );
-
-      const accepted = status === "accepted";
-
-      return {
-        decidedAt: record.reviewedAt?.toISOString() ?? null,
-        documentId: record.documentSubmissionVersions.at(-1)?.file.slug ?? "",
-        id: record.slug,
-        recordedMinutes: accepted ? approvedMinutes : null,
-        returnReason: status === "returned" ? record.reviewFeedback : null,
-        revision: latest,
-        status,
-        submittedAt: (record.submittedAt ?? record.createdAt).toISOString(),
-        targetMinutes: accepted ? targetMinutesOf(record.placement) : null,
-      };
-    }
+const toNarrativeRow = (record: SubmissionRecord, approvedMinutes: number) => {
+  const status: "accepted" | "in_review" | "returned" = narrativeStatusOf(
+    record.status
   );
+
+  const latest = Math.max(
+    0,
+    ...record.documentSubmissionVersions.map((version) => version.versionNo)
+  );
+
+  const accepted = status === "accepted";
+
+  return Result.succeed({
+    decidedAt: record.reviewedAt?.toISOString() ?? null,
+    documentId: record.documentSubmissionVersions.at(-1)?.file.slug ?? "",
+    id: record.slug,
+    recordedMinutes: accepted ? approvedMinutes : null,
+    returnReason: status === "returned" ? record.reviewFeedback : null,
+    revision: latest,
+    status,
+    submittedAt: (record.submittedAt ?? record.createdAt).toISOString(),
+    targetMinutes: accepted ? targetMinutesOf(record.placement) : null,
+  });
+};
 
 const warStatusOf: (status: string) => "in_review" | "recorded" | "returned" = (
   status
@@ -811,56 +940,63 @@ const warRowOf = (input: {
     }
   );
 
-const weeklySelect = {
-  versions: {
-    orderBy: { revision: "desc" },
-    select: { revision: true },
-    take: 1,
-  },
-  dayStatuses: true,
-  id: true,
-  placement: {
-    select: {
-      adviserId: true,
-      confirmedAt: true,
-      enrollment: { select: { termId: true } },
-      id: true,
-      officialStartDate: true,
-      programId: true,
-      sectionId: true,
-      slug: true,
-      student: { select: { email: true, id: true, name: true } },
-    },
-  },
-  reviewFeedback: true,
-  reviewedAt: true,
-  reviewedById: true,
-  slug: true,
-  status: true,
-  submittedAt: true,
-  supportingFile: { select: fileSelect },
-  updatedAt: true,
-  weekEndDate: true,
-  weekStartDate: true,
-} as const;
+const weeklyQuery = (client: TransactionClient) =>
+  client.orm.public.WeeklyReport.select(
+    "dayStatuses",
+    "id",
+    "reviewFeedback",
+    "reviewedAt",
+    "reviewedById",
+    "slug",
+    "status",
+    "submittedAt",
+    "updatedAt",
+    "weekEndDate",
+    "weekStartDate"
+  )
+    .include("placement", (p) =>
+      p
+        .select(
+          "adviserId",
+          "confirmedAt",
+          "id",
+          "officialStartDate",
+          "programId",
+          "sectionId",
+          "slug"
+        )
+        .include("enrollment", (e) => e.select("termId"))
+        .include("student", (s) => s.select("email", "id", "name"))
+    )
+    .include("supportingFile", (f) => f.select(...fileFields))
+    .include("versions", (v) =>
+      v
+        .select("revision")
+        .orderBy((x) => x.revision.desc())
+        .limit(1)
+    );
+
+type WeeklyQueryRecord = ResultType<ReturnType<typeof weeklyQuery>>;
 
 const weekMinutesIn = async (
   client: TransactionClient,
   input: { placementId: bigint; weekEnd: Date; weekStart: Date }
 ) => {
-  const rawRows = await client.timeRecord.findMany({
-    select: {
-      breakMinutes: true,
-      renderedMinutes: true,
-      timeIn: true,
-      timeOut: true,
-    },
-    where: {
-      placementId: input.placementId,
-      status: "approved",
-      workDate: { gte: input.weekStart, lte: input.weekEnd },
-    },
-  });
+  const rawRows = await client.orm.public.TimeRecord.select(
+    "breakMinutes",
+    "renderedMinutes",
+    "timeIn",
+    "timeOut"
+  )
+    .where((x) =>
+      and(
+        x.placementId.eq(input.placementId),
+        x.status.eq("approved"),
+        x.workDate.gte(asDateOnly(input.weekStart)),
+        x.workDate.lte(asDateOnly(input.weekEnd))
+      )
+    )
+    .all();
 
   return Result.map(
     Result.all(rawRows.map((row) => decodeRowResult(draftTimeRowSchema, row))),
@@ -872,19 +1008,21 @@ const plannedWeekMinutesIn = async (
   client: TransactionClient,
   input: { placementId: bigint; weekEnd: Date; weekStart: Date }
 ) => {
-  const rawRows = await client.timeRecord.findMany({
-    select: {
-      breakMinutes: true,
-      renderedMinutes: true,
-      timeIn: true,
-      timeOut: true,
-    },
-    where: {
-      placementId: input.placementId,
-      status: { in: ["approved", "draft", "needs_revision", "submitted"] },
-      workDate: { gte: input.weekStart, lte: input.weekEnd },
-    },
-  });
+  const rawRows = await client.orm.public.TimeRecord.select(
+    "breakMinutes",
+    "renderedMinutes",
+    "timeIn",
+    "timeOut"
+  )
+    .where((x) =>
+      and(
+        x.placementId.eq(input.placementId),
+        x.status.in(["approved", "draft", "needs_revision", "submitted"]),
+        x.workDate.gte(asDateOnly(input.weekStart)),
+        x.workDate.lte(asDateOnly(input.weekEnd))
+      )
+    )
+    .all();
 
   return Result.map(
     Result.all(rawRows.map((row) => decodeRowResult(draftTimeRowSchema, row))),
@@ -954,10 +1092,10 @@ const decideNarrativeTx = async (
   const { placement } = record;
   const now = new Date();
 
-  const review = await tx.placement.findUniqueOrThrow({
-    where: { id: placement.id },
-    select: { narrativePrecheck: true, narrativeRecordedAt: true },
-  });
+  const review = await tx.orm.public.Placement.select(
+    "narrativePrecheck",
+    "narrativeRecordedAt"
+  ).firstOrThrow({ id: placement.id });
 
   if (
     placement.status !== "active" ||
@@ -967,27 +1105,24 @@ const decideNarrativeTx = async (
     throw conflictError("report_holds_decision");
   }
 
-  await tx.narrativeReview.create({
-    data: {
-      placementId: placement.id,
-      adviserId: actorId,
-      action: input.decision,
-      revision: latestRevisionOf(record),
-      feedback: input.reason || null,
-      reviewedAt: now,
-    },
+  await tx.orm.public.NarrativeReview.create({
+    placementId: placement.id,
+    adviserId: actorId,
+    action: input.decision,
+    revision: latestRevisionOf(record),
+    feedback: input.reason || null,
+    reviewedAt: now,
   });
 
   if (input.decision === "return") {
-    await tx.documentSubmission.update({
-      data: {
+    await tx.orm.public.DocumentSubmission.where({ id: record.id }).updateFirst(
+      {
         reviewFeedback: input.reason,
         reviewedAt: now,
         reviewedById: actorId,
         status: "needs_revision",
-      },
-      where: { id: record.id },
-    });
+      }
+    );
     events.audits.push({
       action: "narrative.return",
       actorId: input.actor.userId,
@@ -1035,19 +1170,15 @@ const decideNarrativeTx = async (
 
   const latestVersion = record.documentSubmissionVersions.at(-1);
 
-  await tx.documentSubmission.update({
-    data: {
-      approvedVersionId: latestVersion?.id ?? null,
-      reviewFeedback: null,
-      reviewedAt: now,
-      reviewedById: actorId,
-      status: "approved",
-    },
-    where: { id: record.id },
+  await tx.orm.public.DocumentSubmission.where({ id: record.id }).updateFirst({
+    approvedVersionId: latestVersion?.id ?? null,
+    reviewFeedback: null,
+    reviewedAt: now,
+    reviewedById: actorId,
+    status: "approved",
   });
-  await tx.placement.update({
-    data: { narrativePrecheckedAt: now },
-    where: { id: placement.id },
+  await tx.orm.public.Placement.where({ id: placement.id }).updateFirst({
+    narrativePrecheckedAt: now,
   });
   events.audits.push({
     action: "narrative.accept",
@@ -1099,17 +1230,16 @@ const warRestViolation = async (
       ? manilaDateOnly(record.placement.confirmedAt)
       : utcToDateOnly(record.placement.officialStartDate);
 
-  const workedRows = await tx.timeRecord.findMany({
-    select: { workDate: true },
-    where: {
-      placementId: record.placement.id,
-      status: { not: "voided" },
-      workDate: {
-        gte: record.weekStartDate,
-        lte: record.weekEndDate,
-      },
-    },
-  });
+  const workedRows = await tx.orm.public.TimeRecord.select("workDate")
+    .where((x) =>
+      and(
+        x.placementId.eq(record.placement.id),
+        x.status.neq("voided"),
+        x.workDate.gte(asDateOnly(record.weekStartDate)),
+        x.workDate.lte(asDateOnly(record.weekEndDate))
+      )
+    )
+    .all();
 
   return warRestProblem({
     officialStartDate: effectiveStart,
@@ -1117,7 +1247,7 @@ const warRestViolation = async (
     upperDate: manilaDateOnly(now),
     weekEnd: utcToDateOnly(record.weekEndDate),
     weekStart: utcToDateOnly(record.weekStartDate),
-    workedDates: workedRows.map((row) => utcToDateOnly(row.workDate)),
+    workedDates: workedRows.map((row) => asDateOnly(row.workDate)),
   });
 };
 
@@ -1134,30 +1264,24 @@ const returnWarTx = async (
   const actorId = actorBigInt(input.actor);
   const placementId = input.record.placement.id;
 
-  await tx.weeklyReport.update({
-    data: {
-      reviewFeedback: input.reason,
-      reviewedAt: input.now,
-      reviewedById: actorId,
-      status: "needs_revision",
-    },
-    where: { id: input.record.id },
+  await tx.orm.public.WeeklyReport.where({ id: input.record.id }).updateFirst({
+    reviewFeedback: input.reason,
+    reviewedAt: input.now,
+    reviewedById: actorId,
+    status: "needs_revision",
   });
-  await tx.timeRecord.updateMany({
-    data: {
-      reviewReason: input.reason,
-      reviewedAt: input.now,
-      reviewedById: actorId,
-      status: "needs_revision",
-    },
-    where: {
-      placementId,
-      status: { in: ["draft", "needs_revision", "submitted"] },
-      workDate: {
-        gte: input.record.weekStartDate,
-        lte: input.record.weekEndDate,
-      },
-    },
+  await tx.orm.public.TimeRecord.where((x) =>
+    and(
+      x.placementId.eq(placementId),
+      x.status.in(["draft", "needs_revision", "submitted"]),
+      x.workDate.gte(asDateOnly(input.record.weekStartDate)),
+      x.workDate.lte(asDateOnly(input.record.weekEndDate))
+    )
+  ).updateAndCount({
+    reviewReason: input.reason,
+    reviewedAt: input.now,
+    reviewedById: actorId,
+    status: "needs_revision",
   });
   events.audits.push({
     action: "weekly_report.return",
@@ -1194,36 +1318,35 @@ const deployPlacementTx = async (
 ) => {
   const placementId = input.record.placement.id;
 
-  const current = await tx.placement.findUnique({
-    select: {
-      deployedAt: true,
-      officialStartDate: true,
-      status: true,
-    },
-    where: { id: placementId },
-  });
+  const current = await tx.orm.public.Placement.select(
+    "deployedAt",
+    "officialStartDate",
+    "status"
+  ).first({ id: placementId });
 
   if (current === null) {
     return;
   }
 
-  let { officialStartDate } = current;
+  let officialStartDate = asOptionalDate(current.officialStartDate);
 
   if (officialStartDate === null) {
-    const firstDuty = await tx.timeRecord.findFirst({
-      orderBy: [{ workDate: "asc" }, { timeIn: "asc" }],
-      select: { workDate: true },
-      where: {
-        placementId,
-        status: "approved",
-        workDate: {
-          gte: input.record.weekStartDate,
-          lte: input.record.weekEndDate,
-        },
-      },
-    });
+    const firstDuty = await tx.orm.public.TimeRecord.select("workDate")
+      .where((x) =>
+        and(
+          x.placementId.eq(placementId),
+          x.status.eq("approved"),
+          x.workDate.gte(asDateOnly(input.record.weekStartDate)),
+          x.workDate.lte(asDateOnly(input.record.weekEndDate))
+        )
+      )
+      .orderBy([(x) => x.workDate.asc(), (x) => x.timeIn.asc()])
+      .first();
 
-    officialStartDate = firstDuty?.workDate ?? input.record.weekStartDate;
+    officialStartDate =
+      firstDuty === null
+        ? input.record.weekStartDate
+        : asDate(firstDuty.workDate);
   }
 
   const status =
@@ -1232,24 +1355,23 @@ const deployPlacementTx = async (
       ? "active"
       : current.status;
 
-  const data: Prisma.PlacementUncheckedUpdateInput = {};
+  const data: PlacementDeploymentUpdate = {};
 
   if (current.deployedAt === null) {
     data.deployedAt = input.now;
   }
 
   if (current.officialStartDate === null) {
-    data.officialStartDate = officialStartDate;
+    data.officialStartDate = asDateOnly(officialStartDate);
   }
 
   if (status !== current.status) {
-    data.status = status;
+    data.status = "active";
   }
 
-  await tx.placement.update({
-    data,
-    where: { id: placementId },
-  });
+  if (Object.keys(data).length > 0) {
+    await tx.orm.public.Placement.where({ id: placementId }).updateFirst(data);
+  }
 };
 
 const approveWarTx = async (
@@ -1259,25 +1381,23 @@ const approveWarTx = async (
   const actorId = actorBigInt(input.actor);
   const placementId = input.record.placement.id;
 
-  await tx.weeklyReport.update({
-    data: {
-      reviewFeedback: null,
-      reviewedAt: input.now,
-      reviewedById: actorId,
-      status: "approved",
-    },
-    where: { id: input.record.id },
+  await tx.orm.public.WeeklyReport.where({ id: input.record.id }).updateFirst({
+    reviewFeedback: null,
+    reviewedAt: input.now,
+    reviewedById: actorId,
+    status: "approved",
   });
-  await tx.timeRecord.updateMany({
-    data: { reviewedAt: input.now, reviewedById: actorId, status: "approved" },
-    where: {
-      placementId,
-      status: { in: ["draft", "needs_revision", "submitted"] },
-      workDate: {
-        gte: input.record.weekStartDate,
-        lte: input.record.weekEndDate,
-      },
-    },
+  await tx.orm.public.TimeRecord.where((x) =>
+    and(
+      x.placementId.eq(placementId),
+      x.status.in(["draft", "needs_revision", "submitted"]),
+      x.workDate.gte(asDateOnly(input.record.weekStartDate)),
+      x.workDate.lte(asDateOnly(input.record.weekEndDate))
+    )
+  ).updateAndCount({
+    reviewedAt: input.now,
+    reviewedById: actorId,
+    status: "approved",
   });
   await deployPlacementTx(tx, { now: input.now, record: input.record });
 };
@@ -1318,10 +1438,9 @@ const decideWarTx = async (
   input: DecideWarInput,
   events: RecordedEvents
 ) => {
-  const recordRow = await tx.weeklyReport.findUnique({
-    select: weeklySelect,
-    where: { slug: input.submissionId },
-  });
+  const recordRow = await weeklyQuery(tx)
+    .where({ slug: input.submissionId })
+    .first();
 
   if (recordRow === null) {
     throw notFoundError("signed_report");
@@ -1381,10 +1500,7 @@ const decideWarTx = async (
     : approveWarTx(tx, { actor: input.actor, now, record }));
 
   const updatedDecoded = decodeWeeklyRow(
-    await tx.weeklyReport.findUniqueOrThrow({
-      select: weeklySelect,
-      where: { id: record.id },
-    })
+    await weeklyQuery(tx).firstOrThrow({ id: record.id })
   );
 
   if (Result.isFailure(updatedDecoded)) {
@@ -1484,19 +1600,22 @@ const saveWarDraftTx = async (
 
   const summary = await guardedDraftSummary(tx, input, placement.id, weekStart);
 
-  const overlapRow = await tx.weeklyReport.findFirst({
-    select: { weekStartDate: true },
-    where: {
-      placementId: placement.id,
-      weekEndDate: { gte: weekStart },
-      weekStartDate: { lte: weekEnd },
-    },
-  });
+  const overlapRow = await tx.orm.public.WeeklyReport.select("weekStartDate")
+    .where((x) =>
+      and(
+        x.placementId.eq(placement.id),
+        x.weekEndDate.gte(asDateOnly(weekStart)),
+        x.weekStartDate.lte(asDateOnly(weekEnd))
+      )
+    )
+    .first();
 
   const overlapDecoded =
     overlapRow === null
       ? Result.succeed(null)
-      : decodeRowResult(weekStartDateRowSchema, overlapRow);
+      : decodeRowResult(weekStartDateRowSchema, {
+          weekStartDate: asDate(overlapRow.weekStartDate),
+        });
 
   if (Result.isFailure(overlapDecoded)) {
     return Result.fail(overlapDecoded.failure);
@@ -1510,23 +1629,22 @@ const saveWarDraftTx = async (
   }
 
   const [existingRow, lockedRow] = await Promise.all([
-    tx.weeklyReport.findUnique({
-      select: { id: true, slug: true, status: true },
-      where: {
-        placementId_weekStartDate: {
-          placementId: placement.id,
-          weekStartDate: weekStart,
-        },
-      },
-    }),
-    tx.timeRecord.findFirst({
-      select: { id: true },
-      where: {
+    tx.orm.public.WeeklyReport.select("id", "slug", "status")
+      .where({
         placementId: placement.id,
-        status: { in: ["submitted", "approved", "rejected"] },
-        workDate: { gte: weekStart, lte: weekEnd },
-      },
-    }),
+        weekStartDate: asDateOnly(weekStart),
+      })
+      .first(),
+    tx.orm.public.TimeRecord.select("id")
+      .where((x) =>
+        and(
+          x.placementId.eq(placement.id),
+          x.status.in(["submitted", "approved", "rejected"]),
+          x.workDate.gte(asDateOnly(weekStart)),
+          x.workDate.lte(asDateOnly(weekEnd))
+        )
+      )
+      .first(),
   ]);
 
   const rowsDecoded = Result.all({
@@ -1560,23 +1678,22 @@ const saveWarDraftTx = async (
 
   const weeklyRow =
     existing === null
-      ? await tx.weeklyReport.create({
-          data: {
-            placementId: placement.id,
-            slug: randomUUID(),
-            status: "draft",
-            studentId,
-            summary,
-            weekEndDate: weekEnd,
-            weekStartDate: weekStart,
-          },
-          select: { id: true, slug: true },
+      ? await tx.orm.public.WeeklyReport.select("id", "slug").create({
+          placementId: placement.id,
+          slug: randomUUID(),
+          status: "draft",
+          studentId,
+          summary,
+          weekEndDate: asDateOnly(weekEnd),
+          weekStartDate: asDateOnly(weekStart),
         })
-      : await tx.weeklyReport.update({
-          data: { status: "draft", summary, weekEndDate: weekEnd },
-          select: { id: true, slug: true },
-          where: { id: existing.id },
-        });
+      : await tx.orm.public.WeeklyReport.where({ id: existing.id })
+          .select("id", "slug")
+          .updateFirst({
+            status: "draft",
+            summary,
+            weekEndDate: asDateOnly(weekEnd),
+          });
 
   const weeklyDecoded = decodeRowResult(idSlugRowSchema, weeklyRow);
 
@@ -1586,38 +1703,33 @@ const saveWarDraftTx = async (
 
   const weekly = weeklyDecoded.success;
 
-  await tx.timeRecord.deleteMany({
-    where: {
-      placementId: placement.id,
-      status: { in: ["draft", "needs_revision"] },
-      workDate: { gte: weekStart, lte: weekEnd },
-    },
-  });
+  await tx.orm.public.TimeRecord.where((x) =>
+    and(
+      x.placementId.eq(placement.id),
+      x.status.in(["draft", "needs_revision"]),
+      x.workDate.gte(asDateOnly(weekStart)),
+      x.workDate.lte(asDateOnly(weekEnd))
+    )
+  ).deleteAndCount();
 
   const createdDayResults = await Promise.all(
     input.days.map(async (day) => {
       const workDate = dateOnly(new Date(day.workDate));
 
-      const journalRow = await tx.dailyJournal.upsert({
+      const journalRow = await tx.orm.public.DailyJournal.select("id").upsert({
         create: {
           accomplishments: day.accomplishments.trim(),
-          journalDate: workDate,
+          journalDate: asDateOnly(workDate),
           placementId: placement.id,
           slug: randomUUID(),
           status: "saved",
           studentId,
         },
-        select: { id: true },
         update: {
           accomplishments: day.accomplishments.trim(),
           status: "saved",
         },
-        where: {
-          placementId_journalDate: {
-            journalDate: workDate,
-            placementId: placement.id,
-          },
-        },
+        conflictOn: ["placementId", "journalDate"],
       });
 
       const journalDecoded = decodeRowResult(idRowSchema, journalRow);
@@ -1630,20 +1742,17 @@ const saveWarDraftTx = async (
 
       const times = dayTimes(day);
 
-      const createdRow = await tx.timeRecord.create({
-        data: {
-          breakMinutes: times.breakMinutes,
-          journalId: journal.id,
-          placementId: placement.id,
-          renderedMinutes: day.netMinutes,
-          slug: randomUUID(),
-          status: "draft",
-          studentId,
-          timeIn: times.timeIn,
-          timeOut: times.timeOut,
-          workDate,
-        },
-        select: { slug: true },
+      const createdRow = await tx.orm.public.TimeRecord.select("slug").create({
+        breakMinutes: times.breakMinutes,
+        journalId: journal.id,
+        placementId: placement.id,
+        renderedMinutes: day.netMinutes,
+        slug: randomUUID(),
+        status: "draft",
+        studentId,
+        timeIn: times.timeIn,
+        timeOut: times.timeOut,
+        workDate: asDateOnly(workDate),
       });
 
       const createdDecoded = decodeRowResult(slugRowSchema, createdRow);
@@ -1707,9 +1816,8 @@ const reconcileSignedFile = async (
   }
 
   if (file.checksumSha256 === null) {
-    await tx.file.update({
-      data: { checksumSha256: contentSha256 },
-      where: { id: file.id },
+    await tx.orm.public.File.where({ id: file.id }).updateFirst({
+      checksumSha256: contentSha256,
     });
   }
 };
@@ -1760,33 +1868,30 @@ const signedWarRows = async (
   weekEnd: Date
 ) => {
   const [duplicateRow, overlapRow, existingRow] = await Promise.all([
-    tx.weeklyReport.findFirst({
-      orderBy: { submittedAt: "desc" },
-      select: weeklySelect,
-      where: {
+    weeklyQuery(tx)
+      .where((x) =>
+        and(
+          x.placementId.eq(placementId),
+          x.supportingFile.some((f) => f.checksumSha256.eq(checksum))
+        )
+      )
+      .orderBy((x) => x.submittedAt.desc())
+      .first(),
+    tx.orm.public.WeeklyReport.select("weekStartDate")
+      .where((x) =>
+        and(
+          x.placementId.eq(placementId),
+          x.weekEndDate.gte(asDateOnly(weekStart)),
+          x.weekStartDate.lte(asDateOnly(weekEnd))
+        )
+      )
+      .first(),
+    tx.orm.public.WeeklyReport.select("dayStatuses", "id", "status", "summary")
+      .where({
         placementId,
-        supportingFile: {
-          checksumSha256: checksum,
-        },
-      },
-    }),
-    tx.weeklyReport.findFirst({
-      select: { weekStartDate: true },
-      where: {
-        placementId,
-        weekEndDate: { gte: weekStart },
-        weekStartDate: { lte: weekEnd },
-      },
-    }),
-    tx.weeklyReport.findUnique({
-      select: { id: true, status: true, summary: true, dayStatuses: true },
-      where: {
-        placementId_weekStartDate: {
-          placementId,
-          weekStartDate: weekStart,
-        },
-      },
-    }),
+        weekStartDate: asDateOnly(weekStart),
+      })
+      .first(),
   ]);
 
   return Result.all({
@@ -1797,7 +1902,9 @@ const signedWarRows = async (
     overlap:
       overlapRow === null
         ? Result.succeed(null)
-        : decodeRowResult(weekStartDateRowSchema, overlapRow),
+        : decodeRowResult(weekStartDateRowSchema, {
+            weekStartDate: asDate(overlapRow.weekStartDate),
+          }),
     existing:
       existingRow === null
         ? Result.succeed(null)
@@ -1813,24 +1920,30 @@ const prepareSignedWarVersion = async (
   weekStart: Date,
   weekEnd: Date
 ) => {
-  const timeRows = await tx.timeRecord.findMany({
-    select: {
-      breakMinutes: true,
-      renderedMinutes: true,
-      slug: true,
-      status: true,
-      timeIn: true,
-      timeOut: true,
-      workDate: true,
-    },
-    where: {
-      placementId: placement.id,
-      status: { not: "voided" },
-      workDate: { gte: weekStart, lte: weekEnd },
-    },
-  });
+  const timeRows = await tx.orm.public.TimeRecord.select(
+    "breakMinutes",
+    "renderedMinutes",
+    "slug",
+    "status",
+    "timeIn",
+    "timeOut",
+    "workDate"
+  )
+    .where((x) =>
+      and(
+        x.placementId.eq(placement.id),
+        x.status.neq("voided"),
+        x.workDate.gte(asDateOnly(weekStart)),
+        x.workDate.lte(asDateOnly(weekEnd))
+      )
+    )
+    .all();
 
-  const records = Result.all(timeRows.map(timeRecordRowOf));
+  const records = Result.all(
+    timeRows.map((row) =>
+      timeRecordRowOf({ ...row, workDate: asDate(row.workDate) })
+    )
+  );
 
   if (Result.isFailure(records)) {
     return Result.fail(records.failure);
@@ -2002,34 +2115,27 @@ const submitSignedWarTx = async (
 
   const weeklyRow =
     existing === null
-      ? await tx.weeklyReport.create({
-          data: {
-            placementId: placement.id,
-            slug: randomUUID(),
-            status: "submitted",
-            studentId,
-            submittedAt: now,
-            summary: "",
-            supportingFileId: file.id,
-            weekEndDate: weekEnd,
-            weekStartDate: weekStart,
-          },
-          select: weeklySelect,
+      ? await weeklyQuery(tx).create({
+          placementId: placement.id,
+          slug: randomUUID(),
+          status: "submitted",
+          studentId,
+          submittedAt: now,
+          summary: "",
+          supportingFileId: file.id,
+          weekEndDate: asDateOnly(weekEnd),
+          weekStartDate: asDateOnly(weekStart),
         })
-      : await tx.weeklyReport.update({
-          data: {
-            reviewFeedback: null,
-            reviewedAt: null,
-            reviewedById: null,
-            status: "submitted",
-            submittedAt: now,
-            supportingFileId: file.id,
-          },
-          select: weeklySelect,
-          where: { id: existing.id },
+      : await weeklyQuery(tx).where({ id: existing.id }).updateFirst({
+          reviewFeedback: null,
+          reviewedAt: null,
+          reviewedById: null,
+          status: "submitted",
+          submittedAt: now,
+          supportingFileId: file.id,
         });
 
-  const weeklyDecoded = decodeWeeklyRow(weeklyRow);
+  const weeklyDecoded = decodeWeeklyRow(requireRow(weeklyRow, "signed_report"));
 
   if (Result.isFailure(weeklyDecoded)) {
     return Result.fail(weeklyDecoded.failure);
@@ -2108,16 +2214,16 @@ const submitNewNarrative = async (
     targetMinutes,
   } = context;
 
-  const createdRow = await tx.documentSubmission.create({
-    data: {
-      placementId: placement.id,
-      requirementId,
-      slug: randomUUID(),
-      status: "submitted",
-      studentId,
-      submittedAt: now,
-    },
-    select: { id: true, slug: true },
+  const createdRow = await tx.orm.public.DocumentSubmission.select(
+    "id",
+    "slug"
+  ).create({
+    placementId: placement.id,
+    requirementId,
+    slug: randomUUID(),
+    status: "submitted",
+    studentId,
+    submittedAt: now,
   });
 
   const createdDecoded = decodeRowResult(idSlugRowSchema, createdRow);
@@ -2164,13 +2270,9 @@ const prepareNarrativeNotice = async (
   events: RecordedEvents,
   fileId: bigint
 ) => {
-  const recipient = await tx.placement.findUniqueOrThrow({
-    where: { id: placement.id },
-    select: {
-      narrativeRecordedAt: true,
-      adviser: { select: { id: true, email: true } },
-    },
-  });
+  const recipient = await tx.orm.public.Placement.select("narrativeRecordedAt")
+    .include("adviser", (a) => a.select("id", "email"))
+    .firstOrThrow({ id: placement.id });
 
   if (recipient.narrativeRecordedAt !== null || !recipient.adviser) {
     return false;
@@ -2233,29 +2335,31 @@ const submitNarrativeTx = async (
     return Result.succeed(null);
   }
 
-  const consumed = await tx.narrativeDraft.deleteMany({
-    where: { placementId: placement.id, fileId: file.id },
-  });
+  const consumed = await tx.orm.public.NarrativeDraft.where({
+    placementId: placement.id,
+    fileId: file.id,
+  }).deleteAndCount();
 
-  if (consumed.count !== 1) {
+  if (consumed !== 1) {
     return Result.succeed(null);
   }
 
   const termId = placement.enrollment?.termId ?? null;
 
-  const prior = await tx.requirement.findFirst({
-    select: { slug: true },
-    where: {
-      name: "Narrative report",
-      slug: { startsWith: "narrative-report-" },
-      scopeTermId: termId,
-      scopeSectionId: placement.sectionId,
-      scopeProgramId: placement.programId,
-      stage: "completion",
-      status: "active",
-      isCurrent: true,
-    },
-  });
+  const prior = await tx.orm.public.Requirement.select("slug")
+    .where((x) =>
+      and(
+        x.name.eq("Narrative report"),
+        x.scopeProgramId.eq(placement.programId),
+        x.scopeSectionId.eq(placement.sectionId),
+        x.scopeTermId.eq(termId),
+        x.slug.like("narrative-report-%"),
+        x.stage.eq("completion"),
+        x.status.eq("active"),
+        x.isCurrent.eq(true)
+      )
+    )
+    .first();
 
   const requirementSlug =
     prior?.slug ?? narrativeRequirementSlug(placement.slug);
@@ -2313,16 +2417,15 @@ const submitNarrativeTx = async (
       ...existing.documentSubmissionVersions.map((version) => version.versionNo)
     ) + 1;
 
-  await tx.documentSubmission.update({
-    data: {
+  await tx.orm.public.DocumentSubmission.where({ id: existing.id }).updateFirst(
+    {
       reviewFeedback: null,
       reviewedAt: null,
       reviewedById: null,
       status: "submitted",
       submittedAt: now,
-    },
-    where: { id: existing.id },
-  });
+    }
+  );
 
   const appendedResult = await appendVersions(tx, {
     files: [{ fileId: file.id }],
@@ -2358,10 +2461,9 @@ const getProgressFor = async (
   client: TransactionClient,
   input: WorkflowInput<"getProgress">
 ) => {
-  const placementRow = await client.placement.findUnique({
-    select: placementCoreSelect,
-    where: { slug: input.placementId },
-  });
+  const placementRow = await placementQuery(client)
+    .where({ slug: input.placementId })
+    .first();
 
   if (placementRow === null) {
     return Result.succeed(null);
@@ -2369,7 +2471,7 @@ const getProgressFor = async (
 
   const placementDecoded = decodeRowResult(
     workflowPlacementRecordSchema,
-    placementRow
+    requireRow(normalizePlacementDates(placementRow), "placement")
   );
 
   if (Result.isFailure(placementDecoded)) {
@@ -2407,15 +2509,14 @@ const getProgressFor = async (
     return Result.succeed(null);
   }
 
-  const rawDrafts = await client.timeRecord.findMany({
-    select: {
-      breakMinutes: true,
-      renderedMinutes: true,
-      timeIn: true,
-      timeOut: true,
-    },
-    where: { placementId: placement.id, status: "draft" },
-  });
+  const rawDrafts = await client.orm.public.TimeRecord.select(
+    "breakMinutes",
+    "renderedMinutes",
+    "timeIn",
+    "timeOut"
+  )
+    .where({ placementId: placement.id, status: "draft" })
+    .all();
 
   const draftsDecoded = Result.all(
     rawDrafts.map((row) => decodeRowResult(draftTimeRowSchema, row))
@@ -2456,7 +2557,7 @@ const listNarrativesFor = async (
   input: WorkflowInput<"listNarratives">
 ) => {
   const actorId = actorBigInt(input.actor);
-  const placementWhere: Prisma.PlacementWhereInput = {};
+  let placementPredicate: PlacementPredicate;
 
   const statuses: SubmissionRecord["status"][] = [
     "submitted",
@@ -2477,31 +2578,35 @@ const listNarrativesFor = async (
       return Result.succeed([]);
     }
 
-    placementWhere.AND = [scoped];
+    placementPredicate = scoped;
     statuses.splice(0, statuses.length, "submitted", "under_review");
   } else if (input.actor.role === "student") {
     if (actorId === null) {
       return Result.succeed([]);
     }
 
-    placementWhere.studentId = actorId;
+    placementPredicate = (p) => p.studentId.eq(actorId);
   } else {
     return Result.succeed([]);
   }
 
-  const rawRecords = await client.documentSubmission.findMany({
-    orderBy: { submittedAt: "asc" },
-    select: submissionSelect,
-    where: {
-      placement: placementWhere,
-      requirement: { slug: { startsWith: "narrative-report" } },
-      status: { in: statuses },
-    },
-  });
+  const rawRecords = await submissionQuery(client)
+    .where((x) =>
+      and(
+        x.requirement.some((r) => r.slug.like("narrative-report%")),
+        x.status.in(statuses)
+      )
+    )
+    .with((q) => q.where((x) => x.placement.some(placementPredicate)))
+    .orderBy((x) => x.submittedAt.asc())
+    .all();
 
   const recordsDecoded = Result.all(
     rawRecords.map((row) =>
-      decodeRowResult(workflowSubmissionRecordSchema, row)
+      decodeRowResult(
+        workflowSubmissionRecordSchema,
+        normalizeSubmissionRow(row)
+      )
     )
   );
 
@@ -2548,32 +2653,36 @@ const reopenWarTx = async (
   input: WorkflowInput<"reopenWar">,
   events: RecordedEvents
 ) => {
-  const recordRow = await tx.weeklyReport.findUnique({
-    select: {
-      id: true,
-      placement: {
-        select: {
-          adviserId: true,
-          confirmedAt: true,
-          enrollment: { select: { termId: true } },
-          id: true,
-          officialStartDate: true,
-          programId: true,
-          sectionId: true,
-          slug: true,
-          status: true,
-          student: { select: { email: true, id: true, name: true } },
-        },
-      },
-      slug: true,
-      status: true,
-      weekEndDate: true,
-      weekStartDate: true,
-    },
-    where: { slug: input.submissionId },
-  });
+  const recordRow = await tx.orm.public.WeeklyReport.select(
+    "id",
+    "slug",
+    "status",
+    "weekEndDate",
+    "weekStartDate"
+  )
+    .include("placement", (p) =>
+      p
+        .select(
+          "adviserId",
+          "confirmedAt",
+          "id",
+          "officialStartDate",
+          "programId",
+          "sectionId",
+          "slug",
+          "status"
+        )
+        .include("enrollment", (e) => e.select("termId"))
+        .include("student", (s) => s.select("email", "id", "name"))
+    )
+    .where({ slug: input.submissionId })
+    .first();
 
-  if (recordRow === null) {
+  if (
+    recordRow === null ||
+    recordRow.placement === null ||
+    recordRow.placement.student === null
+  ) {
     throw notFoundError("signed_report");
   }
 
@@ -2604,20 +2713,20 @@ const reopenWarTx = async (
 
   const now = new Date();
 
+  const weekStartDate = asDate(recordRow.weekStartDate);
+  const weekEndDate = asDate(recordRow.weekEndDate);
+
   const weekNumber = placementWeekNumber({
     confirmedAt: recordRow.placement.confirmedAt,
-    officialStartDate: recordRow.placement.officialStartDate,
-    weekStartDate: recordRow.weekStartDate,
+    officialStartDate: asOptionalDate(recordRow.placement.officialStartDate),
+    weekStartDate,
   });
 
-  await tx.weeklyReport.update({
-    data: {
-      reviewFeedback: reason,
-      reviewedAt: now,
-      reviewedById: actorId,
-      status: "needs_revision",
-    },
-    where: { id: recordRow.id },
+  await tx.orm.public.WeeklyReport.where({ id: recordRow.id }).updateFirst({
+    reviewFeedback: reason,
+    reviewedAt: now,
+    reviewedById: actorId,
+    status: "needs_revision",
   });
 
   const resettableStatuses =
@@ -2625,21 +2734,20 @@ const reopenWarTx = async (
       ? (["approved", "submitted", "draft", "needs_revision"] as const)
       : (["submitted", "draft", "needs_revision"] as const);
 
-  await tx.timeRecord.updateMany({
-    data: {
-      reviewReason: reason,
-      reviewedAt: now,
-      reviewedById: actorId,
-      status: "needs_revision",
-    },
-    where: {
-      placementId: recordRow.placement.id,
-      status: { in: [...resettableStatuses] },
-      workDate: {
-        gte: recordRow.weekStartDate,
-        lte: recordRow.weekEndDate,
-      },
-    },
+  const { placement } = recordRow;
+
+  await tx.orm.public.TimeRecord.where((x) =>
+    and(
+      x.placementId.eq(placement.id),
+      x.status.in([...resettableStatuses]),
+      x.workDate.gte(asDateOnly(weekStartDate)),
+      x.workDate.lte(asDateOnly(weekEndDate))
+    )
+  ).updateAndCount({
+    reviewReason: reason,
+    reviewedAt: now,
+    reviewedById: actorId,
+    status: "needs_revision",
   });
 
   events.audits.push({
@@ -2649,7 +2757,7 @@ const reopenWarTx = async (
     metadata: {
       previousStatus: recordRow.status,
       weekNumber,
-      weekStart: recordRow.weekStartDate.toISOString(),
+      weekStart: weekStartDate.toISOString(),
     },
     outcome: "done",
     reason,
@@ -2668,10 +2776,7 @@ const reopenWarTx = async (
     },
   });
 
-  const updated = await tx.weeklyReport.findUniqueOrThrow({
-    select: weeklySelect,
-    where: { id: recordRow.id },
-  });
+  const updated = await weeklyQuery(tx).firstOrThrow({ id: recordRow.id });
 
   const decoded = decodeWeeklyRow(updated);
 
@@ -2701,7 +2806,7 @@ const listWarQueueFor = async (
   input: WorkflowInput<"listWarQueue">
 ) => {
   const actorId = actorBigInt(input.actor);
-  const placementWhere: Prisma.PlacementWhereInput = {};
+  let placementPredicate: PlacementPredicate;
 
   if (input.actor.role === "adviser") {
     if (actorId === null) {
@@ -2714,22 +2819,22 @@ const listWarQueueFor = async (
       return Result.succeed([]);
     }
 
-    placementWhere.AND = [scoped];
+    placementPredicate = scoped;
   } else if (input.actor.role === "student") {
     if (actorId === null) {
       return Result.succeed([]);
     }
 
-    placementWhere.studentId = actorId;
+    placementPredicate = (p) => p.studentId.eq(actorId);
   } else {
     return Result.succeed([]);
   }
 
-  const rawRecords = await client.weeklyReport.findMany({
-    orderBy: { submittedAt: "asc" },
-    select: weeklySelect,
-    where: { placement: placementWhere, status: "submitted" },
-  });
+  const rawRecords = await weeklyQuery(client)
+    .where({ status: "submitted" })
+    .with((q) => q.where((x) => x.placement.some(placementPredicate)))
+    .orderBy((x) => x.submittedAt.asc())
+    .all();
 
   const recordsDecoded = Result.all(
     rawRecords.map((row) => decodeWeeklyRow(row))
@@ -2772,57 +2877,70 @@ const listWarReportsFor = async (
 
   const placement = placementResult.success;
 
-  const rawRecords = await client.weeklyReport.findMany({
-    orderBy: { weekStartDate: "asc" },
-    select: {
-      slug: true,
-      status: true,
-      updatedAt: true,
-      weekEndDate: true,
-      weekStartDate: true,
-    },
-    where: { placementId: placement.id },
-  });
+  const rawRecords = await client.orm.public.WeeklyReport.select(
+    "slug",
+    "status",
+    "updatedAt",
+    "weekEndDate",
+    "weekStartDate"
+  )
+    .where({ placementId: placement.id })
+    .orderBy((x) => x.weekStartDate.asc())
+    .all();
 
   const recordsDecoded = Result.all(
-    rawRecords.map((row) => decodeRowResult(warReportListRowSchema, row))
+    rawRecords.map((row) =>
+      decodeRowResult(warReportListRowSchema, {
+        ...row,
+        weekEndDate: asDate(row.weekEndDate),
+        weekStartDate: asDate(row.weekStartDate),
+      })
+    )
   );
 
   if (Result.isFailure(recordsDecoded)) {
     return Result.fail(recordsDecoded.failure);
   }
 
-  const rawTimeRows = await client.timeRecord.findMany({
-    orderBy: { workDate: "asc" },
-    select: {
-      breakMinutes: true,
-      renderedMinutes: true,
-      slug: true,
-      timeIn: true,
-      timeOut: true,
-      workDate: true,
-    },
-    where: {
-      placementId: placement.id,
-      status: { not: "voided" },
-    },
-  });
+  const rawTimeRows = await client.orm.public.TimeRecord.select(
+    "breakMinutes",
+    "renderedMinutes",
+    "slug",
+    "timeIn",
+    "timeOut",
+    "workDate"
+  )
+    .where((x) => and(x.placementId.eq(placement.id), x.status.neq("voided")))
+    .orderBy((x) => x.workDate.asc())
+    .all();
 
   const timeRowsDecoded = Result.all(
-    rawTimeRows.map((row) => decodeRowResult(warReportTimeRowSchema, row))
+    rawTimeRows.map((row) =>
+      decodeRowResult(warReportTimeRowSchema, {
+        ...row,
+        workDate: asDate(row.workDate),
+      })
+    )
   );
 
   if (Result.isFailure(timeRowsDecoded)) {
     return Result.fail(timeRowsDecoded.failure);
   }
 
-  const rawJournals = await client.dailyJournal.findMany({
-    select: { accomplishments: true, journalDate: true },
-    where: { deletedAt: null, placementId: placement.id },
-  });
+  const rawJournals = await client.orm.public.DailyJournal.select(
+    "accomplishments",
+    "journalDate"
+  )
+    .where({ deletedAt: null, placementId: placement.id })
+    .all();
 
   const journalsDecoded = Result.all(
-    rawJournals.map((row) => decodeRowResult(warReportJournalRowSchema, row))
+    rawJournals.map((row) =>
+      decodeRowResult(warReportJournalRowSchema, {
+        ...row,
+        journalDate: asDate(row.journalDate),
+      })
+    )
   );
 
   if (Result.isFailure(journalsDecoded)) {
@@ -2896,15 +3014,16 @@ const deleteWarDraftImpl = async (
   const placement = placementResult.success;
   const weekStart = weekStartOf(input.weekStart);
 
-  const recordRow = await tx.weeklyReport.findUnique({
-    select: { id: true, slug: true, status: true },
-    where: {
-      placementId_weekStartDate: {
-        placementId: placement.id,
-        weekStartDate: weekStart,
-      },
-    },
-  });
+  const recordRow = await tx.orm.public.WeeklyReport.select(
+    "id",
+    "slug",
+    "status"
+  )
+    .where({
+      placementId: placement.id,
+      weekStartDate: asDateOnly(weekStart),
+    })
+    .first();
 
   if (recordRow === null) {
     throw notFoundError("draft");
@@ -2922,14 +3041,15 @@ const deleteWarDraftImpl = async (
     throw conflictError("war_draft_signed_copy_on_file");
   }
 
-  await tx.timeRecord.deleteMany({
-    where: {
-      placementId: placement.id,
-      status: { in: ["draft", "needs_revision"] },
-      workDate: { gte: weekStart, lte: endOfWeek(weekStart) },
-    },
-  });
-  await tx.weeklyReport.delete({ where: { id: record.id } });
+  await tx.orm.public.TimeRecord.where((x) =>
+    and(
+      x.placementId.eq(placement.id),
+      x.status.in(["draft", "needs_revision"]),
+      x.workDate.gte(asDateOnly(weekStart)),
+      x.workDate.lte(asDateOnly(endOfWeek(weekStart)))
+    )
+  ).deleteAndCount();
+  await tx.orm.public.WeeklyReport.where({ id: record.id }).deleteFirst();
   events.audits.push({
     action: "weekly_report.draft.delete",
     actorId: input.actorId,
@@ -2964,10 +3084,9 @@ const saveJournalEntryImpl = async (
       : input.entryId;
 
   if (entryId !== null) {
-    const ownedRow = await tx.dailyJournal.findFirst({
-      select: { id: true },
-      where: { deletedAt: null, slug: entryId, studentId },
-    });
+    const ownedRow = await tx.orm.public.DailyJournal.select("id")
+      .where({ deletedAt: null, slug: entryId, studentId })
+      .first();
 
     if (ownedRow === null) {
       throw notFoundError("note");
@@ -2979,23 +3098,28 @@ const saveJournalEntryImpl = async (
       return Result.fail(ownedDecoded.failure);
     }
 
-    const updatedRow = await tx.dailyJournal.update({
-      data: {
+    const updatedRow = await tx.orm.public.DailyJournal.select(
+      "accomplishments",
+      "journalDate",
+      "slug",
+      "updatedAt"
+    )
+      .where({ id: ownedDecoded.success.id })
+      .updateFirst({
         accomplishments: input.body,
-        journalDate,
+        journalDate: asDateOnly(journalDate),
         status: "saved",
-      },
-      select: {
-        accomplishments: true,
-        journalDate: true,
-        slug: true,
-        updatedAt: true,
-      },
-      where: { id: ownedDecoded.success.id },
-    });
+      });
+
+    if (updatedRow === null) {
+      throw notFoundError("note");
+    }
 
     return Result.map(
-      decodeRowResult(warJournalRowSchema, updatedRow),
+      decodeRowResult(warJournalRowSchema, {
+        ...updatedRow,
+        journalDate: asDate(updatedRow.journalDate),
+      }),
       (updated) => ({
         body: updated.accomplishments,
         entryDate: updated.journalDate.toISOString(),
@@ -3005,32 +3129,29 @@ const saveJournalEntryImpl = async (
     );
   }
 
-  const savedRow = await tx.dailyJournal.upsert({
+  const savedRow = await tx.orm.public.DailyJournal.select(
+    "accomplishments",
+    "journalDate",
+    "slug",
+    "updatedAt"
+  ).upsert({
     create: {
       accomplishments: input.body,
-      journalDate,
+      journalDate: asDateOnly(journalDate),
       placementId: placement.id,
       slug: randomUUID(),
       status: "saved",
       studentId,
     },
-    select: {
-      accomplishments: true,
-      journalDate: true,
-      slug: true,
-      updatedAt: true,
-    },
     update: { accomplishments: input.body, status: "saved" },
-    where: {
-      placementId_journalDate: {
-        journalDate,
-        placementId: placement.id,
-      },
-    },
+    conflictOn: ["placementId", "journalDate"],
   });
 
   return Result.map(
-    decodeRowResult(warJournalRowSchema, savedRow),
+    decodeRowResult(warJournalRowSchema, {
+      ...savedRow,
+      journalDate: asDate(savedRow.journalDate),
+    }),
     (saved) => ({
       body: saved.accomplishments,
       entryDate: saved.journalDate.toISOString(),
@@ -3048,54 +3169,84 @@ const reviewPage = async (
 
   const skip = (historyPage - 1) * 25;
 
+  const { documentId } = input;
+
   if (input.lock) {
-    await db.$queryRaw`SELECT id FROM placements WHERE slug = ${input.placementId} FOR UPDATE`;
+    await db.orm.public.Placement.where({ slug: input.placementId })
+      .forUpdate()
+      .first();
   }
 
-  const placement = await db.placement.findUnique({
-    where: { slug: input.placementId },
-    select: {
-      ...placementCoreSelect,
-      narrativePrecheck: true,
-      narrativePrecheckedAt: true,
-      narrativeRecordedAt: true,
-      narrativeApprovedAt: true,
-      _count: {
-        select: {
-          narrativeReviews: {
-            where: { action: { in: ["record", "approve", "revise"] } },
-          },
-        },
-      },
-      narrativeReviews: { skip, take: 26, orderBy: { id: "desc" } },
-      documentSubmissions: {
-        where: {
-          requirement: { slug: { startsWith: "narrative-report-" } },
-        },
-        orderBy: { id: "desc" },
-        take: 1,
-        select: {
-          id: true,
-          slug: true,
-          status: true,
-          documentSubmissionVersions: {
-            orderBy: { versionNo: "desc" },
-            take: 26,
-            skip,
-            where:
-              input.documentId === undefined
-                ? {}
-                : { file: { slug: input.documentId } },
-            select: {
-              versionNo: true,
-              createdAt: true,
-              file: { select: { slug: true, originalFilename: true } },
-            },
-          },
-        },
-      },
-    },
-  });
+  const placement = await db.orm.public.Placement.select(
+    "adviserId",
+    "applicationId",
+    "carryOverMinutes",
+    "companyId",
+    "confirmedAt",
+    "enrollmentId",
+    "externalRequestId",
+    "id",
+    "narrativeApprovedAt",
+    "narrativePrecheck",
+    "narrativePrecheckedAt",
+    "narrativeRecordedAt",
+    "officialCompletionDate",
+    "officialStartDate",
+    "programId",
+    "requiredHoursSnapshot",
+    "sectionId",
+    "slug",
+    "source",
+    "status",
+    "studentId",
+    "supervisorName"
+  )
+    .include("adviser", (a) => a.select("id", "name"))
+    .include("application", (a) => a.select("slug"))
+    .include("company", (c) => c.select("registeredName", "slug"))
+    .include("enrollment", (e) =>
+      e.select("id", "programId", "sectionId", "termId")
+    )
+    .include("program", (p) =>
+      p.select("abbreviation", "id", "institutionId", "requiredHoursDefault")
+    )
+    .include("section", (s) => s.select("generatedName", "id"))
+    .include("student", (s) => s.select("email", "id", "name"))
+    .include("narrativeReviews", (r) =>
+      r.combine({
+        total: r
+          .where((row) => row.action.in(["record", "approve", "revise"]))
+          .count(),
+        page: r
+          .orderBy((row) => row.id.desc())
+          .offset(skip)
+          .limit(26),
+      })
+    )
+    .include("documentSubmissions", (s) =>
+      s
+        .select("id", "slug", "status")
+        .where((row) =>
+          row.requirement.some((req) => req.slug.like("narrative-report-%"))
+        )
+        .orderBy((row) => row.id.desc())
+        .limit(1)
+        .include("documentSubmissionVersions", (v) =>
+          v
+            .select("createdAt", "versionNo")
+            .orderBy((row) => row.versionNo.desc())
+            .offset(skip)
+            .limit(26)
+            .with(
+              (q) =>
+                documentId !== undefined &&
+                q.where((row) => row.file.some((f) => f.slug.eq(documentId)))
+            )
+            .include("file", (f) => f.select("slug", "originalFilename"))
+        )
+    )
+    .where({ slug: input.placementId })
+    .first();
 
   return { placement, historyPage, skip };
 };
@@ -3110,11 +3261,10 @@ const latestRevision = async (
     return first;
   }
 
-  return await db.documentSubmissionVersion.findFirst({
-    where: { submissionId },
-    orderBy: { versionNo: "desc" },
-    select: { versionNo: true },
-  });
+  return await db.orm.public.DocumentSubmissionVersion.select("versionNo")
+    .where({ submissionId })
+    .orderBy((x) => x.versionNo.desc())
+    .first();
 };
 
 const reviewTimestamp = (value: Date | null) => value?.toISOString() ?? null;
@@ -3130,35 +3280,32 @@ const approveDigitalCopy = async (
   adviserId: bigint,
   now: Date
 ) => {
-  const pending = await db.documentSubmission.findFirst({
-    where: {
-      placementId,
-      requirement: { slug: { startsWith: "narrative-report-" } },
-      status: { in: ["submitted", "under_review"] },
-    },
-    orderBy: { id: "desc" },
-    select: {
-      id: true,
-      documentSubmissionVersions: {
-        orderBy: { versionNo: "desc" },
-        take: 1,
-        select: { id: true },
-      },
-    },
-  });
+  const pending = await db.orm.public.DocumentSubmission.select("id")
+    .include("documentSubmissionVersions", (v) =>
+      v
+        .select("id")
+        .orderBy((x) => x.versionNo.desc())
+        .limit(1)
+    )
+    .where((x) =>
+      and(
+        x.placementId.eq(placementId),
+        x.requirement.some((r) => r.slug.like("narrative-report-%")),
+        x.status.in(["submitted", "under_review"])
+      )
+    )
+    .orderBy((x) => x.id.desc())
+    .first();
 
   if (!pending) {
     return;
   }
 
-  await db.documentSubmission.update({
-    where: { id: pending.id },
-    data: {
-      status: "approved",
-      approvedVersionId: pending.documentSubmissionVersions[0]?.id ?? null,
-      reviewedAt: now,
-      reviewedById: adviserId,
-    },
+  await db.orm.public.DocumentSubmission.where({ id: pending.id }).updateFirst({
+    status: "approved",
+    approvedVersionId: pending.documentSubmissionVersions[0]?.id ?? null,
+    reviewedAt: now,
+    reviewedById: adviserId,
   });
 };
 
@@ -3204,12 +3351,15 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
       }),
     warPlacementSlug: (slug) =>
       dbResultCall("save_report_decision", async () => {
-        const row = await db.weeklyReport.findUnique({
-          where: { slug },
-          select: { placement: { select: { slug: true } } },
-        });
+        const row = await db.orm.public.WeeklyReport.include("placement", (p) =>
+          p.select("slug")
+        )
+          .where({ slug })
+          .first();
 
-        return Result.succeed(row?.placement.slug ?? null);
+        return Result.succeed(
+          row === null ? null : requireRow(row.placement, "placement").slug
+        );
       }),
     reopenWar: (input) =>
       dbResultCall("save_report_decision", async () => {
@@ -3228,10 +3378,12 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
               "student_record_missing"
             );
 
-            const entryRow = await tx.dailyJournal.findFirst({
-              select: { id: true, slug: true },
-              where: { deletedAt: null, slug: input.entryId, studentId },
-            });
+            const entryRow = await tx.orm.public.DailyJournal.select(
+              "id",
+              "slug"
+            )
+              .where({ deletedAt: null, slug: input.entryId, studentId })
+              .first();
 
             if (entryRow === null) {
               throw notFoundError("note");
@@ -3245,10 +3397,9 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
 
             const entry = entryDecoded.success;
 
-            await tx.dailyJournal.update({
-              data: { deletedAt: new Date(), deletedById: studentId },
-              where: { id: entry.id },
-            });
+            await tx.orm.public.DailyJournal.where({
+              id: entry.id,
+            }).updateFirst({ deletedAt: new Date(), deletedById: studentId });
             events.audits.push({
               action: "journal.delete",
               actorId: input.actorId,
@@ -3270,25 +3421,30 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
           "student_record_missing"
         );
 
-        const rawEntries = await db.dailyJournal.findMany({
-          orderBy: [{ journalDate: "desc" }, { createdAt: "desc" }],
-          select: {
-            accomplishments: true,
-            journalDate: true,
-            slug: true,
-            updatedAt: true,
-          },
-          where: { deletedAt: null, studentId },
-        });
+        const rawEntries = await db.orm.public.DailyJournal.select(
+          "accomplishments",
+          "journalDate",
+          "slug",
+          "updatedAt"
+        )
+          .where({ deletedAt: null, studentId })
+          .orderBy([(x) => x.journalDate.desc(), (x) => x.createdAt.desc()])
+          .all();
 
         return Result.all(
           rawEntries.map((row) =>
-            Result.map(decodeRowResult(warJournalRowSchema, row), (entry) => ({
-              body: entry.accomplishments,
-              entryDate: entry.journalDate.toISOString(),
-              id: entry.slug,
-              updatedAt: entry.updatedAt.toISOString(),
-            }))
+            Result.map(
+              decodeRowResult(warJournalRowSchema, {
+                ...row,
+                journalDate: asDate(row.journalDate),
+              }),
+              (entry) => ({
+                body: entry.accomplishments,
+                entryDate: entry.journalDate.toISOString(),
+                id: entry.slug,
+                updatedAt: entry.updatedAt.toISOString(),
+              })
+            )
           )
         );
       }),
@@ -3326,16 +3482,15 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
         );
 
         const file = yield* dbResultCall("submit_signed_report", async () => {
-          const row = await db.file.findUnique({
-            select: {
-              mimeType: true,
-              originalFilename: true,
-              scanStatus: true,
-              storageKey: true,
-              uploadedById: true,
-            },
-            where: { slug: input.documentId },
-          });
+          const row = await db.orm.public.File.select(
+            "mimeType",
+            "originalFilename",
+            "scanStatus",
+            "storageKey",
+            "uploadedById"
+          )
+            .where({ slug: input.documentId })
+            .first();
 
           if (row === null) {
             throw validationError("file_choose_again");
@@ -3383,6 +3538,10 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
           return Result.succeed(null);
         }
 
+        if (placement.student === null) {
+          throw notFoundError("placement");
+        }
+
         if (input.actor.role === "adviser") {
           await assertAssignedAdviser(db, input.actor, placement, "report");
         } else if (
@@ -3412,23 +3571,27 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
           pending:
             submission?.status === "submitted" ||
             submission?.status === "under_review",
-          physicalRevision: placement._count.narrativeReviews,
+          physicalRevision: placement.narrativeReviews.total,
           needsRedelivery:
-            placement._count.narrativeReviews > 0 &&
+            placement.narrativeReviews.total > 0 &&
             placement.narrativeRecordedAt === null,
           returned: submission?.status === "needs_revision",
           submissionId: submission?.slug ?? null,
           historyPage,
           hasOlder:
-            versions.length > 25 || placement.narrativeReviews.length > 25,
+            versions.length > 25 || placement.narrativeReviews.page.length > 25,
           revision: latest?.versionNo ?? 0,
-          files: versions.slice(0, 25).map((row) => ({
-            documentId: row.file.slug,
-            fileName: row.file.originalFilename,
-            revision: row.versionNo,
-            submittedAt: row.createdAt.toISOString(),
-          })),
-          history: placement.narrativeReviews.slice(0, 25).map((row) => ({
+          files: versions.slice(0, 25).map((row) => {
+            const file = requireRow(row.file, "submission");
+
+            return {
+              documentId: file.slug,
+              fileName: file.originalFilename,
+              revision: row.versionNo,
+              submittedAt: row.createdAt.toISOString(),
+            };
+          }),
+          history: placement.narrativeReviews.page.slice(0, 25).map((row) => ({
             action: row.action,
             feedback: row.feedback,
             reviewedAt: row.reviewedAt.toISOString(),
@@ -3450,37 +3613,39 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
           action === "optional" ||
           action === "required";
 
-        const placement = await db.placement.findUniqueOrThrow({
-          where: { slug: input.placementId },
-          select: {
-            id: true,
-            narrativeRecordedAt: true,
-            student: { select: { id: true, email: true } },
-          },
+        const placement = await db.orm.public.Placement.select(
+          "id",
+          "narrativeRecordedAt"
+        )
+          .include("student", (s) => s.select("id", "email"))
+          .where({ slug: input.placementId })
+          .firstOrThrow();
+
+        if (placement.student === null) {
+          throw notFoundError("placement");
+        }
+
+        const review = await db.orm.public.NarrativeReview.create({
+          placementId: placement.id,
+          adviserId,
+          action,
+          revision: input.revision || null,
+          feedback: input.feedback || null,
+          reviewedAt: now,
         });
 
-        const review = await db.narrativeReview.create({
-          data: {
-            placementId: placement.id,
-            adviserId,
-            action,
-            revision: input.revision || null,
-            feedback: input.feedback || null,
-            reviewedAt: now,
-          },
-        });
-
-        await db.placement.update({
-          where: {
-            id: placement.id,
-            adviserId,
-            status: "active",
-            narrativeApprovedAt: null,
-          },
-          data: mode
+        await db.orm.public.Placement.where((x) =>
+          and(
+            x.id.eq(placement.id),
+            x.adviserId.eq(adviserId),
+            x.status.eq("active"),
+            x.narrativeApprovedAt.isNull()
+          )
+        ).updateFirst(
+          mode
             ? { narrativePrecheck: action }
-            : receiptData(action, placement.narrativeRecordedAt, now),
-        });
+            : receiptData(action, placement.narrativeRecordedAt, now)
+        );
 
         if (action === "approve") {
           await approveDigitalCopy(db, placement.id, adviserId, now);
@@ -3506,28 +3671,24 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
       }),
     readNarrativeFiles: (input) =>
       dbResultCall("read_reports", async () => {
-        const placement = await db.placement.findFirst({
-          where: {
+        const placement = await db.orm.public.Placement.select("status")
+          .include("narrativeDraft", (d) =>
+            d.include("file", (f) => f.select("slug", "originalFilename"))
+          )
+          .include("documentSubmissions", (s) =>
+            s
+              .select("status")
+              .where((row) =>
+                row.requirement.some((r) => r.slug.like("narrative-report-%"))
+              )
+              .orderBy((row) => row.id.desc())
+              .limit(1)
+          )
+          .where({
             slug: input.placementId,
             studentId: requireBigInt(input.actorId, "student_record_missing"),
-          },
-          select: {
-            status: true,
-            narrativeDraft: {
-              select: {
-                file: { select: { slug: true, originalFilename: true } },
-              },
-            },
-            documentSubmissions: {
-              take: 1,
-              orderBy: { id: "desc" },
-              where: {
-                requirement: { slug: { startsWith: "narrative-report-" } },
-              },
-              select: { status: true },
-            },
-          },
-        });
+          })
+          .first();
 
         if (!placement) {
           return Result.succeed(null);
@@ -3556,35 +3717,35 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
           "student_record_missing"
         );
 
-        const placement = await db.placement.findFirst({
-          where: {
-            slug: input.placementId,
-            studentId,
-            status: "active",
-            narrativeRecordedAt: null,
-            documentSubmissions: {
-              none: {
-                requirement: { slug: { startsWith: "narrative-report-" } },
-                status: { notIn: ["approved", "needs_revision", "rejected"] },
-              },
-            },
-          },
-          select: { id: true },
-        });
+        const placement = await db.orm.public.Placement.select("id")
+          .where((x) =>
+            and(
+              x.slug.eq(input.placementId),
+              x.studentId.eq(studentId),
+              x.status.eq("active"),
+              x.narrativeRecordedAt.isNull(),
+              x.documentSubmissions.none((s) =>
+                and(
+                  s.requirement.some((r) => r.slug.like("narrative-report-%")),
+                  s.status.notIn(["approved", "needs_revision", "rejected"])
+                )
+              )
+            )
+          )
+          .first();
 
         if (!placement) {
           return Result.succeed(null);
         }
 
-        const file = await db.file.findUniqueOrThrow({
-          where: { slug: input.fileSlug, uploadedById: studentId },
-          select: { id: true, slug: true },
-        });
+        const file = await db.orm.public.File.select("id", "slug")
+          .where({ slug: input.fileSlug, uploadedById: studentId })
+          .firstOrThrow();
 
-        await db.narrativeDraft.upsert({
-          where: { placementId: placement.id },
+        await db.orm.public.NarrativeDraft.upsert({
           create: { placementId: placement.id, fileId: file.id },
           update: { fileId: file.id },
+          conflictOn: ["placementId"],
         });
 
         return Result.succeed(file.slug);

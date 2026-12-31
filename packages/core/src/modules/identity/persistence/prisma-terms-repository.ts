@@ -1,4 +1,5 @@
-import type { PolicyType, Prisma } from "@catalyst-v2/db/generated";
+import { and } from "@catalyst-v2/db";
+import type { PolicyType } from "@catalyst-v2/db/enums";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import { identityDatabaseError } from "@core/modules/identity/application/identity-errors";
 import type { IdentityDatabaseReason } from "@core/modules/identity/application/identity-errors";
@@ -15,29 +16,25 @@ import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
+import type { Schema } from "effect";
 import { Effect, Result } from "effect";
 
 import { policyRowSchema } from "./identity-row-schemas";
 
-type TermsClient = Pick<DatabaseClient, "policyAcceptance" | "policyDocument">;
+type TermsClient = Pick<DatabaseClient, "orm">;
 
-type AcceptClient = Pick<
-  DatabaseClient,
-  "auditLog" | "policyAcceptance" | "policyDocument" | "user"
->;
+type AcceptClient = Pick<DatabaseClient, "orm">;
 
-const policySelect = {
-  contentUrl: true,
-  createdAt: true,
-  effectiveAt: true,
-  id: true,
-  inlineBody: true,
-  version: true,
-} as const;
+const policySelect = [
+  "contentUrl",
+  "createdAt",
+  "effectiveAt",
+  "id",
+  "inlineBody",
+  "version",
+] as const;
 
-type PolicyRow = Prisma.PolicyDocumentGetPayload<{
-  select: typeof policySelect;
-}>;
+type PolicyRow = Schema.Schema.Type<typeof policyRowSchema>;
 
 interface PublishedPolicy {
   readonly body: string;
@@ -46,12 +43,6 @@ interface PublishedPolicy {
   readonly publishedAt: Date;
   readonly version: string;
 }
-
-const orderBy = [
-  { effectiveAt: "desc" },
-  { createdAt: "desc" },
-  { version: "desc" },
-] as const;
 
 const decode = <A>(
   reason: IdentityDatabaseReason,
@@ -104,16 +95,21 @@ const toAccepted = (row: PublishedPolicy | null) =>
       };
 
 const currentPolicy = async (client: TermsClient, policyType: PolicyType) => {
-  const row = await client.policyDocument.findFirst({
-    orderBy: [...orderBy],
-    select: policySelect,
-    where: {
-      archivedAt: null,
-      effectiveAt: { lte: new Date() },
-      isCurrent: true,
-      policyType,
-    },
-  });
+  const row = await client.orm.public.PolicyDocument.select(...policySelect)
+    .where((x) =>
+      and(
+        x.archivedAt.isNull(),
+        x.effectiveAt.lte(new Date()),
+        x.isCurrent.eq(true),
+        x.policyType.eq(policyType)
+      )
+    )
+    .orderBy([
+      (x) => x.effectiveAt.desc(),
+      (x) => x.createdAt.desc(),
+      (x) => x.version.desc(),
+    ])
+    .first();
 
   if (row === null) {
     return Result.succeed(null);
@@ -167,13 +163,13 @@ const newerPair = (current: AcceptedPair | null, candidate: AcceptedPair) => {
 };
 
 const acceptedPolicies = async (client: TermsClient, userId: bigint) => {
-  const rows = await client.policyAcceptance.findMany({
-    select: {
-      privacyPolicy: { select: policySelect },
-      termsPolicy: { select: policySelect },
-    },
-    where: { userId },
-  });
+  const rows = await client.orm.public.PolicyAcceptance.include(
+    "privacyPolicy",
+    (p) => p.select(...policySelect)
+  )
+    .include("termsPolicy", (p) => p.select(...policySelect))
+    .where({ userId })
+    .all();
 
   let best: AcceptedPair | null = null;
 
@@ -260,14 +256,13 @@ const existingPair = async (
   termsPolicyId: bigint,
   privacyPolicyId: bigint
 ) => {
-  const row = await client.policyAcceptance.findFirst({
-    select: { id: true },
-    where: {
+  const row = await client.orm.public.PolicyAcceptance.select("id")
+    .where({
       privacyPolicyId,
       termsPolicyId,
       userId,
-    },
-  });
+    })
+    .first();
 
   return Result.succeed(row !== null);
 };
@@ -323,14 +318,16 @@ const acceptTerms = async (
     return Result.succeed(acceptedOutcome(true));
   }
 
-  const { count } = await client.policyAcceptance.createMany({
-    data: {
-      privacyPolicyId: privacy.id,
-      termsPolicyId: terms.id,
-      userId: userIdBigInt,
-    },
-    skipDuplicates: true,
-  });
+  const count = await client.orm.public.PolicyAcceptance.createAndCount(
+    [
+      {
+        privacyPolicyId: privacy.id,
+        termsPolicyId: terms.id,
+        userId: userIdBigInt,
+      },
+    ],
+    { onConflict: "skip" }
+  );
 
   const auditEvents: AuditInput[] =
     count > 0
@@ -352,9 +349,8 @@ const acceptTerms = async (
       : [];
 
   if (count > 0) {
-    await client.user.update({
-      data: { termsPolicyId: terms.id },
-      where: { id: userIdBigInt },
+    await client.orm.public.User.where({ id: userIdBigInt }).updateFirst({
+      termsPolicyId: terms.id,
     });
   }
 

@@ -1,7 +1,6 @@
 import { deriveDisplayName } from "@db/index";
 import type { Database } from "@db/index";
-
-import type { Prisma } from "../generated/client";
+import type { JsonValue } from "@prisma/orm-framework/contract/types";
 
 export interface SeedGovernanceOptions {
   adminPasswordHash?: string;
@@ -87,7 +86,7 @@ const FEATURE_FLAGS: readonly { flagKey: string; description: string }[] = [
   },
 ];
 
-const SYSTEM_SETTINGS: readonly (readonly [string, Prisma.InputJsonValue])[] = [
+const SYSTEM_SETTINGS: readonly (readonly [string, JsonValue])[] = [
   ["applications.endorsement_required", true],
   ["auth.rate_limit.max_requests", 100],
   ["auth.rate_limit.window_seconds", 60],
@@ -124,8 +123,7 @@ export const seedGovernance = async (
 
   const admin =
     options.deployedAdmin ??
-    (await prisma.user.upsert({
-      where: { slug: DEFAULT_ADMIN.slug },
+    (await prisma.orm.public.User.upsert({
       create: {
         slug: DEFAULT_ADMIN.slug,
         email: DEFAULT_ADMIN.email,
@@ -156,16 +154,11 @@ export const seedGovernance = async (
           institutionId: options.institutionId,
         }),
       },
+      conflictOn: ["slug"],
     }));
 
   if (!options.deployedAdmin && options.adminPasswordHash !== undefined) {
-    await prisma.account.upsert({
-      where: {
-        providerId_accountId: {
-          accountId: String(admin.id),
-          providerId: "credential",
-        },
-      },
+    await prisma.orm.public.Account.upsert({
       create: {
         accountId: String(admin.id),
         password: options.adminPasswordHash,
@@ -173,6 +166,7 @@ export const seedGovernance = async (
         userId: admin.id,
       },
       update: { password: options.adminPasswordHash },
+      conflictOn: ["providerId", "accountId"],
     });
   }
 
@@ -180,17 +174,14 @@ export const seedGovernance = async (
 
   for (const policy of options.deployedAdmin ? [] : POLICY_SEEDS) {
     policyChain = policyChain.then(async () => {
-      await prisma.policyDocument.updateMany({
-        where: {
-          policyType: policy.policyType,
-          slug: { not: policy.slug },
-          isCurrent: true,
-        },
-        data: { isCurrent: false },
-      });
+      await prisma.orm.public.PolicyDocument.where({
+        policyType: policy.policyType,
+        isCurrent: true,
+      })
+        .where((p) => p.slug.neq(policy.slug))
+        .updateAndCount({ isCurrent: false });
 
-      await prisma.policyDocument.upsert({
-        where: { slug: policy.slug },
+      await prisma.orm.public.PolicyDocument.upsert({
         create: {
           slug: policy.slug,
           policyType: policy.policyType,
@@ -208,6 +199,7 @@ export const seedGovernance = async (
           isCurrent: true,
           updatedById: admin.id,
         },
+        conflictOn: ["slug"],
       });
 
       return null;
@@ -219,8 +211,7 @@ export const seedGovernance = async (
   await Promise.all(
     FEATURE_FLAGS.map(
       async (flag) =>
-        await prisma.featureFlag.upsert({
-          where: { flagKey: flag.flagKey },
+        await prisma.orm.public.FeatureFlag.upsert({
           create: {
             flagKey: flag.flagKey,
             enabled: false,
@@ -231,6 +222,7 @@ export const seedGovernance = async (
             description: flag.description,
             updatedById: admin.id,
           },
+          conflictOn: ["flagKey"],
         })
     )
   );
@@ -238,10 +230,10 @@ export const seedGovernance = async (
   await Promise.all(
     SYSTEM_SETTINGS.map(
       async ([settingKey, settingValue]) =>
-        await prisma.systemSetting.upsert({
-          where: { settingKey },
+        await prisma.orm.public.SystemSetting.upsert({
           create: { settingKey, settingValue, updatedById: admin.id },
           update: { settingValue, updatedById: admin.id },
+          conflictOn: ["settingKey"],
         })
     )
   );

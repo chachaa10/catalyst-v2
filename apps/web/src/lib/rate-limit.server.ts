@@ -1,4 +1,4 @@
-import type { RateLimitState } from "@catalyst-v2/db";
+import type { RateLimitState } from "@catalyst-v2/core/database";
 
 export type RateLimitKind = "ai" | "api";
 

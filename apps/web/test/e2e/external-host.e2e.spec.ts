@@ -35,40 +35,34 @@ test("Student proposes an external host and Auditor verifies the business only",
     throw new Error("Missing users");
   }
 
-  const user = await db.user.findUniqueOrThrow({
-    where: { slug: student.slug },
-  });
+  const user = await db.orm.public.User.where({
+    slug: student.slug,
+  }).firstOrThrow();
 
   if (user.institutionId === null) {
     throw new Error("Missing institution");
   }
 
-  await db.externalPlacementRequest.updateMany({
-    where: {
-      studentId: user.id,
-      status: {
-        in: [
-          "draft",
-          "submitted",
-          "under_review",
-          "needs_revision",
-          "approved",
-        ],
-      },
-    },
-    data: { status: "withdrawn" },
-  });
+  await db.orm.public.ExternalPlacementRequest.where({ studentId: user.id })
+    .where((x) =>
+      x.status.in([
+        "draft",
+        "submitted",
+        "under_review",
+        "needs_revision",
+        "approved",
+      ])
+    )
+    .updateAndCount({ status: "withdrawn" });
 
-  const profile = await db.studentProfile.findUnique({
-    where: { userId: user.id },
-  });
+  const profile = await db.orm.public.StudentProfile.where({
+    userId: user.id,
+  }).first();
 
   if (profile === null) {
-    await db.studentProfile.create({
-      data: {
-        studentId: String(90_000_000n + (user.id % 9_999_999n)),
-        userId: user.id,
-      },
+    await db.orm.public.StudentProfile.create({
+      studentId: String(90_000_000n + (user.id % 9_999_999n)),
+      userId: user.id,
     });
   }
 
@@ -186,18 +180,22 @@ test("Student proposes an external host and Auditor verifies the business only",
     page.getByText("Host verified. Adviser review is separate.")
   ).toBeVisible();
 
-  const request = await db.externalPlacementRequest.findUniqueOrThrow({
-    where: { slug: requestSlug },
-    include: { company: true, placement: true },
-  });
+  const request = await db.orm.public.ExternalPlacementRequest.where({
+    slug: requestSlug,
+  })
+    .include("company")
+    .include("placement")
+    .firstOrThrow();
 
-  const representatives = await db.companyRepresentative.count({
-    where: { companyId: request.companyId },
-  });
+  const representatives = await db.orm.public.CompanyRepresentative.where({
+    companyId: request.companyId,
+  })
+    .aggregate((a) => ({ total: a.count() }))
+    .then((r) => r.total);
 
   expect({
     companyReviewStatus: request.companyReviewStatus,
-    companyStatus: request.company.status,
+    companyStatus: request.company?.status,
     placement: request.placement,
     representatives,
     reviewedByAdviserId: request.reviewedByAdviserId,
@@ -210,5 +208,5 @@ test("Student proposes an external host and Auditor verifies the business only",
     reviewedByAdviserId: null,
     status: "submitted",
   });
-  await db.$disconnect();
+  await db.close();
 });

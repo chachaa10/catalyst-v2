@@ -4,9 +4,11 @@ import {
   expiredGraduation,
   graduationCutoff,
 } from "@catalyst-v2/auth/graduate-access";
-import { parseFullName } from "@catalyst-v2/db";
-import { UserRole as DatabaseUserRole } from "@catalyst-v2/db/generated";
-import type { Prisma, UserRole } from "@catalyst-v2/db/generated";
+import type { Database, Condition, ModelAccessor } from "@catalyst-v2/db";
+import { and, or, parseFullName } from "@catalyst-v2/db";
+import { UserRole as DatabaseUserRole } from "@catalyst-v2/db/enums";
+import type { UserRole } from "@catalyst-v2/db/enums";
+import type { Contract } from "@catalyst-v2/db/generated8";
 import { trimReason } from "@core/modules/audit/audit.public";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
@@ -97,14 +99,8 @@ const dbResultCall = <A>(
     return yield* decode(reason, result);
   });
 
-const sessionSelect = {
-  createdAt: true,
-  expiresAt: true,
-  id: true,
-  ipAddress: true,
-  token: true,
-  userAgent: true,
-} as const;
+const sessionSelect = (q: Database["orm"]["public"]["Session"]) =>
+  q.select("createdAt", "expiresAt", "id", "ipAddress", "token", "userAgent");
 
 interface IdentityUser {
   banned: boolean;
@@ -120,22 +116,30 @@ interface IdentityUser {
   updatedAt: Date;
 }
 
-const userSelect = {
-  banned: true,
-  createdAt: true,
-  email: true,
-  id: true,
-  institution: { select: { slug: true } },
-  institutionId: true,
-  name: true,
-  role: true,
-  slug: true,
-  status: true,
-  updatedAt: true,
-} as const;
+const userSelect = (q: Database["orm"]["public"]["User"]) =>
+  q
+    .select(
+      "banned",
+      "createdAt",
+      "email",
+      "id",
+      "institutionId",
+      "name",
+      "role",
+      "slug",
+      "status",
+      "updatedAt"
+    )
+    .include("institution", (institution) => institution.select("slug"));
+
+type UserPredicate = (
+  x: ModelAccessor<Contract, "User", "public">
+) => Condition<Contract>;
 
 const userWhere = (userId: string) =>
-  isNumericId(userId) ? { id: toBigIntId(userId) ?? -1n } : { slug: userId };
+  (isNumericId(userId)
+    ? (x) => x.id.eq(toBigIntId(userId) ?? -1n)
+    : (x) => x.slug.eq(userId)) satisfies UserPredicate;
 
 const findUser: (
   db: DatabaseClient,
@@ -144,10 +148,9 @@ const findUser: (
   db,
   userId
 ) => {
-  const row = await db.user.findFirst({
-    select: userSelect,
-    where: userWhere(userId),
-  });
+  const row = await db.orm.public.User.where(userWhere(userId))
+    .with(userSelect)
+    .first();
 
   if (row === null) {
     return Result.succeed(null);
@@ -171,16 +174,17 @@ const stateOf = (user: IdentityUser) => {
 const deactivatedAtOf = (user: IdentityUser) =>
   stateOf(user) === "deactivated" ? user.updatedAt : null;
 
-type ScopeDb = Pick<DatabaseClient, "company" | "enrollment">;
+type ScopeDb = DatabaseClient;
 
 const companyScope: (
   db: ScopeDb,
   user: IdentityUser
 ) => Promise<Result.Result<UserScope, RowDecodeError>> = async (db, user) => {
-  const company = await db.company.findFirst({
-    select: { slug: true },
-    where: { archivedAt: null, employerUserId: user.id },
-  });
+  const company = await db.orm.public.Company.where((x) =>
+    and(x.archivedAt.eq(null), x.employerUserId.eq(user.id))
+  )
+    .select("slug")
+    .first();
 
   if (company === null) {
     return Result.succeed({
@@ -203,11 +207,12 @@ const programScope: (
   db: ScopeDb,
   user: IdentityUser
 ) => Promise<Result.Result<UserScope, RowDecodeError>> = async (db, user) => {
-  const enrollment = await db.enrollment.findFirst({
-    orderBy: { enrolledAt: "desc" },
-    select: { program: { select: { slug: true } } },
-    where: { status: "enrolled", studentId: user.id },
-  });
+  const enrollment = await db.orm.public.Enrollment.where((x) =>
+    and(x.status.eq("enrolled"), x.studentId.eq(user.id))
+  )
+    .include("program", (r) => r.select("slug"))
+    .orderBy([(x) => x.enrolledAt.desc()])
+    .first();
 
   if (enrollment === null) {
     return Result.succeed({
@@ -217,7 +222,9 @@ const programScope: (
   }
 
   return Result.map(
-    decodeRowResult(programScopeRowSchema, enrollment),
+    decodeRowResult(programScopeRowSchema, {
+      program: { slug: enrollment.program?.slug ?? "" },
+    }),
     (row) =>
       ({
         scopeId: row.program.slug,
@@ -350,10 +357,9 @@ const assignRoleInRepository = async (
   db: DatabaseClient,
   input: Parameters<IdentityRepository["Service"]["createAssignment"]>[0]
 ) => {
-  const userRow = await db.user.findFirst({
-    select: userSelect,
-    where: userWhere(input.userId),
-  });
+  const userRow = await db.orm.public.User.where(userWhere(input.userId))
+    .with(userSelect)
+    .first();
 
   if (userRow === null) {
     throw identityNotFoundError("user_not_found");
@@ -367,13 +373,27 @@ const assignRoleInRepository = async (
 
   const user = userResult.success;
 
+  const updatedUser = await db.orm.public.User.where((x) =>
+    x.id.eq(user.id)
+  ).updateFirst({ role: roleToDatabase[input.role] });
+
   const updatedResult = decodeRowResult(
     identityUserSchema,
-    await db.user.update({
-      data: { role: roleToDatabase[input.role] },
-      select: userSelect,
-      where: { id: user.id },
-    })
+    updatedUser === null
+      ? null
+      : {
+          banned: updatedUser.banned,
+          createdAt: updatedUser.createdAt,
+          email: updatedUser.email,
+          id: updatedUser.id,
+          institution: user.institution,
+          institutionId: updatedUser.institutionId,
+          name: updatedUser.name,
+          role: updatedUser.role,
+          slug: updatedUser.slug,
+          status: updatedUser.status,
+          updatedAt: updatedUser.updatedAt,
+        }
   );
 
   if (Result.isFailure(updatedResult)) {
@@ -383,13 +403,10 @@ const assignRoleInRepository = async (
   const updated = updatedResult.success;
 
   if (input.role === "adviser" || input.role === "auditor") {
-    await db.staffProfile.upsert({
-      create: {
-        slug: randomUUID(),
-        userId: user.id,
-      },
+    await db.orm.public.StaffProfile.upsert({
+      create: { slug: randomUUID(), userId: user.id },
       update: {},
-      where: { userId: user.id },
+      conflictOn: ["userId"],
     });
   }
 
@@ -430,11 +447,12 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
       dbResultCall<"limited" | "expired" | "regular">(
         "could_not_read_the_account",
         async () => {
-          const row = await db.enrollment.findFirst({
-            where: { student: userWhere(userId), status: "graduated" },
-            orderBy: { graduationDate: "asc" },
-            select: { graduationDate: true },
-          });
+          const row = await db.orm.public.Enrollment.where((x) =>
+            and(x.student.some(userWhere(userId)), x.status.eq("graduated"))
+          )
+            .select("graduationDate")
+            .orderBy([(x) => x.graduationDate.asc()])
+            .first();
 
           if (!row) {
             return Result.succeed("regular");
@@ -442,7 +460,7 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
           return Result.succeed(
             row.graduationDate !== null &&
-              row.graduationDate <= graduationCutoff(now)
+              new Date(row.graduationDate) <= graduationCutoff(now)
               ? "expired"
               : "limited"
           );
@@ -450,39 +468,36 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
       ),
     deactivateGraduates: (now) =>
       dbResultCall("could_not_change_the_account", async () => {
-        const where: Prisma.UserWhereInput = {
-          role: "student",
-          status: { in: ["active", "pending_activation"] },
-          enrollments: { some: expiredGraduation(now) },
-        };
+        const batch = await db.orm.public.User.where((x) =>
+          and(
+            x.role.eq("student"),
+            x.status.in(["active", "pending_activation"]),
+            x.enrollments.some(expiredGraduation(now))
+          )
+        )
+          .select("id")
+          .orderBy([(x) => x.id.asc()])
+          .limit(100)
+          .all();
 
-        const batch = await db.user.findMany({
-          where,
-          orderBy: { id: "asc" },
-          take: 100,
-          select: { id: true },
-        });
-
-        const users = await db.user.updateManyAndReturn({
-          where: { ...where, id: { in: batch.map((row) => row.id) } },
-          data: { status: "deactivated" },
-          select: { id: true, slug: true, status: true },
-        });
+        const users = await db.orm.public.User.where((x) =>
+          x.id.in(batch.map((row) => row.id))
+        ).updateAll({ status: "deactivated" });
 
         if (users.length > 0) {
-          await db.session.deleteMany({
-            where: { userId: { in: users.map((user) => user.id) } },
-          });
-          await db.auditLog.createMany({
-            data: users.map((user) => ({
+          await db.orm.public.Session.where((x) =>
+            x.userId.in(users.map((user) => user.id))
+          ).deleteAndCount();
+          await db.orm.public.AuditLog.createAll(
+            users.map((user) => ({
               action: "student.graduate_deactivated",
               entityType: "user",
               entityId: user.id,
               entitySlug: user.slug,
               reason: "Six calendar months after official graduation",
               newValues: { status: user.status },
-            })),
-          });
+            }))
+          );
         }
 
         return Result.succeed(users.length);
@@ -546,14 +561,14 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
     listStaff: (role) =>
       dbResultCall("could_not_read_the_staff_accounts", async () => {
-        const users = await db.user.findMany({
-          orderBy: { name: "asc" },
-          select: userSelect,
-          where: {
-            role:
-              role === null ? { in: staffRoleValues } : roleToDatabase[role],
-          },
-        });
+        const users = await db.orm.public.User.where((x) =>
+          role === null
+            ? x.role.in(staffRoleValues)
+            : x.role.eq(roleToDatabase[role])
+        )
+          .with(userSelect)
+          .orderBy([(x) => x.name.asc()])
+          .all();
 
         return Result.all(users.map(toStaffAccount));
       }),
@@ -585,35 +600,40 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
     countActiveAdmins: Effect.tryPromise({
       catch: () => identityDatabaseError("could_not_count_the_admins"),
       try: async () =>
-        await db.user.count({
-          where: { role: DatabaseUserRole.admin, status: "active" },
-        }),
+        await db.orm.public.User.where((x) =>
+          and(x.role.eq(DatabaseUserRole.admin), x.status.eq("active"))
+        )
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
     }),
 
     countActiveAuditors: Effect.tryPromise({
       catch: () => identityDatabaseError("could_not_change_the_account"),
       try: async () =>
-        await db.user.count({
-          where: {
-            archivedAt: null,
-            banned: false,
-            role: DatabaseUserRole.auditor,
-            status: "active",
-          },
-        }),
+        await db.orm.public.User.where((x) =>
+          and(
+            x.archivedAt.eq(null),
+            x.banned.eq(false),
+            x.role.eq(DatabaseUserRole.auditor),
+            x.status.eq("active")
+          )
+        )
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
     }),
 
     notifyAuditorDeactivation: (input) =>
       dbResultCall("could_not_change_the_account", async () => {
-        const admins = await db.user.findMany({
-          select: { id: true },
-          where: {
-            archivedAt: null,
-            banned: false,
-            role: DatabaseUserRole.admin,
-            status: "active",
-          },
-        });
+        const admins = await db.orm.public.User.where((x) =>
+          and(
+            x.archivedAt.eq(null),
+            x.banned.eq(false),
+            x.role.eq(DatabaseUserRole.admin),
+            x.status.eq("active")
+          )
+        )
+          .select("id")
+          .all();
 
         if (admins.length === 0) {
           return Result.succeed(undefined);
@@ -622,8 +642,8 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
         const releasedText = `${input.released} unfinished verification ${input.released === 1 ? "request" : "requests"} returned to the shared queue.`;
         const revisionText = `${input.waitingRevisions} applicant ${input.waitingRevisions === 1 ? "revision remains" : "revisions remain"} waiting until resubmission.`;
 
-        await db.notification.createMany({
-          data: admins.map((admin) => ({
+        await db.orm.public.Notification.createAll(
+          admins.map((admin) => ({
             body: `${input.name} was deactivated. ${releasedText} ${revisionText} Reason: ${input.reason}`,
             notificationType: "company_verification" as const,
             recipientId: admin.id,
@@ -632,8 +652,8 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
             subjectSlug: null,
             subjectType: "staff_account",
             title: "Company Auditor deactivated",
-          })),
-        });
+          }))
+        );
 
         return Result.succeed(undefined);
       }),
@@ -642,9 +662,9 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
       Effect.tryPromise({
         catch: () => identityDatabaseError("could_not_read_the_user"),
         try: async () =>
-          (await db.user.count({
-            where: { email: { equals: email, mode: "insensitive" } },
-          })) > 0,
+          (await db.orm.public.User.where((x) => x.email.eq(email))
+            .aggregate((a) => ({ total: a.count() }))
+            .then((r) => r.total)) > 0,
       }),
 
     hasPendingInvitation: () => Effect.succeed(false),
@@ -657,8 +677,8 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
         const decoded = decodeRowResult(
           invitedUserRowSchema,
-          await db.user.create({
-            data: {
+          await db.orm.public.User.select("email", "id", "name", "role").create(
+            {
               email: input.email,
               givenName,
               middleName: parsed?.middleName ?? null,
@@ -668,9 +688,8 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
               slug: randomUUID(),
               status: "pending_activation",
               surname,
-            },
-            select: { email: true, id: true, name: true, role: true },
-          })
+            }
+          )
         );
 
         if (Result.isFailure(decoded)) {
@@ -678,19 +697,18 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
         }
 
         const user = decoded.success;
-        await db.job.create({
-          data: {
-            jobType: "email_notification",
-            subjectType: "activation",
-            subjectId: user.id,
-            idempotencyKey: `activation:${String(user.id)}`,
-            nextAttemptAt: input.releaseAt,
-          },
+        await db.orm.public.Job.create({
+          jobType: "email_notification",
+          subjectType: "activation",
+          subjectId: user.id,
+          idempotencyKey: `activation:${String(user.id)}`,
+          nextAttemptAt: input.releaseAt,
         });
 
         if (input.role === "adviser" || input.role === "auditor") {
-          await db.staffProfile.create({
-            data: { slug: randomUUID(), userId: user.id },
+          await db.orm.public.StaffProfile.create({
+            slug: randomUUID(),
+            userId: user.id,
           });
         }
 
@@ -718,10 +736,9 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
     setAccountActive: (input) =>
       dbResultCall("could_not_change_the_account", async () => {
-        const userRow = await db.user.findFirst({
-          select: { id: true },
-          where: userWhere(input.userId),
-        });
+        const userRow = await db.orm.public.User.where(userWhere(input.userId))
+          .select("id")
+          .first();
 
         if (userRow === null) {
           throw identityNotFoundError("user_not_found");
@@ -735,8 +752,8 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
         const user = decoded.success;
 
-        await db.user.update({
-          data: input.active
+        await db.orm.public.User.where((x) => x.id.eq(user.id)).updateFirst(
+          input.active
             ? {
                 banned: false,
                 status: "active",
@@ -746,26 +763,23 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
                 invitationTokenExpiresAt: null,
                 invitationTokenHash: null,
                 status: "deactivated",
-              },
-          where: { id: user.id },
-        });
+              }
+        );
 
         if (!input.active) {
-          await db.session.deleteMany({
-            where: {
-              OR: [{ userId: user.id }, { impersonatedById: user.id }],
-            },
-          });
-          await db.verification.deleteMany({
-            where: { value: String(user.id) },
-          });
-          await db.job.deleteMany({
-            where: {
-              status: { in: ["pending", "retry"] },
-              subjectId: user.id,
-              subjectType: { in: ["activation", "assisted_recovery"] },
-            },
-          });
+          await db.orm.public.Session.where((x) =>
+            or(x.userId.eq(user.id), x.impersonatedById.eq(user.id))
+          ).deleteAndCount();
+          await db.orm.public.Verification.where((x) =>
+            x.value.eq(String(user.id))
+          ).deleteAndCount();
+          await db.orm.public.Job.where((x) =>
+            and(
+              x.status.in(["pending", "retry"]),
+              x.subjectId.eq(user.id),
+              x.subjectType.in(["activation", "assisted_recovery"])
+            )
+          ).deleteAndCount();
         }
 
         return Result.succeed({ auditEvents: [accountAuditData(input)] });
@@ -773,16 +787,9 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
     getAccountSecurity: (input) =>
       dbResultCall("could_not_read_the_account_security", async () => {
-        const userRow = await db.user.findFirst({
-          select: {
-            email: true,
-            emailVerified: true,
-            id: true,
-            status: true,
-            twoFactorEnabled: true,
-          },
-          where: userWhere(input.userId),
-        });
+        const userRow = await db.orm.public.User.where(userWhere(input.userId))
+          .select("email", "emailVerified", "id", "status", "twoFactorEnabled")
+          .first();
 
         if (userRow === null) {
           return Result.succeed(null);
@@ -796,11 +803,12 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
         const user = userResult.success;
 
-        const sessionRows = await db.session.findMany({
-          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-          select: sessionSelect,
-          where: { expiresAt: { gt: input.now }, userId: user.id },
-        });
+        const sessionRows = await db.orm.public.Session.where((x) =>
+          and(x.expiresAt.gt(input.now), x.userId.eq(user.id))
+        )
+          .with(sessionSelect)
+          .orderBy([(x) => x.createdAt.desc(), (x) => x.id.desc()])
+          .all();
 
         const sessionsResult = Result.all(
           sessionRows.map((row) =>
@@ -838,19 +846,15 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
           throw identityValidationError("choose_a_session_to_sign_out");
         }
 
-        const targetRow = await db.session.findFirst({
-          select: {
-            id: true,
-            ipAddress: true,
-            token: true,
-            userAgent: true,
-          },
-          where: {
-            expiresAt: { gt: input.now },
-            id: sessionId,
-            userId: actorId,
-          },
-        });
+        const targetRow = await db.orm.public.Session.where((x) =>
+          and(
+            x.expiresAt.gt(input.now),
+            x.id.eq(sessionId),
+            x.userId.eq(actorId)
+          )
+        )
+          .select("id", "ipAddress", "token", "userAgent")
+          .first();
 
         if (targetRow === null) {
           throw identityNotFoundError("that_session_is_no_longer_active");
@@ -870,7 +874,9 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
           );
         }
 
-        await db.session.delete({ where: { id: target.id } });
+        await db.orm.public.Session.where((x) =>
+          x.id.eq(target.id)
+        ).deleteFirst();
 
         return Result.succeed({
           auditEvents: [
@@ -905,12 +911,9 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
             );
           }
 
-          const deleted = await db.session.deleteMany({
-            where: {
-              token: { not: input.currentSessionToken },
-              userId: actorId,
-            },
-          });
+          const deleted = await db.orm.public.Session.where((x) =>
+            and(x.token.neq(input.currentSessionToken), x.userId.eq(actorId))
+          ).deleteAndCount();
 
           return {
             auditEvents: [
@@ -918,13 +921,13 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
                 action: "account.sessions_revoke",
                 actorId: input.actorId,
                 actorRole: input.actorRole,
-                metadata: { revoked: deleted.count },
+                metadata: { revoked: deleted },
                 outcome: "done",
                 targetId: input.actorId,
                 targetType: "user",
               },
             ] satisfies AuditInput[],
-            revocation: { revoked: deleted.count },
+            revocation: { revoked: deleted },
           };
         },
       }),
@@ -932,20 +935,15 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
     findAdminsForDeployment: Effect.tryPromise({
       catch: (cause) => asIdentityError(cause, "could_not_read_the_account"),
       try: async () => {
-        const rows = await db.user.findMany({
-          select: {
-            email: true,
-            id: true,
-            institutionId: true,
-            slug: true,
-            status: true,
-          },
-          take: 2,
-          where: {
-            role: DatabaseUserRole.admin,
-            status: { in: ["active", "pending_activation"] },
-          },
-        });
+        const rows = await db.orm.public.User.where((x) =>
+          and(
+            x.role.eq(DatabaseUserRole.admin),
+            x.status.in(["active", "pending_activation"])
+          )
+        )
+          .select("email", "id", "institutionId", "slug", "status")
+          .limit(2)
+          .all();
 
         const decoded = Result.all(
           rows.map((row) =>
@@ -966,22 +964,16 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
     deactivateAdminForDeployment: (input) =>
       dbResultCall("could_not_change_the_account", async () => {
-        await db.user.update({
-          data: {
-            banReason: input.reason,
-            banned: true,
-            status: "deactivated",
-          },
-          where: { id: input.adminId },
+        await db.orm.public.User.where((x) =>
+          x.id.eq(input.adminId)
+        ).updateFirst({
+          banReason: input.reason,
+          banned: true,
+          status: "deactivated",
         });
-        await db.session.deleteMany({
-          where: {
-            OR: [
-              { impersonatedById: input.adminId },
-              { userId: input.adminId },
-            ],
-          },
-        });
+        await db.orm.public.Session.where((x) =>
+          or(x.impersonatedById.eq(input.adminId), x.userId.eq(input.adminId))
+        ).deleteAndCount();
 
         return Result.succeed(undefined);
       }),
@@ -990,19 +982,16 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
       dbResultCall("could_not_change_the_account", async () => {
         const successorResult = decodeRowResult(
           deploymentAdminRowSchema,
-          await db.user.create({
-            data: {
-              email: input.email,
-              emailVerified: true,
-              givenName: input.givenName,
-              institutionId: input.institutionId,
-              name: input.name,
-              role: DatabaseUserRole.admin,
-              slug: input.slug,
-              status: "active",
-              surname: input.surname,
-            },
-            select: { email: true, id: true, slug: true },
+          await db.orm.public.User.select("email", "id", "slug").create({
+            email: input.email,
+            emailVerified: true,
+            givenName: input.givenName,
+            institutionId: input.institutionId,
+            name: input.name,
+            role: DatabaseUserRole.admin,
+            slug: input.slug,
+            status: "active",
+            surname: input.surname,
           })
         );
 
@@ -1012,13 +1001,11 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
         const successor = successorResult.success;
 
-        await db.account.create({
-          data: {
-            accountId: String(successor.id),
-            password: input.passwordHash,
-            providerId: "credential",
-            userId: successor.id,
-          },
+        await db.orm.public.Account.create({
+          accountId: String(successor.id),
+          password: input.passwordHash,
+          providerId: "credential",
+          userId: successor.id,
         });
 
         return Result.succeed(successor);
@@ -1026,15 +1013,13 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
     recordDeploymentAudit: (input) =>
       dbResultCall("could_not_change_the_account", async () => {
-        await db.auditLog.create({
-          data: {
-            action: input.action,
-            entityId: input.entityId,
-            entityType: "user",
-            newValues: { admin: input.newAdminSlug },
-            previousValues: { admin: input.previousAdminSlug },
-            reason: input.reason,
-          },
+        await db.orm.public.AuditLog.create({
+          action: input.action,
+          entityId: input.entityId,
+          entityType: "user",
+          newValues: { admin: input.newAdminSlug },
+          previousValues: { admin: input.previousAdminSlug },
+          reason: input.reason,
         });
 
         return Result.succeed(undefined);
@@ -1042,10 +1027,9 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
     getAccountProfile: (userId) =>
       dbResultCall("could_not_read_the_account", async () => {
-        const row = await db.user.findFirst({
-          select: { email: true, id: true, name: true },
-          where: userWhere(userId),
-        });
+        const row = await db.orm.public.User.where(userWhere(userId))
+          .select("email", "id", "name")
+          .first();
 
         return row === null
           ? Result.succeed(null)
@@ -1054,10 +1038,9 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
     updateDisplayName: (input) =>
       dbResultCall("could_not_change_the_account", async () => {
-        const row = await db.user.findFirst({
-          select: { id: true },
-          where: userWhere(input.userId),
-        });
+        const row = await db.orm.public.User.where(userWhere(input.userId))
+          .select("id")
+          .first();
 
         if (row === null) {
           throw identityNotFoundError("user_not_found");
@@ -1069,10 +1052,9 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
           return Result.fail(decoded.failure);
         }
 
-        await db.user.update({
-          data: { name: input.name },
-          where: { id: decoded.success.id },
-        });
+        await db.orm.public.User.where((x) =>
+          x.id.eq(decoded.success.id)
+        ).updateFirst({ name: input.name });
 
         return Result.succeed({
           auditEvents: [
@@ -1092,10 +1074,11 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
     findInvitationActivation: (input) =>
       dbResultCall("could_not_change_the_account", async () => {
-        const row = await db.user.findFirst({
-          select: { id: true, role: true },
-          where: invitationActivationWhere(input),
-        });
+        const row = await db.orm.public.User.where(
+          invitationActivationWhere(input)
+        )
+          .select("id", "role")
+          .first();
 
         if (row === null) {
           return Result.succeed(null);
@@ -1112,28 +1095,25 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
     consumeInvitationActivation: (input) =>
       dbResultCall("could_not_change_the_account", async () => {
-        const updated = await db.user.updateMany({
-          data: {
-            emailVerified: true,
-            invitationTokenExpiresAt: null,
-            invitationTokenHash: null,
-            mustChangePassword: false,
-            status: "active",
-          },
-          where: { ...invitationActivationWhere(input), id: input.id },
+        const updated = await db.orm.public.User.where((x) =>
+          x.id.eq(input.id)
+        ).updateAndCount({
+          emailVerified: true,
+          invitationTokenExpiresAt: null,
+          invitationTokenHash: null,
+          mustChangePassword: false,
+          status: "active",
         });
 
-        if (updated.count === 0) {
+        if (updated === 0) {
           return Result.succeed(false);
         }
 
-        await db.account.create({
-          data: {
-            accountId: String(input.id),
-            password: input.passwordHash,
-            providerId: "credential",
-            userId: input.id,
-          },
+        await db.orm.public.Account.create({
+          accountId: String(input.id),
+          password: input.passwordHash,
+          providerId: "credential",
+          userId: input.id,
         });
 
         return Result.succeed(true);
@@ -1147,16 +1127,17 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
           return Result.succeed(null);
         }
 
-        const row = await db.user.findFirst({
-          select: { institutionId: true },
-          where: {
-            archivedAt: null,
-            banned: false,
-            id,
-            role: "admin",
-            status: "active",
-          },
-        });
+        const row = await db.orm.public.User.where((x) =>
+          and(
+            x.archivedAt.eq(null),
+            x.banned.eq(false),
+            x.id.eq(id),
+            x.role.eq("admin"),
+            x.status.eq("active")
+          )
+        )
+          .select("institutionId")
+          .first();
 
         return row === null
           ? Result.succeed(null)
@@ -1165,18 +1146,18 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
     findRecoveryTarget: (input) =>
       dbResultCall("could_not_read_the_account", async () => {
-        const row = await db.user.findFirst({
-          select: { email: true, id: true },
-          where: {
-            ...recoveryEligibleWhere,
-            AND:
-              input.institutionId === null
-                ? []
-                : [{ institutionId: input.institutionId }],
-            accounts: { some: { providerId: "credential" } },
-            email: input.email,
-          },
-        });
+        const row = await db.orm.public.User.where((x) =>
+          and(
+            recoveryEligibleWhere(x),
+            input.institutionId === null
+              ? and()
+              : x.institutionId.eq(input.institutionId),
+            x.accounts.some((a) => a.providerId.eq("credential")),
+            x.email.eq(input.email)
+          )
+        )
+          .select("email", "id")
+          .first();
 
         return row === null
           ? Result.succeed(null)
@@ -1187,20 +1168,23 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
       dbResultCall("could_not_change_the_account", async () => {
         const value = String(input.userId);
 
-        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('assisted-recovery'),hashtext(${value}))`;
-        await db.verification.deleteMany({
-          where: {
-            identifier: { startsWith: input.previousIdentifierPrefix },
-            value,
-          },
-        });
-        await db.verification.create({
-          data: {
-            createdAt: input.createdAt,
-            expiresAt: input.expiresAt,
-            identifier: input.identifier,
-            value,
-          },
+        await db.execute(
+          db.raw
+            .sql`SELECT pg_advisory_xact_lock(hashtext('assisted-recovery'),hashtext(${value}))`
+            .affectedCount()
+            .build()
+        );
+        await db.orm.public.Verification.where((x) =>
+          and(
+            x.identifier.like(`${input.previousIdentifierPrefix}%`),
+            x.value.eq(value)
+          )
+        ).deleteAndCount();
+        await db.orm.public.Verification.create({
+          createdAt: input.createdAt,
+          expiresAt: input.expiresAt,
+          identifier: input.identifier,
+          value,
         });
 
         return Result.succeed(undefined);
@@ -1208,20 +1192,18 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
     enqueueRecoveryEmail: (input) =>
       dbResultCall("could_not_change_the_account", async () => {
-        await db.job.create({
-          data: {
-            jobType: "email_notification",
-            payload: {
-              category: "recovery",
-              link: input.link,
-              recipientEmail: input.email,
-              subject: input.subject,
-              temporaryPassword: input.temporaryPassword,
-              text: input.text,
-            },
-            subjectId: input.userId,
-            subjectType: "assisted_recovery",
+        await db.orm.public.Job.create({
+          jobType: "email_notification",
+          payload: {
+            category: "recovery",
+            link: input.link,
+            recipientEmail: input.email,
+            subject: input.subject,
+            temporaryPassword: input.temporaryPassword,
+            text: input.text,
           },
+          subjectId: input.userId,
+          subjectType: "assisted_recovery",
         });
 
         return Result.succeed(undefined);
@@ -1229,13 +1211,11 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
     findRecoveryChallenge: (input) =>
       dbResultCall("could_not_change_the_account", async () => {
-        const row = await db.verification.findFirst({
-          select: { createdAt: true, id: true, value: true },
-          where: {
-            expiresAt: { gt: input.now },
-            identifier: input.identifier,
-          },
-        });
+        const row = await db.orm.public.Verification.where((x) =>
+          and(x.expiresAt.gt(input.now), x.identifier.eq(input.identifier))
+        )
+          .select("createdAt", "id", "value")
+          .first();
 
         return row === null
           ? Result.succeed(null)
@@ -1244,20 +1224,21 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
     replaceRecoveryCredential: (input) =>
       dbResultCall("could_not_change_the_account", async () => {
-        const targetRow = await db.user.findFirst({
-          select: { id: true, role: true },
-          where: { ...recoveryEligibleWhere, id: input.userId },
-        });
+        const targetRow = await db.orm.public.User.where((x) =>
+          x.id.eq(input.userId)
+        )
+          .select("id", "role")
+          .first();
 
-        const consumed = await db.verification.deleteMany({
-          where: {
-            expiresAt: { gt: input.now },
-            id: input.challengeId,
-            identifier: input.identifier,
-          },
-        });
+        const consumed = await db.orm.public.Verification.where((x) =>
+          and(
+            x.expiresAt.gt(input.now),
+            x.id.eq(input.challengeId),
+            x.identifier.eq(input.identifier)
+          )
+        ).deleteAndCount();
 
-        if (targetRow === null || consumed.count === 0) {
+        if (targetRow === null || consumed === 0) {
           return Result.succeed(null);
         }
 
@@ -1269,33 +1250,29 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
         const target = targetResult.success;
 
-        const changed = await db.account.updateMany({
-          data: { password: input.passwordHash },
-          where: {
-            providerId: "credential",
-            updatedAt: { lte: input.createdAt },
-            userId: target.id,
-          },
-        });
+        const changed = await db.orm.public.Account.where((x) =>
+          and(
+            x.providerId.eq("credential"),
+            x.updatedAt.lte(input.createdAt),
+            x.userId.eq(target.id)
+          )
+        ).updateAndCount({ password: input.passwordHash });
 
-        if (changed.count === 0) {
+        if (changed === 0) {
           return Result.succeed(null);
         }
 
-        await db.session.deleteMany({
-          where: {
-            OR: [{ userId: target.id }, { impersonatedById: target.id }],
-          },
-        });
-        await db.verification.deleteMany({
-          where: {
-            identifier: { startsWith: input.resetPasswordPrefix },
-            value: String(target.id),
-          },
-        });
-        await db.user.update({
-          data: { mustChangePassword: false },
-          where: { id: target.id },
+        await db.orm.public.Session.where((x) =>
+          or(x.userId.eq(target.id), x.impersonatedById.eq(target.id))
+        ).deleteAndCount();
+        await db.orm.public.Verification.where((x) =>
+          and(
+            x.identifier.like(`${input.resetPasswordPrefix}%`),
+            x.value.eq(String(target.id))
+          )
+        ).deleteAndCount();
+        await db.orm.public.User.where((x) => x.id.eq(target.id)).updateFirst({
+          mustChangePassword: false,
         });
 
         return Result.succeed({
@@ -1306,12 +1283,10 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
     storeMfaEnrollmentSetup: (input) =>
       dbResultCall("could_not_change_the_account", async () => {
-        await db.verification.create({
-          data: {
-            expiresAt: input.expiresAt,
-            identifier: input.identifier,
-            value: input.value,
-          },
+        await db.orm.public.Verification.create({
+          expiresAt: input.expiresAt,
+          identifier: input.identifier,
+          value: input.value,
         });
 
         return Result.succeed(undefined);
@@ -1319,11 +1294,12 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
     readMfaEnrollmentSetup: (input) =>
       dbResultCall("could_not_read_the_account", async () => {
-        const row = await db.verification.findFirst({
-          orderBy: { id: "desc" },
-          select: { expiresAt: true, value: true },
-          where: { identifier: input.identifier },
-        });
+        const row = await db.orm.public.Verification.where((x) =>
+          x.identifier.eq(input.identifier)
+        )
+          .select("expiresAt", "value")
+          .orderBy([(x) => x.id.desc()])
+          .first();
 
         if (row === null || row.expiresAt.getTime() <= input.now.getTime()) {
           return Result.succeed(null);
@@ -1334,7 +1310,9 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
     deleteMfaEnrollmentSetup: (identifier) =>
       dbResultCall("could_not_change_the_account", async () => {
-        await db.verification.deleteMany({ where: { identifier } });
+        await db.orm.public.Verification.where((x) =>
+          x.identifier.eq(identifier)
+        ).deleteAndCount();
 
         return Result.succeed(undefined);
       }),
@@ -1343,29 +1321,25 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 const invitationActivationWhere = (input: {
   invitationTokenHash: string;
   now: Date;
-}) => ({
-  archivedAt: null,
-  banned: false,
-  invitationTokenExpiresAt: { gt: input.now },
-  invitationTokenHash: input.invitationTokenHash,
-  role: { in: ["student" as const, "adviser" as const, "auditor" as const] },
-  status: "pending_activation" as const,
-});
+}) =>
+  ((x) =>
+    and(
+      x.archivedAt.eq(null),
+      x.banned.eq(false),
+      x.invitationTokenExpiresAt.gt(input.now),
+      x.invitationTokenHash.eq(input.invitationTokenHash),
+      x.role.in(["student", "adviser", "auditor"]),
+      x.status.eq("pending_activation")
+    )) satisfies UserPredicate;
 
-const recoveryEligibleWhere = {
-  archivedAt: null,
-  banned: false,
-  emailVerified: true,
-  role: {
-    in: [
-      "student" as const,
-      "adviser" as const,
-      "auditor" as const,
-      "company_representative" as const,
-    ],
-  },
-  status: "active" as const,
-};
+const recoveryEligibleWhere: UserPredicate = (x) =>
+  and(
+    x.archivedAt.eq(null),
+    x.banned.eq(false),
+    x.emailVerified.eq(true),
+    x.role.in(["student", "adviser", "auditor", "company_representative"]),
+    x.status.eq("active")
+  );
 
 const runOnRepository = <A, E>(
   use: (repository: IdentityRepository["Service"]) => Effect.Effect<A, E>

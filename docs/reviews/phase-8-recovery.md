@@ -2,7 +2,7 @@
 
 30 December 2026 · [Issue 185](https://github.com/chachaa10/catalyst-v2/issues/185) · Operator and evidence owner for this run: Codex. Production service owner and sign-off remain open.
 
-The application and migration candidate was `0f1d78db697190800766e7d0a9a6b231aeb55aa2`. The follow-up adds the [rehearsal](../../apps/web/test/integration/recovery-rehearsal.integration.test.ts) and evidence only. Repeat both commands after any candidate change and record the new revision before release.
+The application and migration candidate was `0f1d78db697190800766e7d0a9a6b231aeb55aa2`. The follow-up adds the legacy recovery rehearsal and evidence only (removed with the Prisma 7 migration chain). Repeat both commands after any candidate change and record the new revision before release.
 
 ## Repeat locally
 
@@ -10,7 +10,6 @@ Use a prepared worktree with local PostgreSQL, database creation rights and matc
 
 ```sh
 bun run check:worker-size:prod
-REHEARSE_RECOVERY=1 bunx vp test --project integration recovery-rehearsal.integration.test.ts --testTimeout=120000 --reporter=verbose
 ```
 
 ## Observations

@@ -28,7 +28,7 @@ Workers Free request, CPU, memory, upload size and static asset limits are hard 
 - Static files from the built client directory serve before the Worker and do not consume Worker requests. Pages, remote functions, form actions, uploads and downloads run through the Worker.
 - Uploads call R2 `put` and deletes call `delete` (Class A). Downloads use a short-lived HMAC-signed app route and call `get` (Class B). The bucket stays private.
 - [stored-files.ts](../../packages/core/src/modules/documents/application/stored-files.ts) enforces an 8 GiB application storage cap. When an upload would exceed the cap, the app tries to purge up to three expired unreferenced files, then rejects the upload with `storage_quota_exceeded` if it still does not fit. The cap leaves margin below the 10 GB-month R2 allowance.
-- Migration [20261220120000_file_retention_default](../../packages/db/prisma/migrations/20261220120000_file_retention_default/migration.sql) sets `files.retention_expires_at` to 365 days after creation for new rows. Check older rows with a null expiry before expecting purge to remove them.
+- The [Prisma 8 contract](../../packages/db/prisma/contract.prisma) sets `files.retention_expires_at` to 365 days after creation for new rows. Check older rows with a null expiry before expecting purge to remove them.
 - `purgeExpiredFiles` deletes the R2 object first, then the metadata row. A failed object delete skips the row for a later retry. The Admin daily jobs action purges up to 10 files. Upload pressure purges up to 3. [storage-cleanup.server.ts](../../apps/web/src/lib/server/storage-cleanup.server.ts) removes stored objects when a metadata write fails after upload.
 
 ## Account state on 2026-12-23

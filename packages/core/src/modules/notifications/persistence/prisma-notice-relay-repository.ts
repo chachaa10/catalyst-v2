@@ -11,7 +11,10 @@ import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect, Result, Schema } from "effect";
 
 import { applicationConversationAccessForActor } from "./inbox-prisma-repository";
-import { notificationSelect } from "./notification-queries";
+import {
+  notificationQuery,
+  toNotificationRecord,
+} from "./notification-queries";
 import type { NotificationRecord } from "./notification-queries";
 import {
   jobPayloadSchema,
@@ -90,14 +93,13 @@ const recipientAuthorizedImpl = async (
     return false;
   }
 
-  const notification = await db.notification.findUnique({
-    select: {
-      recipientId: true,
-      subjectSlug: true,
-      subjectType: true,
-    },
-    where: { id: notificationId },
-  });
+  const notification = await db.orm.public.Notification.select(
+    "recipientId",
+    "subjectSlug",
+    "subjectType"
+  )
+    .where({ id: notificationId })
+    .first();
 
   if (notification === null) {
     return false;
@@ -145,13 +147,15 @@ export const createPrismaNoticeRelayRepository = () =>
 
           const notifications = yield* Effect.tryPromise({
             catch: (cause) => asNotificationError(cause, "read_notice_queue"),
-            try: async () =>
-              await db.notification.findMany({
-                select: notificationSelect,
-                where: {
-                  id: { in: jobs.map((job) => job.subjectId) },
-                },
-              }),
+            try: async () => {
+              const rows = await notificationQuery(db)
+                .where((notification) =>
+                  notification.id.in(jobs.map((job) => job.subjectId))
+                )
+                .all();
+
+              return rows.map(toNotificationRecord);
+            },
           });
 
           const byId = new Map(

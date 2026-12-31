@@ -54,7 +54,7 @@ const recognizedCodes = new Set([
 ]);
 
 const leakPattern =
-  /Expected|Prisma|\bP\d{4}\b|\["|\sat \[|\n\s+at\s+\w|SELECT\s+.+\s+FROM|INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET/iu;
+  /Expected|\["|\sat \[|\n\s+at\s+\w|SELECT\s+.+\s+FROM|INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET/iu;
 
 const knownFieldLabels = new Map([
   ["endsAt", "end date"],

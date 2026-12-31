@@ -1,6 +1,4 @@
-import type { Prisma } from "@catalyst-v2/db/generated";
 import type {
-  AuditMetadata,
   AuditMetadataValue,
   AuditOutcome,
   AuditRow,
@@ -17,7 +15,7 @@ export interface AuditRowSource {
   entitySlug: string | null;
   entityType: string;
   id: bigint;
-  newValues: AuditMetadata | Prisma.JsonValue | null;
+  newValues: unknown;
   reason: string | null;
   requestId: string | null;
 }
@@ -25,7 +23,7 @@ export interface AuditRowSource {
 const outcomes: readonly AuditOutcome[] = ["done", "denied", "failed"];
 
 const isAuditOutcome = (
-  value: AuditRowSource["newValues"] | AuditMetadataValue | undefined
+  value: AuditMetadataValue | undefined
 ): value is AuditOutcome => outcomes.some((candidate) => candidate === value);
 
 const storedOutcome = (value: AuditRowSource["newValues"]) => {

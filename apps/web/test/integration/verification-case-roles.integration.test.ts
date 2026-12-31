@@ -26,17 +26,15 @@ describe("legacy verification case assignment roles", () => {
       const auditors = await Promise.all(
         ["case-role-one", "case-role-two"].map(
           async (slug) =>
-            await db.user.create({
-              data: {
-                email: `${slug}@test.local`,
-                givenName: "Case",
-                institutionId: institution,
-                name: slug,
-                role: "auditor",
-                slug,
-                status: "active",
-                surname: "Auditor",
-              },
+            await db.orm.public.User.create({
+              email: `${slug}@test.local`,
+              givenName: "Case",
+              institutionId: institution,
+              name: slug,
+              role: "auditor",
+              slug,
+              status: "active",
+              surname: "Auditor",
             })
         )
       );
@@ -47,18 +45,16 @@ describe("legacy verification case assignment roles", () => {
         throw new Error("Expected two seeded auditors.");
       }
 
-      await db.company.create({
-        data: {
-          address: "Case role address",
-          contactEmail: "case@example.test",
-          contactPhone: "123",
-          industry: "Technology",
-          institutionId: institution,
-          registeredName: "Case Role Company",
-          slug: "case-role-company",
-          source: "employer_registered",
-          status: "pending_verification",
-        },
+      await db.orm.public.Company.create({
+        address: "Case role address",
+        contactEmail: "case@example.test",
+        contactPhone: "123",
+        industry: "Technology",
+        institutionId: institution,
+        registeredName: "Case Role Company",
+        slug: "case-role-company",
+        source: "employer_registered",
+        status: "pending_verification",
       });
 
       const auditorActor: Actor = {

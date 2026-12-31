@@ -1,3 +1,13 @@
+import type {
+  Database,
+  DatabaseClient as PrismaDatabaseClient,
+  Collection,
+  CollectionRowOf,
+  DefaultCollectionTypeState,
+  HasRow,
+  HasTypeState,
+  PostgresClient,
+} from "@catalyst-v2/db";
 import {
   ojtRecordsConflictError,
   ojtRecordsNotFoundError,
@@ -8,56 +18,76 @@ import type {
   PlacementHoldFact,
 } from "@core/modules/ojt-records/domain/work-eligibility";
 import { toBigIntId } from "@core/shared/keys";
-import type { DatabaseClient } from "@core/shared/transaction";
 
-const dateKeyOf = (value: Date | null | undefined) =>
-  value === null || value === undefined
-    ? null
-    : value.toISOString().slice(0, 10);
+type DbContract<T> = T extends PostgresClient<infer C> ? C : never;
+
+type Contract = DbContract<Database>;
+
+type IncludeRefinement<Model extends string> = Pick<
+  Collection<Contract, Model>,
+  "select" | "include"
+> &
+  HasRow<CollectionRowOf<Collection<Contract, Model>>> &
+  HasTypeState<DefaultCollectionTypeState> & { readonly modelName: Model };
+
+const dateKeyOf = (value: Date | string | null | undefined) => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  return value instanceof Date
+    ? value.toISOString().slice(0, 10)
+    : value.slice(0, 10);
+};
 
 export const assertRecordingAllowedOnDates = async (
-  client: DatabaseClient,
+  client: PrismaDatabaseClient,
   input: { dates: readonly string[]; placementId: bigint }
 ) => {
   if (input.dates.length === 0) {
     return;
   }
 
-  const placement = await client.placement.findUnique({
-    select: {
-      branch: { select: { location: { select: { address: true } } } },
-      company: { select: { registeredName: true } },
-      id: true,
-      officialStartDate: true,
-      programId: true,
-      status: true,
-    },
-    where: { id: input.placementId },
-  });
+  const placement = await client.orm.public.Placement.select(
+    "id",
+    "officialStartDate",
+    "programId",
+    "status"
+  )
+    .include("branch", (branch: IncludeRefinement<"PostingBranch">) =>
+      branch.include("location")
+    )
+    .include("company")
+    .where({ id: input.placementId })
+    .first();
 
   if (placement === null) {
     throw ojtRecordsNotFoundError("placement");
   }
 
-  const [coverages, holds] = await Promise.all([
-    client.placementMoaCoverage.findMany({
-      select: {
-        agreementReference: true,
-        coveredFrom: true,
-        coveredProgramId: true,
-        coveredUntil: true,
-        coveredWorkplace: true,
-        isActive: true,
-        notarized: true,
-        slug: true,
-      },
-      where: { isActive: true, placementId: placement.id },
-    }),
-    client.placementHold.findMany({
-      select: { endsOn: true, startsOn: true, status: true },
-      where: { placementId: placement.id, status: "active" },
-    }),
-  ]);
+  const coveragesQuery = client.orm.public.PlacementMoaCoverage.select(
+    "agreementReference",
+    "coveredFrom",
+    "coveredProgramId",
+    "coveredUntil",
+    "coveredWorkplace",
+    "isActive",
+    "notarized",
+    "slug"
+  )
+    .where({ isActive: true, placementId: placement.id })
+    .all();
+
+  const holdsQuery = client.orm.public.PlacementHold.select(
+    "endsOn",
+    "startsOn",
+    "status"
+  )
+    .where({ placementId: placement.id, status: "active" })
+    .all();
+
+  const coverages = await coveragesQuery;
+  const holds = await holdsQuery;
 
   const coverageFacts = coverages.map(
     (row) =>
@@ -108,7 +138,7 @@ export const assertRecordingAllowedOnDates = async (
 };
 
 export const placementForStudentSlug = async (
-  client: DatabaseClient,
+  client: PrismaDatabaseClient,
   actorId: string,
   slug: string
 ) => {
@@ -118,8 +148,12 @@ export const placementForStudentSlug = async (
     return null;
   }
 
-  return await client.placement.findFirst({
-    select: { id: true, officialStartDate: true, slug: true, status: true },
-    where: { slug, studentId },
-  });
+  return await client.orm.public.Placement.select(
+    "id",
+    "officialStartDate",
+    "slug",
+    "status"
+  )
+    .where({ slug, studentId })
+    .first();
 };

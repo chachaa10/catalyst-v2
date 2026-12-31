@@ -1,3 +1,4 @@
+import { and, or } from "@catalyst-v2/db";
 import type {
   ApplicationAttemptSummary,
   ApplicationDetail,
@@ -6,16 +7,17 @@ import type {
 import { employerAccessRevoked } from "@core/modules/applications/domain/application-policy";
 import { decodeRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
-import { Result } from "effect";
+import { Result, Schema } from "effect";
 
 import {
   attemptSummaryFor,
   applicationOutcomeOf,
+  decodeApplicationRecordResult,
   timelineEventFor,
   toDetail,
 } from "./application-row-mappers";
 import type {
-  ApplicationRecord,
+  ApplicationRecordInput,
   AuditWithActor,
 } from "./application-row-mappers";
 import {
@@ -36,7 +38,7 @@ export interface AttemptContext {
 }
 
 interface AttemptSource {
-  posting?: { id: bigint } | undefined;
+  posting?: { id: bigint } | null | undefined;
   postingId?: bigint | undefined;
   slug: string;
   studentId: bigint;
@@ -55,22 +57,18 @@ export const attemptContextFor = async (
     } satisfies AttemptContext);
   }
 
-  const rows = await db.application.findMany({
-    orderBy: [{ appliedAt: "asc" }, { id: "asc" }],
-    select: {
-      appliedAt: true,
-      decidedAt: true,
-      id: true,
-      rejectionReason: true,
-      slug: true,
-      status: true,
-      withdrawalReason: true,
-    },
-    where: {
-      postingId,
-      studentId: record.studentId,
-    },
-  });
+  const rows = await db.orm.public.Application.select(
+    "appliedAt",
+    "decidedAt",
+    "id",
+    "rejectionReason",
+    "slug",
+    "status",
+    "withdrawalReason"
+  )
+    .where({ postingId, studentId: record.studentId })
+    .orderBy([(x) => x.appliedAt.asc(), (x) => x.id.asc()])
+    .all();
 
   const decoded = Result.all(
     rows.map((row) => decodeRowResult(attemptSummaryRowSchema, row))
@@ -90,18 +88,6 @@ export const attemptContextFor = async (
       .map((row, rowIndex) => attemptSummaryFor(row, rowIndex + 1)),
   } satisfies AttemptContext);
 };
-
-const auditSelect = {
-  action: true,
-  actor: { select: { name: true } },
-  actorId: true,
-  actorRole: true,
-  createdAt: true,
-  entitySlug: true,
-  id: true,
-  newValues: true,
-  reason: true,
-} as const;
 
 const compareAuditOrder = (left: AuditWithActor, right: AuditWithActor) => {
   const time = left.createdAt.getTime() - right.createdAt.getTime();
@@ -135,26 +121,37 @@ const brieferEvent = (event: StudentApplicationEvent, revoked: boolean) =>
 
 export const applicationTimelineFor = async (
   db: TransactionClient,
-  record: ApplicationRecord
+  record: ApplicationRecordInput
 ) => {
   const offerSlugs = record.offers.map((offer) => offer.slug);
 
-  const audits = await db.auditLog.findMany({
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: auditSelect,
-    where: {
-      OR: [
-        { entitySlug: record.slug, entityType: "application" },
-        { entityId: record.id, entityType: "application" },
+  const audits = await db.orm.public.AuditLog.select(
+    "action",
+    "actorId",
+    "actorRole",
+    "createdAt",
+    "entitySlug",
+    "id",
+    "newValues",
+    "reason"
+  )
+    .include("actor", (actor) => actor.select("name"))
+    .where((x) =>
+      or(
+        and(
+          x.entityType.eq("application"),
+          or(x.entitySlug.eq(record.slug), x.entityId.eq(record.id))
+        ),
         ...(offerSlugs.length === 0
           ? []
-          : [{ entitySlug: { in: offerSlugs }, entityType: "offer" }]),
-      ],
-    },
-  });
+          : [and(x.entityType.eq("offer"), x.entitySlug.in(offerSlugs))])
+      )
+    )
+    .orderBy([(x) => x.createdAt.asc(), (x) => x.id.asc()])
+    .all();
 
   const decoded = Result.all(
-    audits.map((row) => decodeRowResult(auditWithActorSchema, row))
+    audits.map((row) => Schema.decodeUnknownResult(auditWithActorSchema)(row))
   );
 
   if (Result.isFailure(decoded)) {
@@ -189,15 +186,23 @@ export const applicationTimelineFor = async (
 
 export const employerDetailFor = async (
   db: TransactionClient,
-  record: ApplicationRecord,
+  record: ApplicationRecordInput,
   context?: {
     attemptNumber?: number | undefined;
     previousAttempts?: readonly ApplicationAttemptSummary[] | undefined;
   }
 ) => {
+  const decoded = decodeApplicationRecordResult(record);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  const application = decoded.success;
+
   const attemptContext =
     context?.attemptNumber === undefined
-      ? await attemptContextFor(db, record)
+      ? await attemptContextFor(db, application)
       : Result.succeed({
           attemptNumber: context.attemptNumber,
           previousAttempts: context.previousAttempts ?? [],
@@ -207,7 +212,7 @@ export const employerDetailFor = async (
     return Result.fail(attemptContext.failure);
   }
 
-  const timeline = await applicationTimelineFor(db, record);
+  const timeline = await applicationTimelineFor(db, application);
 
   if (Result.isFailure(timeline)) {
     return Result.fail(timeline.failure);
@@ -215,7 +220,7 @@ export const employerDetailFor = async (
 
   const interviewRecords = await loadInterviewRecordsForApplication(
     db,
-    record.id
+    application.id
   );
 
   if (Result.isFailure(interviewRecords)) {
@@ -224,9 +229,9 @@ export const employerDetailFor = async (
 
   const interviews = await summariesWithWarnings(db, {
     application: {
-      id: record.id,
-      posting: { companyId: record.posting.companyId },
-      studentId: record.studentId,
+      id: application.id,
+      posting: { companyId: application.posting.companyId },
+      studentId: application.studentId,
     },
     records: interviewRecords.success,
   });
@@ -243,7 +248,7 @@ export const employerDetailFor = async (
           (summary) => summary.id === String(primaryRecord.id)
         ) ?? interviewSummaryOf(primaryRecord));
 
-  return toDetail(record, {
+  return toDetail(application, {
     attemptNumber: attemptContext.success.attemptNumber,
     interview: primary,
     interviews,
@@ -254,7 +259,7 @@ export const employerDetailFor = async (
 };
 
 export const employerDetailFromContext = (
-  record: ApplicationRecord,
+  record: ApplicationRecordInput,
   attemptContext: AttemptContext,
   timeline: readonly StudentApplicationEvent[]
 ) =>

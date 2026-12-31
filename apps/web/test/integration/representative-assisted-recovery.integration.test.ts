@@ -26,14 +26,11 @@ describe("representative assisted recovery", () => {
       await auth.api.signUpEmail({
         body: { email, name: "Rep Test", password: "Original1!" },
       });
-      await db.user.update({
-        where: { email },
-        data: {
-          emailVerified: true,
-          institutionId: BigInt(institutionId),
-          role: "company_representative",
-          status: "active",
-        },
+      await db.orm.public.User.where({ email }).updateFirst({
+        emailVerified: true,
+        institutionId: BigInt(institutionId),
+        role: "company_representative",
+        status: "active",
       });
 
       const recovery = await run(issueRecovery({ actor, email }));

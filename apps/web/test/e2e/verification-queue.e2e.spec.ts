@@ -15,27 +15,25 @@ for (const width of [390, 1280]) {
   test(`Auditor claims at ${width}px`, async ({ page }) => {
     const db = createPrismaClient({ DATABASE_URL: url });
 
-    const applicant = await db.user.findFirstOrThrow({
-      where: { role: "student", institutionId: { not: null } },
-    });
+    const applicant = await db.orm.public.User.where({ role: "student" })
+      .where((x) => x.institutionId.isNotNull())
+      .firstOrThrow();
 
     const reference = `Q-${width}`;
-    await db.verificationRequest.create({
-      data: {
-        reference,
-        applicantId: applicant.id,
-        institutionId: BigInt(applicant.institutionId ?? 0),
-        kind: "proposal",
-        companyName: "Test host",
-        organizationType: "Private",
-        industry: "Tech",
-        city: "City",
-        province: "Province",
-        missing: [],
-        duplicates: [],
-      },
+    await db.orm.public.VerificationRequest.create({
+      reference,
+      applicantId: applicant.id,
+      institutionId: BigInt(applicant.institutionId ?? 0),
+      kind: "proposal",
+      companyName: "Test host",
+      organizationType: "Private",
+      industry: "Tech",
+      city: "City",
+      province: "Province",
+      missing: [],
+      duplicates: [],
     });
-    await db.$disconnect();
+    await db.close();
     const auditor = AUTH_ROLE_USERS.find((u) => u.role === "auditor");
 
     if (!auditor) {

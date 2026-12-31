@@ -1,13 +1,13 @@
 import type { ApplicationDatabaseReason } from "@core/modules/applications/application/application-errors";
 import type { ExpiredOfferRecord } from "@core/modules/applications/application/ports/applications-ports";
 import type { OfferManagementPortContract } from "@core/modules/applications/application/ports/offer-management-port";
-import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
+import { liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
-import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect, Result } from "effect";
+import { Effect, Result, Schema } from "effect";
 
 import { expiredOfferDueRowSchema } from "./application-row-schemas";
+import type { TransactionClient } from "./student-shared";
 import { asApplicationError } from "./student-shared";
 
 const decode = <A>(
@@ -16,29 +16,24 @@ const decode = <A>(
 ) => liftRowResult(result, (cause) => asApplicationError(cause, reason));
 
 const expireOffersInTransaction = async (
-  client: DatabaseClient,
+  client: TransactionClient,
   input: { now: Date }
 ) => {
-  const dueInputs = await client.offer.findMany({
-    orderBy: { expiresAt: "asc" },
-    select: {
-      application: {
-        select: {
-          slug: true,
-          student: { select: { email: true, id: true } },
-        },
-      },
-      expiresAt: true,
-      slug: true,
-    },
-    where: {
-      expiresAt: { lte: input.now },
-      status: "pending",
-    },
-  });
+  const dueInputs = await client.orm.public.Offer.select("expiresAt", "slug")
+    .include("application", (application) =>
+      application
+        .select("slug")
+        .include("student", (student) => student.select("email", "id"))
+    )
+    .where((x) => x.expiresAt.lte(input.now))
+    .where({ status: "pending" })
+    .orderBy((x) => x.expiresAt.asc())
+    .all();
 
   const decoded = Result.all(
-    dueInputs.map((row) => decodeRowResult(expiredOfferDueRowSchema, row))
+    dueInputs.map((row) =>
+      Schema.decodeUnknownResult(expiredOfferDueRowSchema)(row)
+    )
   );
 
   if (Result.isFailure(decoded)) {
@@ -53,41 +48,32 @@ const expireOffersInTransaction = async (
 
   const dueSlugs = due.map((row) => row.slug);
 
-  await client.offer.updateMany({
-    data: { respondedAt: input.now, status: "expired" },
-    where: {
-      expiresAt: { lte: input.now },
-      slug: { in: dueSlugs },
-      status: "pending",
-    },
-  });
-  await client.application.updateMany({
-    data: { status: "expired" },
-    where: {
-      slug: { in: due.map((row) => row.application.slug) },
-      status: "offered",
-    },
-  });
-  await client.offerExtensionRequest.updateMany({
-    data: {
+  await client.orm.public.Offer.where((x) => x.expiresAt.lte(input.now))
+    .where((x) => x.slug.in(dueSlugs))
+    .where({ status: "pending" })
+    .updateAndCount({ respondedAt: input.now, status: "expired" });
+  await client.orm.public.Application.where((x) =>
+    x.slug.in(due.map((row) => row.application.slug))
+  )
+    .where({ status: "offered" })
+    .updateAndCount({ status: "expired" });
+  await client.orm.public.OfferExtensionRequest.where((x) =>
+    x.offer.some((offer) => offer.slug.in(dueSlugs))
+  )
+    .where({ status: "pending" })
+    .updateAndCount({
       decidedAt: input.now,
       decisionReason: "Offer expired",
       status: "superseded",
-    },
-    where: {
-      offer: { slug: { in: dueSlugs } },
-      status: "pending",
-    },
-  });
+    });
   await Promise.all(
     dueSlugs.map(
       async (slug) =>
-        await client.job.deleteMany({
-          where: {
-            idempotencyKey: { startsWith: `offer-reminder:${slug}:` },
-            status: { in: ["pending", "retry", "failed"] },
-          },
-        })
+        await client.orm.public.Job.where((x) =>
+          x.idempotencyKey.like(`offer-reminder:${slug}:%`)
+        )
+          .where((x) => x.status.in(["pending", "retry", "failed"]))
+          .deleteAndCount()
     )
   );
 

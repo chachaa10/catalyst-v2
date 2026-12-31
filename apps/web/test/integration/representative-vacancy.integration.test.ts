@@ -62,22 +62,21 @@ const seedVacancyWorld = async (db: Database) => {
     slug: string,
     role: "adviser" | "auditor" | "company_representative" | "student"
   ) => {
-    const user = await db.user.create({
-      data: {
-        email: `${slug}@vacancy.test`,
-        givenName: "Test",
-        institutionId: institution,
-        name: slug,
-        role,
-        slug,
-        status: "active",
-        surname: "User",
-      },
+    const user = await db.orm.public.User.create({
+      email: `${slug}@vacancy.test`,
+      givenName: "Test",
+      institutionId: institution,
+      name: slug,
+      role,
+      slug,
+      status: "active",
+      surname: "User",
     });
 
     if (role === "student") {
-      await db.studentProfile.create({
-        data: { studentId: String(user.id).slice(0, 8), userId: user.id },
+      await db.orm.public.StudentProfile.create({
+        studentId: String(user.id).slice(0, 8),
+        userId: user.id,
       });
     }
 
@@ -95,198 +94,168 @@ const seedVacancyWorld = async (db: Database) => {
   const student = await makeUser("vacancy-student", "student");
   const offerStudent = await makeUser("vacancy-offer-student", "student");
 
-  const company = await db.company.create({
-    data: {
-      address: "Manila",
-      contactEmail: representative.email,
-      contactPhone: "12345",
-      employerUserId: representative.id,
-      industry: "Technology",
-      institutionId: institution,
-      registeredName: "Vacancy Test Company",
-      slug: "vacancy-test-company",
-      source: "employer_registered",
-      status: "verified",
-    },
+  const company = await db.orm.public.Company.create({
+    address: "Manila",
+    contactEmail: representative.email,
+    contactPhone: "12345",
+    employerUserId: representative.id,
+    industry: "Technology",
+    institutionId: institution,
+    registeredName: "Vacancy Test Company",
+    slug: "vacancy-test-company",
+    source: "employer_registered",
+    status: "verified",
   });
 
-  const representativeRow = await db.companyRepresentative.create({
-    data: {
-      companyId: company.id,
-      email: representative.email,
-      fullName: representative.name,
-      isAuthorizedRepresentative: true,
-      jobTitle: "Director",
-      slug: "vacancy-representative-row",
-      status: "active",
-      userId: representative.id,
-    },
+  const representativeRow = await db.orm.public.CompanyRepresentative.create({
+    companyId: company.id,
+    email: representative.email,
+    fullName: representative.name,
+    isAuthorizedRepresentative: true,
+    jobTitle: "Director",
+    slug: "vacancy-representative-row",
+    status: "active",
+    userId: representative.id,
   });
 
-  await db.companyVerificationReview.create({
-    data: {
-      companyId: company.id,
-      decision: "approved",
-      newStatus: "verified",
-      previousStatus: "pending_verification",
-      reason: "Verified business identity.",
-      reviewerId: auditor.id,
-      slug: "vacancy-company-review",
-    },
+  await db.orm.public.CompanyVerificationReview.create({
+    companyId: company.id,
+    decision: "approved",
+    newStatus: "verified",
+    previousStatus: "pending_verification",
+    reason: "Verified business identity.",
+    reviewerId: auditor.id,
+    slug: "vacancy-company-review",
   });
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "VACANCY-2026-1",
-      endDate: addDays(now, 180),
-      institutionId: institution,
-      name: "Vacancy Term",
-      semester: "first",
-      slug: "vacancy-term",
-      startDate: addDays(now, -30),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "VACANCY-2026-1",
+    endDate: addDays(now, 180).toISOString().slice(0, 10),
+    institutionId: institution,
+    name: "Vacancy Term",
+    semester: "first",
+    slug: "vacancy-term",
+    startDate: addDays(now, -30).toISOString().slice(0, 10),
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId: institution,
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: "vacancy-bsit",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId: institution,
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: "vacancy-bsit",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "vacancy-bsit-3a",
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "vacancy-bsit-3a",
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  const enrollment = await db.enrollment.create({
-    data: {
-      programId: program.id,
-      sectionId: section.id,
-      slug: "vacancy-enrollment",
-      studentId: student.id,
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const enrollment = await db.orm.public.Enrollment.create({
+    programId: program.id,
+    sectionId: section.id,
+    slug: "vacancy-enrollment",
+    studentId: student.id,
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  const posting = await db.posting.create({
-    data: {
-      availableSlots: 3,
-      companyId: company.id,
-      createdById: representative.id,
-      deadline: addDays(now, 30),
-      description: "Build and test software applications with the team.",
-      eligibleAllPrograms: true,
-      expectedStartDate: addDays(now, 35),
-      location: "Manila",
-      positionTitle: "OJT Developer",
-      publishedAt: now,
-      slug: "vacancy-posting",
-      status: "published",
-      workArrangement: "onsite",
-    },
+  const posting = await db.orm.public.Posting.create({
+    availableSlots: 3,
+    companyId: company.id,
+    createdById: representative.id,
+    deadline: addDays(now, 30).toISOString().slice(0, 10),
+    description: "Build and test software applications with the team.",
+    eligibleAllPrograms: true,
+    expectedStartDate: addDays(now, 35).toISOString().slice(0, 10),
+    location: "Manila",
+    positionTitle: "OJT Developer",
+    publishedAt: now,
+    slug: "vacancy-posting",
+    status: "published",
+    workArrangement: "onsite",
   });
 
-  const application = await db.application.create({
-    data: {
-      enrollmentId: enrollment.id,
-      postingId: posting.id,
-      slug: "vacancy-application",
-      status: "submitted",
-      studentId: student.id,
-    },
+  const application = await db.orm.public.Application.create({
+    enrollmentId: enrollment.id,
+    postingId: posting.id,
+    slug: "vacancy-application",
+    status: "submitted",
+    studentId: student.id,
   });
 
-  const internalPlacement = await db.placement.create({
-    data: {
-      companyId: company.id,
-      confirmedAt: addDays(now, -10),
-      creditCeilingHoursSnapshot: 480,
-      enrollmentId: enrollment.id,
-      officialStartDate: addDays(now, -5),
-      positionTitle: posting.positionTitle,
-      postingId: posting.id,
-      programId: program.id,
-      requiredHoursSnapshot: 300,
-      sectionId: section.id,
-      slug: "vacancy-internal-placement",
-      source: "internal",
-      status: "active",
-      studentId: student.id,
-    },
+  const internalPlacement = await db.orm.public.Placement.create({
+    companyId: company.id,
+    confirmedAt: addDays(now, -10),
+    creditCeilingHoursSnapshot: 480,
+    enrollmentId: enrollment.id,
+    officialStartDate: addDays(now, -5).toISOString().slice(0, 10),
+    positionTitle: posting.positionTitle,
+    postingId: posting.id,
+    programId: program.id,
+    requiredHoursSnapshot: 300,
+    sectionId: section.id,
+    slug: "vacancy-internal-placement",
+    source: "internal",
+    status: "active",
+    studentId: student.id,
   });
 
-  const offerEnrollment = await db.enrollment.create({
-    data: {
-      programId: program.id,
-      sectionId: section.id,
-      slug: "vacancy-offer-enrollment",
-      studentId: offerStudent.id,
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const offerEnrollment = await db.orm.public.Enrollment.create({
+    programId: program.id,
+    sectionId: section.id,
+    slug: "vacancy-offer-enrollment",
+    studentId: offerStudent.id,
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  const offerApplication = await db.application.create({
-    data: {
-      enrollmentId: offerEnrollment.id,
-      postingId: posting.id,
-      slug: "vacancy-offer-application",
-      status: "submitted",
-      studentId: offerStudent.id,
-    },
+  const offerApplication = await db.orm.public.Application.create({
+    enrollmentId: offerEnrollment.id,
+    postingId: posting.id,
+    slug: "vacancy-offer-application",
+    status: "submitted",
+    studentId: offerStudent.id,
   });
 
   const externalStudent = await makeUser("vacancy-external-student", "student");
 
-  const externalEnrollment = await db.enrollment.create({
-    data: {
-      programId: program.id,
-      sectionId: section.id,
-      slug: "vacancy-external-enrollment",
-      studentId: externalStudent.id,
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const externalEnrollment = await db.orm.public.Enrollment.create({
+    programId: program.id,
+    sectionId: section.id,
+    slug: "vacancy-external-enrollment",
+    studentId: externalStudent.id,
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  const externalPlacement = await db.placement.create({
-    data: {
-      companyId: company.id,
-      confirmedAt: addDays(now, -9),
-      enrollmentId: externalEnrollment.id,
-      officialStartDate: addDays(now, -4),
-      positionTitle: "External Intern",
-      programId: program.id,
-      requiredHoursSnapshot: 300,
-      sectionId: section.id,
-      slug: "vacancy-external-placement",
-      source: "external",
-      status: "active",
-      studentId: externalStudent.id,
-    },
+  const externalPlacement = await db.orm.public.Placement.create({
+    companyId: company.id,
+    confirmedAt: addDays(now, -9),
+    enrollmentId: externalEnrollment.id,
+    officialStartDate: addDays(now, -4).toISOString().slice(0, 10),
+    positionTitle: "External Intern",
+    programId: program.id,
+    requiredHoursSnapshot: 300,
+    sectionId: section.id,
+    slug: "vacancy-external-placement",
+    source: "external",
+    status: "active",
+    studentId: externalStudent.id,
   });
 
-  const session = await db.session.create({
-    data: {
-      expiresAt: addDays(now, 1),
-      token: "vacancy-representative-session",
-      userId: representative.id,
-    },
+  const session = await db.orm.public.Session.create({
+    expiresAt: addDays(now, 1),
+    token: "vacancy-representative-session",
+    userId: representative.id,
   });
 
   return {
@@ -386,32 +355,30 @@ describe("representative vacancy", () => {
         },
       ]);
 
-      const company = await db.company.findUniqueOrThrow({
-        where: { id: world.company.id },
-      });
+      const company = await db.orm.public.Company.where({
+        id: world.company.id,
+      }).firstOrThrow();
 
-      const representative = await db.user.findUniqueOrThrow({
-        where: { id: world.representative.id },
-      });
+      const representative = await db.orm.public.User.where({
+        id: world.representative.id,
+      }).firstOrThrow();
 
       assert.equal(company.employerUserId, world.representative.id);
       assert.equal(company.vacantAt, null);
       assert.equal(representative.status, "active");
       assert.equal(representative.banned, false);
       assert.equal(
-        await db.session.count({
-          where: { userId: world.representative.id },
-        }),
+        await db.orm.public.Session.where({ userId: world.representative.id })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         1
       );
       assert.equal(
-        await db.auditLog.count({
-          where: {
-            action: {
-              in: ["account.deactivated", "company.representative_vacancy"],
-            },
-          },
-        }),
+        await db.orm.public.AuditLog.where((x) =>
+          x.action.in(["account.deactivated", "company.representative_vacancy"])
+        )
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         0
       );
 
@@ -437,50 +404,51 @@ describe("representative vacancy", () => {
 
       assert.equal(vacated.vacated, true);
 
-      const company = await db.company.findUniqueOrThrow({
-        where: { id: world.company.id },
-      });
+      const company = await db.orm.public.Company.where({
+        id: world.company.id,
+      }).firstOrThrow();
 
       assert.equal(company.status, "verified");
       assert.equal(company.suspendedAt, null);
       assert.equal(company.employerUserId, null);
       assert.notEqual(company.vacantAt, null);
 
-      const representativeRow =
-        await db.companyRepresentative.findUniqueOrThrow({
-          where: { id: world.representativeRow.id },
-        });
+      const representativeRow = await db.orm.public.CompanyRepresentative.where(
+        { id: world.representativeRow.id }
+      ).firstOrThrow();
 
       assert.equal(representativeRow.status, "replaced");
       assert.equal(representativeRow.isAuthorizedRepresentative, false);
       assert.notEqual(representativeRow.validTo, null);
 
-      const oldAccount = await db.user.findUniqueOrThrow({
-        where: { id: world.representative.id },
-      });
+      const oldAccount = await db.orm.public.User.where({
+        id: world.representative.id,
+      }).firstOrThrow();
 
       assert.equal(oldAccount.status, "deactivated");
 
       assert.equal(
-        await db.session.count({
-          where: { userId: world.representative.id },
-        }),
+        await db.orm.public.Session.where({ userId: world.representative.id })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         0
       );
       assert.equal(
-        await db.companyVerificationReview.count({
-          where: { companyId: world.company.id },
-        }),
+        await db.orm.public.CompanyVerificationReview.where({
+          companyId: world.company.id,
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         1
       );
 
-      const internalPlacement = await db.placement.findUniqueOrThrow({
-        where: { id: world.internalPlacement.id },
-      });
+      const internalPlacement = await db.orm.public.Placement.where({
+        id: world.internalPlacement.id,
+      }).firstOrThrow();
 
-      const externalPlacement = await db.placement.findUniqueOrThrow({
-        where: { id: world.externalPlacement.id },
-      });
+      const externalPlacement = await db.orm.public.Placement.where({
+        id: world.externalPlacement.id,
+      }).firstOrThrow();
 
       assert.equal(internalPlacement.status, "active");
       assert.equal(externalPlacement.status, "active");
@@ -542,13 +510,13 @@ describe("representative vacancy", () => {
       );
 
       assert.equal(
-        await db.job.count({
-          where: {
-            idempotencyKey: {
-              startsWith: `interview-reminder:${world.application.slug}:`,
-            },
-          },
-        }),
+        await db.orm.public.Job.where((x) =>
+          x.idempotencyKey.like(
+            `interview-reminder:${world.application.slug}:%`
+          )
+        )
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         4
       );
 
@@ -571,48 +539,48 @@ describe("representative vacancy", () => {
       );
 
       assert.equal(
-        await db.auditLog.count({
-          where: {
-            action: "application.interview_cancel",
-            entitySlug: world.application.slug,
-            entityType: "application",
-          },
-        }),
+        await db.orm.public.AuditLog.where({
+          action: "application.interview_cancel",
+          entitySlug: world.application.slug,
+          entityType: "application",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         1
       );
 
-      const cancelledRound = await db.interviewRound.findFirstOrThrow({
-        where: { applicationId: world.application.id },
-      });
+      const cancelledRound = await db.orm.public.InterviewRound.where({
+        applicationId: world.application.id,
+      }).firstOrThrow();
 
       assert.notEqual(cancelledRound.cancelledAt, null);
       assert.equal(cancelledRound.cancelKind, "vacancy");
       assert.equal(
-        await db.job.count({
-          where: {
-            idempotencyKey: {
-              startsWith: `interview-reminder:${world.application.slug}:`,
-            },
-          },
-        }),
+        await db.orm.public.Job.where((x) =>
+          x.idempotencyKey.like(
+            `interview-reminder:${world.application.slug}:%`
+          )
+        )
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         0
       );
 
-      const application = await db.application.findUniqueOrThrow({
-        where: { id: world.application.id },
-      });
+      const application = await db.orm.public.Application.where({
+        id: world.application.id,
+      }).firstOrThrow();
 
-      const offerApplication = await db.application.findUniqueOrThrow({
-        where: { id: world.offerApplication.id },
-      });
+      const offerApplication = await db.orm.public.Application.where({
+        id: world.offerApplication.id,
+      }).firstOrThrow();
 
       assert.equal(application.status, "submitted");
       assert.equal(application.rejectionReason, null);
       assert.equal(offerApplication.status, "offered");
 
-      const studentNotices = await db.notification.findMany({
-        where: { recipientId: world.student.id },
-      });
+      const studentNotices = await db.orm.public.Notification.where({
+        recipientId: world.student.id,
+      }).all();
 
       const cancellationNotice = studentNotices.find((notice) =>
         /cancelled/iu.test(notice.title)
@@ -769,9 +737,12 @@ describe("representative vacancy", () => {
 
       assert.equal(acceptance.code, "CONFLICT");
       assert.equal(
-        await db.offer.count({
-          where: { slug: sent.offer.id, status: "pending" },
-        }),
+        await db.orm.public.Offer.where({
+          slug: sent.offer.id,
+          status: "pending",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         1
       );
     });
@@ -858,9 +829,9 @@ describe("representative vacancy", () => {
 
       assert.equal(approved, true);
 
-      const company = await db.company.findUniqueOrThrow({
-        where: { id: world.company.id },
-      });
+      const company = await db.orm.public.Company.where({
+        id: world.company.id,
+      }).firstOrThrow();
 
       assert.equal(company.employerUserId, world.incoming.id);
       assert.equal(company.vacantAt, null);
@@ -868,10 +839,11 @@ describe("representative vacancy", () => {
       assert.equal(company.status, "verified");
       assert.equal(company.suspendedAt, null);
 
-      const representatives = await db.companyRepresentative.findMany({
-        orderBy: { id: "asc" },
-        where: { companyId: world.company.id },
-      });
+      const representatives = await db.orm.public.CompanyRepresentative.where({
+        companyId: world.company.id,
+      })
+        .orderBy((x) => x.id.asc())
+        .all();
 
       assert.equal(
         representatives.filter(
@@ -930,40 +902,41 @@ describe("representative vacancy", () => {
         })
       );
 
-      const interviews = await db.auditLog.count({
-        where: {
-          action: "application.interview",
-          entitySlug: world.application.slug,
-          entityType: "application",
-        },
-      });
+      const interviews = await db.orm.public.AuditLog.where({
+        action: "application.interview",
+        entitySlug: world.application.slug,
+        entityType: "application",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       assert.equal(interviews, 2);
 
-      const rounds = await db.interviewRound.findMany({
-        orderBy: { roundNumber: "asc" },
-        where: { applicationId: world.application.id },
-      });
+      const rounds = await db.orm.public.InterviewRound.where({
+        applicationId: world.application.id,
+      })
+        .orderBy((x) => x.roundNumber.asc())
+        .all();
 
       assert.equal(rounds.length, 2);
       assert.equal(rounds[0]?.cancelKind, "vacancy");
       assert.equal(rounds[1]?.roundNumber, 2);
       assert.equal(rounds[1]?.cancelledAt, null);
       assert.equal(
-        await db.job.count({
-          where: {
-            idempotencyKey: {
-              startsWith: `interview-reminder:${world.application.slug}:`,
-            },
-            status: "pending",
-          },
-        }),
+        await db.orm.public.Job.where((x) =>
+          x.idempotencyKey.like(
+            `interview-reminder:${world.application.slug}:%`
+          )
+        )
+          .where({ status: "pending" })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         4
       );
 
-      const storedApplication = await db.application.findUniqueOrThrow({
-        where: { id: world.application.id },
-      });
+      const storedApplication = await db.orm.public.Application.where({
+        id: world.application.id,
+      }).firstOrThrow();
 
       assert.equal(storedApplication.status, "submitted");
       assert.equal(storedApplication.rejectionReason, null);
@@ -1028,26 +1001,26 @@ describe("representative vacancy", () => {
         )
       );
 
-      const company = await db.company.findUniqueOrThrow({
-        where: { id: world.company.id },
-      });
+      const company = await db.orm.public.Company.where({
+        id: world.company.id,
+      }).firstOrThrow();
 
-      const activeRepresentatives = await db.companyRepresentative.findMany({
-        where: {
+      const activeRepresentatives =
+        await db.orm.public.CompanyRepresentative.where({
           companyId: world.company.id,
           isAuthorizedRepresentative: true,
           status: "active",
-          userId: { not: null },
-        },
-      });
+        })
+          .where((x) => x.userId.isNotNull())
+          .all();
 
       assert.equal(activeRepresentatives.length, 0);
       assert.equal(company.employerUserId, null);
       assert.notEqual(company.vacantAt, null);
 
-      const request = await db.verificationRequest.findUniqueOrThrow({
-        where: { reference: reference ?? "" },
-      });
+      const request = await db.orm.public.VerificationRequest.where({
+        reference: reference ?? "",
+      }).firstOrThrow();
 
       assert.equal(request.status, "withdrawn");
       assert.notEqual(request.completedAt, null);
@@ -1065,21 +1038,21 @@ describe("representative vacancy", () => {
 
       assert.ok(nextClaim !== null);
 
-      const oldAccount = await db.user.findUniqueOrThrow({
-        where: { id: world.representative.id },
-      });
+      const oldAccount = await db.orm.public.User.where({
+        id: world.representative.id,
+      }).firstOrThrow();
 
       assert.equal(oldAccount.status, "deactivated");
 
       assert.equal(
-        await db.companyRepresentative.count({
-          where: {
-            companyId: world.company.id,
-            isAuthorizedRepresentative: true,
-            status: "active",
-            userId: world.representative.id,
-          },
-        }),
+        await db.orm.public.CompanyRepresentative.where({
+          companyId: world.company.id,
+          isAuthorizedRepresentative: true,
+          status: "active",
+          userId: world.representative.id,
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         0
       );
 
@@ -1136,39 +1109,39 @@ describe("representative vacancy", () => {
 
       assert.equal(revoked.vacated, false);
 
-      const oldAccount = await db.user.findUniqueOrThrow({
-        where: { id: world.representative.id },
-      });
+      const oldAccount = await db.orm.public.User.where({
+        id: world.representative.id,
+      }).firstOrThrow();
 
       assert.equal(oldAccount.status, "deactivated");
 
-      const company = await db.company.findUniqueOrThrow({
-        where: { id: world.company.id },
-      });
+      const company = await db.orm.public.Company.where({
+        id: world.company.id,
+      }).firstOrThrow();
 
       assert.equal(company.employerUserId, world.incoming.id);
       assert.equal(company.vacantAt, null);
       assert.equal(company.vacancyReason, null);
       assert.equal(
-        await db.companyRepresentative.count({
-          where: {
-            companyId: world.company.id,
-            isAuthorizedRepresentative: true,
-            status: "active",
-            userId: world.incoming.id,
-          },
-        }),
+        await db.orm.public.CompanyRepresentative.where({
+          companyId: world.company.id,
+          isAuthorizedRepresentative: true,
+          status: "active",
+          userId: world.incoming.id,
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         1
       );
       assert.equal(
-        await db.companyRepresentative.count({
-          where: {
-            companyId: world.company.id,
-            isAuthorizedRepresentative: true,
-            status: "active",
-            userId: world.representative.id,
-          },
-        }),
+        await db.orm.public.CompanyRepresentative.where({
+          companyId: world.company.id,
+          isAuthorizedRepresentative: true,
+          status: "active",
+          userId: world.representative.id,
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         0
       );
     });
@@ -1185,36 +1158,32 @@ describe("representative vacancy", () => {
         "institution"
       );
 
-      const rule = await db.evidenceRule.create({
-        data: {
-          actorId: world.auditor.id,
-          alternatives: "",
-          applicability: "all",
-          correctionInstructions: "Upload a current copy.",
-          formats: "JPEG",
-          institutionId: world.institution,
-          instructions: "Provide a current registration certificate.",
-          justification: "Verify current company registration.",
-          maxKb: 1000,
-          name: "Registration certificate",
-          organizationTypes: "*",
-          required: true,
-          trackExpiry: true,
-          version: 1,
-        },
+      const rule = await db.orm.public.EvidenceRule.create({
+        actorId: world.auditor.id,
+        alternatives: "",
+        applicability: "all",
+        correctionInstructions: "Upload a current copy.",
+        formats: "JPEG",
+        institutionId: world.institution,
+        instructions: "Provide a current registration certificate.",
+        justification: "Verify current company registration.",
+        maxKb: 1000,
+        name: "Registration certificate",
+        organizationTypes: "*",
+        required: true,
+        trackExpiry: true,
+        version: 1,
       });
 
-      await db.evidenceObligation.create({
-        data: {
-          companyId: world.company.id,
-          corrections: 0,
-          expiry: addDays(world.now, -60),
-          name: "Registration certificate",
-          pending: false,
-          required: true,
-          ruleId: rule.id,
-          submitted: null,
-        },
+      await db.orm.public.EvidenceObligation.create({
+        companyId: world.company.id,
+        corrections: 0,
+        expiry: addDays(world.now, -60).toISOString().slice(0, 10),
+        name: "Registration certificate",
+        pending: false,
+        required: true,
+        ruleId: rule.id,
+        submitted: null,
       });
 
       await run(
@@ -1265,14 +1234,11 @@ describe("representative vacancy", () => {
       assert.equal(blocked.code, "FORBIDDEN");
       assert.match(blocked.message, /evidence/iu);
 
-      await db.evidenceObligation.update({
-        data: { expiry: addDays(world.now, 30) },
-        where: {
-          companyId_name: {
-            companyId: world.company.id,
-            name: "Registration certificate",
-          },
-        },
+      await db.orm.public.EvidenceObligation.where({
+        companyId: world.company.id,
+        name: "Registration certificate",
+      }).updateFirst({
+        expiry: addDays(world.now, 30).toISOString().slice(0, 10),
       });
 
       const allowed = await run(
@@ -1299,52 +1265,46 @@ describe("representative vacancy", () => {
         })
       );
 
-      const student = await db.user.create({
-        data: {
-          email: "vacancy-external-proposal@vacancy.test",
-          givenName: "External",
-          institutionId: world.institution,
-          name: "External Proposal",
-          role: "student",
-          slug: "vacancy-external-proposal",
-          status: "active",
-          surname: "Student",
-        },
+      const student = await db.orm.public.User.create({
+        email: "vacancy-external-proposal@vacancy.test",
+        givenName: "External",
+        institutionId: world.institution,
+        name: "External Proposal",
+        role: "student",
+        slug: "vacancy-external-proposal",
+        status: "active",
+        surname: "Student",
       });
 
-      const file = await db.file.create({
-        data: {
-          mimeType: "application/pdf",
-          originalFilename: "proof.pdf",
-          scanStatus: "clean",
-          sizeBytes: 20n,
-          slug: "vacancy-external-proof",
-          storageKey: "vacancy-external-proof",
-          uploadedById: student.id,
-        },
+      const file = await db.orm.public.File.create({
+        mimeType: "application/pdf",
+        originalFilename: "proof.pdf",
+        scanStatus: "clean",
+        sizeBytes: 20n,
+        slug: "vacancy-external-proof",
+        storageKey: "vacancy-external-proof",
+        uploadedById: student.id,
       });
 
       const requestReference = "vacancy-external-request";
-      await db.externalPlacementRequest.create({
-        data: {
-          companyId: world.company.id,
-          positionTitle: "External Developer",
-          proofOfAcceptanceFileId: file.id,
-          responsibilities: "Build systems",
-          schedule: "Weekdays",
-          slug: requestReference,
-          status: "draft",
-          studentId: student.id,
-          studentNotes: `ext-meta: ${JSON.stringify({
-            companyMode: "verified",
-            evidenceType: "acceptance_letter",
-            evidenceVersion: "1",
-            supervisorPosition: "Director",
-          })}`,
-          supervisorContact: "supervisor@example.org",
-          supervisorName: "Supervisor",
-          workLocation: "Manila",
-        },
+      await db.orm.public.ExternalPlacementRequest.create({
+        companyId: world.company.id,
+        positionTitle: "External Developer",
+        proofOfAcceptanceFileId: file.id,
+        responsibilities: "Build systems",
+        schedule: "Weekdays",
+        slug: requestReference,
+        status: "draft",
+        studentId: student.id,
+        studentNotes: `ext-meta: ${JSON.stringify({
+          companyMode: "verified",
+          evidenceType: "acceptance_letter",
+          evidenceVersion: "1",
+          supervisorPosition: "Director",
+        })}`,
+        supervisorContact: "supervisor@example.org",
+        supervisorName: "Supervisor",
+        workLocation: "Manila",
       });
 
       const service = createExternalRegistrationService();
@@ -1365,22 +1325,24 @@ describe("representative vacancy", () => {
         })
       );
 
-      const request = await db.externalPlacementRequest.findUniqueOrThrow({
-        where: { slug: requestReference },
-      });
+      const request = await db.orm.public.ExternalPlacementRequest.where({
+        slug: requestReference,
+      }).firstOrThrow();
 
-      const company = await db.company.findUniqueOrThrow({
-        where: { id: world.company.id },
-      });
+      const company = await db.orm.public.Company.where({
+        id: world.company.id,
+      }).firstOrThrow();
 
       assert.equal(request.status, "submitted");
       assert.equal(request.companyReviewStatus, "not_required");
       assert.equal(company.status, "verified");
       assert.notEqual(company.vacantAt, null);
       assert.equal(
-        await db.verificationRequest.count({
-          where: { reference: requestReference },
-        }),
+        await db.orm.public.VerificationRequest.where({
+          reference: requestReference,
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         0
       );
     });
@@ -1406,13 +1368,12 @@ describe("representative vacancy", () => {
         })
       );
 
-      const notices = await db.notification.findMany({
-        orderBy: { id: "asc" },
-        where: {
-          recipientId: { in: [world.student.id, world.offerStudent.id] },
-          subjectType: "application",
-        },
-      });
+      const notices = await db.orm.public.Notification.where((x) =>
+        x.recipientId.in([world.student.id, world.offerStudent.id])
+      )
+        .where({ subjectType: "application" })
+        .orderBy((x) => x.id.asc())
+        .all();
 
       assert.equal(notices.length, 2);
 
@@ -1427,14 +1388,11 @@ describe("representative vacancy", () => {
 
       const noticeIds = notices.map((notice) => notice.id);
 
-      const jobs = await db.job.findMany({
-        orderBy: { id: "asc" },
-        where: {
-          status: "pending",
-          subjectId: { in: noticeIds },
-          subjectType: "notification",
-        },
-      });
+      const jobs = await db.orm.public.Job.where({ status: "pending" })
+        .where((x) => x.subjectId.in(noticeIds))
+        .where({ subjectType: "notification" })
+        .orderBy((x) => x.id.asc())
+        .all();
 
       assert.equal(jobs.length, 2);
       assert.deepEqual(
@@ -1446,13 +1404,11 @@ describe("representative vacancy", () => {
           .toSorted((a, b) => a.localeCompare(b))
       );
 
-      const vacancyAudit = await db.auditLog.findFirstOrThrow({
-        where: {
-          action: "company.representative_vacancy",
-          entityId: world.company.id,
-          entityType: "company",
-        },
-      });
+      const vacancyAudit = await db.orm.public.AuditLog.where({
+        action: "company.representative_vacancy",
+        entityId: world.company.id,
+        entityType: "company",
+      }).firstOrThrow();
 
       const previousText = JSON.stringify(vacancyAudit.previousValues);
       const nextText = JSON.stringify(vacancyAudit.newValues);

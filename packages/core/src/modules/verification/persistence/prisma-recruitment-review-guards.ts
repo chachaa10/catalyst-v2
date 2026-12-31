@@ -1,5 +1,4 @@
-import type { Database } from "@catalyst-v2/db";
-import type { CompanyDocumentType } from "@catalyst-v2/db/generated";
+import type { DatabaseClient } from "@catalyst-v2/db";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult } from "@core/shared/persistence-row";
 import { Result } from "effect";
@@ -17,17 +16,14 @@ import {
 const decode = <A, E>(schema: Schema.Codec<A, E>, row: E) =>
   Result.getOrThrow(decodeRowResult(schema, row));
 
-export type ReviewClient = Pick<
-  Database,
-  | "auditLog"
-  | "company"
-  | "companyDocument"
-  | "companyRepresentative"
-  | "companyVerificationReview"
-  | "employerClaim"
-  | "file"
-  | "user"
->;
+export type ReviewClient = DatabaseClient;
+
+export type CompanyDocumentType =
+  | "business_permit"
+  | "registration"
+  | "tax_id"
+  | "proof_of_authority"
+  | "other";
 
 export interface CompanyFacts {
   archivedAt: Date | null;
@@ -61,37 +57,37 @@ export interface RepresentativeFacts {
   userId: bigint | null;
 }
 
-export const companyFactsSelect = {
-  archivedAt: true,
-  assignedManagerId: true,
-  createdAt: true,
-  employerUserId: true,
-  id: true,
-  registrationNumber: true,
-  registeredName: true,
-  slug: true,
-  status: true,
-  statusReason: true,
-  submittedById: true,
-  suspendedAt: true,
-  vacantAt: true,
-  updatedAt: true,
-  verifiedAt: true,
-  verifiedById: true,
-} as const;
+export const companyFactsSelect = [
+  "archivedAt",
+  "assignedManagerId",
+  "createdAt",
+  "employerUserId",
+  "id",
+  "registrationNumber",
+  "registeredName",
+  "slug",
+  "status",
+  "statusReason",
+  "submittedById",
+  "suspendedAt",
+  "vacantAt",
+  "updatedAt",
+  "verifiedAt",
+  "verifiedById",
+] as const;
 
-export const representativeFactsSelect = {
-  companyId: true,
-  createdAt: true,
-  email: true,
-  fullName: true,
-  id: true,
-  isAuthorizedRepresentative: true,
-  slug: true,
-  status: true,
-  updatedAt: true,
-  userId: true,
-} as const;
+export const representativeFactsSelect = [
+  "companyId",
+  "createdAt",
+  "email",
+  "fullName",
+  "id",
+  "isAuthorizedRepresentative",
+  "slug",
+  "status",
+  "updatedAt",
+  "userId",
+] as const;
 
 export const companySubmissionStatus = (
   company: Pick<CompanyFacts, "status" | "verifiedAt">
@@ -190,10 +186,9 @@ export type RecruitmentSubject =
     };
 
 export const findCompanyBySlug = async (client: ReviewClient, slug: string) => {
-  const row = await client.company.findFirst({
-    select: companyFactsSelect,
-    where: { slug },
-  });
+  const row = await client.orm.public.Company.select(...companyFactsSelect)
+    .where({ slug })
+    .first();
 
   return row === null ? null : decode(companyFactsSchema, row);
 };
@@ -202,10 +197,11 @@ export const findRepresentativeBySlug = async (
   client: ReviewClient,
   slug: string
 ) => {
-  const row = await client.companyRepresentative.findFirst({
-    select: representativeFactsSelect,
-    where: { slug },
-  });
+  const row = await client.orm.public.CompanyRepresentative.select(
+    ...representativeFactsSelect
+  )
+    .where({ slug })
+    .first();
 
   return row === null ? null : decode(representativeFactsSchema, row);
 };
@@ -217,10 +213,11 @@ export const resolveRecruitmentSubject = async (
   const representative = await findRepresentativeBySlug(client, requestId);
 
   if (representative !== null) {
-    const companyRow = await client.company.findUnique({
-      select: companyFactsSelect,
-      where: { id: representative.companyId },
-    });
+    const companyRow = await client.orm.public.Company.select(
+      ...companyFactsSelect
+    )
+      .where({ id: representative.companyId })
+      .first();
 
     if (companyRow !== null) {
       const company = decode(companyFactsSchema, companyRow);
@@ -251,19 +248,18 @@ export const latestCompanyDocument = async (
   companyId: bigint,
   documentType: CompanyDocumentType
 ) => {
-  const row = await client.companyDocument.findFirst({
-    orderBy: { versionNo: "desc" },
-    select: {
-      fileId: true,
-      id: true,
-      reviewFeedback: true,
-      slug: true,
-      status: true,
-      updatedAt: true,
-      versionNo: true,
-    },
-    where: { companyId, documentType },
-  });
+  const row = await client.orm.public.CompanyDocument.select(
+    "fileId",
+    "id",
+    "reviewFeedback",
+    "slug",
+    "status",
+    "updatedAt",
+    "versionNo"
+  )
+    .where({ companyId, documentType })
+    .orderBy((d) => d.versionNo.desc())
+    .first();
 
   return row === null ? null : decode(companyDocumentRowSchema, row);
 };
@@ -309,11 +305,13 @@ export const membershipFor = async (
   }
 
   if (company.employerUserId === uid) {
-    const representativeRow = await client.companyRepresentative.findFirst({
-      orderBy: { createdAt: "asc" },
-      select: representativeFactsSelect,
-      where: { companyId: company.id, status: "active", userId: uid },
-    });
+    const representativeRow =
+      await client.orm.public.CompanyRepresentative.select(
+        ...representativeFactsSelect
+      )
+        .where({ companyId: company.id, status: "active", userId: uid })
+        .orderBy((r) => r.createdAt.asc())
+        .first();
 
     return {
       active: true,
@@ -325,11 +323,13 @@ export const membershipFor = async (
     };
   }
 
-  const representativeRow = await client.companyRepresentative.findFirst({
-    orderBy: { createdAt: "asc" },
-    select: representativeFactsSelect,
-    where: { companyId: company.id, status: "active", userId: uid },
-  });
+  const representativeRow =
+    await client.orm.public.CompanyRepresentative.select(
+      ...representativeFactsSelect
+    )
+      .where({ companyId: company.id, status: "active", userId: uid })
+      .orderBy((r) => r.createdAt.asc())
+      .first();
 
   if (representativeRow !== null) {
     return {
@@ -339,11 +339,10 @@ export const membershipFor = async (
     };
   }
 
-  const claim = await client.employerClaim.findFirst({
-    orderBy: { createdAt: "desc" },
-    select: { slug: true },
-    where: { claimantId: uid, companyId: company.id, status: "approved" },
-  });
+  const claim = await client.orm.public.EmployerClaim.select("slug")
+    .where({ claimantId: uid, companyId: company.id, status: "approved" })
+    .orderBy((c) => c.createdAt.desc())
+    .first();
 
   return {
     active: claim !== null,
@@ -360,10 +359,9 @@ export const reviewerNameFor = async (
     return null;
   }
 
-  const reviewer = await client.user.findUnique({
-    select: { name: true },
-    where: { id: reviewerId },
-  });
+  const reviewer = await client.orm.public.User.select("name")
+    .where({ id: reviewerId })
+    .first();
 
   return reviewer === null ? null : decode(nameRowSchema, reviewer).name;
 };
@@ -372,11 +370,12 @@ export const latestReviewerId = async (
   client: ReviewClient,
   companyId: bigint
 ) => {
-  const review = await client.companyVerificationReview.findFirst({
-    orderBy: { createdAt: "desc" },
-    select: { reviewerId: true },
-    where: { companyId },
-  });
+  const review = await client.orm.public.CompanyVerificationReview.select(
+    "reviewerId"
+  )
+    .where({ companyId })
+    .orderBy((r) => r.createdAt.desc())
+    .first();
 
   return review === null
     ? null

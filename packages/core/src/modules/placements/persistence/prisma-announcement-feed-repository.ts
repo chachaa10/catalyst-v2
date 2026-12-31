@@ -1,5 +1,6 @@
-import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
+import type { Database, DatabaseClient, ResultType } from "@catalyst-v2/db";
+import { and, or } from "@catalyst-v2/db";
+import { placementNotFoundError } from "@core/modules/placements/application/placement-errors";
 import type {
   AnnouncementFeedRepository,
   StudentAnnouncementAcknowledgeResult,
@@ -17,6 +18,7 @@ import type { RowDecodeError } from "@core/shared/persistence-row";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import { Effect, Result } from "effect";
+import type { Schema } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
 import {
@@ -27,46 +29,75 @@ import {
   enrollmentMatchRowSchema,
 } from "./placements-row-schemas";
 
-const announcementSelect = {
-  edited: true,
-  important: true,
-  announcementFiles: {
-    orderBy: { createdAt: "asc" as const },
-    select: {
-      file: {
-        select: {
-          originalFilename: true,
-          sizeBytes: true,
-          slug: true,
-        },
-      },
-    },
-  },
-  archiveReason: true,
-  archivedAt: true,
-  authorId: true,
-  author: { select: { name: true, role: true } },
-  body: true,
-  expiresAt: true,
-  id: true,
-  program: { select: { abbreviation: true, name: true } },
-  programId: true,
-  publishAt: true,
-  requiresAcknowledgment: true,
-  scopeType: true,
-  section: { select: { generatedName: true } },
-  sectionId: true,
-  slug: true,
-  status: true,
-  term: { select: { code: true, name: true } },
-  termId: true,
-  title: true,
-  yearLevel: true,
-} as const;
+const announcementQuery = (client: DatabaseClient) =>
+  client.orm.public.Announcement.select(
+    "edited",
+    "important",
+    "archiveReason",
+    "archivedAt",
+    "authorId",
+    "body",
+    "expiresAt",
+    "id",
+    "programId",
+    "publishAt",
+    "requiresAcknowledgment",
+    "scopeType",
+    "sectionId",
+    "slug",
+    "status",
+    "termId",
+    "title",
+    "yearLevel"
+  )
+    .orderBy((announcement) => announcement.publishAt.desc())
+    .include("announcementFiles", (link) =>
+      link
+        .orderBy((l) => l.createdAt.asc())
+        .include("file", (file) =>
+          file.select("originalFilename", "sizeBytes", "slug")
+        )
+    )
+    .include("author", (user) => user.select("name", "role"))
+    .include("program", (program) => program.select("abbreviation", "name"))
+    .include("section", (section) => section.select("generatedName"))
+    .include("term", (term) => term.select("code", "name"));
 
-type AnnouncementRecord = Prisma.AnnouncementGetPayload<{
-  select: typeof announcementSelect;
-}>;
+type AnnouncementRecord = ResultType<ReturnType<typeof announcementQuery>>;
+
+type AnnouncementFeedRow = Schema.Schema.Type<
+  typeof announcementFeedRecordSchema
+>;
+
+const requireRelation = <T>(value: T | null) => {
+  if (value === null) {
+    throw asPlacementError(
+      placementNotFoundError("announcement"),
+      "read_announcements"
+    );
+  }
+
+  return value;
+};
+
+const toFeedRecordRow = (row: AnnouncementRecord) => ({
+  ...row,
+  announcementFiles: row.announcementFiles.map((link) => ({
+    ...link,
+    file: requireRelation(link.file),
+  })),
+  author: requireRelation(row.author),
+});
+
+const toAttachmentRow = (
+  row: ResultType<ReturnType<typeof attachmentQuery>>
+) => ({
+  ...row,
+  announcementFiles: row.announcementFiles.map((link) => ({
+    ...link,
+    file: requireRelation(link.file),
+  })),
+});
 
 interface EnrollmentFacts {
   programId: bigint;
@@ -102,15 +133,14 @@ const enrollmentsFor: (
   db: Database,
   studentId: bigint
 ) => {
-  const rows = await db.enrollment.findMany({
-    select: {
-      programId: true,
-      sectionId: true,
-      termId: true,
-      yearLevel: true,
-    },
-    where: { status: "enrolled", studentId },
-  });
+  const rows = await db.orm.public.Enrollment.select(
+    "programId",
+    "sectionId",
+    "termId",
+    "yearLevel"
+  )
+    .where({ status: "enrolled", studentId })
+    .all();
 
   return Result.all(
     rows.map((row) => decodeRowResult(enrollmentMatchRowSchema, row))
@@ -175,98 +205,106 @@ interface ReceiptRecord {
 }
 
 const feedRecordOf: (
-  recordInput: AnnouncementRecord,
+  record: AnnouncementFeedRow,
   receiptInput?: ReceiptRecord | null
 ) => Result.Result<AnnouncementFeedRecord, RowDecodeError> = (
-  recordInput: AnnouncementRecord,
+  record: AnnouncementFeedRow,
   receiptInput: ReceiptRecord | null = null
-) =>
-  Result.flatMap(
-    decodeRowResult(announcementFeedRecordSchema, recordInput),
-    (record) => {
-      const receiptResult: Result.Result<ReceiptRecord | null, RowDecodeError> =
-        receiptInput === null
-          ? Result.succeed<ReceiptRecord | null>(null)
-          : decodeRowResult(announcementReceiptRowSchema, receiptInput);
+) => {
+  const receiptResult: Result.Result<ReceiptRecord | null, RowDecodeError> =
+    receiptInput === null
+      ? Result.succeed<ReceiptRecord | null>(null)
+      : decodeRowResult(announcementReceiptRowSchema, receiptInput);
 
-      return receiptResult.pipe(
-        Result.map(
-          (receipt) =>
-            ({
-              acknowledgedAt: isoOf(receipt?.acknowledgedAt),
-              archiveReason: record.archiveReason,
-              archivedAt: isoOf(record.archivedAt),
-              authorId: String(record.authorId),
-              authorName: record.author.name,
-              authorRole: record.author.role,
-              body: record.body,
-              expiresAt: isoOf(record.expiresAt),
-              files: record.announcementFiles.map((link) => ({
-                fileName: link.file.originalFilename,
-                fileSlug: link.file.slug,
-                sizeBytes: Number(link.file.sizeBytes),
-              })),
-              programAbbreviation: record.program?.abbreviation ?? null,
-              programName: record.program?.name ?? null,
-              publishAt: record.publishAt.toISOString(),
-              readAt: isoOf(receipt?.readAt),
-              requiresAcknowledgment: record.requiresAcknowledgment,
-              scopeType: record.scopeType,
-              sectionName: record.section?.generatedName ?? null,
-              slug: record.slug,
-              status: record.status,
-              termCode: record.term?.code ?? null,
-              termName: record.term?.name ?? null,
-              title: [
-                record.important ? "Important" : "",
-                record.edited ? "Edited" : "",
-                record.title,
-              ]
-                .filter(Boolean)
-                .join(" · "),
-              yearLevel: record.yearLevel,
-            }) satisfies AnnouncementFeedRecord
-        )
-      );
-    }
+  return receiptResult.pipe(
+    Result.map(
+      (receipt) =>
+        ({
+          acknowledgedAt: isoOf(receipt?.acknowledgedAt),
+          archiveReason: record.archiveReason,
+          archivedAt: isoOf(record.archivedAt),
+          authorId: String(record.authorId),
+          authorName: record.author.name,
+          authorRole: record.author.role,
+          body: record.body,
+          expiresAt: isoOf(record.expiresAt),
+          files: record.announcementFiles.map((link) => ({
+            fileName: link.file.originalFilename,
+            fileSlug: link.file.slug,
+            sizeBytes: Number(link.file.sizeBytes),
+          })),
+          programAbbreviation: record.program?.abbreviation ?? null,
+          programName: record.program?.name ?? null,
+          publishAt: record.publishAt.toISOString(),
+          readAt: isoOf(receipt?.readAt),
+          requiresAcknowledgment: record.requiresAcknowledgment,
+          scopeType: record.scopeType,
+          sectionName: record.section?.generatedName ?? null,
+          slug: record.slug,
+          status: record.status,
+          termCode: record.term?.code ?? null,
+          termName: record.term?.name ?? null,
+          title: [
+            record.important ? "Important" : "",
+            record.edited ? "Edited" : "",
+            record.title,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          yearLevel: record.yearLevel,
+        }) satisfies AnnouncementFeedRecord
+    )
   );
+};
 
 const visibleStatuses = ["published", "archived"] as const;
 
-const visibleAnnouncementWhere = (now: Date, studentId: bigint) => ({
-  OR: [
-    { audienceResolved: false },
-    { announcementReceipts: { some: { userId: studentId } } },
-  ],
-  publishAt: { lte: now },
-  status: { in: [...visibleStatuses] },
-});
+const visibleAnnouncementQuery = (
+  db: DatabaseClient,
+  now: Date,
+  studentId: bigint
+) =>
+  announcementQuery(db).where((announcement) =>
+    and(
+      announcement.publishAt.lte(now),
+      announcement.status.in([...visibleStatuses]),
+      or(
+        announcement.audienceResolved.eq(false),
+        announcement.announcementReceipts.some((receipt) =>
+          receipt.userId.eq(studentId)
+        )
+      )
+    )
+  );
 
-const attachmentSelect = {
-  announcementFiles: {
-    select: {
-      file: {
-        select: {
-          originalFilename: true,
-          scanStatus: true,
-          sizeBytes: true,
-          slug: true,
-          storageKey: true,
-        },
-      },
-    },
-    where: { file: { slug: "" } },
-  },
-  programId: true,
-  scopeType: true,
-  sectionId: true,
-  termId: true,
-  yearLevel: true,
-} as const;
+const attachmentQuery = (client: DatabaseClient, fileSlug?: string) =>
+  client.orm.public.Announcement.select(
+    "programId",
+    "scopeType",
+    "sectionId",
+    "termId",
+    "yearLevel"
+  ).include("announcementFiles", (link) =>
+    link
+      .where((l) =>
+        fileSlug === undefined
+          ? l.file.some((file) => file.slug.eq(""))
+          : l.file.some((file) => file.slug.eq(fileSlug))
+      )
+      .include("file", (file) =>
+        file.select(
+          "originalFilename",
+          "scanStatus",
+          "sizeBytes",
+          "slug",
+          "storageKey"
+        )
+      )
+  );
 
 interface VisibleStudentRecord {
   enrollments: EnrollmentFacts[];
-  record: AnnouncementRecord;
+  record: AnnouncementFeedRow;
   studentId: bigint;
 }
 
@@ -297,19 +335,18 @@ const visibleStudentRecord: (
     return Result.succeed<VisibleStudentRecord | null>(null);
   }
 
-  const recordRow = await db.announcement.findFirst({
-    select: announcementSelect,
-    where: {
-      ...visibleAnnouncementWhere(input.now, studentId),
-      slug: input.slug,
-    },
-  });
+  const recordRow = await visibleAnnouncementQuery(db, input.now, studentId)
+    .where({ slug: input.slug })
+    .first();
 
   if (recordRow === null) {
     return Result.succeed<VisibleStudentRecord | null>(null);
   }
 
-  const recordResult = decodeRowResult(announcementFeedRecordSchema, recordRow);
+  const recordResult = decodeRowResult(
+    announcementFeedRecordSchema,
+    toFeedRecordRow(recordRow)
+  );
 
   if (Result.isFailure(recordResult)) {
     return Result.fail(recordResult.failure);
@@ -337,12 +374,12 @@ const receiptFor: (
   announcementId: bigint,
   userId: bigint
 ) => {
-  const receipt = await db.announcementReceipt.findUnique({
-    select: { acknowledgedAt: true, readAt: true },
-    where: {
-      announcementId_userId: { announcementId, userId },
-    },
-  });
+  const receipt = await db.orm.public.AnnouncementReceipt.select(
+    "acknowledgedAt",
+    "readAt"
+  )
+    .where({ announcementId, userId })
+    .first();
 
   return receipt === null
     ? Result.succeed<ReceiptRecord | null>(null)
@@ -415,29 +452,44 @@ const openAttachmentAccess: (
     return Result.succeed<AnnouncementAttachmentAccess>({ kind: "not_found" });
   }
 
-  const recordRow = await db.announcement.findFirst({
-    select: {
-      ...attachmentSelect,
-      announcementFiles: {
-        select: {
-          file: {
-            select: {
-              originalFilename: true,
-              scanStatus: true,
-              sizeBytes: true,
-              slug: true,
-              storageKey: true,
-            },
-          },
-        },
-        where: { file: { slug: input.fileSlug } },
-      },
-    },
-    where: {
-      ...visibleAnnouncementWhere(input.now, studentId),
-      slug: input.announcementSlug,
-    },
-  });
+  const recordRow = await db.orm.public.Announcement.select(
+    "audienceResolved",
+    "programId",
+    "publishAt",
+    "scopeType",
+    "sectionId",
+    "slug",
+    "status",
+    "termId",
+    "yearLevel"
+  )
+    .include("announcementFiles", (link) =>
+      link
+        .where((l) => l.file.some((file) => file.slug.eq(input.fileSlug)))
+        .include("file", (file) =>
+          file.select(
+            "originalFilename",
+            "scanStatus",
+            "sizeBytes",
+            "slug",
+            "storageKey"
+          )
+        )
+    )
+    .where((announcement) =>
+      and(
+        announcement.slug.eq(input.announcementSlug),
+        announcement.publishAt.lte(input.now),
+        announcement.status.in([...visibleStatuses]),
+        or(
+          announcement.audienceResolved.eq(false),
+          announcement.announcementReceipts.some((receipt) =>
+            receipt.userId.eq(studentId)
+          )
+        )
+      )
+    )
+    .first();
 
   if (recordRow === null) {
     return Result.succeed<AnnouncementAttachmentAccess>({ kind: "not_found" });
@@ -445,7 +497,7 @@ const openAttachmentAccess: (
 
   const recordResult = decodeRowResult(
     announcementAttachmentRowSchema,
-    recordRow
+    toAttachmentRow(recordRow)
   );
 
   if (Result.isFailure(recordResult)) {
@@ -507,14 +559,16 @@ const listStudentAnnouncementFeedFor: (
     });
   }
 
-  const recordRows = await db.announcement.findMany({
-    orderBy: { publishAt: "desc" },
-    select: announcementSelect,
-    where: visibleAnnouncementWhere(input.now, studentId),
-  });
+  const recordRows = await visibleAnnouncementQuery(
+    db,
+    input.now,
+    studentId
+  ).all();
 
   const decodedResult = Result.all(
-    recordRows.map((row) => decodeRowResult(announcementFeedRecordSchema, row))
+    recordRows.map((row) =>
+      decodeRowResult(announcementFeedRecordSchema, toFeedRecordRow(row))
+    )
   );
 
   if (Result.isFailure(decodedResult)) {
@@ -528,19 +582,18 @@ const listStudentAnnouncementFeedFor: (
   const receipts =
     visible.length === 0
       ? []
-      : await db.announcementReceipt.findMany({
-          select: {
-            acknowledgedAt: true,
-            announcementId: true,
-            readAt: true,
-          },
-          where: {
-            announcementId: {
-              in: visible.map((record) => record.id),
-            },
-            userId: studentId,
-          },
-        });
+      : await db.orm.public.AnnouncementReceipt.select(
+          "acknowledgedAt",
+          "announcementId",
+          "readAt"
+        )
+          .where((receipt) =>
+            and(
+              receipt.announcementId.in(visible.map((record) => record.id)),
+              receipt.userId.eq(studentId)
+            )
+          )
+          .all();
 
   const receiptsResult = Result.all(
     receipts.map((receipt) =>
@@ -620,17 +673,21 @@ const buildPrismaAnnouncementFeedRepository = (db: Database) =>
           });
         }
 
-        await db.$executeRaw`
-          INSERT INTO "announcement_receipts" ("announcement_id", "user_id", "acknowledged_at", "created_at", "updated_at")
-          VALUES (${found.record.id}, ${found.studentId}, ${input.now}, ${input.now}, ${input.now})
-          ON CONFLICT ("announcement_id", "user_id")
-          DO UPDATE SET
-            "acknowledged_at" = COALESCE("announcement_receipts"."acknowledged_at", EXCLUDED."acknowledged_at"),
-            "updated_at" = CASE
-              WHEN "announcement_receipts"."acknowledged_at" IS NULL THEN CURRENT_TIMESTAMP
-              ELSE "announcement_receipts"."updated_at"
-            END
-        `;
+        await db.execute(
+          db.raw.sql`
+            INSERT INTO "announcement_receipts" ("announcement_id", "user_id", "acknowledged_at", "created_at", "updated_at")
+            VALUES (${found.record.id}, ${found.studentId}, ${input.now.toISOString()}::timestamptz, ${input.now.toISOString()}::timestamptz, ${input.now.toISOString()}::timestamptz)
+            ON CONFLICT ("announcement_id", "user_id")
+            DO UPDATE SET
+              "acknowledged_at" = COALESCE("announcement_receipts"."acknowledged_at", EXCLUDED."acknowledged_at"),
+              "updated_at" = CASE
+                WHEN "announcement_receipts"."acknowledged_at" IS NULL THEN CURRENT_TIMESTAMP
+                ELSE "announcement_receipts"."updated_at"
+              END
+          `
+            .affectedCount()
+            .build()
+        );
 
         const detailResult = await detailOf(db, found);
 
@@ -657,17 +714,21 @@ const buildPrismaAnnouncementFeedRepository = (db: Database) =>
           return Result.succeed<StudentAnnouncementDetail | null>(null);
         }
 
-        await db.$executeRaw`
-          INSERT INTO "announcement_receipts" ("announcement_id", "user_id", "read_at", "created_at", "updated_at")
-          VALUES (${found.record.id}, ${found.studentId}, ${input.now}, ${input.now}, ${input.now})
-          ON CONFLICT ("announcement_id", "user_id")
-          DO UPDATE SET
-            "read_at" = COALESCE("announcement_receipts"."read_at", EXCLUDED."read_at"),
-            "updated_at" = CASE
-              WHEN "announcement_receipts"."read_at" IS NULL THEN CURRENT_TIMESTAMP
-              ELSE "announcement_receipts"."updated_at"
-            END
-        `;
+        await db.execute(
+          db.raw.sql`
+            INSERT INTO "announcement_receipts" ("announcement_id", "user_id", "read_at", "created_at", "updated_at")
+            VALUES (${found.record.id}, ${found.studentId}, ${input.now.toISOString()}::timestamptz, ${input.now.toISOString()}::timestamptz, ${input.now.toISOString()}::timestamptz)
+            ON CONFLICT ("announcement_id", "user_id")
+            DO UPDATE SET
+              "read_at" = COALESCE("announcement_receipts"."read_at", EXCLUDED."read_at"),
+              "updated_at" = CASE
+                WHEN "announcement_receipts"."read_at" IS NULL THEN CURRENT_TIMESTAMP
+                ELSE "announcement_receipts"."updated_at"
+              END
+          `
+            .affectedCount()
+            .build()
+        );
 
         return await detailOf(db, found);
       }),

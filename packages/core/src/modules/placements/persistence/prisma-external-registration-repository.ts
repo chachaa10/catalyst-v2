@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
+import type { Database, DatabaseClient } from "@catalyst-v2/db";
+import { and, or } from "@catalyst-v2/db";
 import type { AuditMetadata } from "@core/modules/audit/audit.public";
 import { studentNoticeTemplates } from "@core/modules/notifications/notifications.public";
 import {
@@ -60,9 +60,7 @@ import { toBigIntId } from "@core/shared/keys";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { decodeRowResult } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
-import type { DatabaseClient } from "@core/shared/transaction";
-import type { Schema } from "effect";
-import { Effect, Predicate, Result } from "effect";
+import { Effect, Predicate, Result, Schema } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
 import {
@@ -108,8 +106,8 @@ const asAppError = (cause: unknown, reason: PlacementDatabaseReason) => {
   let current = cause;
 
   while (Predicate.isObject(current)) {
-    if ("code" in current && Predicate.isString(current["code"])) {
-      return current["code"] === "P2002"
+    if ("sqlState" in current && Predicate.isString(current["sqlState"])) {
+      return current["sqlState"] === "23505"
         ? conflictError("external_concurrent_confirmation")
         : asPlacementError(cause, reason);
     }
@@ -140,11 +138,28 @@ const dbResultCall = <A>(
     });
   });
 
+const dateOrIsoSchema = Schema.Union([Schema.Date, Schema.DateFromString]);
+
+const requestDateFields = {
+  expectedEndDate: Schema.NullOr(dateOrIsoSchema),
+  expectedStartDate: Schema.NullOr(dateOrIsoSchema),
+};
+
+const requestBasicRowSchemaCurrent = Schema.Struct({
+  ...externalRequestBasicRowSchema.fields,
+  ...requestDateFields,
+});
+
+const requestDetailRowSchemaCurrent = Schema.Struct({
+  ...externalRequestDetailRowSchema.fields,
+  ...requestDateFields,
+});
+
 type RequestDetailRow = Schema.Schema.Type<
-  typeof externalRequestDetailRowSchema
+  typeof requestDetailRowSchemaCurrent
 >;
 
-type RequestBasicRow = Schema.Schema.Type<typeof externalRequestBasicRowSchema>;
+type RequestBasicRow = Schema.Schema.Type<typeof requestBasicRowSchemaCurrent>;
 
 const requireBigInt = (value: string, reason: PlacementValidationReason) => {
   const parsed = toBigIntId(value);
@@ -156,18 +171,30 @@ const requireBigInt = (value: string, reason: PlacementValidationReason) => {
   return parsed;
 };
 
-const iso = (value: Date | null | undefined) =>
-  value === null || value === undefined ? null : value.toISOString();
+const iso = (value: Date | string | null | undefined) => {
+  if (value === null || value === undefined) {
+    return null;
+  }
 
-const dateInput = (value: Date | null | undefined) =>
-  value === null || value === undefined ? "" : value.toISOString().slice(0, 10);
+  return Predicate.isString(value) ? value : value.toISOString();
+};
+
+const dateInput = (value: Date | string | null | undefined) => {
+  if (value === null || value === undefined) {
+    return "";
+  }
+
+  return Predicate.isString(value)
+    ? value.slice(0, 10)
+    : value.toISOString().slice(0, 10);
+};
 
 const dateValue = (value: string | null | undefined) => {
   if (value === null || value === undefined || value.trim().length === 0) {
     return null;
   }
 
-  return new Date(`${value.trim()}T00:00:00.000Z`);
+  return value.trim();
 };
 
 const allowedProofMimeTypes = new Set([
@@ -176,7 +203,7 @@ const allowedProofMimeTypes = new Set([
   "image/png",
 ]);
 
-const historyMetadataOf = (value: Prisma.JsonObject | null) => {
+const historyMetadataOf = (value: Schema.JsonObject | null) => {
   if (value === null) {
     return null;
   }
@@ -221,86 +248,6 @@ const evidenceTypeLabelFor = (value: string) => {
 const metaString = (
   value: string | number | boolean | string[] | null | undefined
 ) => (Predicate.isString(value) ? value : null);
-
-const requestSelect = {
-  adviserReviewReason: true,
-  company: {
-    select: {
-      address: true,
-      archivedAt: true,
-      companyRepresentatives: {
-        orderBy: { createdAt: "desc" as const },
-        select: {
-          email: true,
-          fullName: true,
-          jobTitle: true,
-          phoneNumber: true,
-          status: true,
-        },
-        take: 1,
-        where: { isAuthorizedRepresentative: true, status: "active" as const },
-      },
-      contactEmail: true,
-      contactPhone: true,
-      description: true,
-      id: true,
-      industry: true,
-      mergedIntoId: true,
-      registeredName: true,
-      slug: true,
-      source: true,
-      status: true,
-      submittedById: true,
-      suspendedAt: true,
-      website: true,
-    },
-  },
-  companyId: true,
-  companyReviewStatus: true,
-  createdAt: true,
-  decidedAt: true,
-  enrollmentId: true,
-  expectedEndDate: true,
-  expectedStartDate: true,
-  id: true,
-  managerReviewReason: true,
-  placement: {
-    select: {
-      adviser: { select: { name: true } },
-      confirmedAt: true,
-      requiredHoursSnapshot: true,
-      slug: true,
-      status: true,
-    },
-  },
-  positionTitle: true,
-  proofOfAcceptanceFile: {
-    select: {
-      id: true,
-      mimeType: true,
-      originalFilename: true,
-      scanStatus: true,
-      sizeBytes: true,
-      slug: true,
-      storageKey: true,
-      uploadedById: true,
-    },
-  },
-  proofOfAcceptanceFileId: true,
-  responsibilities: true,
-  reviewedByAdviserId: true,
-  reviewedByManagerId: true,
-  schedule: true,
-  slug: true,
-  status: true,
-  studentNotes: true,
-  submittedAt: true,
-  supervisorContact: true,
-  supervisorName: true,
-  updatedAt: true,
-  workArrangement: true,
-  workLocation: true,
-} as const;
 
 const activeCompanyWhere = {
   archivedAt: null,
@@ -477,76 +424,80 @@ const mapDetail = (
     }
   );
 
-const requestBasicSelect = {
-  companyId: true,
-  companyReviewStatus: true,
-  company: {
-    select: {
-      address: true,
-      companyRepresentatives: {
-        orderBy: { createdAt: "desc" as const },
-        select: {
-          email: true,
-          fullName: true,
-          jobTitle: true,
-          phoneNumber: true,
-          status: true,
-        },
-        take: 1,
-        where: { isAuthorizedRepresentative: true, status: "active" as const },
-      },
-      description: true,
-      id: true,
-      industry: true,
-      registeredName: true,
-      slug: true,
-      source: true,
-      status: true,
-      submittedById: true,
-      website: true,
-      archivedAt: true,
-      mergedIntoId: true,
-      suspendedAt: true,
-      contactEmail: true,
-      contactPhone: true,
-    },
-  },
-  expectedEndDate: true,
-  expectedStartDate: true,
-  id: true,
-  managerReviewReason: true,
-  positionTitle: true,
-  proofOfAcceptanceFile: {
-    select: {
-      id: true,
-      mimeType: true,
-      originalFilename: true,
-      scanStatus: true,
-      sizeBytes: true,
-      slug: true,
-      storageKey: true,
-      uploadedById: true,
-    },
-  },
-  proofOfAcceptanceFileId: true,
-  responsibilities: true,
-  reviewedByAdviserId: true,
-  reviewedByManagerId: true,
-  schedule: true,
-  slug: true,
-  status: true,
-  studentNotes: true,
-  submittedAt: true,
-  supervisorContact: true,
-  supervisorName: true,
-  workArrangement: true,
-  workLocation: true,
-  adviserReviewReason: true,
-  decidedAt: true,
-  createdAt: true,
-  updatedAt: true,
-  enrollmentId: true,
-} as const;
+const requestQuery = (client: DatabaseClient) =>
+  client.orm.public.ExternalPlacementRequest.select(
+    "adviserReviewReason",
+    "companyId",
+    "companyReviewStatus",
+    "createdAt",
+    "decidedAt",
+    "enrollmentId",
+    "expectedEndDate",
+    "expectedStartDate",
+    "id",
+    "managerReviewReason",
+    "positionTitle",
+    "proofOfAcceptanceFileId",
+    "responsibilities",
+    "reviewedByAdviserId",
+    "reviewedByManagerId",
+    "schedule",
+    "slug",
+    "status",
+    "studentNotes",
+    "submittedAt",
+    "supervisorContact",
+    "supervisorName",
+    "updatedAt",
+    "workArrangement",
+    "workLocation"
+  )
+    .include("company", (company) =>
+      company
+        .select(
+          "address",
+          "archivedAt",
+          "contactEmail",
+          "contactPhone",
+          "description",
+          "id",
+          "industry",
+          "mergedIntoId",
+          "registeredName",
+          "slug",
+          "source",
+          "status",
+          "submittedById",
+          "suspendedAt",
+          "website"
+        )
+        .include("companyRepresentatives", (rep) =>
+          rep
+            .select("email", "fullName", "jobTitle", "phoneNumber", "status")
+            .orderBy((r) => r.createdAt.desc())
+            .limit(1)
+            .where((r) =>
+              and(r.isAuthorizedRepresentative.eq(true), r.status.eq("active"))
+            )
+        )
+    )
+    .include("placement", (placement) =>
+      placement
+        .select("confirmedAt", "requiredHoursSnapshot", "slug", "status")
+        .include("adviser", (adviser) => adviser.select("name"))
+    )
+    .include("proofOfAcceptanceFile", (file) =>
+      file.select(
+        "id",
+        "mimeType",
+        "originalFilename",
+        "scanStatus",
+        "sizeBytes",
+        "slug",
+        "storageKey",
+        "uploadedById"
+      )
+    );
 
 const loadOwnedRequestBasicRow: (
   client: TransactionClient,
@@ -557,14 +508,11 @@ const loadOwnedRequestBasicRow: (
   studentId: bigint,
   slug: string
 ) => {
-  const row = await client.externalPlacementRequest.findFirst({
-    select: requestBasicSelect,
-    where: { slug, studentId },
-  });
+  const row = await requestQuery(client).where({ slug, studentId }).first();
 
   return row === null
     ? Result.succeed(null)
-    : decodeRowResult(externalRequestBasicRowSchema, row);
+    : decodeRowResult(requestBasicRowSchemaCurrent, row);
 };
 
 const requireEditableRequest = async (
@@ -606,18 +554,17 @@ const cleanupDraftCompanyIfOrphan = async (
   tx: TransactionClient,
   input: { companyId: bigint; studentId: bigint }
 ) => {
-  const company = await tx.company.findUnique({
-    select: {
-      address: true,
-      id: true,
-      registeredName: true,
-      slug: true,
-      source: true,
-      status: true,
-      submittedById: true,
-    },
-    where: { id: input.companyId },
-  });
+  const company = await tx.orm.public.Company.select(
+    "address",
+    "id",
+    "registeredName",
+    "slug",
+    "source",
+    "status",
+    "submittedById"
+  )
+    .where({ id: input.companyId })
+    .first();
 
   if (company === null) {
     return Result.succeed(false);
@@ -654,31 +601,47 @@ const cleanupDraftCompanyIfOrphan = async (
     changes,
     complaints,
   ] = await Promise.all([
-    tx.externalPlacementRequest.count({ where: { companyId } }),
-    tx.placement.count({ where: { companyId } }),
-    tx.posting.count({ where: { companyId } }),
-    tx.companyDocument.count({ where: { companyId } }),
-    tx.companyVerificationReview.count({ where: { companyId } }),
-    tx.employerClaim.count({ where: { companyId } }),
-    tx.companyChangeRequest.count({ where: { companyId } }),
-    tx.companyComplaint.count({ where: { companyId } }),
-  ]);
+    tx.orm.public.ExternalPlacementRequest.where({ companyId }).aggregate(
+      (a) => ({ total: a.count() })
+    ),
+    tx.orm.public.Placement.where({ companyId }).aggregate((a) => ({
+      total: a.count(),
+    })),
+    tx.orm.public.Posting.where({ companyId }).aggregate((a) => ({
+      total: a.count(),
+    })),
+    tx.orm.public.CompanyDocument.where({ companyId }).aggregate((a) => ({
+      total: a.count(),
+    })),
+    tx.orm.public.CompanyVerificationReview.where({ companyId }).aggregate(
+      (a) => ({ total: a.count() })
+    ),
+    tx.orm.public.EmployerClaim.where({ companyId }).aggregate((a) => ({
+      total: a.count(),
+    })),
+    tx.orm.public.CompanyChangeRequest.where({ companyId }).aggregate((a) => ({
+      total: a.count(),
+    })),
+    tx.orm.public.CompanyComplaint.where({ companyId }).aggregate((a) => ({
+      total: a.count(),
+    })),
+  ]).then((rows) => rows.map((row) => row.total ?? 0));
 
   if (
-    requests +
-      placements +
-      postings +
-      documents +
-      reviews +
-      claims +
-      changes +
-      complaints >
+    (requests ?? 0) +
+      (placements ?? 0) +
+      (postings ?? 0) +
+      (documents ?? 0) +
+      (reviews ?? 0) +
+      (claims ?? 0) +
+      (changes ?? 0) +
+      (complaints ?? 0) >
     0
   ) {
     return Result.succeed(false);
   }
 
-  await tx.company.delete({ where: { id: companyId } });
+  await tx.orm.public.Company.where({ id: companyId }).deleteFirst();
 
   return Result.succeed(true);
 };
@@ -709,19 +672,18 @@ const requireProofFile = async (
   client: TransactionClient,
   input: { fileSlug: string; studentId: bigint }
 ) => {
-  const fileRow = await client.file.findUnique({
-    select: {
-      id: true,
-      mimeType: true,
-      originalFilename: true,
-      scanStatus: true,
-      sizeBytes: true,
-      slug: true,
-      storageKey: true,
-      uploadedById: true,
-    },
-    where: { slug: input.fileSlug },
-  });
+  const fileRow = await client.orm.public.File.select(
+    "id",
+    "mimeType",
+    "originalFilename",
+    "scanStatus",
+    "sizeBytes",
+    "slug",
+    "storageKey",
+    "uploadedById"
+  )
+    .where({ slug: input.fileSlug })
+    .first();
 
   if (fileRow === null) {
     throw validationError("external_proof_required");
@@ -773,34 +735,40 @@ const adviserIdForScope = async (
   }
 ) => {
   const sectionMatches =
-    input.sectionId === null
-      ? [{ sectionId: null }]
-      : [{ sectionId: null }, { sectionId: input.sectionId }];
+    input.sectionId === null ? [null] : [null, input.sectionId];
 
-  const assignmentRows = await client.adviserAssignment.findMany({
-    orderBy: { createdAt: "desc" },
-    select: {
-      adviserId: true,
-      programId: true,
-      sectionId: true,
-      yearLevel: true,
-    },
-    where: {
-      AND: [
-        { OR: sectionMatches },
-        { programId: input.programId },
-        { OR: [{ yearLevel: null }, { yearLevel: input.yearLevel }] },
-      ],
-      status: "active",
-      adviser: {
-        role: "adviser",
-        status: "active",
-        archivedAt: null,
-        banned: false,
-      },
-      termId: input.termId,
-    },
-  });
+  const assignmentRows = await client.orm.public.AdviserAssignment.select(
+    "adviserId",
+    "programId",
+    "sectionId",
+    "yearLevel"
+  )
+    .orderBy((assignment) => assignment.createdAt.desc())
+    .where((assignment) =>
+      and(
+        or(
+          ...sectionMatches.map((sectionId) =>
+            assignment.sectionId.eq(sectionId)
+          )
+        ),
+        assignment.programId.eq(input.programId),
+        or(
+          assignment.yearLevel.eq(null),
+          assignment.yearLevel.eq(input.yearLevel)
+        ),
+        assignment.status.eq("active"),
+        assignment.adviser.some((adviser) =>
+          and(
+            adviser.role.eq("adviser"),
+            adviser.status.eq("active"),
+            adviser.archivedAt.eq(null),
+            adviser.banned.eq(false)
+          )
+        ),
+        assignment.termId.eq(input.termId)
+      )
+    )
+    .all();
 
   return Result.map(
     Result.all(
@@ -910,20 +878,21 @@ const proofVersionsFor = async (
     return Result.succeed<ProofVersionRecord[]>([]);
   }
 
-  const versionFiles = await db.file.findMany({
-    select: {
-      mimeType: true,
-      originalFilename: true,
-      scanStatus: true,
-      sizeBytes: true,
-      slug: true,
-    },
-    where: {
-      mimeType: { in: [...allowedProofMimeTypes] },
-      slug: { in: versionSlugs },
-      uploadedById: studentId,
-    },
-  });
+  const versionFiles = await db.orm.public.File.select(
+    "mimeType",
+    "originalFilename",
+    "scanStatus",
+    "sizeBytes",
+    "slug"
+  )
+    .where((file) =>
+      and(
+        file.mimeType.in([...allowedProofMimeTypes]),
+        file.slug.in(versionSlugs),
+        file.uploadedById.eq(studentId)
+      )
+    )
+    .all();
 
   const versionFilesResult = Result.all(
     versionFiles.map((file) => decodeRowResult(proofVersionFileRowSchema, file))
@@ -968,17 +937,16 @@ const requestDetailFor = async (
 ) => {
   const id = requireBigInt(studentId, "student_record_missing");
 
-  const rowInput = await db.externalPlacementRequest.findFirst({
-    select: requestSelect,
-    where: { slug: requestSlug, studentId: id },
-  });
+  const rowInput = await requestQuery(db)
+    .where({ slug: requestSlug, studentId: id })
+    .first();
 
   if (rowInput === null) {
     return Result.succeed(null);
   }
 
   const decodedRowResult = decodeRowResult(
-    externalRequestDetailRowSchema,
+    requestDetailRowSchemaCurrent,
     rowInput
   );
 
@@ -996,79 +964,67 @@ const requestDetailFor = async (
     activeEnrollment,
     userRow,
   ] = await Promise.all([
-    db.auditLog.findMany({
-      orderBy: { createdAt: "desc" },
-      select: {
-        action: true,
-        createdAt: true,
-        newValues: true,
-        reason: true,
-      },
-      where: {
+    db.orm.public.AuditLog.select("action", "createdAt", "newValues", "reason")
+      .orderBy((entry) => entry.createdAt.desc())
+      .where({
         entitySlug: requestSlug,
         entityType: "external_placement_request",
-      },
-    }),
-    db.application.findMany({
-      orderBy: { appliedAt: "desc" },
-      select: {
-        interviewRounds: {
-          where: { cancelledAt: null, startsAt: { gt: new Date() } },
-          orderBy: { startsAt: "asc" },
-          select: { startsAt: true },
-        },
-        posting: {
-          select: {
-            company: { select: { registeredName: true } },
-            positionTitle: true,
-          },
-        },
-        slug: true,
-        status: true,
-      },
-      where: {
-        status: { in: [...competingApplicationStatuses] },
-        studentId: id,
-      },
-    }),
-    db.offer.findMany({
-      orderBy: { createdAt: "desc" },
-      select: {
-        application: { select: { slug: true } },
-        slug: true,
-        status: true,
-      },
-      where: {
-        application: { studentId: id },
-        status: "pending",
-      },
-    }),
-    db.externalPlacementRequest.findMany({
-      orderBy: { updatedAt: "desc" },
-      select: {
-        company: { select: { registeredName: true } },
-        slug: true,
-        status: true,
-      },
-      where: {
-        id: { not: row.id },
-        status: { in: [...ongoingRequestStatuses] },
-        studentId: id,
-      },
-    }),
-    db.enrollment.findFirst({
-      orderBy: { enrolledAt: "desc" },
-      select: { program: { select: { requiredHoursDefault: true } } },
-      where: {
-        status: "enrolled",
-        studentId: id,
-        term: { status: "active" },
-      },
-    }),
-    db.user.findUnique({
-      select: { institutionId: true },
-      where: { id },
-    }),
+      })
+      .all(),
+    db.orm.public.Application.select("slug", "status")
+      .orderBy((application) => application.appliedAt.desc())
+      .include("interviewRounds", (round) =>
+        round
+          .select("startsAt")
+          .where((r) => and(r.cancelledAt.eq(null), r.startsAt.gt(new Date())))
+          .orderBy((r) => r.startsAt.asc())
+      )
+      .include("posting", (posting) =>
+        posting
+          .select("positionTitle")
+          .include("company", (company) => company.select("registeredName"))
+      )
+      .where((application) =>
+        and(
+          application.status.in([...competingApplicationStatuses]),
+          application.studentId.eq(id)
+        )
+      )
+      .all(),
+    db.orm.public.Offer.select("slug", "status")
+      .orderBy((offer) => offer.createdAt.desc())
+      .include("application", (application) => application.select("slug"))
+      .where((offer) =>
+        and(
+          offer.application.some((application) => application.studentId.eq(id)),
+          offer.status.eq("pending")
+        )
+      )
+      .all(),
+    db.orm.public.ExternalPlacementRequest.select("slug", "status")
+      .orderBy((request) => request.updatedAt.desc())
+      .include("company", (company) => company.select("registeredName"))
+      .where((request) =>
+        and(
+          request.id.neq(row.id),
+          request.status.in([...ongoingRequestStatuses]),
+          request.studentId.eq(id)
+        )
+      )
+      .all(),
+    db.orm.public.Enrollment.include("program", (program) =>
+      program.select("requiredHoursDefault")
+    )
+      .orderBy((enrollment) => enrollment.enrolledAt.desc())
+      .where((enrollment) =>
+        and(
+          enrollment.status.eq("enrolled"),
+          enrollment.studentId.eq(id),
+          enrollment.term.some((term) => term.status.eq("active"))
+        )
+      )
+      .first(),
+    db.orm.public.User.select("institutionId").where({ id }).first(),
   ]);
 
   const historyResult = Result.all(
@@ -1190,7 +1146,7 @@ const requestDetailFor = async (
 
 const proofHistoryAllowedSlugs = (
   currentSlug: string | null,
-  entries: readonly { newValues: Prisma.JsonObject | null }[]
+  entries: readonly { newValues: Schema.JsonObject | null }[]
 ) => {
   const allowedSlugs = new Set<string>();
 
@@ -1225,22 +1181,21 @@ const proofDownloadFor = async (
 ) => {
   const id = requireBigInt(studentId, "student_record_missing");
 
-  const rowInput = await db.externalPlacementRequest.findFirst({
-    select: {
-      proofOfAcceptanceFile: {
-        select: {
-          mimeType: true,
-          originalFilename: true,
-          scanStatus: true,
-          sizeBytes: true,
-          slug: true,
-          storageKey: true,
-          uploadedById: true,
-        },
-      },
-    },
-    where: { slug: requestSlug, studentId: id },
-  });
+  const rowInput = await db.orm.public.ExternalPlacementRequest.include(
+    "proofOfAcceptanceFile",
+    (file) =>
+      file.select(
+        "mimeType",
+        "originalFilename",
+        "scanStatus",
+        "sizeBytes",
+        "slug",
+        "storageKey",
+        "uploadedById"
+      )
+  )
+    .where({ slug: requestSlug, studentId: id })
+    .first();
 
   if (rowInput === null) {
     return Result.succeed<ProofFileRecord | null>(null);
@@ -1263,14 +1218,13 @@ const proofDownloadFor = async (
       : proofDownloadRecordOf(row.proofOfAcceptanceFile);
   }
 
-  const auditRows = await db.auditLog.findMany({
-    select: { newValues: true },
-    where: {
+  const auditRows = await db.orm.public.AuditLog.select("newValues")
+    .where({
       action: "external.proof.replace",
       entitySlug: requestSlug,
       entityType: "external_placement_request",
-    },
-  });
+    })
+    .all();
 
   const historyEntriesResult = Result.all(
     auditRows.map((entryInput) =>
@@ -1291,18 +1245,17 @@ const proofDownloadFor = async (
     return Result.succeed<ProofFileRecord | null>(null);
   }
 
-  const fileRow = await db.file.findUnique({
-    select: {
-      mimeType: true,
-      originalFilename: true,
-      scanStatus: true,
-      sizeBytes: true,
-      slug: true,
-      storageKey: true,
-      uploadedById: true,
-    },
-    where: { slug: fileSlug },
-  });
+  const fileRow = await db.orm.public.File.select(
+    "mimeType",
+    "originalFilename",
+    "scanStatus",
+    "sizeBytes",
+    "slug",
+    "storageKey",
+    "uploadedById"
+  )
+    .where({ slug: fileSlug })
+    .first();
 
   if (fileRow === null) {
     return Result.succeed<ProofFileRecord | null>(null);
@@ -1352,14 +1305,10 @@ const cohortSnapshotFor = async (
   tx: TransactionClient,
   enrollment: ConfirmationEnrollment
 ) => {
-  const setting = await tx.programCohortSettings.findUnique({
-    where: {
-      termId_programId: {
-        programId: enrollment.programId,
-        termId: enrollment.termId,
-      },
-    },
-  });
+  const setting = await tx.orm.public.ProgramCohortSettings.where({
+    programId: enrollment.programId,
+    termId: enrollment.termId,
+  }).first();
 
   return {
     creditCeilingHoursSnapshot: setting?.creditCeilingHours ?? null,
@@ -1380,34 +1329,41 @@ const createDraftOnClient = async (
   actorId: bigint,
   input: CreateDraftRepositoryInput
 ) => {
-  const ongoingPlacement = await tx.placement.findFirst({
-    select: { id: true },
-    where: {
-      status: { in: [...ongoingPlacementStatuses] },
-      studentId: actorId,
-    },
-  });
+  const ongoingPlacement = await tx.orm.public.Placement.select("id")
+    .where((placement) =>
+      and(
+        placement.status.in([...ongoingPlacementStatuses]),
+        placement.studentId.eq(actorId)
+      )
+    )
+    .first();
 
   if (ongoingPlacement !== null) {
     throw conflictError("external_ongoing_placement_blocks_registration");
   }
 
-  const ongoingRequest = await tx.externalPlacementRequest.findFirst({
-    select: { slug: true },
-    where: {
-      status: { in: [...ongoingRequestStatuses] },
-      studentId: actorId,
-    },
-  });
+  const ongoingRequest = await tx.orm.public.ExternalPlacementRequest.select(
+    "slug"
+  )
+    .where((request) =>
+      and(
+        request.status.in([...ongoingRequestStatuses]),
+        request.studentId.eq(actorId)
+      )
+    )
+    .first();
 
   if (ongoingRequest !== null) {
     throw conflictError("external_ongoing_registration_exists");
   }
 
-  const user = await tx.user.findUnique({
-    select: { institutionId: true, role: true, status: true },
-    where: { id: actorId },
-  });
+  const user = await tx.orm.public.User.select(
+    "institutionId",
+    "role",
+    "status"
+  )
+    .where({ id: actorId })
+    .first();
 
   if (user === null || user.role !== "student" || user.institutionId === null) {
     throw validationError("external_student_school_record_internship");
@@ -1424,37 +1380,43 @@ const createDraftOnClient = async (
 
   const proofFile = proofFileResult.success;
 
-  const enrollment = await tx.enrollment.findFirst({
-    orderBy: { enrolledAt: "desc" },
-    select: { id: true },
-    where: {
-      status: "enrolled",
-      studentId: actorId,
-      term: { status: "active" },
-    },
-  });
+  const enrollment = await tx.orm.public.Enrollment.select("id")
+    .orderBy((candidate) => candidate.enrolledAt.desc())
+    .where((candidate) =>
+      and(
+        candidate.status.eq("enrolled"),
+        candidate.studentId.eq(actorId),
+        candidate.term.some((term) => term.status.eq("active"))
+      )
+    )
+    .first();
 
   let companyId: bigint;
   let companyStatus: string;
   let companyName: string;
 
   if (input.companyMode === "verified") {
-    const candidate = await tx.company.findFirst({
-      select: { id: true },
-      where: { slug: input.companySlug ?? "" },
-    });
+    const candidate = await tx.orm.public.Company.select("id")
+      .where({ slug: input.companySlug ?? "" })
+      .first();
 
     if (candidate !== null) {
-      await tx.$queryRaw`SELECT id FROM companies WHERE id = ${candidate.id} FOR SHARE`;
+      await tx.orm.public.Company.select("id")
+        .where({ id: candidate.id })
+        .forShare()
+        .first();
     }
 
-    const company = await tx.company.findFirst({
-      select: { id: true, registeredName: true, status: true },
-      where: {
+    const company = await tx.orm.public.Company.select(
+      "id",
+      "registeredName",
+      "status"
+    )
+      .where({
         ...activeCompanyWhere,
         slug: input.companySlug ?? "",
-      },
-    });
+      })
+      .first();
 
     if (company === null) {
       throw validationError("external_company_verified_required");
@@ -1468,16 +1430,17 @@ const createDraftOnClient = async (
       throw validationError("external_company_details_required");
     }
 
-    const created = await tx.company.create({
-      data: {
-        ...verifiedCompanyData(input.company),
-        institutionId: user.institutionId,
-        slug: randomUUID(),
-        source: "student_submitted",
-        status: "draft",
-        submittedById: actorId,
-      },
-      select: { id: true, registeredName: true, status: true },
+    const created = await tx.orm.public.Company.select(
+      "id",
+      "registeredName",
+      "status"
+    ).create({
+      ...verifiedCompanyData(input.company),
+      institutionId: user.institutionId,
+      slug: randomUUID(),
+      source: "student_submitted",
+      status: "draft",
+      submittedById: actorId,
     });
 
     companyId = created.id;
@@ -1500,28 +1463,28 @@ const createDraftOnClient = async (
     supervisorPosition: input.supervisor.supervisorPosition,
   };
 
-  const created = await tx.externalPlacementRequest.create({
-    data: {
-      companyId,
-      companyReviewStatus:
-        input.companyMode === "verified" ? "not_required" : null,
-      enrollmentId: enrollment?.id ?? null,
-      expectedEndDate: dateValue(input.internship.expectedEndDate),
-      expectedStartDate: dateValue(input.internship.expectedStartDate),
-      positionTitle: input.internship.positionTitle,
-      proofOfAcceptanceFileId: proofFile.id,
-      responsibilities: input.internship.responsibilities,
-      schedule: input.internship.schedule,
-      slug: randomUUID(),
-      status: "draft",
-      studentId: actorId,
-      studentNotes: encodeStudentNotes(metadata, input.notes),
-      supervisorContact: input.supervisorContact,
-      supervisorName: input.supervisor.supervisorName,
-      workArrangement: "onsite",
-      workLocation: input.internship.workLocation,
-    },
-    select: { id: true, slug: true },
+  const created = await tx.orm.public.ExternalPlacementRequest.select(
+    "id",
+    "slug"
+  ).create({
+    companyId,
+    companyReviewStatus:
+      input.companyMode === "verified" ? "not_required" : null,
+    enrollmentId: enrollment?.id ?? null,
+    expectedEndDate: dateValue(input.internship.expectedEndDate),
+    expectedStartDate: dateValue(input.internship.expectedStartDate),
+    positionTitle: input.internship.positionTitle,
+    proofOfAcceptanceFileId: proofFile.id,
+    responsibilities: input.internship.responsibilities,
+    schedule: input.internship.schedule,
+    slug: randomUUID(),
+    status: "draft",
+    studentId: actorId,
+    studentNotes: encodeStudentNotes(metadata, input.notes),
+    supervisorContact: input.supervisorContact,
+    supervisorName: input.supervisor.supervisorName,
+    workArrangement: "onsite",
+    workLocation: input.internship.workLocation,
   });
 
   auditDraft(events, {
@@ -1551,13 +1514,12 @@ const resolveSavedCompany = async (
   input: SaveCompanyRepositoryInput
 ) => {
   if (input.companyMode === "verified") {
-    const company = await tx.company.findFirst({
-      select: { id: true, registeredName: true },
-      where: {
+    const company = await tx.orm.public.Company.select("id", "registeredName")
+      .where({
         ...activeCompanyWhere,
         slug: input.companySlug ?? "",
-      },
-    });
+      })
+      .first();
 
     if (company === null) {
       throw validationError("external_company_verified_required");
@@ -1575,15 +1537,14 @@ const resolveSavedCompany = async (
   }
 
   if (input.companyAction === "update" && input.updateCompanySlug !== null) {
-    const current = await tx.company.findFirst({
-      select: {
-        id: true,
-        source: true,
-        status: true,
-        submittedById: true,
-      },
-      where: { slug: input.updateCompanySlug },
-    });
+    const current = await tx.orm.public.Company.select(
+      "id",
+      "source",
+      "status",
+      "submittedById"
+    )
+      .where({ slug: input.updateCompanySlug })
+      .first();
 
     if (
       current === null ||
@@ -1595,11 +1556,13 @@ const resolveSavedCompany = async (
       throw conflictError("external_company_edit_locked");
     }
 
-    const updated = await tx.company.update({
-      data: verifiedCompanyData(input.company),
-      select: { id: true, registeredName: true },
-      where: { id: current.id },
-    });
+    const updated = await tx.orm.public.Company.select("id", "registeredName")
+      .where({ id: current.id })
+      .updateFirst(verifiedCompanyData(input.company));
+
+    if (updated === null) {
+      throw conflictError("external_company_edit_locked");
+    }
 
     return {
       companyId: updated.id,
@@ -1608,25 +1571,24 @@ const resolveSavedCompany = async (
     } satisfies SavedCompanyDetails;
   }
 
-  const user = await tx.user.findUnique({
-    select: { institutionId: true },
-    where: { id: actorId },
-  });
+  const user = await tx.orm.public.User.select("institutionId")
+    .where({ id: actorId })
+    .first();
 
   if (user === null || user.institutionId === null) {
     throw validationError("external_student_school_record_company");
   }
 
-  const created = await tx.company.create({
-    data: {
-      ...verifiedCompanyData(input.company),
-      institutionId: user.institutionId,
-      slug: randomUUID(),
-      source: "student_submitted",
-      status: "draft",
-      submittedById: actorId,
-    },
-    select: { id: true, registeredName: true },
+  const created = await tx.orm.public.Company.select(
+    "id",
+    "registeredName"
+  ).create({
+    ...verifiedCompanyData(input.company),
+    institutionId: user.institutionId,
+    slug: randomUUID(),
+    source: "student_submitted",
+    status: "draft",
+    submittedById: actorId,
   });
 
   return {
@@ -1673,15 +1635,13 @@ const saveCompanyOnClient = async (
     duplicateMatches: [...input.duplicateMatches],
   };
 
-  await tx.externalPlacementRequest.update({
-    data: {
+  await tx.orm.public.ExternalPlacementRequest.select("id")
+    .where({ id: request.id })
+    .updateFirst({
       companyId: saved.companyId,
       companyReviewStatus: saved.companyReviewStatus,
       studentNotes: encodeStudentNotes(metadata, input.notes),
-    },
-    select: { id: true },
-    where: { id: request.id },
-  });
+    });
 
   const deletedOldResult =
     oldCompanyId === saved.companyId
@@ -1762,22 +1722,19 @@ const saveDocumentsOnClient = async (
     nextFileId = proofFileResult.success.id;
   }
 
-  await tx.externalPlacementRequest.update({
-    data: {
+  await tx.orm.public.ExternalPlacementRequest.select("id")
+    .where({ id: request.id })
+    .updateFirst({
       proofOfAcceptanceFileId: nextFileId,
       studentNotes: encodeStudentNotes(metadata, input.notes),
-    },
-    select: { id: true },
-    where: { id: request.id },
-  });
+    });
 
   const activeFile =
     input.proofFileSlug === null
       ? request.proofOfAcceptanceFile
-      : await tx.file.findUnique({
-          select: { slug: true },
-          where: { slug: input.proofFileSlug },
-        });
+      : await tx.orm.public.File.select("slug")
+          .where({ slug: input.proofFileSlug })
+          .first();
 
   if (input.proofFileSlug !== null) {
     auditDraft(events, {
@@ -1832,10 +1789,9 @@ const submitCompanyReview = async (
   metadata: ExternalRequestMetadata
 ) => {
   if (metadata.companyMode === "verified") {
-    const fresh = await tx.company.findFirst({
-      select: { id: true, status: true },
-      where: { ...activeCompanyWhere, id: request.company.id },
-    });
+    const fresh = await tx.orm.public.Company.select("id", "status")
+      .where({ ...activeCompanyWhere, id: request.company.id })
+      .first();
 
     if (fresh === null) {
       throw conflictError("external_company_unavailable");
@@ -1898,26 +1854,30 @@ const submitRequestOnClient = async (
 
   const proofFile = proofFileResult.success;
 
-  const ongoingPlacement = await tx.placement.findFirst({
-    select: { id: true },
-    where: {
-      status: { in: [...ongoingPlacementStatuses] },
-      studentId: actorId,
-    },
-  });
+  const ongoingPlacement = await tx.orm.public.Placement.select("id")
+    .where((placement) =>
+      and(
+        placement.status.in([...ongoingPlacementStatuses]),
+        placement.studentId.eq(actorId)
+      )
+    )
+    .first();
 
   if (ongoingPlacement !== null) {
     throw conflictError("external_ongoing_placement_blocks_registration");
   }
 
-  const otherRequest = await tx.externalPlacementRequest.findFirst({
-    select: { slug: true },
-    where: {
-      id: { not: request.id },
-      status: { in: [...ongoingRequestStatuses] },
-      studentId: actorId,
-    },
-  });
+  const otherRequest = await tx.orm.public.ExternalPlacementRequest.select(
+    "slug"
+  )
+    .where((other) =>
+      and(
+        other.id.neq(request.id),
+        other.status.in([...ongoingRequestStatuses]),
+        other.studentId.eq(actorId)
+      )
+    )
+    .first();
 
   if (otherRequest !== null) {
     throw conflictError("external_other_registration_in_progress");
@@ -1938,16 +1898,16 @@ const submitRequestOnClient = async (
   const review = await submitCompanyReview(tx, request, metadata);
 
   if (review.nextCompanyStatus !== null) {
-    await tx.company.update({
-      data: { status: "pending_verification" },
-      select: { id: true },
-      where: {
-        id: company.id,
-        submittedById: actorId,
-        employerUserId: null,
-        status: { in: ["draft", "needs_revision"] },
-      },
-    });
+    await tx.orm.public.Company.select("id")
+      .where((updated) =>
+        and(
+          updated.id.eq(company.id),
+          updated.submittedById.eq(actorId),
+          updated.employerUserId.eq(null),
+          updated.status.in(["draft", "needs_revision"])
+        )
+      )
+      .updateFirst({ status: "pending_verification" });
   }
 
   const submittedAt = new Date();
@@ -1961,8 +1921,9 @@ const submitRequestOnClient = async (
         : metadata.submittedCompanyFingerprint,
   };
 
-  await tx.externalPlacementRequest.update({
-    data: {
+  await tx.orm.public.ExternalPlacementRequest.select("id")
+    .where({ id: request.id })
+    .updateFirst({
       adviserReviewReason: null,
       companyReviewStatus: review.companyReviewStatus,
       decidedAt: null,
@@ -1972,10 +1933,7 @@ const submitRequestOnClient = async (
       status: "submitted",
       studentNotes: encodeStudentNotes(nextMetadata, input.notes),
       submittedAt,
-    },
-    select: { id: true },
-    where: { id: request.id },
-  });
+    });
 
   auditDraft(events, {
     action: "external.submit",
@@ -2011,17 +1969,19 @@ const submitRequestOnClient = async (
 };
 
 const requireConfirmActor = async (tx: TransactionClient, actorId: bigint) => {
-  await tx.$queryRaw`SELECT id FROM users WHERE id = ${actorId} FOR UPDATE`;
+  await tx.orm.public.User.select("id")
+    .where({ id: actorId })
+    .forUpdate()
+    .first();
 
-  const userRow = await tx.user.findUnique({
-    select: {
-      archivedAt: true,
-      banned: true,
-      role: true,
-      status: true,
-    },
-    where: { id: actorId },
-  });
+  const userRow = await tx.orm.public.User.select(
+    "archivedAt",
+    "banned",
+    "role",
+    "status"
+  )
+    .where({ id: actorId })
+    .first();
 
   if (userRow === null) {
     throw conflictError("external_account_inactive_confirmation");
@@ -2081,17 +2041,19 @@ const requireConfirmableRequest = async (
     );
   }
 
-  await tx.$queryRaw`SELECT id FROM companies WHERE id = ${request.companyId} FOR SHARE`;
+  await tx.orm.public.Company.select("id")
+    .where({ id: request.companyId })
+    .forShare()
+    .first();
 
-  const freshCompany = await tx.company.findUnique({
-    select: {
-      archivedAt: true,
-      mergedIntoId: true,
-      status: true,
-      suspendedAt: true,
-    },
-    where: { id: request.companyId },
-  });
+  const freshCompany = await tx.orm.public.Company.select(
+    "archivedAt",
+    "mergedIntoId",
+    "status",
+    "suspendedAt"
+  )
+    .where({ id: request.companyId })
+    .first();
 
   const companyReviewOk =
     request.companyReviewStatus === "approved" ||
@@ -2124,37 +2086,39 @@ const requireConfirmEnrollment = async (
   actorId: bigint,
   enrollmentId: bigint | null
 ) => {
-  const ongoingPlacement = await tx.placement.findFirst({
-    select: { id: true },
-    where: {
-      status: { in: [...ongoingPlacementStatuses] },
-      studentId: actorId,
-    },
-  });
+  const ongoingPlacement = await tx.orm.public.Placement.select("id")
+    .where((placement) =>
+      and(
+        placement.status.in([...ongoingPlacementStatuses]),
+        placement.studentId.eq(actorId)
+      )
+    )
+    .first();
 
   if (ongoingPlacement !== null) {
     throw conflictError("external_ongoing_placement_exists");
   }
 
-  const enrollment = await tx.enrollment.findFirst({
-    orderBy: { enrolledAt: "desc" },
-    select: {
-      id: true,
-      programId: true,
-      program: {
-        select: { requiredHoursDefault: true, status: true },
-      },
-      sectionId: true,
-      termId: true,
-      yearLevel: true,
-    },
-    where: {
-      id: enrollmentId ?? 0n,
-      status: "enrolled",
-      studentId: actorId,
-      term: { status: "active" },
-    },
-  });
+  const enrollment = await tx.orm.public.Enrollment.select(
+    "id",
+    "programId",
+    "sectionId",
+    "termId",
+    "yearLevel"
+  )
+    .include("program", (program) =>
+      program.select("requiredHoursDefault", "status")
+    )
+    .orderBy((candidate) => candidate.enrolledAt.desc())
+    .where((candidate) =>
+      and(
+        candidate.id.eq(enrollmentId ?? 0n),
+        candidate.status.eq("enrolled"),
+        candidate.studentId.eq(actorId),
+        candidate.term.some((term) => term.status.eq("active"))
+      )
+    )
+    .first();
 
   if (enrollment === null || enrollment.id !== enrollmentId) {
     throw conflictError("external_not_enrolled_active_term");
@@ -2210,10 +2174,9 @@ const resolveConfirmationAdviser: (
     });
   }
 
-  const adviserRow = await tx.user.findUnique({
-    select: { name: true },
-    where: { id: adviserId },
-  });
+  const adviserRow = await tx.orm.public.User.select("name")
+    .where({ id: adviserId })
+    .first();
 
   const adviserResult: Result.Result<{ name: string } | null, RowDecodeError> =
     adviserRow === null
@@ -2241,30 +2204,30 @@ const createConfirmedPlacement = async (
 ) => {
   const cohortSnapshot = await cohortSnapshotFor(tx, decodedEnrollment);
 
-  const placementRow = await tx.placement.create({
-    data: {
-      adviserId,
-      companyId: request.company.id,
-      confirmedAt,
-      creditCeilingHoursSnapshot: cohortSnapshot.creditCeilingHoursSnapshot,
-      enrollmentId: decodedEnrollment.id,
-      externalRequestId: request.id,
-      pefThresholdHoursSnapshot: cohortSnapshot.pefThresholdHoursSnapshot,
-      positionTitle: request.positionTitle,
-      programId: decodedEnrollment.programId,
-      requiredHoursSnapshot: cohortSnapshot.requiredHoursSnapshot,
-      schedule: request.schedule,
-      sectionId: decodedEnrollment.sectionId,
-      slug: randomUUID(),
-      source: "external",
-      status: "pending_requirements",
-      studentId: actorId,
-      supervisorContact: request.supervisorContact,
-      supervisorName: request.supervisorName,
-      workArrangement: request.workArrangement ?? "onsite",
-      workLocation: request.workLocation,
-    },
-    select: { slug: true, requiredHoursSnapshot: true },
+  const placementRow = await tx.orm.public.Placement.select(
+    "slug",
+    "requiredHoursSnapshot"
+  ).create({
+    adviserId,
+    companyId: request.company.id,
+    confirmedAt,
+    creditCeilingHoursSnapshot: cohortSnapshot.creditCeilingHoursSnapshot,
+    enrollmentId: decodedEnrollment.id,
+    externalRequestId: request.id,
+    pefThresholdHoursSnapshot: cohortSnapshot.pefThresholdHoursSnapshot,
+    positionTitle: request.positionTitle,
+    programId: decodedEnrollment.programId,
+    requiredHoursSnapshot: cohortSnapshot.requiredHoursSnapshot,
+    schedule: request.schedule,
+    sectionId: decodedEnrollment.sectionId,
+    slug: randomUUID(),
+    source: "external",
+    status: "pending_requirements",
+    studentId: actorId,
+    supervisorContact: request.supervisorContact,
+    supervisorName: request.supervisorName,
+    workArrangement: request.workArrangement ?? "onsite",
+    workLocation: request.workLocation,
   });
 
   return Result.succeed(placementRow);
@@ -2278,15 +2241,20 @@ const withdrawOtherRequests = async (
   requestSlug: string,
   confirmedAt: Date
 ) => {
-  const requestRows = await tx.externalPlacementRequest.findMany({
-    orderBy: { updatedAt: "desc" },
-    select: { id: true, slug: true, status: true },
-    where: {
-      id: { not: requestId },
-      status: { in: [...ongoingRequestStatuses] },
-      studentId: actorId,
-    },
-  });
+  const requestRows = await tx.orm.public.ExternalPlacementRequest.select(
+    "id",
+    "slug",
+    "status"
+  )
+    .orderBy((request) => request.updatedAt.desc())
+    .where((request) =>
+      and(
+        request.id.neq(requestId),
+        request.status.in([...ongoingRequestStatuses]),
+        request.studentId.eq(actorId)
+      )
+    )
+    .all();
 
   const decodedResult = Result.all(
     requestRows.map((row) => decodeRowResult(convertedRequestRowSchema, row))
@@ -2299,13 +2267,12 @@ const withdrawOtherRequests = async (
   const otherRequests = decodedResult.success;
 
   if (otherRequests.length > 0) {
-    await tx.externalPlacementRequest.updateMany({
-      data: { decidedAt: confirmedAt, status: "withdrawn" },
-      where: {
-        status: { in: [...ongoingRequestStatuses] },
-        id: { in: otherRequests.map((row) => row.id) },
-      },
-    });
+    await tx.orm.public.ExternalPlacementRequest.where((request) =>
+      and(
+        request.status.in([...ongoingRequestStatuses]),
+        request.id.in(otherRequests.map((row) => row.id))
+      )
+    ).updateAndCount({ decidedAt: confirmedAt, status: "withdrawn" });
 
     for (const other of otherRequests) {
       events.audits.push({
@@ -2416,16 +2383,17 @@ const confirmPlacementOnClient: (
 
   const otherRequests = otherRequestsResult.success;
 
-  await tx.externalPlacementRequest.update({
-    data: { decidedAt: confirmedAt, status: "confirmed" },
-    select: { id: true },
-    where: { id: request.id, status: "approved", updatedAt: request.updatedAt },
-  });
+  await tx.orm.public.ExternalPlacementRequest.select("id")
+    .where({
+      id: request.id,
+      status: "approved",
+      updatedAt: request.updatedAt,
+    })
+    .updateFirst({ decidedAt: confirmedAt, status: "confirmed" });
 
-  const student = await tx.user.findUniqueOrThrow({
-    where: { id: actorId },
-    select: { email: true },
-  });
+  const student = await tx.orm.public.User.select("email")
+    .where({ id: actorId })
+    .firstOrThrow();
 
   events.notices.push({
     dedupeKey: `placement:${placement.slug}`,
@@ -2504,11 +2472,9 @@ const withdrawRequestOnClient: (
   }
 
   const withdrawnAt = new Date();
-  await tx.externalPlacementRequest.update({
-    data: { decidedAt: withdrawnAt, status: "withdrawn" },
-    select: { id: true },
-    where: { id: request.id, status: request.status },
-  });
+  await tx.orm.public.ExternalPlacementRequest.select("id")
+    .where({ id: request.id, status: request.status })
+    .updateFirst({ decidedAt: withdrawnAt, status: "withdrawn" });
 
   auditDraft(events, {
     action: "external.withdraw",
@@ -2558,10 +2524,9 @@ const discardDraftOnClient: (
     throw conflictError("external_draft_only_discardable");
   }
 
-  await tx.externalPlacementRequest.delete({
-    select: { id: true },
-    where: { id: request.id },
-  });
+  await tx.orm.public.ExternalPlacementRequest.select("id")
+    .where({ id: request.id })
+    .deleteFirst();
 
   const companyDeletedResult = await cleanupDraftCompanyIfOrphan(tx, {
     companyId: request.company.id,
@@ -2600,47 +2565,57 @@ const reviewCandidates = async (
   adviserId: bigint,
   slug?: string
 ) => {
-  const requests = await db.externalPlacementRequest.findMany({
-    where: {
-      slug: slug ?? { not: "" },
-      status: { in: ["submitted", "under_review"] },
-      companyReviewStatus: { in: ["approved", "not_required"] },
-      company: {
-        status: "verified",
-        archivedAt: null,
-        suspendedAt: null,
-        mergedIntoId: null,
-      },
-      proofOfAcceptanceFile: { scanStatus: "clean" },
-      enrollment: {
-        status: "enrolled",
-        term: {
-          status: "active",
-          adviserAssignments: { some: { adviserId, status: "active" } },
-        },
-        program: { status: "active" },
-      },
-    },
-    select: {
-      slug: true,
-      studentId: true,
-      student: { select: { name: true } },
-      company: { select: { registeredName: true } },
-      enrollment: true,
-      positionTitle: true,
-      supervisorName: true,
-      supervisorContact: true,
-      workLocation: true,
-      schedule: true,
-      proofOfAcceptanceFile: {
-        select: {
-          uploadedById: true,
-          originalFilename: true,
-          storageKey: true,
-        },
-      },
-    },
-  });
+  const requests = await db.orm.public.ExternalPlacementRequest.select(
+    "slug",
+    "studentId",
+    "positionTitle",
+    "supervisorName",
+    "supervisorContact",
+    "workLocation",
+    "schedule"
+  )
+    .include("student", (student) => student.select("name"))
+    .include("company", (company) => company.select("registeredName"))
+    .include("enrollment")
+    .include("proofOfAcceptanceFile", (file) =>
+      file.select("uploadedById", "originalFilename", "storageKey")
+    )
+    .where((request) =>
+      and(
+        slug === undefined ? request.slug.neq("") : request.slug.eq(slug),
+        request.status.in(["submitted", "under_review"]),
+        request.companyReviewStatus.in(["approved", "not_required"]),
+        request.company.some((company) =>
+          and(
+            company.status.eq("verified"),
+            company.archivedAt.eq(null),
+            company.suspendedAt.eq(null),
+            company.mergedIntoId.eq(null)
+          )
+        ),
+        request.proofOfAcceptanceFile.some((file) =>
+          file.scanStatus.eq("clean")
+        ),
+        request.enrollment.some((enrollment) =>
+          and(
+            enrollment.status.eq("enrolled"),
+            enrollment.term.some((term) =>
+              and(
+                term.status.eq("active"),
+                term.adviserAssignments.some((assignment) =>
+                  and(
+                    assignment.adviserId.eq(adviserId),
+                    assignment.status.eq("active")
+                  )
+                )
+              )
+            ),
+            enrollment.program.some((program) => program.status.eq("active"))
+          )
+        )
+      )
+    )
+    .all();
 
   return requests;
 };
@@ -2665,6 +2640,9 @@ const assignedReviews = async (
   for (const { row, assigned } of candidates) {
     if (
       !row.enrollment ||
+      row.student === null ||
+      row.company === null ||
+      row.proofOfAcceptanceFile === null ||
       row.enrollment.studentId !== row.studentId ||
       row.proofOfAcceptanceFile.uploadedById !== row.studentId ||
       row.supervisorName === null ||
@@ -2711,10 +2689,9 @@ const approveOnClient = async (
 
   const adviserId = requireBigInt(input.actor.userId, "student_record_missing");
 
-  const row = await tx.externalPlacementRequest.findUnique({
-    where: { slug: input.requestSlug },
-    select: { studentId: true },
-  });
+  const row = await tx.orm.public.ExternalPlacementRequest.select("studentId")
+    .where({ slug: input.requestSlug })
+    .first();
 
   if (row === null) {
     return Result.fail(notFoundError("registration_request"));
@@ -2765,17 +2742,14 @@ const approveOnClient = async (
     return Result.fail(notFoundError("registration_request"));
   }
 
-  await tx.externalPlacementRequest.update({
-    where: {
-      id: request.id,
-      status: request.status,
-      updatedAt: request.updatedAt,
-    },
-    data: {
-      status: "approved",
-      reviewedByAdviserId: adviserId,
-      decidedAt: new Date(),
-    },
+  await tx.orm.public.ExternalPlacementRequest.where({
+    id: request.id,
+    status: request.status,
+    updatedAt: request.updatedAt,
+  }).updateFirst({
+    status: "approved",
+    reviewedByAdviserId: adviserId,
+    decidedAt: new Date(),
   });
   events.audits.push({
     action: "external.approve",
@@ -2795,19 +2769,18 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
     dbResultCall("read_external_requests", async () => {
       const id = requireBigInt(studentId, "student_record_missing");
 
-      const requestRows = await db.externalPlacementRequest.findMany({
-        orderBy: { updatedAt: "desc" },
-        select: {
-          company: { select: { registeredName: true } },
-          companyReviewStatus: true,
-          positionTitle: true,
-          slug: true,
-          status: true,
-          submittedAt: true,
-          updatedAt: true,
-        },
-        where: { studentId: id },
-      });
+      const requestRows = await db.orm.public.ExternalPlacementRequest.select(
+        "companyReviewStatus",
+        "positionTitle",
+        "slug",
+        "status",
+        "submittedAt",
+        "updatedAt"
+      )
+        .include("company", (company) => company.select("registeredName"))
+        .orderBy((request) => request.updatedAt.desc())
+        .where({ studentId: id })
+        .all();
 
       return Result.map(
         Result.all(
@@ -2835,17 +2808,16 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
     dbResultCall("check_placement", async () => {
       const id = requireBigInt(studentId, "student_record_missing");
 
-      const row = await db.placement.findFirst({
-        orderBy: { confirmedAt: "desc" },
-        select: {
-          company: { select: { registeredName: true } },
-          status: true,
-        },
-        where: {
-          status: { in: [...ongoingPlacementStatuses] },
-          studentId: id,
-        },
-      });
+      const row = await db.orm.public.Placement.select("status")
+        .include("company", (company) => company.select("registeredName"))
+        .orderBy((placement) => placement.confirmedAt.desc())
+        .where((placement) =>
+          and(
+            placement.status.in([...ongoingPlacementStatuses]),
+            placement.studentId.eq(id)
+          )
+        )
+        .first();
 
       if (row === null) {
         return Result.succeed<OngoingPlacementRecord | null>(null);
@@ -2865,20 +2837,21 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
     dbResultCall("check_ongoing_registration", async () => {
       const id = requireBigInt(studentId, "student_record_missing");
 
-      const row = await db.externalPlacementRequest.findFirst({
-        orderBy: { updatedAt: "desc" },
-        select: {
-          company: { select: { registeredName: true } },
-          companyReviewStatus: true,
-          positionTitle: true,
-          slug: true,
-          status: true,
-        },
-        where: {
-          status: { in: [...ongoingRequestStatuses] },
-          studentId: id,
-        },
-      });
+      const row = await db.orm.public.ExternalPlacementRequest.select(
+        "companyReviewStatus",
+        "positionTitle",
+        "slug",
+        "status"
+      )
+        .include("company", (company) => company.select("registeredName"))
+        .orderBy((request) => request.updatedAt.desc())
+        .where((request) =>
+          and(
+            request.status.in([...ongoingRequestStatuses]),
+            request.studentId.eq(id)
+          )
+        )
+        .first();
 
       if (row === null) {
         return Result.succeed<OngoingRequestRecord | null>(null);
@@ -2901,10 +2874,7 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
     dbResultCall("read_account_key", async () => {
       const id = requireBigInt(studentId, "student_record_missing");
 
-      const row = await db.user.findUnique({
-        select: { slug: true },
-        where: { id },
-      });
+      const row = await db.orm.public.User.select("slug").where({ id }).first();
 
       return row === null
         ? Result.succeed<string | null>(null)
@@ -2916,39 +2886,37 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
 
   listVerifiedCompanyCandidates: () =>
     dbResultCall("search_verified_companies", async () => {
-      const rows = await db.company.findMany({
-        orderBy: { registeredName: "asc" },
-        select: {
-          address: true,
-          contactEmail: true,
-          contactPhone: true,
-          description: true,
-          industry: true,
-          registeredName: true,
-          slug: true,
-          website: true,
-        },
-        where: activeCompanyWhere,
-      });
+      const rows = await db.orm.public.Company.select(
+        "address",
+        "contactEmail",
+        "contactPhone",
+        "description",
+        "industry",
+        "registeredName",
+        "slug",
+        "website"
+      )
+        .orderBy((company) => company.registeredName.asc())
+        .where(activeCompanyWhere)
+        .all();
 
       return Result.all(rows.map((row) => mapVerifiedCompany(row)));
     }),
 
   getVerifiedCompanyCandidate: (companySlug: string) =>
     dbResultCall("read_verified_company", async () => {
-      const row = await db.company.findFirst({
-        select: {
-          address: true,
-          contactEmail: true,
-          contactPhone: true,
-          description: true,
-          industry: true,
-          registeredName: true,
-          slug: true,
-          website: true,
-        },
-        where: { ...activeCompanyWhere, slug: companySlug },
-      });
+      const row = await db.orm.public.Company.select(
+        "address",
+        "contactEmail",
+        "contactPhone",
+        "description",
+        "industry",
+        "registeredName",
+        "slug",
+        "website"
+      )
+        .where({ ...activeCompanyWhere, slug: companySlug })
+        .first();
 
       return row === null
         ? Result.succeed<VerifiedCompanyRecord | null>(null)
@@ -2957,18 +2925,17 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
 
   getProofFileRecord: (fileSlug: string) =>
     dbResultCall("read_uploaded_file", async () => {
-      const fileRow = await db.file.findUnique({
-        select: {
-          mimeType: true,
-          originalFilename: true,
-          scanStatus: true,
-          sizeBytes: true,
-          slug: true,
-          storageKey: true,
-          uploadedById: true,
-        },
-        where: { slug: fileSlug },
-      });
+      const fileRow = await db.orm.public.File.select(
+        "mimeType",
+        "originalFilename",
+        "scanStatus",
+        "sizeBytes",
+        "slug",
+        "storageKey",
+        "uploadedById"
+      )
+        .where({ slug: fileSlug })
+        .first();
 
       if (fileRow === null) {
         return Result.succeed<ProofFileRecord | null>(null);
@@ -3007,18 +2974,18 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
 
       return Result.map(
         await runOnClient(db, async (tx) => {
-          const created = await tx.file.create({
-            data: {
-              checksumSha256: input.checksumSha256,
-              mimeType: input.mimeType,
-              originalFilename: input.fileName,
-              scanStatus: "pending",
-              sizeBytes: BigInt(input.sizeBytes),
-              slug: randomUUID(),
-              storageKey: input.storageKey,
-              uploadedById: actorId,
-            },
-            select: { scanStatus: true, slug: true },
+          const created = await tx.orm.public.File.select(
+            "scanStatus",
+            "slug"
+          ).create({
+            checksumSha256: input.checksumSha256,
+            mimeType: input.mimeType,
+            originalFilename: input.fileName,
+            scanStatus: "pending",
+            sizeBytes: BigInt(input.sizeBytes),
+            slug: randomUUID(),
+            storageKey: input.storageKey,
+            uploadedById: actorId,
           });
 
           events.audits.push({
@@ -3123,8 +3090,9 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
             allowance: input.internship.allowance,
           };
 
-          await tx.externalPlacementRequest.update({
-            data: {
+          await tx.orm.public.ExternalPlacementRequest.select("id")
+            .where({ id: request.id })
+            .updateFirst({
               expectedEndDate: dateValue(input.internship.expectedEndDate),
               expectedStartDate: dateValue(input.internship.expectedStartDate),
               positionTitle: input.internship.positionTitle,
@@ -3133,10 +3101,7 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
               studentNotes: encodeStudentNotes(metadata, input.notes),
               workArrangement: "onsite",
               workLocation: input.internship.workLocation,
-            },
-            select: { id: true },
-            where: { id: request.id },
-          });
+            });
 
           auditDraft(events, {
             action: "external.internship.save",
@@ -3190,15 +3155,13 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
             supervisorPosition: input.supervisor.supervisorPosition,
           };
 
-          await tx.externalPlacementRequest.update({
-            data: {
+          await tx.orm.public.ExternalPlacementRequest.select("id")
+            .where({ id: request.id })
+            .updateFirst({
               studentNotes: encodeStudentNotes(metadata, input.notes),
               supervisorContact: input.supervisorContact,
               supervisorName: input.supervisor.supervisorName,
-            },
-            select: { id: true },
-            where: { id: request.id },
-          });
+            });
 
           auditDraft(events, {
             action: "external.supervisor.save",
@@ -3331,10 +3294,9 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
     dbResultCall("read_registration_request", async () => {
       const id = requireBigInt(studentId, "student_record_missing");
 
-      const row = await db.externalPlacementRequest.findFirst({
-        select: requestSelect,
-        where: { slug: requestSlug, studentId: id },
-      });
+      const row = await requestQuery(db)
+        .where({ slug: requestSlug, studentId: id })
+        .first();
 
       if (row === null) {
         return Result.succeed<Result.Result.Success<
@@ -3342,7 +3304,10 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
         > | null>(null);
       }
 
-      return mapDetail(row, [], [], [], []);
+      return Result.flatMap(
+        decodeRowResult(requestDetailRowSchemaCurrent, row),
+        (decoded) => mapDetail(decoded, [], [], [], [])
+      );
     }),
 });
 

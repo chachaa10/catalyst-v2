@@ -1,5 +1,7 @@
-import { PrismaClient } from "@catalyst-v2/db/generated";
-import { PrismaPg } from "@prisma/adapter-pg";
+import type { Contract } from "@catalyst-v2/db/generated8";
+import contractJson from "@db/../prisma/generated8/contract.json" with { type: "json" };
+import postgres from "@prisma/orm-postgres/runtime";
+import { contractFromJson } from "@prisma/orm-postgres/static";
 
 import type { DatabaseConfig } from "./config";
 import { normalizeSslMode } from "./connection-string";
@@ -17,13 +19,52 @@ export const pointsToLocalDatabase = (url: string) => {
   return LOCAL_HOSTS.has(new URL(url).hostname);
 };
 
+export const contract = contractFromJson<Contract>(contractJson);
+
 export const createPrismaClient = (env: DatabaseConfig) =>
-  new PrismaClient({
-    adapter: new PrismaPg(normalizeSslMode(env.DATABASE_URL)),
+  postgres({
+    contract,
+    url: normalizeSslMode(env.DATABASE_URL),
   });
 
 export type Database = ReturnType<typeof createPrismaClient>;
 
+export type DatabaseClient = Pick<
+  Database,
+  "orm" | "sql" | "raw" | "query" | "execute"
+>;
+
+export {
+  all,
+  and,
+  not,
+  optionalFilters,
+  or,
+  type Collection,
+  type CollectionRowOf,
+  type Condition,
+  type CreateInput,
+  type DefaultCollectionTypeState,
+  type HasRow,
+  type HasTypeState,
+  type ModelAccessor,
+} from "@prisma/orm-postgres/orm-client";
+
+export type {
+  ResultType,
+  Scalars,
+} from "@prisma/orm-postgres/components/runtime";
+
+export type { PostgresClient } from "@prisma/orm-postgres/runtime";
+
+export type { DatabaseConfig } from "./config";
+
 export * from "./full-name";
 
-export * from "./rate-limit";
+export {
+  RATE_LIMITS,
+  consumeRateLimit,
+  type RateLimitDatabase,
+  type RateLimitRule,
+  type RateLimitState,
+} from "./rate-limit";

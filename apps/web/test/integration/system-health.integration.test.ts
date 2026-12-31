@@ -34,13 +34,13 @@ describe("Admin system health", () => {
       };
 
       const fail = async () =>
-        await db.systemSetting.upsert({
-          where: { settingKey: "backup.last_failure_at" },
+        await db.orm.public.SystemSetting.upsert({
           create: {
             settingKey: "backup.last_failure_at",
             settingValue: "2026-01-02T00:00:00Z",
           },
           update: { settingValue: "2026-01-02T00:00:00Z" },
+          conflictOn: ["settingKey"],
         });
 
       await fail();
@@ -50,40 +50,41 @@ describe("Admin system health", () => {
         })
       );
       await observe();
-      await db.systemSetting.delete({
-        where: { settingKey: "backup.last_failure_at" },
-      });
+      await db.orm.public.SystemSetting.where({
+        settingKey: "backup.last_failure_at",
+      }).deleteFirst();
       await observe();
       await fail();
       await observe();
 
       const count = async () =>
-        await db.notification.count({
-          where: {
-            recipientId: BigInt(actor.userId),
-            subjectType: "system_health",
-          },
-        });
+        await db.orm.public.Notification.where({
+          recipientId: BigInt(actor.userId),
+          subjectType: "system_health",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total);
 
       await expect(count()).resolves.toBe(1);
-      await db.systemSetting.create({
-        data: {
-          settingKey: "backup.last_success_at",
-          settingValue: "2026-01-03T00:00:00Z",
-        },
+      await db.orm.public.SystemSetting.create({
+        settingKey: "backup.last_success_at",
+        settingValue: "2026-01-03T00:00:00Z",
       });
       await observe();
-      await db.systemSetting.update({
-        where: { settingKey: "backup.last_failure_at" },
-        data: { settingValue: "2026-01-04T00:00:00Z" },
-      });
+      await db.orm.public.SystemSetting.where({
+        settingKey: "backup.last_failure_at",
+      }).updateFirst({ settingValue: "2026-01-04T00:00:00Z" });
       await observe();
       await expect(count()).resolves.toBe(2);
-      await expect(db.job.count()).resolves.toBe(0);
+      await expect(
+        db.orm.public.Job.aggregate((a) => ({ total: a.count() })).then(
+          (r) => r.total
+        )
+      ).resolves.toBe(0);
     } finally {
       await truncateTestDatabase(db);
       await runtime.dispose();
-      await db.$disconnect();
+      await db.close();
     }
   });
 
@@ -108,17 +109,29 @@ describe("Admin system health", () => {
       );
 
       expect(denied.code).toBe("FORBIDDEN");
-      await expect(db.systemSetting.count()).resolves.toBe(0);
+      await expect(
+        db.orm.public.SystemSetting.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total)
+      ).resolves.toBe(0);
     });
   });
 
   it("keeps zero mail counts when storage metadata is unavailable", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
-      await db.$executeRaw`SAVEPOINT storage_outage`;
-      await db.$executeRaw`ALTER TABLE files RENAME TO unavailable_files`;
+      await db.execute(
+        db.raw.sql`SAVEPOINT storage_outage`.affectedCount().build()
+      );
+      await db.execute(
+        db.raw.sql`ALTER TABLE files RENAME TO unavailable_files`
+          .affectedCount()
+          .build()
+      );
       const result = await run(readSystemHealth(actor));
-      await db.$executeRaw`ROLLBACK TO SAVEPOINT storage_outage`;
+      await db.execute(
+        db.raw.sql`ROLLBACK TO SAVEPOINT storage_outage`.affectedCount().build()
+      );
       expect(result).toMatchObject({
         database: "Connected",
         queued: 0,
@@ -132,15 +145,13 @@ describe("Admin system health", () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
       const now = new Date();
-      await db.systemSetting.createMany({
-        data: [
-          { settingKey: "email.daily_limit", settingValue: 75 },
-          {
-            settingKey: "backup.last_success_at",
-            settingValue: now.toISOString(),
-          },
-        ],
-      });
+      await db.orm.public.SystemSetting.createAll([
+        { settingKey: "email.daily_limit", settingValue: 75 },
+        {
+          settingKey: "backup.last_success_at",
+          settingValue: now.toISOString(),
+        },
+      ]);
 
       const mail = {
         jobType: "email_notification" as const,
@@ -148,29 +159,25 @@ describe("Admin system health", () => {
         subjectType: "notice",
       };
 
-      await db.job.createMany({
-        data: [
-          { ...mail, status: "completed", completedAt: now },
-          { ...mail, status: "retry" },
-          { ...mail, status: "pending" },
-          { ...mail, status: "failed", lastError: "mail_auth_failed" },
-          {
-            ...mail,
-            jobType: "file_scan",
-            status: "processing",
-            leaseExpiresAt: new Date(0),
-          },
-        ],
-      });
-      await db.file.create({
-        data: {
-          slug: "sample",
-          originalFilename: "sample.txt",
-          mimeType: "text/plain",
-          storageKey: "private/sample",
-          sizeBytes: 123n,
-          uploadedById: BigInt(actor.userId),
+      await db.orm.public.Job.createAll([
+        { ...mail, status: "completed", completedAt: now },
+        { ...mail, status: "retry" },
+        { ...mail, status: "pending" },
+        { ...mail, status: "failed", lastError: "mail_auth_failed" },
+        {
+          ...mail,
+          jobType: "file_scan",
+          status: "processing",
+          leaseExpiresAt: new Date(0),
         },
+      ]);
+      await db.orm.public.File.create({
+        slug: "sample",
+        originalFilename: "sample.txt",
+        mimeType: "text/plain",
+        storageKey: "private/sample",
+        sizeBytes: 123n,
+        uploadedById: BigInt(actor.userId),
       });
       const health = await run(readSystemHealth(actor));
       expect(health).toMatchObject({
@@ -183,26 +190,31 @@ describe("Admin system health", () => {
         storageBytes: "123",
         backup: now.toISOString(),
       });
-      await expect(db.job.count()).resolves.toBe(5);
-      await db.file.update({
-        where: { slug: "sample" },
-        data: { sizeBytes: 8_589_934_592n },
+      await expect(
+        db.orm.public.Job.aggregate((a) => ({ total: a.count() })).then(
+          (r) => r.total
+        )
+      ).resolves.toBe(5);
+      await db.orm.public.File.where({ slug: "sample" }).updateFirst({
+        sizeBytes: 8_589_934_592n,
       });
-      await db.systemSetting.update({
-        where: { settingKey: "email.daily_limit" },
-        data: { settingValue: 1 },
-      });
-      await db.job.create({
-        data: { ...mail, status: "failed", lastError: "mail_auth_failed" },
+      await db.orm.public.SystemSetting.where({
+        settingKey: "email.daily_limit",
+      }).updateFirst({ settingValue: 1 });
+      await db.orm.public.Job.create({
+        ...mail,
+        status: "failed",
+        lastError: "mail_auth_failed",
       });
       await run(observeSystemHealth());
       await run(observeSystemHealth());
       const observed = await run(readSystemHealth(actor));
 
-      const rows = await db.notification.findMany({
-        where: { recipientId: BigInt(actor.userId) },
-        orderBy: { subjectSlug: "asc" },
-      });
+      const rows = await db.orm.public.Notification.where({
+        recipientId: BigInt(actor.userId),
+      })
+        .orderBy((x) => x.subjectSlug.asc())
+        .all();
 
       expect(observed.alerts).toHaveLength(5);
       expect(rows.map((row) => row.subjectSlug)).toStrictEqual([
@@ -212,7 +224,11 @@ describe("Admin system health", () => {
         "quota",
         "storage",
       ]);
-      await expect(db.job.count()).resolves.toBe(6);
+      await expect(
+        db.orm.public.Job.aggregate((a) => ({ total: a.count() })).then(
+          (r) => r.total
+        )
+      ).resolves.toBe(6);
     });
   });
 });

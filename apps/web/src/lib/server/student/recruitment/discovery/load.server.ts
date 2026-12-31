@@ -119,9 +119,7 @@ export const loadExploreData = async (url: URL, locals: App.Locals) => {
   const chosenPosting = selectedPosting ?? result.value.items[0] ?? null;
 
   const selected =
-    chosenPosting === null
-      ? null
-      : discoveredPostingWithCopy(chosenPosting);
+    chosenPosting === null ? null : discoveredPostingWithCopy(chosenPosting);
 
   return {
     kind: "postings",
@@ -135,6 +133,7 @@ export const loadPostingsFeed = async (url: URL, locals: App.Locals) => {
   const actor = await requireStudent(locals);
   const query = parseDiscoveryQuery(url);
   const postingTab = query.tab === "companies" ? "all" : query.tab;
+
   const result = await runServerEffect(
     discoverPostings({
       actor,

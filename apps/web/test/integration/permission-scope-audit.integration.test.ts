@@ -44,102 +44,86 @@ const seedBase = async (db: Database) => {
   const { actor: admin, institutionId } = await seedAdmin(db);
   const institution = BigInt(institutionId);
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2026-1",
-      endDate: new Date("2026-12-18"),
-      institutionId: institution,
-      name: "2026-2027 First Semester",
-      semester: "first",
-      slug: "2026-1",
-      startDate: new Date("2026-08-16"),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2026-1",
+    endDate: "2026-12-18",
+    institutionId: institution,
+    name: "2026-2027 First Semester",
+    semester: "first",
+    slug: "2026-1",
+    startDate: "2026-08-16",
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIS",
-      institutionId: institution,
-      name: "BS Information Systems",
-      ojtStartYear: 4,
-      requiredHoursDefault: 486,
-      slug: "bsis",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIS",
+    institutionId: institution,
+    name: "BS Information Systems",
+    ojtStartYear: 4,
+    requiredHoursDefault: 486,
+    slug: "bsis",
+    totalYearLevels: 4,
   });
 
-  const otherProgram = await db.program.create({
-    data: {
-      abbreviation: "BSCS",
-      institutionId: institution,
-      name: "BS Computer Science",
-      ojtStartYear: 4,
-      requiredHoursDefault: 486,
-      slug: "bscs",
-      totalYearLevels: 4,
-    },
+  const otherProgram = await db.orm.public.Program.create({
+    abbreviation: "BSCS",
+    institutionId: institution,
+    name: "BS Computer Science",
+    ojtStartYear: 4,
+    requiredHoursDefault: 486,
+    slug: "bscs",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIS 4-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "bsis-4a",
-      termId: term.id,
-      yearLevel: 4,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIS 4-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "bsis-4a",
+    termId: term.id,
+    yearLevel: 4,
   });
 
-  const otherSection = await db.section.create({
-    data: {
-      generatedName: "BSCS 4-A",
-      programId: otherProgram.id,
-      sectionIdentifier: "A",
-      slug: "bscs-4a",
-      termId: term.id,
-      yearLevel: 4,
-    },
+  const otherSection = await db.orm.public.Section.create({
+    generatedName: "BSCS 4-A",
+    programId: otherProgram.id,
+    sectionIdentifier: "A",
+    slug: "bscs-4a",
+    termId: term.id,
+    yearLevel: 4,
   });
 
-  const company = await db.company.create({
-    data: {
-      address: "Cebu City",
-      contactEmail: "hr@scope-audit.test",
-      contactPhone: "032-123-4567",
-      industry: "Information Technology",
-      institutionId: institution,
-      registeredName: "Scope Audit Host",
-      slug: "scope-audit-host",
-      source: "employer_registered",
-      status: "verified",
-    },
+  const company = await db.orm.public.Company.create({
+    address: "Cebu City",
+    contactEmail: "hr@scope-audit.test",
+    contactPhone: "032-123-4567",
+    industry: "Information Technology",
+    institutionId: institution,
+    registeredName: "Scope Audit Host",
+    slug: "scope-audit-host",
+    source: "employer_registered",
+    status: "verified",
   });
 
-  const adviser = await db.user.create({
-    data: {
-      email: "active-adviser@scope-audit.test",
-      givenName: "Ada",
-      institutionId: institution,
-      name: "Ada Active",
-      role: "adviser",
-      slug: "adviser-active",
-      status: "active",
-      surname: "Active",
-    },
+  const adviser = await db.orm.public.User.create({
+    email: "active-adviser@scope-audit.test",
+    givenName: "Ada",
+    institutionId: institution,
+    name: "Ada Active",
+    role: "adviser",
+    slug: "adviser-active",
+    status: "active",
+    surname: "Active",
   });
 
-  await db.adviserAssignment.create({
-    data: {
-      adviserId: adviser.id,
-      assignedById: BigInt(admin.userId),
-      programId: program.id,
-      sectionId: section.id,
-      slug: "assignment-active",
-      termId: term.id,
-    },
+  await db.orm.public.AdviserAssignment.create({
+    adviserId: adviser.id,
+    assignedById: BigInt(admin.userId),
+    programId: program.id,
+    sectionId: section.id,
+    slug: "assignment-active",
+    termId: term.id,
   });
 
   return {
@@ -175,30 +159,26 @@ const makeAdviser = async (
     slug: string;
   }
 ) => {
-  const user = await db.user.create({
-    data: {
-      email: input.email,
-      givenName: input.name.split(" ")[0] ?? input.name,
-      institutionId: base.institutionId,
-      name: input.name,
-      role: "adviser",
-      slug: input.slug,
-      status: "active",
-      surname: input.name.split(" ").at(-1) ?? input.name,
-    },
+  const user = await db.orm.public.User.create({
+    email: input.email,
+    givenName: input.name.split(" ")[0] ?? input.name,
+    institutionId: base.institutionId,
+    name: input.name,
+    role: "adviser",
+    slug: input.slug,
+    status: "active",
+    surname: input.name.split(" ").at(-1) ?? input.name,
   });
 
-  await db.adviserAssignment.create({
-    data: {
-      adviserId: user.id,
-      assignedById: base.adminId,
-      programId: input.programId,
-      revokedAt: input.revoked === true ? new Date() : null,
-      sectionId: input.sectionId,
-      slug: `assignment-${input.slug}`,
-      status: input.revoked === true ? "revoked" : "active",
-      termId: base.termId,
-    },
+  await db.orm.public.AdviserAssignment.create({
+    adviserId: user.id,
+    assignedById: base.adminId,
+    programId: input.programId,
+    revokedAt: input.revoked === true ? new Date() : null,
+    sectionId: input.sectionId,
+    slug: `assignment-${input.slug}`,
+    status: input.revoked === true ? "revoked" : "active",
+    termId: base.termId,
   });
 
   return {
@@ -218,46 +198,40 @@ const makePlacement = async (
   base: BaseSeed,
   input: { adviserId: bigint; slug: string }
 ) => {
-  const student = await db.user.create({
-    data: {
-      email: `student-${input.slug}@scope-audit.test`,
-      givenName: "Mika",
-      institutionId: base.institutionId,
-      name: `Mika ${input.slug}`,
-      role: "student",
-      slug: `student-${input.slug}`,
-      status: "active",
-      surname: "Student",
-    },
+  const student = await db.orm.public.User.create({
+    email: `student-${input.slug}@scope-audit.test`,
+    givenName: "Mika",
+    institutionId: base.institutionId,
+    name: `Mika ${input.slug}`,
+    role: "student",
+    slug: `student-${input.slug}`,
+    status: "active",
+    surname: "Student",
   });
 
-  const enrollment = await db.enrollment.create({
-    data: {
-      programId: base.programId,
-      sectionId: base.sectionId,
-      slug: `enrollment-${input.slug}`,
-      studentId: student.id,
-      termId: base.termId,
-      yearLevel: 4,
-    },
+  const enrollment = await db.orm.public.Enrollment.create({
+    programId: base.programId,
+    sectionId: base.sectionId,
+    slug: `enrollment-${input.slug}`,
+    studentId: student.id,
+    termId: base.termId,
+    yearLevel: 4,
   });
 
-  return await db.placement.create({
-    data: {
-      adviserId: input.adviserId,
-      companyId: base.companyId,
-      confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
-      enrollmentId: enrollment.id,
-      officialStartDate: new Date("2026-11-02T00:00:00.000Z"),
-      positionTitle: `OJT Intern ${input.slug}`,
-      programId: base.programId,
-      requiredHoursSnapshot: 486,
-      sectionId: base.sectionId,
-      slug: input.slug,
-      source: "internal",
-      status: "active",
-      studentId: student.id,
-    },
+  return await db.orm.public.Placement.create({
+    adviserId: input.adviserId,
+    companyId: base.companyId,
+    confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
+    enrollmentId: enrollment.id,
+    officialStartDate: "2026-11-02",
+    positionTitle: `OJT Intern ${input.slug}`,
+    programId: base.programId,
+    requiredHoursSnapshot: 486,
+    sectionId: base.sectionId,
+    slug: input.slug,
+    source: "internal",
+    status: "active",
+    studentId: student.id,
   });
 };
 
@@ -265,16 +239,14 @@ const makeFile = async (
   db: Database,
   input: { slug: string; uploaderId: bigint }
 ) =>
-  await db.file.create({
-    data: {
-      mimeType: "application/pdf",
-      originalFilename: `${input.slug}.pdf`,
-      scanStatus: "clean",
-      sizeBytes: 2048n,
-      slug: input.slug,
-      storageKey: `scope-audit/${input.slug}.pdf`,
-      uploadedById: input.uploaderId,
-    },
+  await db.orm.public.File.create({
+    mimeType: "application/pdf",
+    originalFilename: `${input.slug}.pdf`,
+    scanStatus: "clean",
+    sizeBytes: 2048n,
+    slug: input.slug,
+    storageKey: `scope-audit/${input.slug}.pdf`,
+    uploadedById: input.uploaderId,
   });
 
 const seedWork = async (
@@ -287,36 +259,32 @@ const seedWork = async (
     uploaderId: placement.studentId,
   });
 
-  const report = await db.weeklyReport.create({
-    data: {
-      placementId: placement.id,
-      slug: `${placement.slug}-war`,
-      status: "submitted",
-      studentId: placement.studentId,
-      submittedAt: new Date("2026-11-08T00:00:00.000Z"),
-      summary: "Weekly accomplishment summary.",
-      supportingFileId: weekFile.id,
-      weekEndDate: new Date("2026-11-08T00:00:00.000Z"),
-      weekStartDate: new Date("2026-11-02T00:00:00.000Z"),
-    },
+  const report = await db.orm.public.WeeklyReport.create({
+    placementId: placement.id,
+    slug: `${placement.slug}-war`,
+    status: "submitted",
+    studentId: placement.studentId,
+    submittedAt: new Date("2026-11-08T00:00:00.000Z"),
+    summary: "Weekly accomplishment summary.",
+    supportingFileId: weekFile.id,
+    weekEndDate: "2026-11-08",
+    weekStartDate: "2026-11-02",
   });
 
-  const requirement = await db.requirement.create({
-    data: {
-      allowedFileFormats: "pdf",
-      createdById: base.adminId,
-      isCurrent: true,
-      isRequired: false,
-      name: `Narrative ${placement.slug}`,
-      scopeProgramId: base.programId,
-      scopeSectionId: base.sectionId,
-      scopeTermId: base.termId,
-      scopeYearLevel: 4,
-      slug: `narrative-report-${placement.slug}`,
-      stage: "completion",
-      submissionMode: "digital",
-      versionNo: 1,
-    },
+  const requirement = await db.orm.public.Requirement.create({
+    allowedFileFormats: "pdf",
+    createdById: base.adminId,
+    isCurrent: true,
+    isRequired: false,
+    name: `Narrative ${placement.slug}`,
+    scopeProgramId: base.programId,
+    scopeSectionId: base.sectionId,
+    scopeTermId: base.termId,
+    scopeYearLevel: 4,
+    slug: `narrative-report-${placement.slug}`,
+    stage: "completion",
+    submissionMode: "digital",
+    versionNo: 1,
   });
 
   const narrativeFile = await makeFile(db, {
@@ -324,25 +292,21 @@ const seedWork = async (
     uploaderId: placement.studentId,
   });
 
-  const narrative = await db.documentSubmission.create({
-    data: {
-      placementId: placement.id,
-      requirementId: requirement.id,
-      slug: `${placement.slug}-narrative`,
-      status: "submitted",
-      studentId: placement.studentId,
-      submittedAt: new Date("2026-11-10T00:00:00.000Z"),
-    },
+  const narrative = await db.orm.public.DocumentSubmission.create({
+    placementId: placement.id,
+    requirementId: requirement.id,
+    slug: `${placement.slug}-narrative`,
+    status: "submitted",
+    studentId: placement.studentId,
+    submittedAt: new Date("2026-11-10T00:00:00.000Z"),
   });
 
-  await db.documentSubmissionVersion.create({
-    data: {
-      fileId: narrativeFile.id,
-      slug: `${placement.slug}-narrative-v1`,
-      submissionId: narrative.id,
-      uploadedById: placement.studentId,
-      versionNo: 1,
-    },
+  await db.orm.public.DocumentSubmissionVersion.create({
+    fileId: narrativeFile.id,
+    slug: `${placement.slug}-narrative-v1`,
+    submissionId: narrative.id,
+    uploadedById: placement.studentId,
+    versionNo: 1,
   });
 
   return { narrativeSlug: narrative.slug, reportSlug: report.slug };
@@ -353,22 +317,20 @@ const seedClearance = async (
   base: BaseSeed,
   placement: { id: bigint; slug: string; studentId: bigint }
 ) => {
-  const requirement = await db.requirement.create({
-    data: {
-      allowedFileFormats: "pdf",
-      createdById: base.adminId,
-      isCurrent: true,
-      isRequired: true,
-      name: `Clearance folder ${placement.slug}`,
-      scopeProgramId: base.programId,
-      scopeSectionId: base.sectionId,
-      scopeTermId: base.termId,
-      scopeYearLevel: 4,
-      slug: `clearance-folder-${placement.slug}`,
-      stage: "pre_deployment",
-      submissionMode: "digital",
-      versionNo: 1,
-    },
+  const requirement = await db.orm.public.Requirement.create({
+    allowedFileFormats: "pdf",
+    createdById: base.adminId,
+    isCurrent: true,
+    isRequired: true,
+    name: `Clearance folder ${placement.slug}`,
+    scopeProgramId: base.programId,
+    scopeSectionId: base.sectionId,
+    scopeTermId: base.termId,
+    scopeYearLevel: 4,
+    slug: `clearance-folder-${placement.slug}`,
+    stage: "pre_deployment",
+    submissionMode: "digital",
+    versionNo: 1,
   });
 
   const file = await makeFile(db, {
@@ -376,26 +338,22 @@ const seedClearance = async (
     uploaderId: placement.studentId,
   });
 
-  const submission = await db.documentSubmission.create({
-    data: {
-      placementId: placement.id,
-      requirementId: requirement.id,
-      slug: `${placement.slug}-clearance`,
-      status: "submitted",
-      studentId: placement.studentId,
-      submittedAt: new Date("2026-11-12T00:00:00.000Z"),
-    },
+  const submission = await db.orm.public.DocumentSubmission.create({
+    placementId: placement.id,
+    requirementId: requirement.id,
+    slug: `${placement.slug}-clearance`,
+    status: "submitted",
+    studentId: placement.studentId,
+    submittedAt: new Date("2026-11-12T00:00:00.000Z"),
   });
 
-  await db.documentSubmissionVersion.create({
-    data: {
-      fileId: file.id,
-      slug: `${placement.slug}-clearance-v1`,
-      submissionId: submission.id,
-      submissionNotes: "revision=1",
-      uploadedById: placement.studentId,
-      versionNo: 1,
-    },
+  await db.orm.public.DocumentSubmissionVersion.create({
+    fileId: file.id,
+    slug: `${placement.slug}-clearance-v1`,
+    submissionId: submission.id,
+    submissionNotes: "revision=1",
+    uploadedById: placement.studentId,
+    versionNo: 1,
   });
 
   return submission;
@@ -412,20 +370,18 @@ const seedAnnouncement = async (
     termId?: bigint | null;
   }
 ) =>
-  await db.announcement.create({
-    data: {
-      authorId: input.authorId,
-      body: "Please review the updated internship requirements.",
-      programId: input.programId ?? base.programId,
-      publishAt: new Date("2026-11-01T00:00:00.000Z"),
-      scopeType: "section",
-      sectionId: input.sectionId ?? base.sectionId,
-      slug: input.slug,
-      status: "published",
-      termId: input.termId ?? base.termId,
-      title: "Initial announcement title",
-      yearLevel: 4,
-    },
+  await db.orm.public.Announcement.create({
+    authorId: input.authorId,
+    body: "Please review the updated internship requirements.",
+    programId: input.programId ?? base.programId,
+    publishAt: new Date("2026-11-01T00:00:00.000Z"),
+    scopeType: "section",
+    sectionId: input.sectionId ?? base.sectionId,
+    slug: input.slug,
+    status: "published",
+    termId: input.termId ?? base.termId,
+    title: "Initial announcement title",
+    yearLevel: 4,
   });
 
 const makeRequirement = async (
@@ -439,31 +395,29 @@ const makeRequirement = async (
     slug: string;
   }
 ) =>
-  await db.requirement.create({
-    data: {
-      allowedFileFormats: "pdf",
-      createdById: base.adminId,
-      instructions: "Submit the school requirement.",
-      isCurrent: true,
-      isRequired: true,
-      name: `Requirement ${input.slug}`,
-      scopeProgramId:
-        input.scopeProgramId === undefined
-          ? base.programId
-          : input.scopeProgramId,
-      scopeSectionId:
-        input.scopeSectionId === undefined
-          ? base.sectionId
-          : input.scopeSectionId,
-      scopeTermId:
-        input.scopeTermId === undefined ? base.termId : input.scopeTermId,
-      scopeYearLevel:
-        input.scopeYearLevel === undefined ? 4 : input.scopeYearLevel,
-      slug: input.slug,
-      stage: "pre_deployment",
-      submissionMode: "digital",
-      versionNo: 1,
-    },
+  await db.orm.public.Requirement.create({
+    allowedFileFormats: "pdf",
+    createdById: base.adminId,
+    instructions: "Submit the school requirement.",
+    isCurrent: true,
+    isRequired: true,
+    name: `Requirement ${input.slug}`,
+    scopeProgramId:
+      input.scopeProgramId === undefined
+        ? base.programId
+        : input.scopeProgramId,
+    scopeSectionId:
+      input.scopeSectionId === undefined
+        ? base.sectionId
+        : input.scopeSectionId,
+    scopeTermId:
+      input.scopeTermId === undefined ? base.termId : input.scopeTermId,
+    scopeYearLevel:
+      input.scopeYearLevel === undefined ? 4 : input.scopeYearLevel,
+    slug: input.slug,
+    stage: "pre_deployment",
+    submissionMode: "digital",
+    versionNo: 1,
   });
 
 describe("permission scope audit for placements and requirements", () => {
@@ -1138,19 +1092,19 @@ describe("permission scope audit for placements and requirements", () => {
         )
       );
 
-      const stored = await db.requirement.findMany({
-        select: { slug: true, submissionMode: true },
-        where: {
-          slug: {
-            in: [
-              matching.slug,
-              crossProgram.slug,
-              programWide.slug,
-              global.slug,
-            ],
-          },
-        },
-      });
+      const stored = await db.orm.public.Requirement.select(
+        "slug",
+        "submissionMode"
+      )
+        .where((x) =>
+          x.slug.in([
+            matching.slug,
+            crossProgram.slug,
+            programWide.slug,
+            global.slug,
+          ])
+        )
+        .all();
 
       const modeBySlug = new Map(
         stored.map((row) => [row.slug, row.submissionMode] as const)

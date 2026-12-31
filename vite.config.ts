@@ -24,8 +24,7 @@ const cacheInputs = [
   "!**/coverage/**",
   "!**/.dev.vars",
   "!**/*.log",
-  "!packages/db/prisma/generated/**",
-  "!packages/db/prisma/generated-cloudflare/**",
+  "!packages/db/prisma/generated8/**",
 ];
 
 export default defineConfig({
@@ -64,6 +63,9 @@ export default defineConfig({
     ignorePatterns: [
       ...(core.ignorePatterns ?? []),
       "apps/web/src/lib/components/ui/**",
+      "packages/db/prisma/generated8/**",
+      "packages/db/prisma/migrations8/snapshots/**",
+      "packages/db/prisma/migrations8/app/*/migration.ts",
       ".agents/**",
     ],
     jsPlugins: [
@@ -106,6 +108,7 @@ export default defineConfig({
       "catalyst-architecture/application-no-persistence": "error",
       "catalyst-architecture/exhaustive-error-mapping": "error",
       "catalyst-architecture/persistence-no-raw-writes": "error",
+      "catalyst-architecture/no-prisma-7": "error",
       "catalyst-architecture/persistence-public-imports": "error",
       "catalyst-test-naming/test-file-naming": "error",
       "landmines-style/no-comments": "off",
@@ -135,6 +138,7 @@ export default defineConfig({
           "typescript/no-unsafe-call": "off",
           "typescript/no-unsafe-member-access": "off",
           "typescript/no-unsafe-return": "off",
+          "catalyst-architecture/no-prisma-7": "off",
           "typescript/no-unsafe-argument": "off",
           "typescript/strict-boolean-expressions": "off",
         },
@@ -174,6 +178,22 @@ export default defineConfig({
         files: ["**/generated/**", "**/env.ts"],
         rules: {
           "catalyst/no-comments": "off",
+        },
+      },
+      {
+        files: ["packages/db/src/enums.ts"],
+        rules: {
+          "eslint/no-redeclare": "off",
+        },
+      },
+      {
+        files: [
+          "packages/core/src/shared/persistence-row.ts",
+          "packages/core/src/modules/applications/persistence/student-application-drafts.ts",
+          "packages/core/src/modules/applications/persistence/interview-rounds.ts",
+        ],
+        rules: {
+          "anti-slop/no-unknown-parameters": "off",
         },
       },
       {

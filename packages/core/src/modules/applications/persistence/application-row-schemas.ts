@@ -1,13 +1,16 @@
-import type { Prisma } from "@catalyst-v2/db/generated";
 import { Predicate, Schema } from "effect";
+
+const dateFromRow = Schema.Union([Schema.Date, Schema.DateFromString]);
 
 const array = <S extends Schema.Constraint>(schema: S) =>
   Schema.mutable(Schema.Array(schema));
 
-const isJsonObject = (value: unknown): value is Prisma.JsonObject =>
-  Predicate.isObject(value);
+const isJsonObject = (value: unknown): value is Schema.JsonObject =>
+  Predicate.isObject(value) &&
+  !Array.isArray(value) &&
+  Schema.is(Schema.Json)(value);
 
-const jsonObjectSchema = Schema.declare<Prisma.JsonObject>(isJsonObject);
+const jsonObjectSchema = Schema.declare<Schema.JsonObject>(isJsonObject);
 
 export const applicationDatabaseStatusSchema = Schema.Literals([
   "submitted",
@@ -336,11 +339,11 @@ export const studentPostingRecordSchema = Schema.Struct({
     evidenceObligations: array(
       Schema.Struct({
         corrections: Schema.Finite,
-        expiry: Schema.NullOr(Schema.Date),
-        extensionStart: Schema.NullOr(Schema.Date),
+        expiry: Schema.NullOr(dateFromRow),
+        extensionStart: Schema.NullOr(dateFromRow),
         pending: Schema.Boolean,
         required: Schema.Boolean,
-        submitted: Schema.NullOr(Schema.Date),
+        submitted: Schema.NullOr(dateFromRow),
       })
     ),
     id: Schema.BigInt,
@@ -353,11 +356,11 @@ export const studentPostingRecordSchema = Schema.Struct({
     website: Schema.NullOr(Schema.String),
   }),
   companyId: Schema.BigInt,
-  deadline: Schema.Date,
+  deadline: dateFromRow,
   department: Schema.NullOr(Schema.String),
   description: Schema.String,
   eligibleAllPrograms: Schema.Boolean,
-  expectedStartDate: Schema.NullOr(Schema.Date),
+  expectedStartDate: Schema.NullOr(dateFromRow),
   id: Schema.BigInt,
   location: Schema.String,
   positionTitle: Schema.String,

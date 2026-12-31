@@ -82,12 +82,10 @@ describe("deployment Admin", () => {
     await withTestDatabase(async ({ db, run }) => {
       const current = await run(deployAdmin(first));
 
-      await db.session.create({
-        data: {
-          expiresAt: new Date(Date.now() + 60_000),
-          token: "handover-session-token",
-          userId: current.id,
-        },
+      await db.orm.public.Session.create({
+        expiresAt: new Date(Date.now() + 60_000),
+        token: "handover-session-token",
+        userId: current.id,
       });
 
       const successor = await run(
@@ -101,35 +99,36 @@ describe("deployment Admin", () => {
         })
       );
 
-      const previous = await db.user.findUnique({
-        where: { id: current.id },
-      });
+      const previous = await db.orm.public.User.where({
+        id: current.id,
+      }).first();
 
-      const created = await db.user.findUnique({
-        where: { id: successor.id },
-      });
+      const created = await db.orm.public.User.where({
+        id: successor.id,
+      }).first();
 
-      const auditRows = await db.auditLog.findMany({
-        orderBy: { id: "asc" },
-        select: { action: true },
-        where: {
-          action: { in: ["admin_provisioned", "admin_handover"] },
-        },
-      });
+      const auditRows = await db.orm.public.AuditLog.where((x) =>
+        x.action.in(["admin_provisioned", "admin_handover"])
+      )
+        .select("action")
+        .orderBy((x) => x.id.asc())
+        .all();
 
       expect({
-        activeAccounts: await db.account.count({
-          where: {
-            providerId: "credential",
-            userId: successor.id,
-          },
-        }),
+        activeAccounts: await db.orm.public.Account.where({
+          providerId: "credential",
+          userId: successor.id,
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         auditActions: auditRows.map((row) => row.action),
         previousBanned: previous?.banned,
         previousReason: previous?.banReason,
-        previousSessions: await db.session.count({
-          where: { userId: current.id },
-        }),
+        previousSessions: await db.orm.public.Session.where({
+          userId: current.id,
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         previousStatus: previous?.status,
         successorRole: created?.role,
         successorStatus: created?.status,
@@ -172,12 +171,15 @@ describe("deployment Admin", () => {
       );
 
       expect({
-        activeAdmins: await db.user.count({
-          where: { role: "admin", status: "active" },
-        }),
-        adminAccounts: await db.user.count({
-          where: { role: "admin" },
-        }),
+        activeAdmins: await db.orm.public.User.where({
+          role: "admin",
+          status: "active",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
+        adminAccounts: await db.orm.public.User.where({ role: "admin" })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         deactivation,
         invitation,
       }).toStrictEqual({
