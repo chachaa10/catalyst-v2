@@ -56,8 +56,9 @@
     "postinstall": "varlock codegen --path ./apps/web/ && varlock codegen --path ./packages/db/",
     "auth:generate": "cd apps/web && bun run auth:generate",
     "check": "bun run check:fast && bun run typecheck && bun run check:architecture",
-    "check:fast": "effect-tsgo vp check --fix && bun run check:svelte && bun run check:svelte-tags && bun run check:ui-barrels && bun run check:colors && bun run check:role-coverage",
+    "check:fast": "effect-tsgo vp check --fix && bun run check:svelte && bun run check:svelte-tags && bun run check:ui-barrels && bun run check:colors && bun run check:frontend-architecture && bun run check:role-coverage",
     "check:role-coverage": "bun scripts/check-role-coverage.ts",
+    "check:frontend-architecture": "bun run --cwd apps/web check:frontend-architecture",
     "lint": "effect-tsgo vp lint --fix",
     "format": "vp fmt",
     "staged": "vp staged",
@@ -75,7 +76,7 @@
     "test:e2e:local": "E2E_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres playwright test",
     "test:e2e:review": "E2E_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres playwright test admin-import-security.e2e.spec.ts admin-retired-routes.e2e.spec.ts admin-operations.e2e.spec.ts mfa.e2e.spec.ts sections.e2e.spec.ts terms.e2e.spec.ts session-revocation.e2e.spec.ts --grep 'Admin cannot open retired|company status filter|mandatory multi-factor authentication|section letter|assigns its OJT section course|terms\\.e2e\\.spec\\.ts|revoked student session' --workers=2 --retries=0",
     "check:colors": "bun run --cwd apps/web check:colors",
-    "check:architecture": "vp test --run --project unit packages/core/test/architecture.test.ts"
+    "check:architecture": "vp test --run --project unit packages/core/test/architecture.test.ts apps/web/test/frontend-architecture.test.ts"
   },
   "dependencies": {
     "@earendil-works/chord": "1.10.0",

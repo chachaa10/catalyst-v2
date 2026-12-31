@@ -384,3 +384,186 @@ const map = (error: ApplicationError) => {
     ],
   }
 );
+
+tester.run(
+  "frontend-layer-imports",
+  architecture.rules["frontend-layer-imports"],
+  {
+    valid: [
+      {
+        code: 'import type { AppBreadcrumb } from "#lib/shell/types.ts";',
+        filename: "/repo/apps/web/src/lib/navigation/work-nav.ts",
+      },
+      {
+        code: 'import { toAppPath } from "#lib/navigation/app-path.js";',
+        filename: "/repo/apps/web/src/lib/components/shared/filter-bar.svelte",
+      },
+      {
+        code: 'import { roleBreadcrumbs } from "#lib/navigation/role-breadcrumbs.ts";',
+        filename: "/repo/apps/web/src/lib/shell/role-shell.svelte",
+      },
+    ],
+    invalid: [
+      {
+        code: 'import { x } from "#lib/features/student/format.ts";',
+        filename: "/repo/apps/web/src/lib/navigation/work-nav.ts",
+        errors: [{ messageId: "layer" }],
+      },
+      {
+        code: 'import { x } from "#lib/admin/format.ts";',
+        filename: "/repo/apps/web/src/lib/shell/role-shell.svelte",
+        errors: [{ messageId: "layer" }],
+      },
+      {
+        code: 'import { x } from "#lib/server/admin.server.ts";',
+        filename: "/repo/apps/web/src/lib/components/shared/page-header.svelte",
+        errors: [{ messageId: "layer" }],
+      },
+      {
+        code: 'import { AppBreadcrumb } from "#lib/shell/types.ts";',
+        filename: "/repo/apps/web/src/lib/navigation/work-nav.ts",
+        errors: [{ messageId: "layer" }],
+      },
+      {
+        code: 'import { x } from "../features/student/format.ts";',
+        filename: "/repo/apps/web/src/lib/shell/role-shell.svelte",
+        errors: [{ messageId: "layer" }],
+      },
+    ],
+  }
+);
+
+tester.run(
+  "no-legacy-frontend-imports",
+  architecture.rules["no-legacy-frontend-imports"],
+  {
+    valid: [
+      {
+        code: 'import PageHeader from "#lib/components/shared/page-header.svelte";',
+        filename: "/repo/apps/web/src/routes/(admin)/admin/+page.svelte",
+      },
+      {
+        code: 'import ReviewQueue from "#lib/admin/components/correction-review.svelte";',
+        filename: "/repo/apps/web/src/routes/(admin)/admin/+page.svelte",
+      },
+    ],
+    invalid: [
+      {
+        code: 'import Flex from "#lib/components/app/flexible-table.svelte";',
+        filename: "/repo/apps/web/src/lib/shell/role-shell.svelte",
+        errors: [{ messageId: "legacy" }],
+      },
+      {
+        code: 'import StatusBadge from "#lib/admin/components/status-badge.svelte";',
+        filename: "/repo/apps/web/src/routes/(student)/+page.svelte",
+        errors: [{ messageId: "legacy" }],
+      },
+      {
+        code: 'import { adminNav } from "#lib/admin/navigation.ts";',
+        filename: "/repo/apps/web/src/lib/navigation/work-nav.ts",
+        errors: [{ messageId: "legacy" }],
+      },
+      {
+        code: 'import { pageIcons } from "#lib/admin/page-icons.ts";',
+        filename: "/repo/apps/web/src/lib/admin/format.ts",
+        errors: [{ messageId: "legacy" }],
+      },
+      {
+        code: 'import { formatId } from "#lib/admin/identifiers.ts";',
+        filename: "/repo/apps/web/src/lib/admin/format.ts",
+        errors: [{ messageId: "legacy" }],
+      },
+      {
+        code: 'import { studentBreadcrumbs } from "#lib/features/student/navigation.ts";',
+        filename: "/repo/apps/web/src/lib/shell/student-shell.svelte",
+        errors: [{ messageId: "legacy" }],
+      },
+      {
+        code: 'import RoleWorkspaceShell from "#lib/features/role-home/components/role-workspace-shell.svelte";',
+        filename: "/repo/apps/web/src/routes/(adviser)/adviser/+page.svelte",
+        errors: [{ messageId: "legacy" }],
+      },
+      {
+        code: 'const load = () => import("#lib/components/app/app-shell.svelte");',
+        filename: "/repo/apps/web/src/lib/shell/app-shell.svelte",
+        errors: [{ messageId: "legacy" }],
+      },
+    ],
+  }
+);
+
+tester.run(
+  "role-layout-shell-only",
+  architecture.rules["role-layout-shell-only"],
+  {
+    valid: [
+      {
+        code: 'import AdminShell from "#lib/shell/admin-shell.svelte";',
+        filename: "/repo/apps/web/src/routes/(admin)/admin/+layout.svelte",
+      },
+      {
+        code: 'import StudentShell from "#lib/shell/student-shell.svelte";',
+        filename: "/repo/apps/web/src/routes/(student)/+layout.svelte",
+      },
+    ],
+    invalid: [
+      {
+        code: 'import AdminShell from "#lib/shell/admin-shell.svelte";\nimport { activePage } from "#lib/navigation/work-nav.ts";',
+        filename: "/repo/apps/web/src/routes/(admin)/admin/+layout.svelte",
+        errors: [{ messageId: "layout" }],
+      },
+      {
+        code: 'import AdminShell from "#lib/shell/admin-shell.svelte";\nimport { formatDate } from "#lib/admin/format.ts";',
+        filename: "/repo/apps/web/src/routes/(admin)/admin/+layout.svelte",
+        errors: [{ messageId: "layout" }],
+      },
+      {
+        code: "const value = 1;",
+        filename: "/repo/apps/web/src/routes/(student)/+layout.svelte",
+        errors: [{ messageId: "missingShell" }],
+      },
+      {
+        code: 'import EmployerShell from "#lib/shell/employer-shell.svelte";\nimport StudentShell from "#lib/shell/student-shell.svelte";',
+        filename:
+          "/repo/apps/web/src/routes/(company-representative)/company-representative/+layout.svelte",
+        errors: [{ messageId: "layout" }],
+      },
+    ],
+  }
+);
+
+tester.run(
+  "role-layout-cross-role-server",
+  architecture.rules["role-layout-cross-role-server"],
+  {
+    valid: [
+      {
+        code: 'import { requireAdmin } from "#lib/server/admin.server.ts";\nimport { readAdminSetup } from "#lib/server/admin/setup-facts.server.ts";',
+        filename: "/repo/apps/web/src/routes/(admin)/admin/+layout.server.ts",
+      },
+      {
+        code: 'import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";',
+        filename: "/repo/apps/web/src/routes/(student)/+layout.server.ts",
+      },
+    ],
+    invalid: [
+      {
+        code: 'import { readAdminSetup } from "#lib/server/admin/setup-facts.server.ts";',
+        filename: "/repo/apps/web/src/routes/(student)/+layout.server.ts",
+        errors: [{ messageId: "crossRole" }],
+      },
+      {
+        code: 'import { loadAdviserForms } from "#lib/server/adviser/forms.server.ts";',
+        filename:
+          "/repo/apps/web/src/routes/(company-representative)/company-representative/+layout.server.ts",
+        errors: [{ messageId: "crossRole" }],
+      },
+      {
+        code: 'import { loadStudentSession } from "#lib/server/student/session.server.ts";',
+        filename:
+          "/repo/apps/web/src/routes/(auditor)/auditor/+layout.server.ts",
+        errors: [{ messageId: "crossRole" }],
+      },
+    ],
+  }
+);

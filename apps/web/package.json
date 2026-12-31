@@ -22,7 +22,8 @@
     "check:watch": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --diagnostic-sources 'svelte,js,css' --fail-on-warnings --watch",
     "env:generate": "varlock codegen",
     "auth:generate": "bun --cwd ../../packages/db db:generate",
-    "check:colors": "bun scripts/check-colors.ts"
+    "check:colors": "bun scripts/check-colors.ts",
+    "check:frontend-architecture": "bun scripts/check-frontend-architecture.ts"
   },
   "dependencies": {
     "@ai-sdk/devtools": "^1.0.92",
