@@ -18,10 +18,10 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { untrack } from "svelte";
 
-	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import {
 		initialTermDetailValues,
 		sanitizeTermFormValues,
@@ -291,7 +291,7 @@
 				Archiving hides the term from active lists. You can restore it later.
 			</p>
 			<div class="mt-4">
-				<ConfirmAction {...confirmation} />
+				<ConfirmDialog {...confirmation} />
 			</div>
 		</section>
 	{:else}

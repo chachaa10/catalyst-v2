@@ -2,7 +2,7 @@
 	import Building02Icon from "@hugeicons/core-free-icons/Building02Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { formatStudentDate, studentStatusLabel } from "#lib/features/student/format.ts";
 
 	import type {

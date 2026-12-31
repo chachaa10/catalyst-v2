@@ -1,5 +1,5 @@
 <script lang="ts">
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import LedgerPrintSheet from "#lib/features/student/work/ledger/ledger-print-sheet.svelte";
 
 	import type { PageData } from "./$types";

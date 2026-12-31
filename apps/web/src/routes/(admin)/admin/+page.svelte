@@ -13,12 +13,12 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
 	import { Button } from "#lib/components/ui/button/index.js";
-	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import DataTable from "#lib/components/shared/data-table.svelte";
 	import { settle } from "#lib/settle.ts";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import {
 		adminDashboardModel,
 		failedNoticeCell,
@@ -370,7 +370,7 @@
 				{/snippet}
 
 				<div class="mt-3">
-					<FlexibleTable
+					<DataTable
 						rows={data.home.value.failedNotices}
 						columns={failedNoticeColumns}
 						rowKey={(notice: FailedNoticeRow) => notice.id}

@@ -7,8 +7,8 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import type { RequestListRead } from "@catalyst-v2/core/requests";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";

@@ -1,4 +1,4 @@
-import type { StatusTone } from "#lib/components/app/types.js";
+import type { StatusTone } from "#lib/components/shared/types.ts";
 
 type ReadResult<T> = { ok: false } | { ok: true; value: T };
 

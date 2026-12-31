@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
-	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import type { RoleKey } from "#lib/navigation/work-nav.ts";
@@ -97,20 +97,23 @@
 					};
 				}}
 			>
-				<Field.Field data-invalid={form?.fieldErrors?.["name"] !== undefined}>
-					<Field.FieldLabel for="account-display-name">Display name</Field.FieldLabel>
-					<Input
-						id="account-display-name"
-						name="name"
-						value={account.name}
-						required
-						autocomplete="name"
-						aria-invalid={form?.fieldErrors?.["name"] !== undefined}
-					/>
-					{#if form?.fieldErrors?.["name"]}
-						<Field.FieldError>{form.fieldErrors["name"]}</Field.FieldError>
-					{/if}
-				</Field.Field>
+				<FormField
+					error={form?.fieldErrors?.["name"]}
+					id="account-display-name"
+					label="Display name"
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="name"
+							value={account.name}
+							required
+							autocomplete="name"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 
 				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
 					<p class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">

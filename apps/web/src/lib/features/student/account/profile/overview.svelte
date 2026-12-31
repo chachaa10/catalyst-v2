@@ -6,7 +6,7 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import type { StudentProfileView } from "@catalyst-v2/core/students";
 
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import {

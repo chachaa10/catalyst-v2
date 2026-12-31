@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -18,11 +19,10 @@
 </script>
 
 <svelte:head><title>Company reports · Catalyst</title></svelte:head>
-<div class="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6">
-	<div class="flex flex-wrap items-center justify-between gap-3">
-		<h1 class="text-2xl font-semibold">Company reports</h1>
+<div class="flex flex-col gap-6">
+	<PageHeader title="Company reports">
 		<Button variant="outline" href="/auditor">Auditor home</Button>
-	</div>
+	</PageHeader>
 	<nav aria-label="Reports" class="flex flex-wrap gap-2">
 		{#each data.views as [view, title] (view)}
 			<Button href={"?" + new URLSearchParams({ ...data.filters, view })} variant={data.filters.view === view ? "default" : "outline"} aria-current={data.filters.view === view ? "page" : undefined}>{title}</Button>

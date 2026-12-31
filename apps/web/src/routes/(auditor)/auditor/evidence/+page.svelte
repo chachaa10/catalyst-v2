@@ -5,6 +5,8 @@
 	import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
 	import { toast } from "svelte-sonner";
 
+	import PageHeader from "#lib/components/shared/page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -21,7 +23,6 @@
 		evidenceStatusLabel,
 		ruleOptionsFrom,
 	} from "#lib/features/company/evidence/presentation.ts";
-	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
 	import { settle } from "#lib/settle.ts";
 
 	import type { PageProps } from "./$types";
@@ -68,16 +69,13 @@
 	<title>Evidence renewals · Catalyst</title>
 </svelte:head>
 
-<RoleHomeShell account={data.account} icon={ShieldCheckIcon}>
+<div class="flex flex-col gap-6">
+	<PageHeader
+		title="Evidence renewals"
+		description="Publish versioned checklist definitions with a recorded justification, send separate compliance requests to existing companies and decide renewals through the shared queue."
+		icon={ShieldCheckIcon}
+	/>
 	<section class="grid min-w-0 gap-6 wrap-anywhere">
-		<div class="grid gap-1">
-			<h2 class="text-xl font-semibold">Evidence renewals</h2>
-			<p class="text-sm text-muted-foreground">
-				Publish versioned checklist definitions with a recorded justification,
-				send separate compliance requests to existing companies and decide
-				renewals through the shared queue.
-			</p>
-		</div>
 
 		{#if form?.error}
 			<p role="alert" class="text-sm text-state-danger-ink">{form.error}</p>
@@ -425,9 +423,7 @@
 						<h3 class="text-base font-semibold">
 							{item.company} · {item.rule.name} version {item.rule.version}
 						</h3>
-						<span class="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
-							{evidenceStatusLabel(item.status)}
-						</span>
+						<StatusBadge label={evidenceStatusLabel(item.status)} />
 					</div>
 					<p>
 						Expiry: {item.expiry || "Not recorded"} · Renewal deadline:
@@ -499,4 +495,4 @@
 			{/each}
 		</section>
 	</section>
-</RoleHomeShell>
+</div>

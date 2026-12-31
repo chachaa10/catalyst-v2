@@ -4,7 +4,7 @@ import type { ComponentInternals } from "svelte";
 import type { LegacyComponentType } from "svelte/legacy";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import type PageHeaderComponent from "#lib/admin/components/page-header.svelte";
+import type PageHeaderComponent from "#lib/features/admin/components/admin-page-header.svelte";
 
 interface SnippetArg {
   props: { onclick: () => void };
@@ -13,9 +13,9 @@ interface SnippetArg {
 type Snippet = (anchor: Node, arg?: () => SnippetArg) => void;
 
 interface PageHeaderProps {
-  children?: Snippet;
-  description?: string;
-  title?: string;
+  children?: Snippet | undefined;
+  description?: string | undefined;
+  title?: string | undefined;
 }
 
 interface DialogProps {
@@ -85,12 +85,15 @@ const pageHeaderStub: typeof PageHeaderComponent = Object.assign(
   SvelteComponent
 );
 
-vi.mock(import("#lib/admin/components/page-header.svelte"), () => ({
-  default: pageHeaderStub,
-}));
+vi.mock(
+  import("#lib/features/admin/components/admin-page-header.svelte"),
+  () => ({
+    default: pageHeaderStub,
+  })
+);
 
 const dialogModuleSpecifier = vi.hoisted(
-  () => "#lib/components/ui/dialog/index.js" as const
+  () => "#lib/components/ui/alert-dialog/index.js" as const
 );
 
 vi.mock(import(dialogModuleSpecifier), () => ({
@@ -103,8 +106,11 @@ vi.mock(import(dialogModuleSpecifier), () => ({
   Content: (anchor: Comment, props: DialogProps) => {
     renderSnippet(props.children, anchor);
   },
-  Close: (anchor: Comment, props: DialogProps) => {
-    renderSnippet(props.child, anchor, childArg);
+  Header: (anchor: Comment, props: DialogProps) => {
+    renderSnippet(props.children, anchor);
+  },
+  Cancel: (anchor: Comment, props: DialogProps) => {
+    renderSnippet(props.children, anchor);
   },
   Title: (anchor: Comment, props: DialogProps) => {
     const heading = document.createElement("h2");
@@ -120,10 +126,6 @@ vi.mock(import(dialogModuleSpecifier), () => ({
     anchor.before(paragraph);
     renderSnippet(props.children, innerAnchor);
   },
-  Portal: (anchor: Comment, props: DialogProps) => {
-    renderSnippet(props.children, anchor);
-  },
-  Overlay: () => {},
 }));
 
 const mockStubComponent: LegacyComponentType = Object.assign(

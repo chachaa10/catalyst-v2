@@ -6,11 +6,11 @@
 	import MapPinIcon from "@hugeicons/core-free-icons/MapPinIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Separator } from "#lib/components/ui/separator/index.js";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 
 	import type { CompanyProfileData } from "./types.ts";
 	import EmployerMark from "#lib/features/student/recruitment/shared/employer-mark.svelte";

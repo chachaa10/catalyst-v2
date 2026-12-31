@@ -3,7 +3,6 @@
 	import { toast } from "svelte-sonner";
 	import { enhance } from "$app/forms";
 	import type { SubmitFunction } from "$app/forms";
-	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import File02Icon from "@hugeicons/core-free-icons/File02Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
@@ -14,7 +13,7 @@
 		isActionRecord,
 		isString,
 	} from "#lib/action-payload.ts";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import {
@@ -387,39 +386,17 @@
 	{/if}
 {/snippet}
 
-<div class="flex flex-col gap-5">
-	<div class="flex flex-wrap items-start justify-between gap-3">
-		<div>
-			<h2 class="text-2xl leading-8 font-semibold">{application.studentName}</h2>
-			<p class="mt-1 text-sm text-muted-foreground">
-				{application.postingTitle} · {application.companyName}{application.branchName ? ` · ${application.branchName}` : ""}
-			</p>
-			<div class="mt-2 flex flex-wrap items-center gap-2">
-				<StatusBadge
-					label={outcomeLabel(application.outcome)}
-					tone={outcomeTone(application.outcome)}
-				/>
-				<StatusBadge
-					label={application.readAt === null ? "Unread" : "Read"}
-					tone={application.readAt === null ? "warning" : "neutral"}
-				/>
-				<span class="text-xs text-muted-foreground">Attempt {application.attemptNumber} · Submitted {formatPhilippineDateTime(application.submittedAt)}</span>
-			</div>
-		</div>
-		<div class="flex flex-wrap items-center gap-2">
-			{#if !application.accessRevoked}
-				<Button
-					href={`/company-representative/inbox?about=internship_application:${encodeURIComponent(application.applicationId)}`}
-					variant="outline"
-				>
-					Open conversation
-				</Button>
-			{/if}
-			<Button href={`/company-representative/applications?postingId=${encodeURIComponent(application.postingId)}`} variant="outline">
-				<HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" aria-hidden="true" />
-				Back to applications
-			</Button>
-		</div>
+<div class="flex flex-col gap-6">
+	<div class="flex flex-wrap items-center gap-2">
+		<StatusBadge
+			label={outcomeLabel(application.outcome)}
+			tone={outcomeTone(application.outcome)}
+		/>
+		<StatusBadge
+			label={application.readAt === null ? "Unread" : "Read"}
+			tone={application.readAt === null ? "warning" : "neutral"}
+		/>
+		<span class="text-xs text-muted-foreground">Attempt {application.attemptNumber} · Submitted {formatPhilippineDateTime(application.submittedAt)}</span>
 	</div>
 
 	{#if shownError !== null}

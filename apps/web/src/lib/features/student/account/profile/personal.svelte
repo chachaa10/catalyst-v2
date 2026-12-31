@@ -8,7 +8,7 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import type { StudentProfileView } from "@catalyst-v2/core/students";
 
-	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
@@ -177,7 +177,7 @@
 						{/if}
 					</Button>
 					{#if profile.photoUrl}
-						<ConfirmAction
+						<ConfirmDialog
 							action="?section=personal&/removePhoto"
 							label="Remove photo"
 							title="Remove profile photo?"

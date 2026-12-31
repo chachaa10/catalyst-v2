@@ -5,6 +5,8 @@
 	import UsersIcon from "@hugeicons/core-free-icons/UsersIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
+	import { toneForStatus } from "#lib/components/shared/status-tone.ts";
 	import {
 		Card,
 		CardContent,
@@ -94,11 +96,10 @@
 								<p class="text-base leading-6 font-semibold">
 									{membership.companyName}
 								</p>
-								<span
-									class="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground"
-								>
-									{statusLabel(membership.status)}
-								</span>
+								<StatusBadge
+									label={statusLabel(membership.status)}
+									tone={toneForStatus(membership.status)}
+								/>
 							</div>
 							<p class="mt-1 text-sm text-muted-foreground">
 								Requested {formatHomeDate(membership.requestedAt)}

@@ -14,9 +14,9 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import type { AccountSecurityView } from "@catalyst-v2/core/identity";
 
-	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
@@ -340,7 +340,7 @@
 					</div>
 				</div>
 				{#if otherSessions.length > 0}
-					<ConfirmAction
+					<ConfirmDialog
 						action="?/revokeOtherSessions"
 						label="Sign out other sessions"
 						title="Sign out other sessions?"

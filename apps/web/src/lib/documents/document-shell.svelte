@@ -5,11 +5,10 @@
 	import PrinterIcon from "@hugeicons/core-free-icons/PrinterIcon";
 	import Sun01Icon from "@hugeicons/core-free-icons/Sun01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import { ModeWatcher, mode, toggleMode } from "mode-watcher";
+	import { mode, toggleMode } from "mode-watcher";
 	import type { Snippet } from "svelte";
 
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Toaster } from "#lib/components/ui/sonner/index.js";
 	import { cn } from "#lib/utils.js";
 
 	interface Props {
@@ -27,9 +26,6 @@
 				: "text-muted-foreground hover:text-foreground"
 		);
 </script>
-
-<ModeWatcher />
-<Toaster position="bottom-right" richColors closeButton />
 
 <div class="doc-shell flex min-h-svh flex-col bg-background text-foreground">
 	<a

@@ -7,12 +7,12 @@
 	import SaveIcon from "@hugeicons/core-free-icons/SaveIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import * as Table from "#lib/components/ui/table/index.js";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { formatStudentDate } from "#lib/features/student/format.ts";
 
 	import {

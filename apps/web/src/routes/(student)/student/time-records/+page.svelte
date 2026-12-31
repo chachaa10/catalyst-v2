@@ -2,8 +2,8 @@
 	import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import DayEditor from "#lib/features/student/work/time/day-editor.svelte";
 	import WeekGrid from "#lib/features/student/work/time/week-grid.svelte";
 	import type { TimeActionData } from "#lib/features/student/work/time/types.ts";

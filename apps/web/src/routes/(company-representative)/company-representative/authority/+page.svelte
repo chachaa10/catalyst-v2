@@ -1,8 +1,6 @@
 <script lang="ts">
-	import Building02Icon from "@hugeicons/core-free-icons/Building02Icon";
-
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import AuthorityForm from "#lib/features/role-home/components/authority-form.svelte";
-	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
 
 	import type { PageProps } from "./$types";
 
@@ -13,7 +11,9 @@
 	<title>Company requests · Catalyst</title>
 </svelte:head>
 
-<RoleHomeShell account={data.account} icon={Building02Icon}>
+<div class="flex flex-col gap-6">
+	<PageHeader title="Company requests" />
+
 	<AuthorityForm
 		error={form?.error}
 		fieldErrors={form?.fieldErrors}
@@ -22,4 +22,4 @@
 		query={data.query}
 		student={false}
 	/>
-</RoleHomeShell>
+</div>

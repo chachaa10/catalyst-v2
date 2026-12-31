@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 
-import { all } from "../orm-client";
 import { gotoSettled, signInAsAdmin, signInWithMfa } from "./admin.fixture";
 import { seedAuditorContinuityFixture } from "./auditor-continuity.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
@@ -66,7 +65,6 @@ test.describe("Auditor continuity", () => {
         reference,
         text: "Secret internal note for admin leak check",
       });
-      await db.close();
 
       await signInAsAdmin(page);
       await gotoSettled(page, "/admin/verification");
@@ -116,8 +114,9 @@ test.describe("Auditor continuity", () => {
         "Assigned Auditor: Remaining Auditor"
       );
 
-      const stored =
-        await db.orm.public.VerificationRequest.where(all()).firstOrThrow();
+      const stored = await db.orm.public.VerificationRequest.where({
+        reference,
+      }).firstOrThrow();
 
       expect(stored.ownerId).toBe(seeded.remaining.user.id);
     } finally {
@@ -158,7 +157,6 @@ test.describe("Auditor continuity", () => {
         token: `continuity-session-${suffix}`,
         userId: seeded.leaving.user.id,
       });
-      await db.close();
 
       await signInAsAdmin(page);
       await gotoSettled(page, "/admin/staff");
@@ -173,7 +171,7 @@ test.describe("Auditor continuity", () => {
       await row
         .getByRole("button", { name: "Deactivate", exact: true })
         .click();
-      const dialog = page.getByRole("dialog");
+      const dialog = page.getByRole("alertdialog");
 
       await expect(dialog).toBeVisible();
       await dialog
@@ -196,8 +194,9 @@ test.describe("Auditor continuity", () => {
         id: seeded.leaving.user.id,
       }).firstOrThrow();
 
-      const storedRequest =
-        await db.orm.public.VerificationRequest.where(all()).firstOrThrow();
+      const storedRequest = await db.orm.public.VerificationRequest.where({
+        reference,
+      }).firstOrThrow();
 
       const sessions = await db.orm.public.Session.where({
         userId: seeded.leaving.user.id,
@@ -305,7 +304,7 @@ test.describe("Auditor continuity", () => {
       await row
         .getByRole("button", { name: "Deactivate", exact: true })
         .click();
-      const dialog = page.getByRole("dialog");
+      const dialog = page.getByRole("alertdialog");
 
       await dialog
         .getByLabel("Reason", { exact: true })
@@ -323,8 +322,9 @@ test.describe("Auditor continuity", () => {
         id: seeded.leaving.user.id,
       }).firstOrThrow();
 
-      const storedRequest =
-        await db.orm.public.VerificationRequest.where(all()).firstOrThrow();
+      const storedRequest = await db.orm.public.VerificationRequest.where({
+        reference,
+      }).firstOrThrow();
 
       expect({
         banned: storedUser.banned,

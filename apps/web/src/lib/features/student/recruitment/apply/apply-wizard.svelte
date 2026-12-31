@@ -23,7 +23,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { actionToast } from "#lib/feedback/action-toast.ts";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { formatStudentDate } from "#lib/features/student/format.ts";
 	import { cn } from "#lib/utils.js";
 

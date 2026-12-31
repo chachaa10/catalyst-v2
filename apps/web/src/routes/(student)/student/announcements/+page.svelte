@@ -6,13 +6,13 @@
 	import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import AnnouncementRow from "#lib/features/student/announcements/announcement-row.svelte";
 	import { announcementListHref } from "#lib/features/student/announcements/filters.ts";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { cn } from "#lib/utils.js";
 
 	import type { PageData,ActionData } from "./$types";

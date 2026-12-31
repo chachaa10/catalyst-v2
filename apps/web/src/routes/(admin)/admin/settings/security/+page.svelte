@@ -12,10 +12,10 @@
 	import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
 	import UserRoundIcon from "@hugeicons/core-free-icons/UserRoundIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { formatStatus } from "#lib/admin/format.ts";
-	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
 	import { deviceLabel } from "#lib/features/student/account/security/helpers.ts";
 	import { formatStudentDateTime } from "#lib/features/student/format.ts";
 	import { settle } from "#lib/settle.ts";
@@ -131,7 +131,7 @@
 				</p>
 			</div>
 			{#if otherSessions.length > 0}
-				<ConfirmAction
+				<ConfirmDialog
 					action="?/revokeOtherSessions"
 					label="Sign out other sessions"
 					title="Sign out other sessions?"
@@ -168,7 +168,7 @@
 									</dl>
 								</div>
 								{#if !session.isCurrent}
-									<ConfirmAction
+									<ConfirmDialog
 										action="?/revokeSession"
 										label="Sign out"
 										title="Sign out this session?"

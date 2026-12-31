@@ -1,6 +1,6 @@
 import { sectionCodeFor } from "@catalyst-v2/core/academics-client";
 
-import type { StatusTone } from "#lib/components/app/types.ts";
+import type { StatusTone } from "#lib/components/shared/types.ts";
 
 import { formatCount, matchCount } from "./format.ts";
 import type {

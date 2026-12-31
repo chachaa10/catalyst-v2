@@ -15,6 +15,7 @@ import EmailOptions from "#lib/features/broadcast-email.svelte"
 	import HomeEmpty from "#lib/features/role-home/components/home-empty.svelte";
 	import HomeError from "#lib/features/role-home/components/home-error.svelte";
 	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import {
 		formatHomeDate,
 		statusLabel,
@@ -106,13 +107,11 @@ import EmailOptions from "#lib/features/broadcast-email.svelte"
 								<p class="text-base leading-6 font-semibold">
 									{review.companyName}
 								</p>
-								<span
-									class="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground"
-								>
-									{review.latestStatus === null
+								<StatusBadge
+									label={review.latestStatus === null
 										? "Awaiting submission"
 										: statusLabel(review.latestStatus)}
-								</span>
+								/>
 							</div>
 							<p class="mt-1 text-sm text-muted-foreground">
 								{kindLabel(review.kind)} ·

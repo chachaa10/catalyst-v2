@@ -11,7 +11,8 @@
 	import Notebook01Icon from "@hugeicons/core-free-icons/Notebook01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import {
 		Card,
@@ -149,10 +150,12 @@
 			<span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>
 			{stageLabel}
 		</p>
-		<h1 class="mt-1 text-[26px] leading-8 font-semibold tracking-tight">
-			{data.greeting}, {firstName}
-		</h1>
-		<p class="mt-1 max-w-2xl text-sm text-muted-foreground">{stageHint}</p>
+		<div class="mt-1">
+			<PageHeader
+				description={stageHint}
+				title={`${data.greeting}, ${firstName}`}
+			/>
+		</div>
 	</section>
 
 	{#if data.placement.kind === "error"}

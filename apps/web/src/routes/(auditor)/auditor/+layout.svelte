@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 
-	import RoleWorkspaceShell from "#lib/features/role-home/components/role-workspace-shell.svelte";
+	import AuditorShell from "#lib/shell/auditor-shell.svelte";
 
 	import type { LayoutData } from "./$types";
 
@@ -13,6 +13,6 @@
 	let { data, children }: Props = $props();
 </script>
 
-<RoleWorkspaceShell account={data.account}>
+<AuditorShell account={data.account}>
 	{@render children()}
-</RoleWorkspaceShell>
+</AuditorShell>

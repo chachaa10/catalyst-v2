@@ -2,11 +2,11 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import FileCheckIcon from "@hugeicons/core-free-icons/FileCheckIcon";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Separator } from "#lib/components/ui/separator/index.js";
 	import TemplateRow from "#lib/features/student/templates/template-row.svelte";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 
 	import type { PageData } from "./$types";
 

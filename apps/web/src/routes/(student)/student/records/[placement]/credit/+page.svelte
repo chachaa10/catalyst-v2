@@ -2,9 +2,9 @@
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import CreditSummary from "#lib/features/student/work/credit/credit-summary.svelte";
 
 	import type { PageData } from "./$types";

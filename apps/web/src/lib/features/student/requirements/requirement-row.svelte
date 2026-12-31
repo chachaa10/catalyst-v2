@@ -6,7 +6,7 @@
 	import FileTextIcon from "@hugeicons/core-free-icons/FileTextIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { formatStudentDate } from "#lib/features/student/format.ts";
 
 	import { requirementStatusTone } from "./display.ts";

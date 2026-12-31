@@ -13,11 +13,11 @@
 	import SaveIcon from "@hugeicons/core-free-icons/SaveIcon";
 	import UsersRoundIcon from "@hugeicons/core-free-icons/UsersRoundIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
-	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
+	import DataTable from "#lib/components/shared/data-table.svelte";
 	import { settle } from "#lib/settle.ts";
 	import {
 		sectionArchiveConfirmation,
@@ -143,7 +143,7 @@
 				<FeedbackState kind="empty" title="No courses yet" description="Create a section course to assign an adviser." />
 			{:else}
 				<div class="mt-4">
-					<FlexibleTable
+					<DataTable
 						rows={section.courses}
 						columns={sectionDetailCourseColumns}
 						rowKey={(course: SectionCourseRow) => course.id}
@@ -184,7 +184,7 @@
 				<FeedbackState kind="empty" title="No students enrolled" description="No students are enrolled in this section." />
 			{:else}
 				<div class="mt-4">
-					<FlexibleTable
+					<DataTable
 						rows={section.students}
 						columns={sectionDetailStudentColumns}
 						rowKey={(student: SectionStudentRow) => student.studentId || student.name}
@@ -215,7 +215,7 @@
 				Archiving hides the section from active lists. You can restore it later.
 			</p>
 			<div class="mt-4">
-				<ConfirmAction {...confirmation} />
+				<ConfirmDialog {...confirmation} />
 			</div>
 		</section>
 	{:else}

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import WarWeekList from "#lib/features/student/work/war/war-week-list.svelte";
 
 	import type { PageData } from "./$types";

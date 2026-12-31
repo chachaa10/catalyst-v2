@@ -2,10 +2,10 @@
 	import MapPinIcon from "@hugeicons/core-free-icons/MapPinIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 
 	import BookmarkButton from "./bookmark-button.svelte";
 	import PostingCard from "./posting-card.svelte";

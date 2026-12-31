@@ -5,8 +5,8 @@
  import {Textarea} from "#lib/components/ui/textarea/index.js";
  import {settle} from "#lib/settle.ts";
  import type {loadCorrections} from "#lib/server/correction-review.server.ts";
- import FeedbackState from "./feedback-state.svelte";
- import PageHeader from "./page-header.svelte";
+ import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+ import PageHeader from "#lib/components/shared/page-header.svelte";
 
 
  interface Props {

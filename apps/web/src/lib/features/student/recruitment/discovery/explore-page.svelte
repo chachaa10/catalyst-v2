@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { resolve } from "$app/paths";
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import { cn } from "#lib/utils.js";
 
 	import type { DiscoveryTab } from "@catalyst-v2/core/internships";

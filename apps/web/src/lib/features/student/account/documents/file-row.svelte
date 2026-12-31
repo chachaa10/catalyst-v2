@@ -4,7 +4,7 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import type { LibraryFileRow } from "@catalyst-v2/core/documents";
 
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { formatStudentDateTime } from "#lib/features/student/format.ts";
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 
 	import type { ApplyPageData } from "#lib/server/student/recruitment/apply/load.server.ts";
 

@@ -14,9 +14,9 @@
 	import ListChecksIcon from "@hugeicons/core-free-icons/ListChecksIcon";
 	import Upload01Icon from "@hugeicons/core-free-icons/Upload01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import DataTable from "#lib/components/shared/data-table.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import type { StudentImportRow } from "#lib/admin/student-import-presentation.ts";
 	import {
 		importRowKey,
@@ -247,7 +247,7 @@
 			{/if}
 		{/snippet}
 
-		<FlexibleTable
+		<DataTable
 			rows={view.rows}
 			columns={view.columns}
 			rowKey={importRowKey}

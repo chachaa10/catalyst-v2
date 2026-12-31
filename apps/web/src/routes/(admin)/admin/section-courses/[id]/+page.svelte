@@ -13,11 +13,11 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { untrack } from "svelte";
 
-	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
-	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
+	import DataTable from "#lib/components/shared/data-table.svelte";
 	import { settle } from "#lib/settle.ts";
 	import {
 		initialSectionCourseDetailValues,
@@ -166,7 +166,7 @@
 				<FeedbackState kind="empty" title="No students enrolled" description="No students are enrolled in this program and term." />
 			{:else}
 				<div class="mt-4">
-					<FlexibleTable
+					<DataTable
 						rows={course.students}
 						columns={sectionCourseDetailStudentColumns}
 						rowKey={(student: CourseStudentRow) => student.studentId || student.name}
@@ -197,7 +197,7 @@
 				Archiving hides the section course from active lists. You can restore it later.
 			</p>
 			<div class="mt-4">
-				<ConfirmAction {...confirmation} />
+				<ConfirmDialog {...confirmation} />
 			</div>
 		</section>
 	{:else}

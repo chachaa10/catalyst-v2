@@ -10,7 +10,7 @@
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
 	import {
 		initialTermCreateValues,
 		sanitizeTermFormValues,

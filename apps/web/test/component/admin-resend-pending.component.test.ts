@@ -10,8 +10,8 @@ import { SvelteComponent, tick } from "svelte";
 import type { ComponentInternals } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import type PageHeaderComponent from "#lib/admin/components/page-header.svelte";
 import type { AdminSetupFacts, AdminTermFact } from "#lib/admin/home.ts";
+import type PageHeaderComponent from "#lib/features/admin/components/admin-page-header.svelte";
 
 interface ReadFailure {
   message: string;
@@ -75,9 +75,9 @@ interface SnippetArg {
 type Snippet = (anchor: Node, arg?: () => SnippetArg) => void;
 
 interface PageHeaderProps {
-  children?: Snippet;
-  description?: string;
-  title?: string;
+  children?: Snippet | undefined;
+  description?: string | undefined;
+  title?: string | undefined;
 }
 
 const harness = vi.hoisted<Harness>(() => ({ forms: [] }));
@@ -136,11 +136,11 @@ vi.mock(import("@hugeicons/svelte"), () => ({
   HugeiconsIcon: () => ({}),
 }));
 
-const flexibleTablePath = vi.hoisted(
-  () => "#lib/components/app/flexible-table.svelte" as const
+const dataTablePath = vi.hoisted(
+  () => "#lib/components/shared/data-table.svelte" as const
 );
 
-vi.mock(import(flexibleTablePath), () => ({
+vi.mock(import(dataTablePath), () => ({
   default: TableStub,
 }));
 
@@ -167,9 +167,12 @@ const pageHeaderStub: typeof PageHeaderComponent = Object.assign(
   SvelteComponent
 );
 
-vi.mock(import("#lib/admin/components/page-header.svelte"), () => ({
-  default: pageHeaderStub,
-}));
+vi.mock(
+  import("#lib/features/admin/components/admin-page-header.svelte"),
+  () => ({
+    default: pageHeaderStub,
+  })
+);
 
 type CellSnippet = (
   anchor: Comment,

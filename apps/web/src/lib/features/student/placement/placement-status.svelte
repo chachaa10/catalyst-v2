@@ -2,7 +2,7 @@
 	import { cn } from "#lib/utils.js";
 
 	import { formatStudentDate } from "#lib/features/student/format.ts";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 
 	import type {
 		ClearanceState,

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";

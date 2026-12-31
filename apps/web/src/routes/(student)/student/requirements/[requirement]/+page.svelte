@@ -2,7 +2,7 @@
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import RequirementSidebar from "#lib/features/student/requirements/requirement-sidebar.svelte";
@@ -18,7 +18,7 @@
 		uploadSuccessMessage,
 	} from "#lib/features/student/requirements/display.ts";
 	import type { RequirementDetailActionData, RequirementDetailView } from "#lib/features/student/requirements/types.ts";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { formatStudentDateTime } from "#lib/features/student/format.ts";
 
 	import type { ActionData, PageData } from "./$types";

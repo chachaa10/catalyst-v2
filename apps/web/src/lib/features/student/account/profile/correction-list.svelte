@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { AccountCorrectionRow } from "@catalyst-v2/core/students";
 
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { formatStudentDateTime, studentStatusLabel } from "#lib/features/student/format.ts";
 
 	import { correctionTone, previewValue, protectedFieldLabels } from "./helpers.ts";

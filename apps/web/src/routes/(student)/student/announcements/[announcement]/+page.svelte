@@ -6,8 +6,8 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { enhance } from "$app/forms";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
 	import AnnouncementAttachments from "#lib/features/student/announcements/announcement-attachments.svelte";
@@ -16,7 +16,7 @@
 		announcementAuthorRoleLabel,
 		announcementAvailabilityLabel,
 	} from "#lib/features/student/announcements/display.ts";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { formatStudentDateTime } from "#lib/features/student/format.ts";
 	import { cn } from "#lib/utils.js";
 

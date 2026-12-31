@@ -12,9 +12,9 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { tick } from "svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import DataTable from "#lib/components/shared/data-table.svelte";
 	import {
 		courseCell,
 		courseColumns,
@@ -95,7 +95,7 @@
 				description="Courses will appear here after they are added."
 			/>
 		{:else}
-			<FlexibleTable
+			<DataTable
 				rows={data.courses.value}
 				columns={courseColumns}
 				rowKey={(course: CourseRow) => course.id}

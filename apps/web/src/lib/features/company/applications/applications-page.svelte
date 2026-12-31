@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import type { SubmitFunction } from "$app/forms";
-	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
@@ -15,7 +14,7 @@
 		isString,
 	} from "#lib/action-payload.ts";
 	import type { ActionRecord, ActionValue } from "#lib/action-payload.ts";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import {
@@ -184,20 +183,7 @@
 	};
 </script>
 
-<div class="flex flex-col gap-5">
-	<div class="flex flex-wrap items-start justify-between gap-3">
-		<div>
-			<h2 class="text-2xl leading-8 font-semibold">Applicant review</h2>
-			<p class="mt-1 text-sm text-muted-foreground">
-				Opening an application marks it read. Status changes happen only through an explicit decision.
-			</p>
-		</div>
-		<Button href="/company-representative/postings" variant="outline">
-			<HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" aria-hidden="true" />
-			Internship postings
-		</Button>
-	</div>
-
+<div class="flex flex-col gap-6">
 	<Card>
 		<CardHeader>
 			<h3 class="text-base font-semibold">Filter applications</h3>

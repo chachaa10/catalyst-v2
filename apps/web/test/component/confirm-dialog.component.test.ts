@@ -34,7 +34,7 @@ const harness = vi.hoisted<Harness>(() => ({
 }));
 
 const { dialogModuleSpecifier } = vi.hoisted(() => ({
-  dialogModuleSpecifier: "#lib/components/ui/dialog/index.js",
+  dialogModuleSpecifier: "#lib/components/ui/alert-dialog/index.js",
 }));
 
 const renderSnippet = (
@@ -113,14 +113,11 @@ vi.mock(import(dialogModuleSpecifier), () => ({
   Content: (anchor: Comment, props: DialogProps) => {
     renderSnippet(props.children, anchor);
   },
-  Close: (anchor: Comment, props: DialogProps) => {
-    renderSnippet(props.child, anchor, () => ({
-      props: {
-        onclick: () => {
-          harness.setOpen?.(false);
-        },
-      },
-    }));
+  Header: (anchor: Comment, props: DialogProps) => {
+    renderSnippet(props.children, anchor);
+  },
+  Cancel: (anchor: Comment, props: DialogProps) => {
+    renderSnippet(props.children, anchor);
   },
   Title: (anchor: Comment, props: DialogProps) => {
     renderSnippet(props.children, anchor);
@@ -128,14 +125,10 @@ vi.mock(import(dialogModuleSpecifier), () => ({
   Description: (anchor: Comment, props: DialogProps) => {
     renderSnippet(props.children, anchor);
   },
-  Portal: (anchor: Comment, props: DialogProps) => {
-    renderSnippet(props.children, anchor);
-  },
-  Overlay: () => {},
 }));
 
-const { default: ConfirmAction } =
-  await import("../../src/lib/admin/components/confirm-action.svelte");
+const { default: ConfirmDialog } =
+  await import("../../src/lib/components/shared/confirm-dialog.svelte");
 
 const props = {
   action: "/admin/memberships/remove",
@@ -146,7 +139,7 @@ const props = {
 };
 
 const renderConfirm = async () => {
-  render(ConfirmAction, { props });
+  render(ConfirmDialog, { props });
   await fireEvent.click(screen.getByRole("button", { name: props.label }));
 
   const submit = screen.getByRole("button", { name: props.submitLabel });
@@ -183,7 +176,7 @@ const expectSubmitState = (
   expect(submit.textContent?.trim()).toBe(expected.label);
 };
 
-describe("ConfirmAction pending feedback", () => {
+describe("ConfirmDialog pending feedback", () => {
   beforeEach(() => {
     harness.callback = undefined;
     harness.rootProps = undefined;

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import PersonalStep from "#lib/features/student/onboarding/personal-step.svelte";
 	import PreferencesStep from "#lib/features/student/onboarding/preferences-step.svelte";
 	import Progress from "#lib/features/student/onboarding/progress.svelte";

@@ -9,7 +9,7 @@
 	import BadgeCheckIcon from "@hugeicons/core-free-icons/BadgeCheckIcon";
 	import MailPlusIcon from "@hugeicons/core-free-icons/MailPlusIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
 	import { formatStatus } from "#lib/admin/format.ts";
 	import { settle } from "#lib/settle.ts";
 

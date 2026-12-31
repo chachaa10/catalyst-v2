@@ -8,7 +8,9 @@
 		isActionRecord,
 		isString,
 	} from "#lib/action-payload.ts";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
@@ -101,29 +103,22 @@
 	<title>Weekly report queue · OJT Adviser · Catalyst</title>
 </svelte:head>
 
-<div class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6">
-	<div class="flex flex-wrap items-start justify-between gap-3">
-		<div>
-			<h1 class="text-2xl font-semibold">Weekly report queue</h1>
-			<p class="mt-1 text-sm text-muted-foreground">
-				Review submitted Sunday to Saturday weekly reports. Recording approves the week and
-				establishes deployment from verified Week 1.
-			</p>
-		</div>
-		<div class="flex flex-wrap gap-2">
-			<Button href="/adviser/placements" variant="outline">Students and folders</Button>
-			<Button href="/adviser/reviews" variant="outline">Review hub</Button>
-		</div>
-	</div>
+<div class="flex flex-col gap-6">
+	<PageHeader
+		title="Weekly report queue"
+		description="Review submitted Sunday to Saturday weekly reports. Recording approves the week and establishes deployment from verified Week 1."
+	>
+		<Button href="/adviser/placements" variant="outline">Students and folders</Button>
+		<Button href="/adviser/reviews" variant="outline">Review hub</Button>
+	</PageHeader>
 
 	{#if data.error}
-		<div
-			role="alert"
-			class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 p-4 text-sm"
-		>
-			<p>{data.error}</p>
-			<Button href="/adviser/war" variant="outline" size="sm">Try again</Button>
-		</div>
+		<FeedbackState
+			kind="error"
+			title={data.error}
+			href="/adviser/war"
+			actionLabel="Try again"
+		/>
 	{:else if data.rows.length === 0}
 		<Card.Root>
 			<Card.Content class="py-6 text-sm text-muted-foreground">

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import FilterBar from "../../src/lib/admin/components/filter-bar.svelte";
+import FilterBar from "../../src/lib/components/shared/filter-bar.svelte";
 
 vi.mock(import("@hugeicons/svelte"), () => ({
   HugeiconsIcon: () => ({}),

@@ -728,7 +728,12 @@
 		(rootEl?.querySelector<HTMLElement>(headerAnchor(id))?.offsetWidth ?? 0) + 4;
 </script>
 
-<div bind:this={rootEl} class="grid gap-2" data-flexible-table={slug}>
+<div
+	bind:this={rootEl}
+	class="data-table grid gap-2"
+	data-slot="data-table"
+	data-flexible-table={slug}
+>
 	{#if selectionEnabled && selectionName !== undefined}
 		{#each selectedIds as selectedId (selectedId)}
 			<input type="hidden" name={selectionName} value={selectedId} />
@@ -832,11 +837,11 @@
 		</div>
 	{/if}
 
-	<div class="overflow-hidden rounded-md border">
-		<Table.Root aria-label={tableLabel}>
+	<div class="overflow-hidden rounded-md border max-md:overflow-visible max-md:rounded-none max-md:border-0">
+		<Table.Root aria-label={tableLabel} role="table">
 			<Table.Caption class="sr-only">{tableLabel}</Table.Caption>
-			<Table.Header>
-				<Table.Row>
+			<Table.Header role="rowgroup">
+				<Table.Row role="row">
 					{#each orderedHeaders() as header (header.id)}
 						{@const columnId = header.column.id}
 						{@const column = columnById(columnId)}
@@ -847,6 +852,7 @@
 							ondragend={dragEnd}
 							data-flex-col={columnId}
 							data-flex-table={slug}
+							role="columnheader"
 							ondragenter={(event) => dragOver(event, columnId)}
 							ondragover={(event) => dragOver(event, columnId)}
 							ondrop={(event) => drop(event, columnId)}
@@ -1063,14 +1069,17 @@
 					{/each}
 				</Table.Row>
 			</Table.Header>
-			<Table.Body>
+			<Table.Body role="rowgroup">
 				{#if table.getPaginatedRowModel().rows.length === 0}
-					<Table.Row>
+					<Table.Row role="row">
 						<Table.Cell
 							colspan={table
 								.getAllColumns()
 								.filter((column) => column.getIsVisible()).length}
 							class="h-24 text-center"
+							role="cell"
+							data-empty="true"
+							data-label=""
 						>
 							No results.
 						</Table.Cell>
@@ -1078,6 +1087,7 @@
 				{:else}
 					{#each table.getPaginatedRowModel().rows as row, rowIndex (row.id)}
 						<Table.Row
+							role="row"
 							data-state={row.getIsSelected() ? "selected" : undefined}
 							class={row.getIsSelected()
 								? "bg-muted/50"
@@ -1094,19 +1104,23 @@
 								<Table.Cell
 									data-flex-col={columnId}
 									data-flex-table={slug}
+									data-label={columnId === selectColumnId ? "" : columnLabel(columnId)}
+									role="cell"
 									class={column?.align === "right" ? "text-right" : undefined}
 								>
-									{#if columnId === selectColumnId}
-										<Checkbox.Root
-											checked={row.getIsSelected()}
-											disabled={!row.getCanSelect()}
-											onCheckedChange={(checked) =>
-												row.toggleSelected(checked === true)}
-											aria-label={`Select row ${rowDisplayLabel(row.original)}`}
-										/>
-									{:else}
-										{@render cell(row.original, columnId)}
-									{/if}
+									<div class="min-w-0 max-md:flex-1 max-md:text-left">
+										{#if columnId === selectColumnId}
+											<Checkbox.Root
+												checked={row.getIsSelected()}
+												disabled={!row.getCanSelect()}
+												onCheckedChange={(checked) =>
+													row.toggleSelected(checked === true)}
+												aria-label={`Select row ${rowDisplayLabel(row.original)}`}
+											/>
+										{:else}
+											{@render cell(row.original, columnId)}
+										{/if}
+									</div>
 								</Table.Cell>
 							{/each}
 						</Table.Row>
@@ -1178,3 +1192,62 @@
 		</div>
 	{/if}
 </div>
+
+<style>
+	@media (max-width: 767px) {
+		.data-table :global([data-slot="table-container"]) {
+			overflow-x: visible;
+		}
+
+		.data-table :global([data-slot="table"]) {
+			display: block;
+			width: 100%;
+		}
+
+		.data-table :global([data-slot="table-header"]) {
+			display: none;
+		}
+
+		.data-table :global([data-slot="table-body"]) {
+			display: grid;
+			gap: 0.5rem;
+		}
+
+		.data-table :global([data-slot="table-body"] [data-slot="table-row"]) {
+			display: grid;
+			gap: 0.25rem;
+			border: 1px solid var(--border);
+			border-radius: 0.5rem;
+			background: var(--card);
+			padding: 0.75rem;
+		}
+
+		.data-table :global([data-slot="table-body"] [data-slot="table-cell"]) {
+			display: flex;
+			align-items: flex-start;
+			justify-content: space-between;
+			gap: 0.75rem;
+			border: 0;
+			padding: 0.125rem 0;
+			white-space: normal;
+			text-align: left;
+		}
+
+		.data-table :global([data-slot="table-body"] [data-slot="table-cell"]::before) {
+			content: attr(data-label);
+			flex-shrink: 0;
+			color: var(--muted-foreground);
+			font-size: 0.75rem;
+			font-weight: 500;
+			line-height: 1.25rem;
+		}
+
+		.data-table :global([data-slot="table-body"] [data-slot="table-cell"][data-empty="true"]) {
+			justify-content: center;
+		}
+
+		.data-table :global([data-slot="table-body"] [data-slot="table-cell"][data-empty="true"]::before) {
+			content: none;
+		}
+	}
+</style>

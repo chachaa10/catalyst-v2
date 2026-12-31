@@ -1,5 +1,6 @@
 <script lang="ts">
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import AccountSecurity from "#lib/features/student/account/security/account-security.svelte";
 	import type { SecurityActionData } from "#lib/features/student/account/security/types.ts";
 
@@ -24,12 +25,10 @@
 </svelte:head>
 
 <div class="mx-auto flex w-full max-w-3xl flex-col gap-6">
-	<div>
-		<h1 class="text-xl font-semibold">Account security</h1>
-		<p class="mt-1 text-sm text-muted-foreground">
-			Review your sign-in email, verification, email verification codes and active sessions. Change your password and sign out sessions you no longer use.
-		</p>
-	</div>
+	<PageHeader
+		title="Account security"
+		description="Review your sign-in email, verification, email verification codes and active sessions. Change your password and sign out sessions you no longer use."
+	/>
 
 	{#if data.security.kind === "error"}
 		<FeedbackState

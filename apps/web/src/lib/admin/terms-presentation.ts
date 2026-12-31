@@ -10,7 +10,8 @@ import type {
   TermSemester,
 } from "@catalyst-v2/core/academics-client";
 
-import type { StatusTone } from "#lib/components/app/types.ts";
+import { toneForStatus } from "#lib/components/shared/status-tone.ts";
+import type { StatusTone } from "#lib/components/shared/types.ts";
 
 import {
   formatCount,
@@ -18,7 +19,6 @@ import {
   formatDateTime,
   formatStatus,
   matchCount,
-  toneForStatus,
 } from "./format.ts";
 import type {
   ArchiveConfirmation,

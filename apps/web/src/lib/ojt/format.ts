@@ -1,4 +1,4 @@
-import type { StatusTone } from "#lib/components/app/types.js";
+import type { StatusTone } from "#lib/components/shared/types.ts";
 
 import type {
   ApplicationStatus,

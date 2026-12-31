@@ -4,7 +4,7 @@ import type {
   StudentInterviewSummary,
 } from "@catalyst-v2/core/applications";
 
-import type { StatusTone } from "#lib/components/app/types.ts";
+import type { StatusTone } from "#lib/components/shared/types.ts";
 
 import type { ApplicationTab } from "./types.ts";
 

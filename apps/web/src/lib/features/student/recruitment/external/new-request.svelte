@@ -17,8 +17,8 @@
 		duplicateMatchesOf,
 		isActionRecord,
 	} from "#lib/action-payload.ts";
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import { Badge } from "#lib/components/ui/badge/index.js";
@@ -31,7 +31,7 @@
 	import { Separator } from "#lib/components/ui/separator/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import {
 		formatStudentDate,
 		studentStatusLabel,

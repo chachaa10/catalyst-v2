@@ -6,7 +6,8 @@
 		actionStringOf,
 		isActionRecord,
 	} from "#lib/action-payload.ts";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
@@ -99,27 +100,27 @@
 	<title>{placement?.studentName ?? "Placement"} · OJT Adviser · Catalyst</title>
 </svelte:head>
 
-<div class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6">
-	<div class="flex flex-wrap items-start justify-between gap-3">
-		<div>
-			<h1 class="text-2xl font-semibold">
-				{placement?.studentName ?? "Placement workspace"}
-			</h1>
-			{#if placement}
-				<p class="mt-1 text-sm text-muted-foreground">
-					{placement.companyName} · {placement.positionTitle} · {placement.programName}
-					{placement.officialStartDate
-						? ` · Official start ${formatAdviserDate(placement.officialStartDate)}`
-						: ""}
-				</p>
-				<div class="mt-2">
-					<StatusBadge label={placement.statusLabel} />
-				</div>
-			{/if}
-		</div>
-		<Button href={`/adviser/placements/${encodeURIComponent(data.placementSlug)}/narrative`} variant="outline">Review Narrative</Button>
-<Button href={`/adviser/placements/${encodeURIComponent(data.placementSlug)}/completion`}>Review completion</Button>
-		<Button href="/adviser/placements" variant="outline">Back to placements</Button>
+<div class="flex flex-col gap-6">
+	<div class="flex flex-col gap-3">
+		<PageHeader
+			title={placement?.studentName ?? "Placement workspace"}
+			description={placement
+				? `${placement.companyName} · ${placement.positionTitle} · ${placement.programName}${
+						placement.officialStartDate
+							? ` · Official start ${formatAdviserDate(placement.officialStartDate)}`
+							: ""
+					}`
+				: undefined}
+		>
+			<Button href={`/adviser/placements/${encodeURIComponent(data.placementSlug)}/narrative`} variant="outline">Review Narrative</Button>
+			<Button href={`/adviser/placements/${encodeURIComponent(data.placementSlug)}/completion`}>Review completion</Button>
+			<Button href="/adviser/placements" variant="outline">Back to placements</Button>
+		</PageHeader>
+		{#if placement}
+			<div>
+				<StatusBadge label={placement.statusLabel} />
+			</div>
+		{/if}
 	</div>
 
 	{#if data.error}

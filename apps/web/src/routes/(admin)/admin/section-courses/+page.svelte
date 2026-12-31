@@ -13,12 +13,12 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { untrack } from "svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import FilterBar from "#lib/admin/components/filter-bar.svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import Pager from "#lib/admin/components/pager.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
-	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import FilterBar from "#lib/components/shared/filter-bar.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import Pager from "#lib/components/shared/pager.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
+	import DataTable from "#lib/components/shared/data-table.svelte";
 	import { settle } from "#lib/settle.ts";
 	import {
 		initialBulkReassignValues,
@@ -103,7 +103,7 @@
 					<FieldError>{bulkErrors.ids}</FieldError>
 				{/if}
 
-				<FlexibleTable
+				<DataTable
 					rows={data.page.rows}
 					columns={sectionCourseListColumns}
 					rowKey={(course: SectionCourseRow) => course.id}

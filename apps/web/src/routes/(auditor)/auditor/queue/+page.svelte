@@ -4,7 +4,7 @@
  import { enhance } from '$app/forms';
  import { resolve } from '$app/paths';
  import ShieldCheckIcon from '@hugeicons/core-free-icons/ShieldCheckIcon';
- import RoleHomeShell from '#lib/features/role-home/components/role-home-shell.svelte';
+ import PageHeader from '#lib/components/shared/page-header.svelte';
  import { Button } from '#lib/components/ui/button/index.js';
  import { Input } from '#lib/components/ui/input/index.js';
  import * as Select from '#lib/components/ui/select/index.js';
@@ -41,9 +41,9 @@
  const date=new Intl.DateTimeFormat('en-PH',{dateStyle:'medium',timeZone:'Asia/Manila'});
 </script>
 <svelte:head><title>Verification queue · Catalyst</title></svelte:head>
-<RoleHomeShell account={data.account} icon={ShieldCheckIcon}>
+<div class="flex flex-col gap-6">
+<PageHeader title="Verification queue" icon={ShieldCheckIcon} />
 <section class="grid min-w-0 gap-5">
-<h2 class="text-xl font-semibold">Verification queue</h2>
 {#if data.queue}
 <nav aria-label="Verification views" class="flex flex-wrap gap-2">
 {#each views as item (item.value)}
@@ -80,4 +80,4 @@
 {:else}<p>No requests match this view.</p>{/each}
 {:else}<p role="alert">Could not load the queue. Check your filters.</p><Button href={resolve('auditor/queue')}>Retry without filters</Button>{/if}
 </section>
-</RoleHomeShell>
+</div>

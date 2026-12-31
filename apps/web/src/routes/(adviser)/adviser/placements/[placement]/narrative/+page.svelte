@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
@@ -30,14 +31,10 @@
 
 <svelte:head><title>Narrative review · Adviser · Catalyst</title></svelte:head>
 
-<div class="mx-auto grid w-full max-w-3xl gap-5 p-5">
-	<header class="flex flex-wrap items-center justify-between gap-4">
-		<div>
-			<h1 class="text-2xl font-semibold">Narrative review</h1>
-			<p class="text-muted-foreground">{review.student}</p>
-		</div>
+<div class="flex flex-col gap-5">
+	<PageHeader title="Narrative review" description={review.student}>
 		<Button href={back} variant="outline">Back to placement</Button>
-	</header>
+	</PageHeader>
 	{#if form?.error}<p role="alert" class="text-sm text-destructive">{form.error}</p>{/if}
 	{#if form?.message}<p role="status" class="text-sm font-medium">{form.message}</p>{/if}
 	<ReviewHistory {review} />

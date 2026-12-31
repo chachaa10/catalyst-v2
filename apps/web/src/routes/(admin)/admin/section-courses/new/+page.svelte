@@ -9,7 +9,7 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { untrack } from "svelte";
 
-	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
 	import { settle } from "#lib/settle.ts";
 	import {
 		initialProgramAdviserCreateValues,

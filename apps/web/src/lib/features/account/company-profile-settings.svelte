@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
-	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
@@ -92,83 +92,102 @@
 				};
 			}}
 		>
-			<Field.Field data-invalid={form?.fieldErrors?.["description"] !== undefined}>
-				<Field.FieldLabel for="company-description">Description (optional)</Field.FieldLabel>
-				<Textarea
-					id="company-description"
-					name="description"
-					maxlength={2000}
-					rows={4}
-					value={company.description ?? ""}
-					aria-invalid={form?.fieldErrors?.["description"] !== undefined}
-				/>
-				{#if form?.fieldErrors?.["description"]}
-					<Field.FieldError>{form.fieldErrors["description"]}</Field.FieldError>
-				{/if}
-			</Field.Field>
+			<FormField
+				error={form?.fieldErrors?.["description"]}
+				id="company-description"
+				label="Description"
+				optional
+			>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Textarea
+						{id}
+						name="description"
+						maxlength={2000}
+						rows={4}
+						value={company.description ?? ""}
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
 
-			<Field.Field data-invalid={form?.fieldErrors?.["website"] !== undefined}>
-				<Field.FieldLabel for="company-website">Website (optional)</Field.FieldLabel>
-				<Input
-					id="company-website"
-					name="website"
-					maxlength={300}
-					value={company.website ?? ""}
-					aria-invalid={form?.fieldErrors?.["website"] !== undefined}
-				/>
-				{#if form?.fieldErrors?.["website"]}
-					<Field.FieldError>{form.fieldErrors["website"]}</Field.FieldError>
-				{/if}
-			</Field.Field>
+			<FormField
+				error={form?.fieldErrors?.["website"]}
+				id="company-website"
+				label="Website"
+				optional
+			>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="website"
+						maxlength={300}
+						value={company.website ?? ""}
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
 
 			<div class="grid gap-4 sm:grid-cols-2">
-				<Field.Field data-invalid={form?.fieldErrors?.["contactEmail"] !== undefined}>
-					<Field.FieldLabel for="company-contact-email">Public contact email</Field.FieldLabel>
-					<Input
-						id="company-contact-email"
-						name="contactEmail"
-						type="email"
-						value={company.contactEmail}
-						aria-invalid={form?.fieldErrors?.["contactEmail"] !== undefined}
-					/>
-					{#if form?.fieldErrors?.["contactEmail"]}
-						<Field.FieldError>{form.fieldErrors["contactEmail"]}</Field.FieldError>
-					{/if}
-				</Field.Field>
-				<Field.Field data-invalid={form?.fieldErrors?.["contactPhone"] !== undefined}>
-					<Field.FieldLabel for="company-contact-phone">Public contact phone</Field.FieldLabel>
-					<Input
-						id="company-contact-phone"
-						name="contactPhone"
-						maxlength={30}
-						value={company.contactPhone}
-						aria-invalid={form?.fieldErrors?.["contactPhone"] !== undefined}
-					/>
-					{#if form?.fieldErrors?.["contactPhone"]}
-						<Field.FieldError>{form.fieldErrors["contactPhone"]}</Field.FieldError>
-					{/if}
-				</Field.Field>
+				<FormField
+					error={form?.fieldErrors?.["contactEmail"]}
+					id="company-contact-email"
+					label="Public contact email"
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="contactEmail"
+							type="email"
+							value={company.contactEmail}
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField
+					error={form?.fieldErrors?.["contactPhone"]}
+					id="company-contact-phone"
+					label="Public contact phone"
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="contactPhone"
+							maxlength={30}
+							value={company.contactPhone}
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 			</div>
 
-			<Field.Field data-invalid={form?.fieldErrors?.["logo"] !== undefined}>
-				<Field.FieldLabel for="company-logo">Company logo (optional JPEG or PNG up to 512 KB)</Field.FieldLabel>
-				<Input
-					id="company-logo"
-					name="logo"
-					type="file"
-					accept="image/jpeg,image/png"
-					aria-invalid={form?.fieldErrors?.["logo"] !== undefined}
-				/>
-				{#if company.logoFileSlug}
-					<div class="flex items-center gap-2">
-						<Checkbox id="remove-logo" name="removeLogo" bind:checked={removeLogo} />
-						<Label for="remove-logo">Remove current logo</Label>
-					</div>
-				{/if}
-				{#if form?.fieldErrors?.["logo"]}
-					<Field.FieldError>{form.fieldErrors["logo"]}</Field.FieldError>
-				{/if}
-			</Field.Field>
+			<FormField
+				error={form?.fieldErrors?.["logo"]}
+				hint="JPEG or PNG up to 512 KB"
+				id="company-logo"
+				label="Company logo"
+				optional
+			>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="logo"
+						type="file"
+						accept="image/jpeg,image/png"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+					{#if company.logoFileSlug}
+						<div class="flex items-center gap-2">
+							<Checkbox id="remove-logo" name="removeLogo" bind:checked={removeLogo} />
+							<Label for="remove-logo">Remove current logo</Label>
+						</div>
+					{/if}
+				{/snippet}
+			</FormField>
 
 			<div class="border-t border-border pt-4">
 				<Button type="submit" disabled={busy} aria-busy={busy}>

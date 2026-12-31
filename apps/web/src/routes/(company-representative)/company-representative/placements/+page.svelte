@@ -1,6 +1,7 @@
 <script lang="ts">
- import WorkPages from "#lib/features/adviser/work-pages.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
+	import WorkPages from "#lib/features/adviser/work-pages.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import * as Table from "#lib/components/ui/table/index.js";
@@ -18,14 +19,11 @@
 	<title>Hosted students · Company Representative · Catalyst</title>
 </svelte:head>
 
-<div class="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6">
-	<div>
-		<h1 class="text-2xl font-semibold">Hosted students</h1>
-		<p class="mt-1 text-sm text-muted-foreground">
-			Read-only work summaries for confirmed internal interns hosted at your company. External
-			placements are never shown here.
-		</p>
-	</div>
+<div class="flex flex-col gap-6">
+	<PageHeader
+		title="Hosted students"
+		description="Read-only work summaries for confirmed internal interns hosted at your company. External placements are never shown here."
+	/>
 
 	{#if data.error}
 		<div

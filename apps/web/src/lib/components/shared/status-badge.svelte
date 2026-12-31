@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { toneForStatus } from "#lib/admin/format.ts";
-	import type { StatusTone } from "#lib/components/app/types.ts";
+	import { toneForStatus } from "./status-tone.ts";
+	import type { StatusTone } from "./types.ts";
 
 	interface Props {
 		label: string;

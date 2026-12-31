@@ -5,12 +5,12 @@
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import FilterBar from "#lib/admin/components/filter-bar.svelte";
-	import FilterInput from "#lib/admin/components/filter-input.svelte";
-	import FilterSelect from "#lib/admin/components/filter-select.svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import FilterBar from "#lib/components/shared/filter-bar.svelte";
+	import FilterInput from "#lib/components/shared/filter-input.svelte";
+	import FilterSelect from "#lib/components/shared/filter-select.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import {
 		archiveFilterValues,
 		archiveListView,
@@ -18,7 +18,7 @@
 		syncArchiveFilterValues,
 	} from "#lib/admin/archive-presentation.ts";
 	import type { ArchiveRow } from "#lib/admin/archive-presentation.ts";
-	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import DataTable from "#lib/components/shared/data-table.svelte";
 	import Calendar01Icon from "@hugeicons/core-free-icons/Calendar01Icon";
 	import FolderArchiveIcon from "@hugeicons/core-free-icons/FolderArchiveIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
@@ -158,7 +158,7 @@
 				{/if}
 			{/snippet}
 
-			<FlexibleTable
+			<DataTable
 				rows={view.rows}
 				columns={view.columns}
 				rowKey={archiveRowKey}

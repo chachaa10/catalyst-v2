@@ -1,7 +1,7 @@
 <script lang="ts">
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import ConcernDetail from "#lib/features/student/account/concerns/concern-detail.svelte";
 	import { formatStudentDateTime } from "#lib/features/student/format.ts";
 

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "#lib/components/ui/card/index.js";
 	import { Field, FieldError, FieldLabel } from "#lib/components/ui/field/index.js";
@@ -52,14 +53,11 @@
 	<title>Cohort limits · OJT Adviser · Catalyst</title>
 </svelte:head>
 
-<div class="mx-auto w-full max-w-4xl space-y-6">
-	<div>
-		<h1 class="text-2xl font-semibold">Cohort limits</h1>
-		<p class="text-muted-foreground text-sm">
-			Set PEF eligibility hours, the applicable credit ceiling and the justification for a pre-lock override.
-			Locked cohorts cannot be changed.
-		</p>
-	</div>
+<div class="flex flex-col gap-6">
+	<PageHeader
+		title="Cohort limits"
+		description="Set PEF eligibility hours, the applicable credit ceiling and the justification for a pre-lock override. Locked cohorts cannot be changed."
+	/>
 
 	{#if data.notice}
 		<div role="alert" class="border-destructive/40 bg-destructive-surface text-destructive rounded-md border p-4 text-sm">

@@ -71,7 +71,7 @@ vi.mock(import(selectPath), () => ({
 }));
 
 const { default: AssignmentForm } =
-  await import("../../src/lib/admin/components/verification-assignment-form.svelte");
+  await import("../../src/lib/features/admin/components/verification-assignment-form.svelte");
 
 const renderForm = async () => {
   render(AssignmentForm, {

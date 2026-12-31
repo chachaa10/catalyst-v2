@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  adminSections,
-  buildBreadcrumbs,
-  groupForPath,
-} from "@/lib/admin/navigation";
+import { roleBreadcrumbs } from "@/lib/navigation/role-breadcrumbs";
+import { sectionOfPath, workSections } from "@/lib/navigation/work-nav";
+
+const adminSections = workSections.admin;
+
+const buildBreadcrumbs = (pathname: string) =>
+  roleBreadcrumbs("admin", pathname);
+
+const groupForPath = (pathname: string) =>
+  sectionOfPath("admin", pathname)?.id ?? "home";
 
 describe("admin navigation", () => {
   it("holds the Staff accounts screen and no Advisers or Auditors screens", () => {

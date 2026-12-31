@@ -27,7 +27,10 @@ test("representative submits and the assigned Auditor reviews both proofs", asyn
   }
 
   await signInWithMfa(page, { ...rep, role: "company_representative" });
-  await page.getByRole("link", { name: "Company registration" }).click();
+  await page
+    .locator("#company-representative-content")
+    .getByRole("link", { name: "Company registration" })
+    .click();
   await page.locator("#search").fill("Cedar");
   await page.getByRole("button", { name: "Search companies" }).click();
 

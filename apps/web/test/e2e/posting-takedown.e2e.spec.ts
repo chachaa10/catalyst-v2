@@ -281,6 +281,7 @@ test("Auditor takes down a posting and the representative corrects and republish
     await auditorPage.goto("/auditor");
     await auditorPage.waitForLoadState("networkidle");
     await auditorPage
+      .locator("#auditor-content")
       .getByRole("link", { name: "Posting takedowns", exact: true })
       .click();
     await expect(
@@ -422,7 +423,7 @@ test("Auditor takes down a posting and the representative corrects and republish
     ).toHaveCount(0);
 
     await repPage.getByRole("button", { name: "Close intake" }).click();
-    const closeDialog = repPage.getByRole("dialog");
+    const closeDialog = repPage.getByRole("alertdialog");
     await expect(
       closeDialog.getByRole("heading", {
         name: "Close intake for this posting?",

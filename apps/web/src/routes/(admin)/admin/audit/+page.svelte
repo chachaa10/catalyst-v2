@@ -5,12 +5,12 @@
 	import { Label } from "#lib/components/ui/label/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import FilterBar from "#lib/admin/components/filter-bar.svelte";
-	import FilterInput from "#lib/admin/components/filter-input.svelte";
-	import FilterSelect from "#lib/admin/components/filter-select.svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import FilterBar from "#lib/components/shared/filter-bar.svelte";
+	import FilterInput from "#lib/components/shared/filter-input.svelte";
+	import FilterSelect from "#lib/components/shared/filter-select.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import {
 		auditFilterValues,
 		auditListView,
@@ -18,7 +18,7 @@
 		syncAuditFilterValues,
 	} from "#lib/admin/audit-presentation.ts";
 	import type { AuditRecord } from "#lib/admin/audit-presentation.ts";
-	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import DataTable from "#lib/components/shared/data-table.svelte";
 	import Activity01Icon from "@hugeicons/core-free-icons/Activity01Icon";
 	import ArchiveIcon from "@hugeicons/core-free-icons/ArchiveIcon";
 	import Calendar01Icon from "@hugeicons/core-free-icons/Calendar01Icon";
@@ -172,7 +172,7 @@
 				{/if}
 			{/snippet}
 
-			<FlexibleTable
+			<DataTable
 				rows={view.rows}
 				columns={view.columns}
 				rowKey={auditRowKey}

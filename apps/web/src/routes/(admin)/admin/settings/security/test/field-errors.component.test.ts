@@ -19,10 +19,10 @@ const {
   statusBadgePath,
 } = vi.hoisted(() => ({
   adminServerPath: "#lib/server/admin.server.ts",
-  pageHeaderPath: "#lib/admin/components/page-header.svelte",
+  pageHeaderPath: "#lib/features/admin/components/admin-page-header.svelte",
   servicesPath: "@/services",
   settlePath: "#lib/settle.ts",
-  statusBadgePath: "#lib/admin/components/status-badge.svelte",
+  statusBadgePath: "#lib/components/shared/status-badge.svelte",
 }));
 
 vi.doMock(import(adminServerPath), () => ({

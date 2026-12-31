@@ -1,0 +1,57 @@
+<script lang="ts">
+	import { page } from "$app/state";
+	import type { Snippet } from "svelte";
+
+	import { roleBreadcrumbs } from "#lib/navigation/role-breadcrumbs.ts";
+	import {
+		accountUtilities,
+		roleLabels,
+	} from "#lib/navigation/work-nav.ts";
+	import type { RoleKey } from "#lib/navigation/work-nav.ts";
+	import { navigationGroupsFor } from "#lib/navigation/work-nav-icons.ts";
+
+	import AppAccountMenu from "./app-account-menu.svelte";
+	import AppShell from "./app-shell.svelte";
+
+	interface Props {
+		account: { email: string; name: string };
+		children: Snippet;
+		role: RoleKey;
+	}
+
+	let { account, children, role }: Props = $props();
+
+	const pathname = $derived(page.url.pathname);
+	const breadcrumbs = $derived(roleBreadcrumbs(role, pathname));
+	const navigation = $derived(navigationGroupsFor(role, pathname));
+	const accountLinks = $derived(accountUtilities(role));
+	const roleLabel = $derived(roleLabels[role]);
+	const contentId = $derived(`${role.replaceAll("_", "-")}-content`);
+</script>
+
+<svelte:head>
+	<title>{breadcrumbs.at(-1)?.label ?? roleLabel} · Catalyst</title>
+</svelte:head>
+
+<AppShell
+	{breadcrumbs}
+	brandSubtitle={`${roleLabel} workspace`}
+	{contentId}
+	mobileNavDescription={`${roleLabel} sections and sign out.`}
+	mobileNavTitle={`${roleLabel} navigation`}
+	navAriaLabel={`${roleLabel} sections`}
+	navigation={navigation}
+	{roleLabel}
+	sidebarAriaLabel={`${roleLabel} navigation`}
+>
+	{#snippet footer(collapsed)}
+		<AppAccountMenu
+			{accountLinks}
+			{collapsed}
+			email={account.email}
+			name={account.name}
+		/>
+	{/snippet}
+
+	{@render children()}
+</AppShell>

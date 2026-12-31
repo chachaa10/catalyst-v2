@@ -1,11 +1,11 @@
 <script lang="ts">
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import CompletionSummary from "#lib/features/student/records/completion-summary.svelte";
 	import RecordsCurrentSummary from "#lib/features/student/records/records-current-summary.svelte";
 	import RecordsPlacementRow from "#lib/features/student/records/records-placement-row.svelte";
 	import PlacementHours from "#lib/features/student/placement/placement-hours.svelte";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 
 	import type { PageData } from "./$types";
 

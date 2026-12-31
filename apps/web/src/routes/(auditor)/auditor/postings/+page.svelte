@@ -4,6 +4,8 @@
 	import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
+	import PageHeader from "#lib/components/shared/page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import {
 		Card,
@@ -19,7 +21,6 @@
 		optionLabel,
 		postingStatusText,
 	} from "#lib/features/company/postings/presentation.ts";
-	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
 
 	import type { PageData } from "./$types";
 
@@ -34,17 +35,14 @@
 	<title>Posting takedowns · Catalyst</title>
 </svelte:head>
 
-<RoleHomeShell account={data.account} icon={ShieldCheckIcon}>
-	<div class="flex flex-col gap-4">
-		<div class="flex flex-wrap items-center justify-between gap-3">
-			<div>
-				<h1 class="text-2xl leading-8 font-semibold">Posting takedowns</h1>
-				<p class="text-sm text-muted-foreground">
-					Review internship postings and manage posting-specific takedowns.
-				</p>
-			</div>
-			<Button href={resolve("auditor")} variant="outline">Back to home</Button>
-		</div>
+<div class="flex flex-col gap-4">
+	<PageHeader
+		title="Posting takedowns"
+		description="Review internship postings and manage posting-specific takedowns."
+		icon={ShieldCheckIcon}
+	>
+		<Button href={resolve("auditor")} variant="outline">Back to home</Button>
+	</PageHeader>
 
 		<form class="flex flex-wrap items-end gap-2" method="GET">
 			<Field class="min-w-64 flex-1">
@@ -81,9 +79,7 @@
 									</p>
 								</div>
 								{#if posting.takedownStatus !== null}
-									<span class="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground">
-										{optionLabel(data.statuses, posting.takedownStatus, "")}
-									</span>
+									<StatusBadge label={optionLabel(data.statuses, posting.takedownStatus, "")} />
 								{/if}
 							</div>
 						</CardHeader>
@@ -107,4 +103,3 @@
 			</div>
 		{/if}
 	</div>
-</RoleHomeShell>

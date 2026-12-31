@@ -4,13 +4,13 @@
 	import TriangleAlertIcon from "@hugeicons/core-free-icons/TriangleAlertIcon";
 	import UserAdd01Icon from "@hugeicons/core-free-icons/UserAdd01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import FilterBar from "#lib/admin/components/filter-bar.svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import Pager from "#lib/admin/components/pager.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
-	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import FilterBar from "#lib/components/shared/filter-bar.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import Pager from "#lib/components/shared/pager.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
+	import DataTable from "#lib/components/shared/data-table.svelte";
 	import { formatDate, formatStatus, matchCount } from "#lib/admin/format.ts";
 
 	import type { ActionData, PageData } from "./$types";
@@ -105,7 +105,7 @@
 				{:else if columnId === "action"}
 					{#if person.id !== data.currentUserId}
 						{#if person.state === "deactivated"}
-							<ConfirmAction
+							<ConfirmDialog
 								action="?/reactivate"
 								label="Reactivate"
 								title="Reactivate this staff account?"
@@ -114,7 +114,7 @@
 								fields={{ userId: person.id }}
 							/>
 						{:else}
-							<ConfirmAction
+							<ConfirmDialog
 								action="?/deactivate"
 								label="Deactivate"
 								title="Deactivate this staff account?"
@@ -132,7 +132,7 @@
 				{/if}
 			{/snippet}
 
-			<FlexibleTable
+			<DataTable
 				rows={data.staff.value.rows}
 				{columns}
 				rowKey={(person: StaffRow) => person.id}
@@ -179,7 +179,7 @@
 					{:else if columnId === "deactivated"}
 						<span class="tabular-nums">{formatDate(person.deactivatedAt)}</span>
 					{:else if columnId === "action"}
-						<ConfirmAction
+						<ConfirmDialog
 							action="?/reactivate"
 							label="Reactivate"
 							title="Reactivate this staff account?"
@@ -190,7 +190,7 @@
 					{/if}
 				{/snippet}
 
-				<FlexibleTable
+				<DataTable
 					rows={data.exceptions}
 					columns={exceptionColumns}
 					rowKey={(person: ExceptionRow) => person.id}

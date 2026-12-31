@@ -5,6 +5,7 @@
 	import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
 	import { toast } from "svelte-sonner";
 
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import {
 		Alert,
 		AlertDescription,
@@ -30,7 +31,6 @@
 		postingStatusText,
 		postingTakedownDisplayed,
 	} from "#lib/features/company/postings/presentation.ts";
-	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
 	import { settle } from "#lib/settle.ts";
 
 	import type { PageProps } from "./$types";
@@ -95,24 +95,19 @@
 	<title>Review posting · Catalyst</title>
 </svelte:head>
 
-<RoleHomeShell account={data.account} icon={ShieldCheckIcon}>
-	<div class="flex flex-col gap-4">
-		<div class="flex flex-wrap items-center justify-between gap-3">
-			<div>
-				<h1 class="text-2xl leading-8 font-semibold">{posting.title}</h1>
-				<p class="text-sm text-muted-foreground">
-					{posting.companyName} · {posting.location}
-				</p>
-			</div>
-			<div class="flex flex-wrap gap-2">
-				<Button href={resolve("auditor/postings")} variant="outline">
-					All postings
-				</Button>
-				<Button href={resolve("auditor")} variant="outline">
-					Back to home
-				</Button>
-			</div>
-		</div>
+<div class="flex flex-col gap-4">
+	<PageHeader
+		title={posting.title}
+		description={`${posting.companyName} · ${posting.location}`}
+		icon={ShieldCheckIcon}
+	>
+		<Button href={resolve("auditor/postings")} variant="outline">
+			All postings
+		</Button>
+		<Button href={resolve("auditor")} variant="outline">
+			Back to home
+		</Button>
+	</PageHeader>
 
 		{#if form && "error" in form && form.error}
 			<Alert variant="destructive">
@@ -321,4 +316,3 @@
 			</Card>
 		{/if}
 	</div>
-</RoleHomeShell>

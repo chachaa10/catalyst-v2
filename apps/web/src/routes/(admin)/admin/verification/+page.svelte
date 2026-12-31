@@ -1,10 +1,10 @@
 <script lang="ts">
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
-	import VerificationAssignmentForm from "#lib/admin/components/verification-assignment-form.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
+	import VerificationAssignmentForm from "#lib/features/admin/components/verification-assignment-form.svelte";
 	import { reviewStatusLabel } from "#lib/admin/verification-presentation.ts";
 
 	import type { ActionData, PageData } from "./$types";
