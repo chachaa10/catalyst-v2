@@ -11,6 +11,7 @@
 		RequestCompanyOption,
 	} from "@catalyst-v2/core/requests";
 
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Checkbox from "#lib/components/ui/checkbox/index.js";
@@ -121,82 +122,84 @@
 		</Alert.Description>
 	</Alert.Root>
 
-	<Field.FieldGroup class="gap-4">
-		<Field.Field data-invalid={fieldErrors["companyId"] !== undefined}>
-			<Field.FieldLabel for={`${id}-company`}>Company</Field.FieldLabel>
-			<Select.Root
-				type="single"
-				name="companyId"
-				required
-				items={companyItems}
-				bind:value={companyId}
-			>
-				<Select.Trigger
-					id={`${id}-company`}
-					class="min-h-11 w-full"
-					aria-invalid={fieldErrors["companyId"] !== undefined}
+	<div class="flex flex-col gap-4">
+		<FormField
+			error={fieldErrors["companyId"]}
+			hint="Concerns are limited to a company where you have a placement record."
+			id={`${id}-company`}
+			label="Company"
+		>
+			{#snippet children({ ariaInvalid, describedBy, id: fieldId })}
+				<Select.Root
+					type="single"
+					name="companyId"
+					required
+					items={companyItems}
+					bind:value={companyId}
 				>
-					<Select.Value placeholder="Choose your placement company" />
-				</Select.Trigger>
-				<Select.Content>
-					<Select.Group>
-						{#each companyItems as company (company.value)}
-							<Select.Item value={company.value} label={company.label}>
-								{company.label}
-							</Select.Item>
-						{/each}
-					</Select.Group>
-				</Select.Content>
-			</Select.Root>
-			<Field.FieldDescription>
-				Concerns are limited to a company where you have a placement record.
-			</Field.FieldDescription>
-			{#if fieldErrors["companyId"]}
-				<Field.FieldError>{fieldErrors["companyId"]}</Field.FieldError>
-			{/if}
-		</Field.Field>
+					<Select.Trigger
+						id={fieldId}
+						class="min-h-11 w-full"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					>
+						<Select.Value placeholder="Choose your placement company" />
+					</Select.Trigger>
+					<Select.Content>
+						<Select.Group>
+							{#each companyItems as company (company.value)}
+								<Select.Item value={company.value} label={company.label}>
+									{company.label}
+								</Select.Item>
+							{/each}
+						</Select.Group>
+					</Select.Content>
+				</Select.Root>
+			{/snippet}
+		</FormField>
 
-		<Field.Field data-invalid={fieldErrors["subject"] !== undefined}>
-			<Field.FieldLabel for={`${id}-subject`}>Subject</Field.FieldLabel>
-			<Input
-				id={`${id}-subject`}
-				name="subject"
-				maxlength={200}
-				bind:value={subject}
-				placeholder="Summarize the concern in a few words."
-				aria-invalid={fieldErrors["subject"] !== undefined}
-				class="min-h-11"
-			/>
-			<Field.FieldDescription>
-				Use 5 to 200 characters. Do not include passwords or other secrets.
-			</Field.FieldDescription>
-			{#if fieldErrors["subject"]}
-				<Field.FieldError>{fieldErrors["subject"]}</Field.FieldError>
-			{/if}
-		</Field.Field>
+		<FormField
+			error={fieldErrors["subject"]}
+			hint="Use 5 to 200 characters. Do not include passwords or other secrets."
+			id={`${id}-subject`}
+			label="Subject"
+		>
+			{#snippet children({ ariaInvalid, describedBy, id: fieldId })}
+				<Input
+					id={fieldId}
+					name="subject"
+					maxlength={200}
+					bind:value={subject}
+					placeholder="Summarize the concern in a few words."
+					aria-invalid={ariaInvalid}
+					aria-describedby={describedBy}
+					class="min-h-11"
+				/>
+			{/snippet}
+		</FormField>
 
-		<Field.Field data-invalid={fieldErrors["details"] !== undefined}>
-			<Field.FieldLabel for={`${id}-details`}>Details</Field.FieldLabel>
-			<Textarea
-				id={`${id}-details`}
-				name="details"
-				rows={6}
-				maxlength={4000}
-				bind:value={details}
-				placeholder="Describe what happened, when and where, and anyone involved."
-				aria-invalid={fieldErrors["details"] !== undefined}
-			/>
-			<Field.FieldDescription>
-				Use 20 to 4000 characters. Include dates, times and places that help the school
-				understand the concern.
-			</Field.FieldDescription>
-			<p class="text-xs text-muted-foreground tabular-nums" aria-live="polite">
-				{details.length} / 4000 characters
-			</p>
-			{#if fieldErrors["details"]}
-				<Field.FieldError>{fieldErrors["details"]}</Field.FieldError>
-			{/if}
-		</Field.Field>
+		<FormField
+			error={fieldErrors["details"]}
+			hint="Use 20 to 4000 characters. Include dates, times and places that help the school understand the concern."
+			id={`${id}-details`}
+			label="Details"
+		>
+			{#snippet children({ ariaInvalid, describedBy, id: fieldId })}
+				<Textarea
+					id={fieldId}
+					name="details"
+					rows={6}
+					maxlength={4000}
+					bind:value={details}
+					placeholder="Describe what happened, when and where, and anyone involved."
+					aria-invalid={ariaInvalid}
+					aria-describedby={describedBy}
+				/>
+				<p class="text-xs text-muted-foreground tabular-nums" aria-live="polite">
+					{details.length} / 4000 characters
+				</p>
+			{/snippet}
+		</FormField>
 
 		<Field.Field data-invalid={fieldErrors["acknowledgment"] !== undefined}>
 			<div class="flex items-start gap-3">
@@ -215,7 +218,7 @@
 				<Field.FieldError>{fieldErrors["acknowledgment"]}</Field.FieldError>
 			{/if}
 		</Field.Field>
-	</Field.FieldGroup>
+	</div>
 
 	<div class="border-t border-border pt-4">
 		<Button
