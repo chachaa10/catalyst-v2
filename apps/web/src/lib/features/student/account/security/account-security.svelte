@@ -16,6 +16,7 @@
 
 	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
 	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -230,71 +231,64 @@
 				}}
 			>
 				<Field.FieldGroup class="grid gap-4 sm:grid-cols-2">
-					<Field.Field
+					<FormField
 						class="sm:col-span-2"
-						data-invalid={passwordFieldErrors["currentPassword"] !== undefined}
+						error={passwordFieldErrors["currentPassword"]}
+						id="security-current-password"
+						label="Current password"
 					>
-						<Field.FieldLabel for="security-current-password">
-							Current password
-						</Field.FieldLabel>
-						<Input
-							id="security-current-password"
-							name="currentPassword"
-							type="password"
-							autocomplete="current-password"
-							required
-							placeholder="Enter your current password"
-							aria-invalid={passwordFieldErrors["currentPassword"] !== undefined}
-						/>
-						{#if passwordFieldErrors["currentPassword"]}
-							<Field.FieldError>
-								{passwordFieldErrors["currentPassword"]}
-							</Field.FieldError>
-						{/if}
-					</Field.Field>
+						{#snippet children({ ariaInvalid, describedBy, id: fieldId })}
+							<Input
+								id={fieldId}
+								name="currentPassword"
+								type="password"
+								autocomplete="current-password"
+								required
+								placeholder="Enter your current password"
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							/>
+						{/snippet}
+					</FormField>
 
-					<Field.Field
-						data-invalid={passwordFieldErrors["newPassword"] !== undefined}
+					<FormField
+						error={passwordFieldErrors["newPassword"]}
+						hint="At least 8 characters with one number and one symbol."
+						id="security-new-password"
+						label="New password"
 					>
-						<Field.FieldLabel for="security-new-password">New password</Field.FieldLabel>
-						<Input
-							id="security-new-password"
-							name="newPassword"
-							type="password"
-							autocomplete="new-password"
-							required
-							placeholder="Enter a new password"
-							aria-invalid={passwordFieldErrors["newPassword"] !== undefined}
-						/>
-						<Field.FieldDescription>
-							At least 8 characters with one number and one symbol.
-						</Field.FieldDescription>
-						{#if passwordFieldErrors["newPassword"]}
-							<Field.FieldError>{passwordFieldErrors["newPassword"]}</Field.FieldError>
-						{/if}
-					</Field.Field>
+						{#snippet children({ ariaInvalid, describedBy, id: fieldId })}
+							<Input
+								id={fieldId}
+								name="newPassword"
+								type="password"
+								autocomplete="new-password"
+								required
+								placeholder="Enter a new password"
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							/>
+						{/snippet}
+					</FormField>
 
-					<Field.Field
-						data-invalid={passwordFieldErrors["confirmPassword"] !== undefined}
+					<FormField
+						error={passwordFieldErrors["confirmPassword"]}
+						id="security-confirm-password"
+						label="Confirm new password"
 					>
-						<Field.FieldLabel for="security-confirm-password">
-							Confirm new password
-						</Field.FieldLabel>
-						<Input
-							id="security-confirm-password"
-							name="confirmPassword"
-							type="password"
-							autocomplete="new-password"
-							required
-							placeholder="Repeat the new password"
-							aria-invalid={passwordFieldErrors["confirmPassword"] !== undefined}
-						/>
-						{#if passwordFieldErrors["confirmPassword"]}
-							<Field.FieldError>
-								{passwordFieldErrors["confirmPassword"]}
-							</Field.FieldError>
-						{/if}
-					</Field.Field>
+						{#snippet children({ ariaInvalid, describedBy, id: fieldId })}
+							<Input
+								id={fieldId}
+								name="confirmPassword"
+								type="password"
+								autocomplete="new-password"
+								required
+								placeholder="Repeat the new password"
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							/>
+						{/snippet}
+					</FormField>
 				</Field.FieldGroup>
 
 				<div class="border-t border-border pt-4">
