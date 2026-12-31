@@ -141,7 +141,7 @@ jobs:
       - name: Run the unit and component tests
         env:
           NODE_ENV: test
-        run: bun run test:unit -- --run --project unit --project component
+        run: bun run test:unit -- --project unit --project component
 
   integration:
     name: Integration tests (isolated modules)
@@ -177,7 +177,7 @@ jobs:
         env:
           NODE_ENV: test
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:55432/postgres
-        run: bun run test:unit -- --run --project integration
+        run: bun run test:unit -- --project integration
 
       - name: Save the Vite Task cache
         if: success()
@@ -211,7 +211,7 @@ jobs:
         env:
           NODE_ENV: test
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:55432/postgres
-        run: bun run test:unit -- --run --project integration-mocked
+        run: bun run test:unit -- --project integration-mocked
 
   test:
     name: Unit, component, and integration tests

@@ -460,7 +460,7 @@ Each slice is small and separately reviewable. Route paths, server actions and p
 ### Tests and validation plan (Phases 3-5)
 
 - After each slice: `bun run check` (format, lint, Svelte checks, native tag check, UI barrel check, color check, role coverage, typecheck, architecture).
-- Unit tests: `bun run test:unit -- --run --project unit`; component tests with `--project component`.
+- Unit tests: `bun run test:unit -- --project unit`; component tests with `--project component`.
 - Integration tests: run only when a slice touches shared server helpers. Prefer none, because routes, actions and server logic stay unchanged.
 - E2E by role. The suite has 39 specs. Run the affected specs locally. Run `bun run test:e2e:review` before merging changes to shared Admin flows or browser fixtures.
 - Responsive and keyboard review with the browser tool on the changed pages at mobile, tablet and desktop. Check both themes for the palette change and reduced motion for animation changes.

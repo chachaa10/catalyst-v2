@@ -52,7 +52,7 @@ Use bun for every command. Run `bun run prepare:worktree` in a fresh worktree be
 - `bun run dev` - start the local database and app.
 - `bun run check` - run `check:fast`, `typecheck` and `check:architecture`.
 - `bun run check:fast` - format and auto-fix lint via `effect-tsgo vp check --fix`, then run Svelte, native element, ui-barrel, color, frontend architecture and role coverage checks.
-- `bun run test:unit -- --run --project unit` / `--project component` - unit and jsdom suites.
+- `bun run test:unit -- --project unit` / `--project component` - unit and jsdom suites.
 - `bunx vp test --project integration` - integration tests without module mocks, isolation off, per-worker databases.
 - `bunx vp test --project integration-mocked` - mocked integration tests with isolation on. Keep `mockedIntegrationTests` in `vitest.config.ts` in sync with tests that call `vi.mock`, `vi.hoisted`, `vi.doMock` or `vi.spyOn`.
 - `bun run test:e2e:local <spec>` - one e2e spec against the Vite dev server.
