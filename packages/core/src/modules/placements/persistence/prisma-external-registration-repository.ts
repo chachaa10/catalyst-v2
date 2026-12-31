@@ -171,12 +171,13 @@ const requireBigInt = (value: string, reason: PlacementValidationReason) => {
   return parsed;
 };
 
-const iso = (value: Date | string | null | undefined) =>
-  value === null || value === undefined
-    ? null
-    : Predicate.isString(value)
-      ? value
-      : value.toISOString();
+const iso = (value: Date | string | null | undefined) => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  return Predicate.isString(value) ? value : value.toISOString();
+};
 
 const dateInput = (value: Date | string | null | undefined) => {
   if (value === null || value === undefined) {
@@ -202,7 +203,7 @@ const allowedProofMimeTypes = new Set([
   "image/png",
 ]);
 
-const historyMetadataOf = (value: Record<string, unknown> | null) => {
+const historyMetadataOf = (value: Schema.JsonObject | null) => {
   if (value === null) {
     return null;
   }
@@ -1145,7 +1146,7 @@ const requestDetailFor = async (
 
 const proofHistoryAllowedSlugs = (
   currentSlug: string | null,
-  entries: readonly { newValues: Record<string, unknown> | null }[]
+  entries: readonly { newValues: Schema.JsonObject | null }[]
 ) => {
   const allowedSlugs = new Set<string>();
 
@@ -1380,12 +1381,12 @@ const createDraftOnClient = async (
   const proofFile = proofFileResult.success;
 
   const enrollment = await tx.orm.public.Enrollment.select("id")
-    .orderBy((enrollment) => enrollment.enrolledAt.desc())
-    .where((enrollment) =>
+    .orderBy((candidate) => candidate.enrolledAt.desc())
+    .where((candidate) =>
       and(
-        enrollment.status.eq("enrolled"),
-        enrollment.studentId.eq(actorId),
-        enrollment.term.some((term) => term.status.eq("active"))
+        candidate.status.eq("enrolled"),
+        candidate.studentId.eq(actorId),
+        candidate.term.some((term) => term.status.eq("active"))
       )
     )
     .first();
@@ -2108,13 +2109,13 @@ const requireConfirmEnrollment = async (
     .include("program", (program) =>
       program.select("requiredHoursDefault", "status")
     )
-    .orderBy((enrollment) => enrollment.enrolledAt.desc())
-    .where((enrollment) =>
+    .orderBy((candidate) => candidate.enrolledAt.desc())
+    .where((candidate) =>
       and(
-        enrollment.id.eq(enrollmentId ?? 0n),
-        enrollment.status.eq("enrolled"),
-        enrollment.studentId.eq(actorId),
-        enrollment.term.some((term) => term.status.eq("active"))
+        candidate.id.eq(enrollmentId ?? 0n),
+        candidate.status.eq("enrolled"),
+        candidate.studentId.eq(actorId),
+        candidate.term.some((term) => term.status.eq("active"))
       )
     )
     .first();

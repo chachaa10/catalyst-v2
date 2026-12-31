@@ -57,12 +57,7 @@ export const consumeRateLimit = async (
     .returnsRow({ count: "pg/int4@1", lastRequest: "pg/int8@1" })
     .build();
 
-  const rows = (await database.query(plan)) as {
-    count: number;
-    lastRequest: bigint;
-  }[];
-
-  const [row] = rows;
+  const [row] = await database.query(plan);
 
   if (!row) {
     throw new Error("The rate limit counter did not return a row.");

@@ -22,6 +22,7 @@ import {
 } from "@core/modules/applications/domain/application-rules";
 import { offerTargetSummaryFor } from "@core/modules/applications/domain/offer-policy";
 import type { InternalPlacement } from "@core/modules/placements/placements.public";
+import { confirmedPlacementCountForBranch } from "@core/modules/placements/placements.public";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult } from "@core/shared/persistence-row";
@@ -43,7 +44,6 @@ import { parseOfferTerms } from "./offer-snapshots";
 import {
   activeEnrollmentFor,
   cohortSnapshotFor,
-  confirmedPlacementCountForBranch,
   ongoingApplicationStatuses,
   ongoingPlacementFor,
   outstandingExternalRequestStatuses,

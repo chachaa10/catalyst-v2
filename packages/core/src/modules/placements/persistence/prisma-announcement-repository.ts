@@ -44,7 +44,7 @@ type TransactionClient = DatabaseClient;
 
 type Client = DatabaseClient;
 
-const requireRelation = <T>(value: T | null): T => {
+const requireRelation = <T>(value: T | null) => {
   if (value === null) {
     throw failWith(notFoundError("notice"));
   }
@@ -119,7 +119,7 @@ const adviserAnnouncementScope = async (client: Client, adviserId: bigint) => {
     )
   );
 
-  return Result.map(decoded, (rows) => {
+  return resultMap(decoded, (rows) => {
     const scopes = rows.flatMap((row) => {
       const programId = row.programId ?? row.section?.programId ?? null;
 
@@ -149,6 +149,8 @@ const adviserAnnouncementScope = async (client: Client, adviserId: bigint) => {
       );
   });
 };
+
+const resultMap = Result.map;
 
 type DecodedAnnouncement = Schema.Schema.Type<typeof announcementRecordSchema>;
 
@@ -672,8 +674,8 @@ const storeBroadcast = async (
   return Result.succeed({ slug, label, recipients });
 };
 
-const buildPrismaAnnouncementRepository = (db: Database) =>
-  ({
+const buildPrismaAnnouncementRepository = (db: Database) => {
+  const repository = {
     dueBroadcasts: (now) =>
       dbResultCall("read_notices", async () =>
         Result.succeed(
@@ -1130,16 +1132,23 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
 
         requirePublished(current);
 
+        const updateData = {
+          body: input.body,
+          expiresAt: input.endsAt,
+          title: input.title,
+        };
+
+        const update =
+          input.requiresAcknowledgment === undefined
+            ? updateData
+            : {
+                ...updateData,
+                requiresAcknowledgment: input.requiresAcknowledgment,
+              };
+
         const updatedRow = await rowQuery(db)
           .where({ slug: current.slug })
-          .updateFirst({
-            body: input.body,
-            expiresAt: input.endsAt,
-            title: input.title,
-            ...(input.requiresAcknowledgment === undefined
-              ? {}
-              : { requiresAcknowledgment: input.requiresAcknowledgment }),
-          });
+          .updateFirst(update);
 
         if (updatedRow === null) {
           throw failWith(notFoundError("notice"));
@@ -1221,31 +1230,40 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
 
           const removed = removedResult.success;
 
-          const rowResult = await rowOf(db, removed);
-
-          if (Result.isFailure(rowResult)) {
-            return Result.fail(rowResult.failure);
-          }
-
-          const row = rowResult.success;
-
-          const events = createPlacementRecordedEvents();
-
-          events.audits.push({
-            action: "announcement.remove",
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            metadata: { sectionCourseId: row.sectionCourseId },
-            outcome: "done",
-            reason: input.reason,
-            targetId: removed.slug,
-            targetType: "announcement",
-          });
-
-          return Result.succeed(toPlacementWriteOutcome(row, events));
+          return await removalOutcome(removed, input);
         });
       }),
-  }) satisfies Parameters<typeof AnnouncementRepository.of>[0];
+  } satisfies Parameters<typeof AnnouncementRepository.of>[0];
+
+  const removalOutcome = async (
+    removed: DecodedAnnouncement,
+    input: { actorId: string; actorRole: string; reason: string }
+  ) => {
+    const rowResult = await rowOf(db, removed);
+
+    if (Result.isFailure(rowResult)) {
+      return Result.fail(rowResult.failure);
+    }
+
+    const row = rowResult.success;
+    const events = createPlacementRecordedEvents();
+
+    events.audits.push({
+      action: "announcement.remove",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      metadata: { sectionCourseId: row.sectionCourseId },
+      outcome: "done",
+      reason: input.reason,
+      targetId: removed.slug,
+      targetType: "announcement",
+    });
+
+    return Result.succeed(toPlacementWriteOutcome(row, events));
+  };
+
+  return repository;
+};
 
 export const createPrismaAnnouncementRepository = () =>
   repositoryOnActiveDatabase(buildPrismaAnnouncementRepository);

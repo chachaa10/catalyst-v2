@@ -69,7 +69,7 @@ type AnnouncementFeedRow = Schema.Schema.Type<
   typeof announcementFeedRecordSchema
 >;
 
-const requireRelation = <T>(value: T | null): T => {
+const requireRelation = <T>(value: T | null) => {
   if (value === null) {
     throw asPlacementError(
       placementNotFoundError("announcement"),

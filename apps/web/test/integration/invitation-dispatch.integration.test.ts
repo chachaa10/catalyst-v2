@@ -13,7 +13,6 @@ import type { Database } from "@catalyst-v2/db";
 import { Effect, Layer } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
-import { all } from "../orm-client";
 import { closeTestDatabase, seedAdmin, withTestDatabase } from "./harness";
 
 const leaseMs = 5 * 60_000;
@@ -110,7 +109,7 @@ describe("invitation dispatch and restart", () => {
         subjectType: "activation",
       }).all();
 
-      const user = await db.orm.public.User.where(all()).firstOrThrow();
+      const user = await db.orm.public.User.where({ email }).firstOrThrow();
 
       expect({
         jobStates: jobs.map(({ attempts, status }) => ({ attempts, status })),
@@ -345,7 +344,7 @@ describe("invitation dispatch and restart", () => {
         })
       );
 
-      const user = await db.orm.public.User.where(all()).firstOrThrow();
+      const user = await db.orm.public.User.where({ email }).firstOrThrow();
 
       const job = await db.orm.public.Job.where({
         subjectType: "activation",

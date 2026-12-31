@@ -50,7 +50,7 @@ import {
 import { withActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
 import type { Schema } from "effect";
-import { Effect, Result } from "effect";
+import { Effect, Predicate, Result } from "effect";
 
 import {
   adviserOptionRowSchema,
@@ -261,12 +261,12 @@ const allowedTransitionsFor = (state: string) => {
 };
 
 const dateKey = (value: Date | string) =>
-  typeof value === "string"
+  Predicate.isString(value)
     ? value.slice(0, 10)
     : value.toISOString().slice(0, 10);
 
 const isoDate = (value: Date | string) =>
-  typeof value === "string" ? value : value.toISOString().slice(0, 10);
+  Predicate.isString(value) ? value : value.toISOString().slice(0, 10);
 
 const overlappingTermExists = async (
   client: Client,
@@ -445,7 +445,7 @@ const requireAdviser = async (client: Client, adviserId: string) => {
 const requireRelation = <T>(
   value: T | null,
   reason: AcademicsDatabaseReason
-): T => {
+) => {
   if (value === null) {
     throw academicsDatabaseError(reason);
   }
@@ -720,8 +720,10 @@ const rosterForSection = async (client: Client, sectionId: bigint) => {
   const rows = await client.orm.public.Enrollment.where((x) =>
     and(x.sectionId.eq(sectionId), x.status.eq("enrolled"))
   )
-    .include("student", (r) =>
-      r.select("name").include("studentProfile", (r) => r.select("studentId"))
+    .include("student", (student) =>
+      student
+        .select("name")
+        .include("studentProfile", (profile) => profile.select("studentId"))
     )
     .orderBy([(x) => x.enrolledAt.asc()])
     .all();
@@ -751,8 +753,10 @@ const rosterForProgramTerm = async (
   const rows = await client.orm.public.Enrollment.where((x) =>
     and(x.programId.eq(programId), x.status.eq("enrolled"), x.termId.eq(termId))
   )
-    .include("student", (r) =>
-      r.select("name").include("studentProfile", (r) => r.select("studentId"))
+    .include("student", (student) =>
+      student
+        .select("name")
+        .include("studentProfile", (profile) => profile.select("studentId"))
     )
     .orderBy([(x) => x.enrolledAt.asc()])
     .all();
@@ -840,7 +844,11 @@ const readSectionDetail = async (db: DatabaseClient, slug: string) => {
           ),
           section: toSectionRow(row),
         }),
-        ({ courses, section }) => ({ ...section, courses, students })
+        ({ courses, section: sectionRow }) => ({
+          ...sectionRow,
+          courses,
+          students,
+        })
       )
     )
   );
@@ -906,22 +914,25 @@ const loadSectionCourseDetail = (db: DatabaseClient, slug: string) =>
   );
 
 const sectionArchiveWhere =
-  (archive: string | undefined) =>
-  (x: SectionAccessor): Condition<Contract> =>
-    archive === "all"
-      ? and()
-      : archive === "archived"
-        ? x.archivedAt.neq(null)
-        : x.archivedAt.eq(null);
+  (archive: string | undefined) => (x: SectionAccessor) => {
+    if (archive === "all") {
+      return and();
+    }
 
-const termArchiveWhere =
-  (archive: string | undefined) =>
-  (x: TermAccessor): Condition<Contract> =>
-    archive === "all"
-      ? and()
-      : archive === "archived"
-        ? x.archivedAt.neq(null)
-        : x.archivedAt.eq(null);
+    return archive === "archived"
+      ? x.archivedAt.neq(null)
+      : x.archivedAt.eq(null);
+  };
+
+const termArchiveWhere = (archive: string | undefined) => (x: TermAccessor) => {
+  if (archive === "all") {
+    return and();
+  }
+
+  return archive === "archived"
+    ? x.archivedAt.neq(null)
+    : x.archivedAt.eq(null);
+};
 
 const inactiveProgramWhere = { archivedAt: null } as const;
 
@@ -1538,11 +1549,11 @@ const findAssignmentBySlugTx = async (tx: Tx, slug: string) => {
   const row = await tx.orm.public.AdviserAssignment.where((x) =>
     x.slug.eq(slug)
   )
-    .include("adviser", (r) => r.select("name"))
-    .include("section", (r) =>
-      r
-        .include("program", (r) => r.select("id", "slug"))
-        .include("term", (r) => r.select("archivedAt", "slug", "status"))
+    .include("adviser", (adviser) => adviser.select("name"))
+    .include("section", (section) =>
+      section
+        .include("program", (program) => program.select("id", "slug"))
+        .include("term", (term) => term.select("archivedAt", "slug", "status"))
     )
     .first();
 
@@ -1995,25 +2006,42 @@ const archiveSectionCourseInTransaction = async (
     throw academicsConflictError("section_course_already_archived");
   }
 
-  const enrollmentWhere = (x: EnrollmentAccessor) =>
-    and(
-      x.status.eq(EnrollmentStatus.enrolled),
-      ...(existing.sectionId === null
-        ? existing.programId === null
-          ? [x.sectionId.eq(-1n)]
-          : [x.programId.eq(existing.programId), x.termId.eq(existing.termId)]
-        : [x.sectionId.eq(existing.sectionId)])
-    );
+  const enrollmentWhere = (x: EnrollmentAccessor) => {
+    if (existing.sectionId !== null) {
+      return and(
+        x.status.eq(EnrollmentStatus.enrolled),
+        x.sectionId.eq(existing.sectionId)
+      );
+    }
 
-  const placementWhere: PlacementCondition = (x) =>
-    and(
-      x.status.eq(PlacementStatus.active),
-      ...(existing.sectionId === null
-        ? existing.programId === null
-          ? [x.sectionId.eq(-1n)]
-          : [x.programId.eq(existing.programId)]
-        : [x.sectionId.eq(existing.sectionId)])
+    if (existing.programId === null) {
+      return and(x.status.eq(EnrollmentStatus.enrolled), x.sectionId.eq(-1n));
+    }
+
+    return and(
+      x.status.eq(EnrollmentStatus.enrolled),
+      x.programId.eq(existing.programId),
+      x.termId.eq(existing.termId)
     );
+  };
+
+  const placementWhere: PlacementCondition = (x) => {
+    if (existing.sectionId !== null) {
+      return and(
+        x.status.eq(PlacementStatus.active),
+        x.sectionId.eq(existing.sectionId)
+      );
+    }
+
+    if (existing.programId === null) {
+      return and(x.status.eq(PlacementStatus.active), x.sectionId.eq(-1n));
+    }
+
+    return and(
+      x.status.eq(PlacementStatus.active),
+      x.programId.eq(existing.programId)
+    );
+  };
 
   if (existing.sectionId !== null) {
     const [enrollments, placements] = await Promise.all([
@@ -2460,18 +2488,18 @@ const livePlacementCountFor = async (db: DatabaseClient, programId: bigint) =>
     .aggregate((a) => ({ total: a.count() }))
     .then((r) => r.total);
 
+const activeAssignmentWhere = (x: AssignmentAccessor) =>
+  and(
+    or(x.sectionId.eq(null), not(x.sectionId.eq(null))),
+    x.status.eq(AdviserAssignmentStatus.active)
+  );
+
 const sectionCourseListWhere = (
   search: string,
   matchingAdviserIds: bigint[]
 ) => {
-  const base = (x: AssignmentAccessor) =>
-    and(
-      or(x.sectionId.eq(null), not(x.sectionId.eq(null))),
-      x.status.eq(AdviserAssignmentStatus.active)
-    );
-
   if (search.length === 0) {
-    return base;
+    return activeAssignmentWhere;
   }
 
   const pattern = `%${search}%`;
@@ -2488,7 +2516,7 @@ const sectionCourseListWhere = (
 
   return (x: AssignmentAccessor) =>
     and(
-      base(x),
+      activeAssignmentWhere(x),
       or(
         x.program.some(programSearch),
         x.section.some((s) => s.program.some(programSearch)),
@@ -2612,11 +2640,13 @@ const readAdviserScope = async (db: DatabaseClient, adviserId: string) => {
   const rows = await db.orm.public.AdviserAssignment.where((x) =>
     and(x.adviserId.eq(id), x.revokedAt.eq(null), x.status.eq("active"))
   )
-    .include("program", (r) => r.select("slug"))
-    .include("section", (r) =>
-      r.select("slug").include("program", (r) => r.select("slug"))
+    .include("program", (program) => program.select("slug"))
+    .include("section", (section) =>
+      section
+        .select("slug")
+        .include("program", (sectionProgram) => sectionProgram.select("slug"))
     )
-    .include("term", (r) => r.select("slug"))
+    .include("term", (term) => term.select("slug"))
     .all();
 
   return rows
@@ -2667,7 +2697,10 @@ const setProgramHoursTargetInTransaction = async (
     throw academicsNotFoundError("program");
   }
 
-  const programResult = decodeRowResult(programRecordSchema, programRow);
+  const programResult = decodeRowResult(
+    programRecordSchema,
+    programRecordFor(programRow)
+  );
 
   if (Result.isFailure(programResult)) {
     return Result.fail(programResult.failure);
@@ -2936,10 +2969,12 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
               )
             )
               .select("yearLevel")
-              .include("student", (r) =>
-                r
+              .include("student", (student) =>
+                student
                   .select("name")
-                  .include("studentProfile", (r) => r.select("studentId"))
+                  .include("studentProfile", (profile) =>
+                    profile.select("studentId")
+                  )
               )
               .include("program", (r) => r.select("name"))
               .include("section", (r) => r.select("generatedName"))

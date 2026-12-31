@@ -30,11 +30,11 @@ describe("account profile display name", () => {
         id: BigInt(actor.userId),
       }).firstOrThrow();
 
-      const audits = (
-        await db.orm.public.AuditLog.where({
-          action: "account.profile.update",
-        }).aggregate((a) => ({ total: a.count() }))
-      ).total;
+      const auditsRows = await db.orm.public.AuditLog.where({
+        action: "account.profile.update",
+      }).aggregate((a) => ({ total: a.count() }));
+
+      const audits = auditsRows.total;
 
       expect({
         audits,

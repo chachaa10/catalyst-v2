@@ -69,6 +69,12 @@ type RecruitmentReviewRepositoryPort =
 
 type TxClient = DatabaseClient;
 
+interface CompanyVerificationUpdate {
+  registrationNumber?: string | null;
+  status?: "pending_verification";
+  statusReason?: null;
+}
+
 const asVerificationError = (
   cause: unknown,
   reason: VerificationDatabaseReason
@@ -536,11 +542,7 @@ const applySubmission = async (
     return representative.slug;
   }
 
-  const companyData: {
-    registrationNumber?: string | null;
-    status?: "pending_verification";
-    statusReason?: null;
-  } = {};
+  const companyData: CompanyVerificationUpdate = {};
 
   if (input.registrationNumber !== null) {
     companyData.registrationNumber = input.registrationNumber;
@@ -568,7 +570,12 @@ const companyRowsFor = async (
 ) => {
   const companyRows = await db.orm.public.Company.select(...companyFactsSelect)
     .where({ archivedAt: null })
-    .with((q) => companyId && q.where({ slug: companyId }))
+    .with(
+      (q) =>
+        companyId !== undefined &&
+        companyId !== "" &&
+        q.where({ slug: companyId })
+    )
     .orderBy((c) => c.createdAt.asc())
     .all();
 
@@ -583,6 +590,8 @@ const representativeRowsFor = async (
   db: DatabaseClient,
   companyId: string | null | undefined
 ) => {
+  const slug = companyId;
+
   const representativeRows = await db.orm.public.CompanyRepresentative.select(
     "companyId",
     "createdAt",
@@ -597,7 +606,10 @@ const representativeRowsFor = async (
   )
     .with(
       (q) =>
-        companyId && q.where((r) => r.company.some((c) => c.slug.eq(companyId)))
+        slug !== null &&
+        slug !== undefined &&
+        slug !== "" &&
+        q.where((r) => r.company.some((c) => c.slug.eq(slug)))
     )
     .orderBy((r) => r.createdAt.asc())
     .all();
@@ -806,9 +818,7 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
               })
               .all();
 
-            const owned = new Set(
-              assignments.map((entry) => String(entry.reference))
-            );
+            const owned = new Set(assignments.map((entry) => entry.reference));
 
             return rows.filter((row) => owned.has(row.id));
           }

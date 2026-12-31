@@ -55,6 +55,7 @@ import {
 } from "@core/modules/applications/domain/application-policy";
 import {
   companyEvidenceRestrictedFor,
+  firstEligibilityProblemFor,
   isPostingTakedownActive,
   libraryDocumentProblemFor,
   postingOpenProblemFor,
@@ -66,6 +67,7 @@ import {
   offerExpiredAt,
   offerTargetWarningFor,
 } from "@core/modules/applications/domain/offer-policy";
+import { confirmedPlacementCountForBranch } from "@core/modules/placements/placements.public";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
@@ -156,8 +158,6 @@ import {
 import {
   activeEnrollmentFor as loadActiveEnrollmentFor,
   asApplicationError,
-  confirmedPlacementCountForBranch,
-  firstEligibilityConflictFor,
   ongoingPlacementFor,
   slugOrIdWhere,
   studentOfferFragment,
@@ -562,14 +562,17 @@ const requireApplicationEligibility = async (
   const enrollment = decodedEnrollment.success;
   const placement = decodedPlacement.success;
 
-  const firstProblem = firstEligibilityConflictFor({
+  const firstProblem = firstEligibilityProblemFor({
     enrollment,
     hasPlacement: placement !== null,
     posting,
   });
 
   if (firstProblem !== null) {
-    throw firstProblem;
+    throw applicationConflictError(
+      firstProblem.reason,
+      firstProblem.requiredYearLevel
+    );
   }
 
   if (enrollment === null) {
@@ -598,12 +601,12 @@ const requireApplicationEligibility = async (
     throw applicationConflictError("reapply_not_allowed");
   }
 
-  const priorAttemptCount = (
-    await client.orm.public.Application.where({
-      postingId: posting.id,
-      studentId: input.studentId,
-    }).aggregate((a) => ({ total: a.count() }))
-  ).total;
+  const priorAttemptAggregate = await client.orm.public.Application.where({
+    postingId: posting.id,
+    studentId: input.studentId,
+  }).aggregate((a) => ({ total: a.count() }));
+
+  const priorAttemptCount = priorAttemptAggregate.total;
 
   return Result.succeed({
     enrollment,
@@ -707,17 +710,19 @@ const applicationListFragment = (
 
   return client.orm.public.Application.fragment((application) =>
     application
-      .with((q) =>
-        scope === null || scope.kind === "all"
-          ? undefined
-          : scope.kind === "student"
-            ? q.where({ studentId: scope.studentId })
-            : q.where((x) =>
-                x.posting.some((posting) =>
-                  posting.companyId.eq(scope.companyId)
-                )
-              )
-      )
+      .with((q) => {
+        if (scope === null || scope.kind === "all") {
+          return null;
+        }
+
+        if (scope.kind === "student") {
+          return q.where({ studentId: scope.studentId });
+        }
+
+        return q.where((x) =>
+          x.posting.some((posting) => posting.companyId.eq(scope.companyId))
+        );
+      })
       .with((q) =>
         search === ""
           ? undefined
@@ -759,18 +764,17 @@ const applicationListFragment = (
   );
 };
 
-const listScopeWhereFor = async (
-  client: TransactionClient,
-  actor: Actor
-): Promise<ApplicationScope | null> => {
+const listScopeWhereFor = async (client: TransactionClient, actor: Actor) => {
   if (actor.role === "student") {
     const studentId = toBigIntId(actor.userId);
 
-    return studentId === null ? null : { kind: "student", studentId };
+    return studentId === null
+      ? null
+      : ({ kind: "student", studentId } as const);
   }
 
   if (actor.role !== "company_representative") {
-    return { kind: "all" };
+    return { kind: "all" } as const;
   }
 
   if (
@@ -796,7 +800,7 @@ const listScopeWhereFor = async (
     return null;
   }
 
-  return { companyId: company.id, kind: "company" };
+  return { companyId: company.id, kind: "company" } as const;
 };
 
 const listScopeFor = async (
@@ -2442,7 +2446,7 @@ const getApplicationOfferContextImpl = async (
             .orderBy((x) => x.id.asc())
             .include("location", (location) => location.select("address"))
         )
-        .include("company", (company) => company.select("registeredName"))
+        .include("company", (companyRow) => companyRow.select("registeredName"))
     )
     .where(slugOrIdWhere(input.applicationId))
     .first();

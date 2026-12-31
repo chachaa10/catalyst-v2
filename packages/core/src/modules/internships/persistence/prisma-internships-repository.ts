@@ -10,6 +10,7 @@ import type {
   PlacementStatus as DbPlacementStatus,
   PostingStatus as DbPostingStatus,
 } from "@catalyst-v2/db/enums";
+import type { Contract } from "@catalyst-v2/db/generated8";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
   internshipConflictError,
@@ -81,7 +82,6 @@ import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect, Option, Result, Schema } from "effect";
 
-import type { Contract } from "../../../../../db/prisma/generated8/contract.d.js";
 import {
   bookmarkPayloadSchema,
   companyRefRowSchema,
@@ -282,7 +282,7 @@ const evidenceObligationsOf = (
 
 type PostingRecord = Schema.Schema.Type<typeof postingRecordSchema>;
 
-const postingRecordOf = (row: PostingQueryRow): PostingRecord => {
+const postingRecordOf = (row: PostingQueryRow) => {
   const { deadline, expectedStartDate, applications, placements, ...rest } =
     row;
 
@@ -314,7 +314,7 @@ const postingRecordOf = (row: PostingQueryRow): PostingRecord => {
 
 type TransactionClient = DatabaseClient;
 
-const required = <T>(value: T | null, what: string): T => {
+const required = <T>(value: T | null, what: string) => {
   if (value === null) {
     throw new Error(`Missing required ${what}`);
   }
@@ -359,22 +359,13 @@ type PostingPredicate = (
 
 interface SlugIdFields {
   id: { eq: (value: bigint) => Condition<Contract> };
-  slug: {
-    eq: (
-      value: string & { readonly __varcharLength: 160 }
-    ) => Condition<Contract>;
-  };
+  slug: { eq: (value: string) => Condition<Contract> };
 }
 
-const slugOrIdWhere =
-  (value: string) =>
-  (row: SlugIdFields): Condition<Contract> =>
-    isNumericId(value)
-      ? or(
-          row.slug.eq(value as string & { readonly __varcharLength: 160 }),
-          row.id.eq(BigInt(value))
-        )
-      : row.slug.eq(value as string & { readonly __varcharLength: 160 });
+const slugOrIdWhere = (value: string) => (row: SlugIdFields) =>
+  isNumericId(value)
+    ? or(row.slug.eq(value), row.id.eq(BigInt(value)))
+    : row.slug.eq(value);
 
 const programWhere = slugOrIdWhere;
 
@@ -777,7 +768,12 @@ const findEmployerPostings = async (
   const records = await client.orm.public.Posting.with(
     postingSelectFragment(client)
   )
-    .where((x) => and(where(x), companyWhere(companyId)(x)))
+    .where((x) =>
+      and(
+        where(x),
+        x.company.some((company) => companyWhere(companyId)(company))
+      )
+    )
     .orderBy((x) => x.deadline.asc())
     .all();
 
@@ -874,14 +870,14 @@ const findAllPostings = async (
   return Result.all(records.map((row) => toRow(postingRecordOf(row))));
 };
 
-const postingWhereFor = (query: PostingsQuery): PostingPredicate => {
+const postingWhereFor = (query: PostingsQuery) => {
   const status =
     query.status ?? (query.role === "student" ? "published" : undefined);
 
   const statuses =
     status === undefined ? null : postingStatusesToDatabase(status);
 
-  return (x) => {
+  return (x: ModelAccessor<Contract, "Posting", "public">) => {
     const conditions: Condition<Contract>[] = [x.archivedAt.eq(null)];
 
     if (query.role !== "company_representative") {
@@ -972,7 +968,7 @@ interface IntakePosting {
   takedownStatus: string | null;
 }
 
-const intakePostingOf = (row: IntakePostingRow): IntakePosting => {
+const intakePostingOf = (row: IntakePostingRow) => {
   const { deadline, branches, ...rest } = row;
 
   return {
@@ -1137,7 +1133,7 @@ type DiscoveryPostingPayload = Schema.Schema.Type<
 
 const discoveryPostingOf = (
   row: CollectionRowOf<ReturnType<ReturnType<typeof discoveryPostingFragment>>>
-): DiscoveryPostingPayload => {
+) => {
   const {
     deadline,
     expectedStartDate,
@@ -1507,7 +1503,7 @@ type BookmarkRecordRow = CollectionRowOf<
 
 type BookmarkPayload = Schema.Schema.Type<typeof bookmarkPayloadSchema>;
 
-const bookmarkRecordOf = (row: BookmarkRecordRow): BookmarkPayload => {
+const bookmarkRecordOf = (row: BookmarkRecordRow) => {
   const posting = required(row.posting, "posting");
   const { deadline, branches, company, ...rest } = posting;
 
@@ -1572,14 +1568,6 @@ const toBookmarkRecord = (recordInput: BookmarkPayload, now: Date) =>
       } satisfies BookmarkRecord;
     }
   );
-
-type JsonValue =
-  | null
-  | boolean
-  | number
-  | string
-  | { readonly [key: string]: JsonValue }
-  | readonly JsonValue[];
 
 const savedSearchKeyOf = (id: bigint) =>
   createHash("sha256").update(`saved-search:${id}`).digest("hex").slice(0, 24);
@@ -1966,19 +1954,21 @@ const scheduleDeadlineJobs = async (
     )
   ).deleteAndCount();
   await scheduleTargets(db, posting, now);
-  await db.orm.public.Job.createAll(
-    deadlineEvents(posting.deadline)
-      .filter(({ at, kind }) => at >= now || kind === "close")
-      .map(({ at, kind }) => ({
-        idempotencyKey: deadlineJobKey(posting.id, posting.deadline, kind),
-        jobType: "posting_deadline" as const,
-        nextAttemptAt: at,
-        subjectId: posting.id,
-        subjectSlug: posting.slug,
-        subjectType: "posting",
-      })),
-    { onConflict: "skip" }
-  );
+
+  const deadlineJobs = deadlineEvents(posting.deadline)
+    .filter(({ at, kind }) => at >= now || kind === "close")
+    .map(({ at, kind }) => ({
+      idempotencyKey: deadlineJobKey(posting.id, posting.deadline, kind),
+      jobType: "posting_deadline" as const,
+      nextAttemptAt: at,
+      subjectId: posting.id,
+      subjectSlug: posting.slug,
+      subjectType: "posting",
+    }));
+
+  if (deadlineJobs.length) {
+    await db.orm.public.Job.createAll(deadlineJobs, { onConflict: "skip" });
+  }
 };
 
 const resumeIntake = async (
@@ -2164,8 +2154,8 @@ const processDeadlineJobRecord = async (
 
   const key = job.idempotencyKey ?? "";
 
-  const location = posting.branches.find((row) =>
-    key.startsWith(targetPrefix(row.id))
+  const location = posting.branches.find((branch) =>
+    key.startsWith(targetPrefix(branch.id))
   );
 
   if (location) {
@@ -2522,17 +2512,23 @@ const saveDraftRecord = async (
         .where({ id: current.id })
         .updateFirst({
           ...data,
-          branches: (branch) => branch.create(branchRows),
-          postingPrograms: (program) => program.create(programs),
-          postingSkills: (skill) => skill.create(skills),
+          branches: (branch) =>
+            branchRows.length > 0 ? branch.create(branchRows) : [],
+          postingPrograms: (program) =>
+            programs.length > 0 ? program.create(programs) : [],
+          postingSkills: (skill) =>
+            skills.length > 0 ? skill.create(skills) : [],
         })
     : await db.orm.public.Posting.with(postingSelectFragment(db)).create({
         ...data,
-        branches: (branch) => branch.create(branchRows),
+        branches: (branch) =>
+          branchRows.length > 0 ? branch.create(branchRows) : [],
         companyId: company.id,
         createdById: actorBigIntId(input.actorId),
-        postingPrograms: (program) => program.create(programs),
-        postingSkills: (skill) => skill.create(skills),
+        postingPrograms: (program) =>
+          programs.length > 0 ? program.create(programs) : [],
+        postingSkills: (skill) =>
+          skills.length > 0 ? skill.create(skills) : [],
         slug: postingSlug(draft.title || "draft"),
       });
 
@@ -2807,6 +2803,11 @@ const publicationMethods = (db: DatabaseClient) =>
           .where({ postingId: current.id })
           .all();
 
+        const branchRows = current.branches.map(({ locationId, target }) => ({
+          locationId,
+          target,
+        }));
+
         const row = await db.orm.public.Posting.with(
           postingSelectFragment(db)
         ).create({
@@ -2819,12 +2820,7 @@ const publicationMethods = (db: DatabaseClient) =>
           ),
           branchBased: true,
           branches: (branch) =>
-            branch.create(
-              current.branches.map(({ locationId, target }) => ({
-                locationId,
-                target,
-              }))
-            ),
+            branchRows.length > 0 ? branch.create(branchRows) : [],
           companyId: current.companyId,
           createdById: actorBigIntId(input.actorId),
           deadline: dateValue(draftDate),
@@ -2836,8 +2832,10 @@ const publicationMethods = (db: DatabaseClient) =>
             .join(", ")
             .slice(0, 200),
           positionTitle: current.positionTitle,
-          postingPrograms: (program) => program.create(programs),
-          postingSkills: (skill) => skill.create(skills),
+          postingPrograms: (program) =>
+            programs.length > 0 ? program.create(programs) : [],
+          postingSkills: (skill) =>
+            skills.length > 0 ? skill.create(skills) : [],
           qualifications: current.qualifications,
           responsibilities: current.responsibilities,
           slug: postingSlug(current.positionTitle || "draft"),
@@ -3326,19 +3324,19 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           throw internshipConflictError("posting_not_closed");
         }
 
-        const unresolved = (
-          await db.orm.public.Application.where((x) =>
-            and(
-              x.postingId.eq(record.id),
-              x.status.notIn([
-                "rejected",
-                "withdrawn",
-                "offer_accepted",
-                "closed",
-              ])
-            )
-          ).aggregate((a) => ({ total: a.count() }))
-        ).total;
+        const unresolvedResult = await db.orm.public.Application.where((x) =>
+          and(
+            x.postingId.eq(record.id),
+            x.status.notIn([
+              "rejected",
+              "withdrawn",
+              "offer_accepted",
+              "closed",
+            ])
+          )
+        ).aggregate((a) => ({ total: a.count() }));
+
+        const unresolved = unresolvedResult.total;
 
         if (unresolved > 0) {
           throw internshipConflictError("posting_has_unresolved_applications");
@@ -3707,7 +3705,7 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           "name",
           "updatedAt"
         ).create({
-          filters: decodedFilters.success as JsonValue,
+          filters: decodedFilters.success,
           name: input.name,
           studentId,
         });
@@ -3758,7 +3756,7 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
         )
           .where({ id: match.id })
           .updateFirst({
-            filters: decodedFilters.success as JsonValue,
+            filters: decodedFilters.success,
             name: input.name,
           });
 

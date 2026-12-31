@@ -330,7 +330,9 @@ test("student and representative discuss an application and access ends after cl
     );
 
     const messageFiles = await db.orm.public.ThreadMessageFile.where((x) =>
-      x.message.some((r) => r.thread.some((r) => r.slug.eq(threadSlug)))
+      x.message.some((message) =>
+        message.thread.some((thread) => thread.slug.eq(threadSlug))
+      )
     )
       .aggregate((a) => ({ total: a.count() }))
       .then((r) => r.total);

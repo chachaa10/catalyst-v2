@@ -17,7 +17,6 @@ import { createPrismaClient } from "@db/index";
 import { ManagedRuntime } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
-import { all } from "../orm-client";
 import { testDatabaseUrl } from "./env";
 
 const db = createPrismaClient({ DATABASE_URL: testDatabaseUrl() });
@@ -207,8 +206,8 @@ const registrationRace = async (prefix: string, order: "ab" | "ba") => {
   return {
     duplicateCounts: await Promise.all(
       keys.map(
-        async () =>
-          await db.orm.public.CompanyDuplicateReview.where(all())
+        async (reference) =>
+          await db.orm.public.CompanyDuplicateReview.where({ reference })
             .aggregate((a) => ({ total: a.count() }))
             .then((r) => r.total)
       )
@@ -269,8 +268,8 @@ const proposalRace = async (prefix: string, order: "ab" | "ba") => {
   return {
     duplicateCounts: await Promise.all(
       references.map(
-        async () =>
-          await db.orm.public.CompanyDuplicateReview.where(all())
+        async (reference) =>
+          await db.orm.public.CompanyDuplicateReview.where({ reference })
             .aggregate((a) => ({ total: a.count() }))
             .then((r) => r.total)
       )
@@ -330,8 +329,9 @@ describe("registration workflow", () => {
       title: "Company registration: revision",
     }).firstOrThrow();
 
-    const revisionRow =
-      await db.orm.public.VerificationRequest.where(all()).firstOrThrow();
+    const revisionRow = await db.orm.public.VerificationRequest.where({
+      reference,
+    }).firstOrThrow();
 
     const revisionStatus = revisionRow.status;
 
@@ -532,8 +532,9 @@ describe("registration workflow", () => {
       enqueueProposal(student, reference, company.id, image(1))
     );
 
-    const request =
-      await db.orm.public.VerificationRequest.where(all()).firstOrThrow();
+    const request = await db.orm.public.VerificationRequest.where({
+      reference,
+    }).firstOrThrow();
 
     await run(updateVerification(auditor, { reference, action: "claim" }));
 

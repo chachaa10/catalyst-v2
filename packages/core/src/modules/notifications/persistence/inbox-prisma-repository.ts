@@ -75,7 +75,7 @@ const decode = <A>(
   result: Result.Result<A, RowDecodeError>
 ) => liftRowResult(result, (cause) => asNotificationError(cause, reason));
 
-const requireRelation = <T>(value: T | null): T => {
+const requireRelation = <T>(value: T | null) => {
   if (value === null) {
     throw notificationNotFoundError("conversation");
   }
@@ -1144,13 +1144,14 @@ const resolveInboxSubjectRecord = async (
     return Result.succeed(unauthorized());
   }
 
-  const identity: IdentityWhere = {
-    ...(slug.length > 0 ? { slug } : {}),
-    ...(numericId === null ? {} : { id: numericId }),
-  };
+  const identity: IdentityWhere = {};
 
-  if (identity === null) {
-    return Result.succeed(unauthorized());
+  if (slug.length > 0) {
+    identity.slug = slug;
+  }
+
+  if (numericId !== null) {
+    identity.id = numericId;
   }
 
   const resolve = inboxSubjectResolvers.get(input.subjectType);

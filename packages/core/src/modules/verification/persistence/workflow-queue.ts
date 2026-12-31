@@ -619,7 +619,7 @@ const queueRowView = (
       ...new Set([
         ...(row.duplicates?.filter((item): item is string => item !== null) ??
           []),
-        ...(duplicateNames.get(String(row.reference)) ?? []),
+        ...(duplicateNames.get(row.reference) ?? []),
       ]),
     ],
     industry: row.industry,
@@ -716,6 +716,10 @@ export const verificationQueue = async (
         }
 
         case "all": {
+          return q;
+        }
+
+        default: {
           return q;
         }
       }

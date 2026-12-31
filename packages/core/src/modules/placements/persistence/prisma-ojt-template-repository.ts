@@ -75,7 +75,7 @@ type TransactionClient = DatabaseClient;
 
 type Client = DatabaseClient;
 
-const requireRelation = <T>(value: T | null): T => {
+const requireRelation = <T>(value: T | null) => {
   if (value === null) {
     throw failWith(notFoundError("template"));
   }
@@ -335,6 +335,50 @@ const preferTemplate = (
     : candidate.createdAt > current.createdAt;
 };
 
+interface LatestTemplateEntry {
+  kind: OjtTemplateKind;
+  record: DecodedTemplate;
+  raw: TemplateRecord;
+  variant: OjtTemplateVariant | null;
+}
+
+const latestTemplateEntries = (
+  records: readonly DecodedTemplate[],
+  entries: readonly { decoded: DecodedTemplate; raw: TemplateRecord }[]
+) => {
+  const latest = new Map<string, LatestTemplateEntry>();
+
+  for (const record of records) {
+    const kind = kindForRequirementSlug(
+      requireRelation(record.requirement).slug
+    );
+
+    if (kind === null) {
+      continue;
+    }
+
+    const variant = normalizedTemplateVariant(kind, record.variant);
+    const key = `${record.requirementId.toString()}:${variant ?? ""}`;
+    const current = latest.get(key);
+
+    if (current === undefined || record.versionNo > current.record.versionNo) {
+      const raw = entries.find(
+        (entry) =>
+          entry.decoded.requirementId === record.requirementId &&
+          entry.decoded.versionNo === record.versionNo
+      )?.raw;
+
+      if (raw === undefined) {
+        continue;
+      }
+
+      latest.set(key, { kind, record, variant, raw });
+    }
+  }
+
+  return latest;
+};
+
 const latestTemplates = (recordsInput: TemplateRecord[]) =>
   Result.map(
     Result.all(
@@ -348,46 +392,7 @@ const latestTemplates = (recordsInput: TemplateRecord[]) =>
     (entries) => {
       const records = entries.map((entry) => entry.decoded);
 
-      const latest = new Map<
-        string,
-        {
-          kind: OjtTemplateKind;
-          record: DecodedTemplate;
-          raw: TemplateRecord;
-          variant: OjtTemplateVariant | null;
-        }
-      >();
-
-      for (const record of records) {
-        const kind = kindForRequirementSlug(
-          requireRelation(record.requirement).slug
-        );
-
-        if (kind === null) {
-          continue;
-        }
-
-        const variant = normalizedTemplateVariant(kind, record.variant);
-        const key = `${record.requirementId.toString()}:${variant ?? ""}`;
-        const current = latest.get(key);
-
-        if (
-          current === undefined ||
-          record.versionNo > current.record.versionNo
-        ) {
-          const raw = entries.find(
-            (entry) =>
-              entry.decoded.requirementId === record.requirementId &&
-              entry.decoded.versionNo === record.versionNo
-          )?.raw;
-
-          if (raw === undefined) {
-            continue;
-          }
-
-          latest.set(key, { kind, record, variant, raw });
-        }
-      }
+      const latest = latestTemplateEntries(records, entries);
 
       const selected: typeof latest = new Map();
 

@@ -1,6 +1,7 @@
 import type { Database, Condition } from "@catalyst-v2/db";
 import { or } from "@catalyst-v2/db";
-import type { Models } from "@catalyst-v2/db/generated8";
+import type { ApplicationStatus as DbApplicationStatus } from "@catalyst-v2/db/enums";
+import type { Contract, Models } from "@catalyst-v2/db/generated8";
 import type { ApplicationDatabaseReason } from "@core/modules/applications/application/application-errors";
 import {
   applicationConflictError,
@@ -8,12 +9,10 @@ import {
   applicationValidationError,
   isApplicationError,
 } from "@core/modules/applications/application/application-errors";
-import { firstEligibilityProblemFor } from "@core/modules/applications/domain/application-rules";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
 import { decodeRowResult } from "@core/shared/persistence-row";
 import { Option, Result, Schema } from "effect";
 
-import type { Contract } from "../../../../../db/prisma/generated8/contract.d.js";
 import type {
   studentApplicationRecordSchema,
   studentOfferRecordSchema,
@@ -87,7 +86,14 @@ export const ongoingPlacementStatuses = [
   "pending_completion_review",
 ] as const;
 
-export { ongoingApplicationStatuses } from "./competing-records";
+export const ongoingApplicationStatuses: DbApplicationStatus[] = [
+  "submitted",
+  "under_review",
+  "shortlisted",
+  "offered",
+  "offer_declined",
+  "expired",
+];
 
 export const applicationDocumentUploadTypes = [
   "endorsement_letter",
@@ -173,24 +179,10 @@ interface SlugIdFields {
   slug: { eq: (value: string) => Condition<Contract> };
 }
 
-export const slugOrIdWhere =
-  (value: string) =>
-  <R extends SlugIdFields>(row: R): Condition<Contract> =>
-    isNumericId(value)
-      ? or(row.slug.eq(value), row.id.eq(BigInt(value)))
-      : row.slug.eq(value);
-
-export const firstEligibilityConflictFor = (input: {
-  enrollment: EnrollmentRecord | null;
-  hasPlacement: boolean;
-  posting: StudentPostingRecord;
-}) => {
-  const first = firstEligibilityProblemFor(input);
-
-  return first === null
-    ? null
-    : applicationConflictError(first.reason, first.requiredYearLevel);
-};
+export const slugOrIdWhere = (value: string) => (row: SlugIdFields) =>
+  isNumericId(value)
+    ? or(row.slug.eq(value), row.id.eq(BigInt(value)))
+    : row.slug.eq(value);
 
 const programDisplayFields = [
   "abbreviation",
@@ -562,8 +554,6 @@ export const ongoingPlacementFor = async (
     : decodeRowResult(placementSummarySchema, record);
 };
 
-export { confirmedPlacementCountForBranch } from "@core/modules/placements/placements.public";
-
 export const validPendingOfferCountForBranch = async (
   client: TransactionClient,
   input: {
@@ -575,19 +565,18 @@ export const validPendingOfferCountForBranch = async (
 ) => {
   const { excludeOfferId } = input;
 
-  return (
-    await client.orm.public.Offer.where((x) =>
-      x.application.some((a) => a.postingId.eq(input.postingId))
+  const aggregate = await client.orm.public.Offer.where((x) =>
+    x.application.some((a) => a.postingId.eq(input.postingId))
+  )
+    .where((x) => x.expiresAt.gt(input.now))
+    .where({ offeredBranchId: input.branchId, status: "pending" })
+    .with(
+      (q) =>
+        excludeOfferId !== undefined && q.where((x) => x.id.neq(excludeOfferId))
     )
-      .where((x) => x.expiresAt.gt(input.now))
-      .where({ offeredBranchId: input.branchId, status: "pending" })
-      .with(
-        (q) =>
-          excludeOfferId !== undefined &&
-          q.where((x) => x.id.neq(excludeOfferId))
-      )
-      .aggregate((a) => ({ total: a.count() }))
-  ).total;
+    .aggregate((a) => ({ total: a.count() }));
+
+  return aggregate.total;
 };
 
 const adviserScopeScore = (assignment: {

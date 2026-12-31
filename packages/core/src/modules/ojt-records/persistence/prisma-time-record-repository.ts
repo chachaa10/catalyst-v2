@@ -71,7 +71,7 @@ import { assertRecordingAllowedOnDates } from "./work-record-guards";
 
 type TransactionClient = PrismaDatabaseClient;
 
-type DbContract<T> = T extends PostgresClient<infer C, infer _> ? C : never;
+type DbContract<T> = T extends PostgresClient<infer C> ? C : never;
 
 type Contract = DbContract<Database>;
 
@@ -83,10 +83,10 @@ type IncludeRefinement<Model extends string> = Pick<
   HasTypeState<DefaultCollectionTypeState> & { readonly modelName: Model };
 
 const dateOf = (value: Date | string) =>
-  typeof value === "string" ? new Date(value) : value;
+  value instanceof Date ? value : new Date(value);
 
 const dateTextOf = (value: Date | string) =>
-  typeof value === "string" ? value : utcToDateOnly(value);
+  value instanceof Date ? utcToDateOnly(value) : value;
 
 const withWorkDate = <T extends { workDate: Date | string }>(row: T) => ({
   ...row,

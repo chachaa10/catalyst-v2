@@ -486,12 +486,12 @@ describe("durable email worker", () => {
         }),
       });
 
+      const alertsRows = await db.orm.public.Notification.where(
+        alerts
+      ).aggregate((a) => ({ total: a.count() }));
+
       expect({
-        alerts: (
-          await db.orm.public.Notification.where(alerts).aggregate((a) => ({
-            total: a.count(),
-          }))
-        ).total,
+        alerts: alertsRows.total,
         events: harness.events.length,
         unauthorizedStatus: unauthorized.status,
         authorizedStatus: authorized.status,

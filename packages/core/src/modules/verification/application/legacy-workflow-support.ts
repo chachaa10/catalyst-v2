@@ -1,8 +1,8 @@
-import { and } from "@prisma/orm-postgres/orm-client";
 import { ruleAppliesToNewApplication } from "@core/modules/verification/domain/evidence";
 import type { Actor } from "@core/shared/actor";
 import { withActiveDatabase, withTransaction } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
+import { and } from "@prisma/orm-postgres/orm-client";
 import { Effect } from "effect";
 
 const day = 86_400_000;

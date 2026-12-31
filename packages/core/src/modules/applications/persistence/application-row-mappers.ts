@@ -98,7 +98,7 @@ export type ApplicationRecordInput =
 const dateValueOf = (value: Date | string) =>
   value instanceof Date ? value : new Date(value);
 
-const nullableMap = <T, U>(value: T | null, map: (item: T) => U): U | null =>
+const nullableMap = <T, U>(value: T | null, map: (item: T) => U) =>
   value === null ? null : map(value);
 
 const applicationRecordForDecode = (record: ApplicationRecordInput) => ({
@@ -369,18 +369,18 @@ const nextStepFor = (record: DecodedApplicationRecord) => {
   };
 };
 
-export const termsSnapshotOf = (value: unknown | null) =>
+export const termsSnapshotOf = (value: Schema.Json | undefined | null) =>
   Option.getOrNull(
     Schema.decodeUnknownOption(applicationTermsSnapshotSchema)(value)
   ) satisfies StudentApplicationTerms | null;
 
-const snapshotEntriesOf = (value: unknown | null) =>
+const snapshotEntriesOf = (value: Schema.Json | undefined | null) =>
   Option.getOrNull(
     Schema.decodeUnknownOption(applicationDocumentsSnapshotSchema)(value)
   )?.entries ?? [];
 
 export const submittedDocumentsFromSnapshot = (
-  value: unknown | null,
+  value: Schema.Json | undefined | null,
   applicationSlug: string
 ) =>
   snapshotEntriesOf(value).map(
@@ -396,7 +396,7 @@ export const submittedDocumentsFromSnapshot = (
       }) satisfies StudentSubmittedDocument
   );
 
-export const snapshotDocumentIds = (value: unknown | null) =>
+export const snapshotDocumentIds = (value: Schema.Json | undefined | null) =>
   new Set(snapshotEntriesOf(value).map((entry) => entry.documentId));
 
 const rowFromRecord = (
@@ -579,7 +579,7 @@ export interface AuditWithActor {
   createdAt: Date;
   entitySlug: string | null;
   id: bigint;
-  newValues: unknown;
+  newValues: Schema.JsonObject | null;
   reason: string | null;
 }
 
@@ -906,7 +906,7 @@ const philippineDateTimeLabel = (value: Date | string | null | undefined) => {
 };
 
 interface TimelineEventInput {
-  metadata: Record<string, unknown> | null;
+  metadata: Schema.JsonObject | null;
   offersBySlug: Map<string, { expiresAt: Date | null }>;
   row: AuditWithActor;
 }
@@ -917,7 +917,7 @@ interface TimelineEventParts {
   title: string;
 }
 
-const submitTimelineDetail = (metadata: Record<string, unknown> | null) => {
+const submitTimelineDetail = (metadata: Schema.JsonObject | null) => {
   const docs = nestedRecord(metadata, "documents");
   const resume = nestedRecord(docs, "resume");
   const endorsement = nestedRecord(docs, "endorsement");
@@ -936,7 +936,7 @@ const submitTimelineDetail = (metadata: Record<string, unknown> | null) => {
   return parts.length > 0 ? parts.join(" · ") : null;
 };
 
-const reapplyTimelineDetail = (metadata: Record<string, unknown> | null) => {
+const reapplyTimelineDetail = (metadata: Schema.JsonObject | null) => {
   const previousStatus = stringField(metadata, "previousStatus");
 
   return previousStatus === null
@@ -944,13 +944,13 @@ const reapplyTimelineDetail = (metadata: Record<string, unknown> | null) => {
     : `A new attempt after a previous ${statusLabelForReview(previousStatus).toLowerCase()} application.`;
 };
 
-const reviewTimelineTitle = (metadata: Record<string, unknown> | null) => {
+const reviewTimelineTitle = (metadata: Schema.JsonObject | null) => {
   const to = stringField(metadata, "to") ?? "";
 
   return `Application moved to ${statusLabelForReview(to)}`;
 };
 
-const interviewTimelineDetail = (metadata: Record<string, unknown> | null) => {
+const interviewTimelineDetail = (metadata: Schema.JsonObject | null) => {
   const scheduledAt = stringField(metadata, "scheduledAt");
   const mode = interviewModeLabel(stringField(metadata, "mode"));
   const notes = stringField(metadata, "notes");
@@ -978,9 +978,7 @@ const withdrawOfferTimelineParts: (
   title: "Offer withdrawn",
 });
 
-const offerAcceptanceTimelineDetail = (
-  metadata: Record<string, unknown> | null
-) => {
+const offerAcceptanceTimelineDetail = (metadata: Schema.JsonObject | null) => {
   const closed = metadata?.["competingApplicationsClosed"];
   const offers = metadata?.["competingOffersWithdrawn"];
   const requests = metadata?.["externalRequestsClosed"];
@@ -996,9 +994,7 @@ const offerAcceptanceTimelineDetail = (
   return `Closed ${closed} competing ${closed === 1 ? "application" : "applications"}, withdrew ${offers} ${offers === 1 ? "offer" : "offers"} and closed ${requests} external ${requests === 1 ? "request" : "requests"}.`;
 };
 
-const interviewChangeTimelineDetail = (
-  metadata: Record<string, unknown> | null
-) => {
+const interviewChangeTimelineDetail = (metadata: Schema.JsonObject | null) => {
   const previous = philippineDateTimeLabel(
     stringField(metadata, "previousScheduledAt")
   );
@@ -1014,7 +1010,7 @@ const interviewChangeTimelineDetail = (
 };
 
 const interviewAttendanceTimelineDetail = (
-  metadata: Record<string, unknown> | null
+  metadata: Schema.JsonObject | null
 ) => {
   const outcome = stringField(metadata, "outcome");
   const note = stringField(metadata, "attendanceNote");
@@ -1262,10 +1258,7 @@ export const timelineEventFor = (
     } satisfies StudentApplicationEvent;
   });
 
-const stringArrayField = (
-  record: Record<string, unknown> | null,
-  key: string
-) => {
+const stringArrayField = (record: Schema.JsonObject | null, key: string) => {
   const value = record?.[key];
 
   if (!Array.isArray(value)) {
@@ -1326,7 +1319,7 @@ export const placementConfirmationFor = (
   );
 
 export const documentFromMetadata = (
-  value: Record<string, unknown> | null,
+  value: Schema.JsonObject | null,
   applicationSlug: string,
   fallbackUploadedAt: string,
   kind: StudentSubmittedDocument["kind"],
@@ -1554,6 +1547,14 @@ const resumeDocumentFor = (record: StudentApplicationRecord) =>
         uploadedAt: record.resumeFile.createdAt.toISOString(),
       } satisfies StudentSubmittedDocument);
 
+const sharingAcknowledged = (
+  record: StudentApplicationRecord,
+  metadata: Schema.JsonObject | null
+) =>
+  record.acknowledgedAt !== null ||
+  metadata?.["sharingAcknowledged"] === true ||
+  metadata?.["sharingAcknowledged"] === "true";
+
 const submitFactsFor = (
   applicationAudits: AuditWithActor[],
   record: StudentApplicationRecord
@@ -1562,14 +1563,11 @@ const submitFactsFor = (
     .toReversed()
     .find((row) => row.action === "application.submit");
 
-  const submitMeta = metadataOf(submitRow?.newValues);
+  const submitMeta = metadataOf(submitRow?.newValues ?? null);
   const submitDocs = nestedRecord(submitMeta, "documents");
   const appliedAt = record.appliedAt.toISOString();
 
-  const acknowledged =
-    record.acknowledgedAt !== null ||
-    submitMeta?.["sharingAcknowledged"] === true ||
-    submitMeta?.["sharingAcknowledged"] === "true";
+  const acknowledged = sharingAcknowledged(record, submitMeta);
 
   return {
     acknowledgedAt:

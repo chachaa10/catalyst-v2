@@ -82,8 +82,10 @@ import {
   versionNoRowSchema,
 } from "./requirements-row-schemas";
 
-const decode = <A, E>(schema: Schema.Codec<A, E>, row: unknown) =>
-  Result.getOrThrow(decodeRowResult(schema, row));
+const decode = <A, E>(
+  schema: Schema.Codec<A, E>,
+  row: Parameters<typeof decodeRowResult>[1]
+) => Result.getOrThrow(decodeRowResult(schema, row));
 
 type TransactionClient = DatabaseClient;
 
@@ -120,10 +122,15 @@ const internalRequirementPrefixes = [
 const isoOf = (value: Date | null | undefined) =>
   value === null || value === undefined ? null : value.toISOString();
 
-const dateKeyOf = (value: Date | null | undefined) =>
-  value === null || value === undefined
-    ? null
-    : value.toISOString().slice(0, 10);
+const dateKeyOf = (value: Date | string | null | undefined) => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  return value instanceof Date
+    ? value.toISOString().slice(0, 10)
+    : value.slice(0, 10);
+};
 
 const requireActorId = (actorId: string) => {
   const parsed = toBigIntId(actorId);
@@ -311,8 +318,8 @@ const submissionDetailSelect = (
     .include("documentSubmissionVersions", (r) =>
       r
         .select("createdAt", "id", "isCurrent", "versionNo")
-        .include("file", (r) =>
-          r.select(
+        .include("file", (file) =>
+          file.select(
             "mimeType",
             "originalFilename",
             "scanStatus",
@@ -364,7 +371,7 @@ const requirementsWhereFor =
     termId: bigint;
     yearLevel: number;
   }) =>
-  (x: ModelAccessor<Contract, "Requirement", "public">): Condition<Contract> =>
+  (x: ModelAccessor<Contract, "Requirement", "public">) =>
     and(
       x.isCurrent.eq(true),
       x.status.eq("active"),
@@ -443,17 +450,19 @@ const readStudentRequirements = async (
   const approvedMinutes =
     placement === null
       ? 0
-      : (decode(aggregateMinutesRowSchema, {
-          _sum: {
-            renderedMinutes: (
-              await db.orm.public.TimeRecord.where((x) =>
-                and(x.placementId.eq(placement.id), x.status.eq("approved"))
-              ).aggregate((a) => ({
-                sum_renderedMinutes: a.sum("renderedMinutes"),
-              }))
-            ).sum_renderedMinutes,
-          },
-        })._sum.renderedMinutes ?? 0);
+      : await (async () => {
+          const aggregate = await db.orm.public.TimeRecord.where((x) =>
+            and(x.placementId.eq(placement.id), x.status.eq("approved"))
+          ).aggregate((a) => ({
+            sum_renderedMinutes: a.sum("renderedMinutes"),
+          }));
+
+          const minutes = decode(aggregateMinutesRowSchema, {
+            _sum: { renderedMinutes: aggregate.sum_renderedMinutes },
+          });
+
+          return minutes._sum.renderedMinutes ?? 0;
+        })();
 
   const placementFacts =
     placement === null
@@ -476,10 +485,11 @@ const readStudentRequirements = async (
     .with(requirementSelect)
     .include("documentSubmissions", (r) =>
       r
-        .where(
-          (x) =>
-            x.placementId.eq(placement?.id ?? BigInt(-1)) &&
+        .where((x) =>
+          and(
+            x.placementId.eq(placement?.id ?? BigInt(-1)),
             x.studentId.eq(studentId)
+          )
         )
         .select(
           "approvedVersionId",
@@ -600,7 +610,7 @@ const initialRequirementsWhereFor =
     termId: bigint | null;
     yearLevel: number | null;
   }) =>
-  (x: ModelAccessor<Contract, "Requirement", "public">): Condition<Contract> =>
+  (x: ModelAccessor<Contract, "Requirement", "public">) =>
     and(
       x.isCurrent.eq(true),
       x.isRequired.eq(true),
@@ -706,13 +716,15 @@ const readInitialRequirementsClearanceFor = async (
     return inputs.map(() => false);
   }
 
-  const submissions = await db.orm.public.DocumentSubmission.where(
-    (x) =>
+  const submissions = await db.orm.public.DocumentSubmission.where((x) =>
+    and(
       or(
         ...valid.map(({ placementId, studentId }) =>
           and(x.placementId.eq(placementId), x.studentId.eq(studentId))
         )
-      ) && x.requirementId.in(requirements.map((row) => row.id))
+      ),
+      x.requirementId.in(requirements.map((row) => row.id))
+    )
   )
     .orderBy([(x) => x.createdAt.desc(), (x) => x.id.desc()])
     .select(
@@ -1627,8 +1639,8 @@ const folderSubmissionSelect = (
     .include("documentSubmissionVersions", (r) =>
       r
         .select("createdAt", "id", "submissionNotes", "versionNo")
-        .include("file", (r) =>
-          r.select("originalFilename", "sizeBytes", "slug")
+        .include("file", (file) =>
+          file.select("originalFilename", "sizeBytes", "slug")
         )
         .orderBy([(x) => x.versionNo.asc()])
     );
@@ -1864,7 +1876,9 @@ const folderDraftsFor = async (
   return { placement, submission };
 };
 
-const draftRowOf = (recordInput: unknown) =>
+const draftRowOf = (
+  recordInput: Schema.Schema.Type<typeof folderSubmissionRowSchema>
+) =>
   Result.map(
     decodeRowResult(folderSubmissionRowSchema, recordInput),
     (record) => {

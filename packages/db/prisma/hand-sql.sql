@@ -19,6 +19,104 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_open_interview_reschedule ON public.intervi
 
 DO $$ BEGIN ALTER TABLE time_records ADD CONSTRAINT no_overlap_approved EXCLUDE USING gist (student_id WITH =, tstzrange(time_in, time_out) WITH &&) WHERE ((status = 'approved'::"TimeRecordStatus")); EXCEPTION WHEN duplicate_object OR duplicate_table THEN NULL; END $$;
 
+DO $$ BEGIN ALTER TABLE "application_drafts" ADD CONSTRAINT "application_drafts_step_check" CHECK ("step" BETWEEN 1 AND 3); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE "interview_rounds" ADD CONSTRAINT "interview_rounds_duration_check" CHECK ("duration_minutes" BETWEEN 5 AND 480); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+CREATE OR REPLACE FUNCTION require_unpublished_posting_branch() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM postings
+    WHERE id IN (CASE WHEN TG_OP <> 'INSERT' THEN OLD.posting_id END,
+                 CASE WHEN TG_OP <> 'DELETE' THEN NEW.posting_id END)
+      AND (published_at IS NOT NULL OR status IN ('published', 'closed'))
+  ) THEN
+    RAISE EXCEPTION 'Published workplace assignments and targets are immutable'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS posting_branches_freeze_after_publication ON posting_branches;
+CREATE TRIGGER posting_branches_freeze_after_publication
+BEFORE INSERT OR DELETE OR UPDATE OF posting_id, company_id, location_id, target
+ON posting_branches FOR EACH ROW EXECUTE FUNCTION require_unpublished_posting_branch();
+
+CREATE OR REPLACE FUNCTION reject_audit_rewrite() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'Audit events cannot be rewritten' USING ERRCODE = '23514';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS audit_history_no_update ON audit_logs;
+CREATE TRIGGER audit_history_no_update
+BEFORE UPDATE ON audit_logs
+FOR EACH ROW EXECUTE FUNCTION reject_audit_rewrite();
+
+CREATE OR REPLACE FUNCTION protect_completed_academics() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  target_id bigint;
+  closed boolean;
+BEGIN
+  IF TG_TABLE_NAME = 'placements' THEN
+    IF OLD.status = 'completed' THEN
+      RAISE EXCEPTION 'Completed placement is read-only';
+    END IF;
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'UPDATE' AND (to_jsonb(OLD)->TG_ARGV[0]) IS DISTINCT FROM (to_jsonb(NEW)->TG_ARGV[0]) THEN
+    IF TG_TABLE_NAME = 'weekly_report_versions' THEN
+      SELECT placement_id INTO target_id FROM weekly_reports WHERE id = OLD.report_id;
+    ELSIF TG_TABLE_NAME = 'document_submission_versions' THEN
+      SELECT placement_id INTO target_id FROM document_submissions WHERE id = OLD.submission_id;
+    ELSE
+      target_id := OLD.placement_id;
+    END IF;
+    SELECT status = 'completed' INTO closed FROM placements WHERE id = target_id FOR UPDATE;
+    IF closed THEN RAISE EXCEPTION 'Completed placement is read-only'; END IF;
+  END IF;
+  IF TG_TABLE_NAME = 'weekly_report_versions' THEN
+    SELECT placement_id INTO target_id FROM weekly_reports WHERE id = CASE WHEN TG_OP = 'DELETE' THEN OLD.report_id ELSE NEW.report_id END;
+  ELSIF TG_TABLE_NAME = 'document_submission_versions' THEN
+    SELECT placement_id INTO target_id FROM document_submissions WHERE id = CASE WHEN TG_OP = 'DELETE' THEN OLD.submission_id ELSE NEW.submission_id END;
+  ELSE
+    target_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.placement_id ELSE NEW.placement_id END;
+  END IF;
+  SELECT status = 'completed' INTO closed FROM placements WHERE id = target_id FOR UPDATE;
+  IF closed THEN
+    RAISE EXCEPTION 'Completed placement is read-only';
+  END IF;
+  IF TG_TABLE_NAME = 'placement_ledgers' THEN
+    UPDATE placements SET ledger_approved_at = NULL WHERE id = target_id AND ledger_approved_at IS NOT NULL;
+  END IF;
+  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS protect_completion ON placements;
+CREATE TRIGGER protect_completion BEFORE UPDATE OR DELETE ON placements FOR EACH ROW EXECUTE FUNCTION protect_completed_academics();
+DO $$
+DECLARE item text;
+BEGIN
+  FOREACH item IN ARRAY ARRAY['weekly_reports','time_records','placement_ledgers','placement_holds','overtime_authorizations','document_submissions','certificate_receipts','pef_events','narrative_reviews','narrative_drafts','placement_change_requests','placement_moa_coverages','placement_moa_proposals','daily_journals']
+  LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS protect_academics ON %I', item);
+    EXECUTE format('CREATE TRIGGER protect_academics BEFORE INSERT OR UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION protect_completed_academics(''placement_id'')',item);
+  END LOOP;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS protect_war_versions ON weekly_report_versions;
+CREATE TRIGGER protect_war_versions BEFORE INSERT OR UPDATE OR DELETE ON weekly_report_versions FOR EACH ROW EXECUTE FUNCTION protect_completed_academics('report_id');
+DROP TRIGGER IF EXISTS protect_submission_versions ON document_submission_versions;
+CREATE TRIGGER protect_submission_versions BEFORE INSERT OR UPDATE OR DELETE ON document_submission_versions FOR EACH ROW EXECUTE FUNCTION protect_completed_academics('submission_id');
+
 -- ============================================================================
 -- CATALYST — PostgreSQL VIEW definitions (canonical)
 -- Read-only derived views over the finalized schema in catalyst.dbml.
@@ -186,7 +284,7 @@ COMMENT ON VIEW vw_email_due_notifications IS
 -- Student discovery
 -- ----------------------------------------------------------------------------
 
--- purpose: Published postings with derived slot availability (slots - ongoing placements - live offers).
+-- purpose: Published postings with derived slot availability (slots - ongoing placements).
 -- sources: postings, companies, placements, offers, applications
 CREATE OR REPLACE VIEW vw_posting_availability AS
 SELECT
@@ -203,7 +301,7 @@ SELECT
   p.eligible_all_programs,
   COALESCE(cc.confirmed_count, 0) AS confirmed_count,
   COALESCE(lo.live_offer_count, 0) AS live_offer_count,
-  p.available_slots - COALESCE(cc.confirmed_count, 0) - COALESCE(lo.live_offer_count, 0) AS remaining_slots,
+  p.available_slots - COALESCE(cc.confirmed_count, 0) AS remaining_slots,
   COALESCE(ac.application_count, 0) AS application_count
 FROM postings p
 JOIN companies c ON c.id = p.company_id
@@ -233,7 +331,7 @@ WHERE p.status = 'published'
 ORDER BY p.deadline ASC;
 
 COMMENT ON VIEW vw_posting_availability IS
-  'Published postings with derived availability: remaining_slots = available_slots - ongoing placements - live (pending, unexpired) offers. Capacity is still enforced transactionally on accept.';
+  'Published postings with derived availability: remaining_slots = available_slots - ongoing placements. Pending offers reserve nothing; capacity is enforced transactionally on accept.';
 
 -- ----------------------------------------------------------------------------
 -- Dashboards & roster

@@ -2,29 +2,164 @@ import type { DatabaseClient } from "@catalyst-v2/db";
 import type { CustomAdapter } from "better-auth/adapters";
 import { createAdapterFactory } from "better-auth/adapters";
 
+type AuthValue =
+  | Date
+  | Uint8Array
+  | bigint
+  | boolean
+  | number
+  | string
+  | null
+  | undefined;
+
+type AuthRow = Record<string, AuthValue>;
+
+type SqlLiteral = string | number | bigint | boolean | Uint8Array;
+
+type WhereValue = AuthValue | readonly AuthValue[];
+
+type AuthTable = keyof DatabaseClient["sql"]["public"];
+
+type AuthOperator =
+  | "contains"
+  | "ends_with"
+  | "eq"
+  | "gt"
+  | "gte"
+  | "in"
+  | "lt"
+  | "lte"
+  | "ne"
+  | "not_in"
+  | "starts_with";
+
+type ComparisonOperator = Exclude<
+  AuthOperator,
+  "contains" | "ends_with" | "in" | "not_in" | "starts_with"
+>;
+
+type AuthCodec =
+  | "pg/bool@1"
+  | "pg/date-string@1"
+  | "pg/enum@1"
+  | "pg/int4@1"
+  | "pg/int8@1"
+  | "pg/text@1"
+  | "pg/timestamptz-date@1"
+  | "sql/varchar@1";
+
+type AuthRowSpec = Readonly<
+  Record<string, { readonly codecId: AuthCodec; readonly nullable: boolean }>
+>;
+
+const authCodecs = [
+  "pg/bool@1",
+  "pg/date-string@1",
+  "pg/enum@1",
+  "pg/int4@1",
+  "pg/int8@1",
+  "pg/text@1",
+  "pg/timestamptz-date@1",
+  "sql/varchar@1",
+] as const satisfies readonly AuthCodec[];
+
+const isAuthCodec = (value: string): value is AuthCodec =>
+  authCodecs.some((codec) => codec === value);
+
 interface WhereCondition {
   connector?: "AND" | "OR" | undefined;
   field: string;
   mode?: "insensitive" | "sensitive" | undefined;
-  operator?:
-    | "contains"
-    | "ends_with"
-    | "eq"
-    | "gt"
-    | "gte"
-    | "in"
-    | "lt"
-    | "lte"
-    | "ne"
-    | "not_in"
-    | "starts_with"
-    | undefined;
-  value: unknown;
+  operator?: AuthOperator | undefined;
+  value: WhereValue;
 }
+
+const isSqlLiteral = (value: WhereValue): value is SqlLiteral =>
+  typeof value === "string" ||
+  typeof value === "number" ||
+  typeof value === "bigint" ||
+  typeof value === "boolean" ||
+  value instanceof Uint8Array;
+
+const sqlLiteral = (value: WhereValue) => {
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+
+  if (isSqlLiteral(value)) {
+    return value;
+  }
+
+  throw new Error("Unsupported SQL parameter value.");
+};
+
+const isAuthValue = (value: unknown): value is AuthValue =>
+  value === null ||
+  value === undefined ||
+  typeof value === "string" ||
+  typeof value === "number" ||
+  typeof value === "bigint" ||
+  typeof value === "boolean" ||
+  value instanceof Date ||
+  value instanceof Uint8Array;
+
+const isAuthRow = (value: unknown): value is AuthRow =>
+  value !== null &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  Object.values(value).every(isAuthValue);
+
+const isComparisonOperator = (
+  operator: AuthOperator
+): operator is ComparisonOperator =>
+  operator === "eq" ||
+  operator === "ne" ||
+  operator === "gt" ||
+  operator === "gte" ||
+  operator === "lt" ||
+  operator === "lte";
+
+const isColumnRef = (
+  value: unknown
+): value is { readonly codecId: string; readonly nullable: boolean } =>
+  typeof value === "object" &&
+  value !== null &&
+  "codecId" in value &&
+  typeof value.codecId === "string" &&
+  "nullable" in value &&
+  typeof value.nullable === "boolean";
+
+const authColumnFor = (
+  client: DatabaseClient,
+  table: AuthTable,
+  alias: string
+) => {
+  const column = fieldColumn(alias);
+
+  const ref: unknown = Object.entries(client.sql.public[table].columns).find(
+    ([name]) => name === column
+  )?.[1];
+
+  if (!isColumnRef(ref)) {
+    throw new Error(`Unknown column: ${table}.${column}`);
+  }
+
+  const codec: string = ref.codecId;
+  const nullable: boolean = ref.nullable;
+
+  if (!isAuthCodec(codec)) {
+    throw new Error(`Unknown column codec: ${table}.${column}`);
+  }
+
+  const rowCodec = codec === "pg/enum@1" ? "pg/text@1" : codec;
+  const cast = codec === "pg/enum@1" ? "::text" : "";
+
+  return { alias, cast, codec, column, nullable, rowCodec };
+};
 
 class SqlStatement {
   readonly fragments: string[] = [""];
-  readonly values: unknown[] = [];
+  readonly values: SqlLiteral[] = [];
 
   text(value: string) {
     this.fragments[this.fragments.length - 1] += value;
@@ -32,39 +167,117 @@ class SqlStatement {
     return this;
   }
 
-  param(value: unknown) {
-    this.values.push(value instanceof Date ? value.toISOString() : value);
+  param(value: WhereValue) {
+    this.values.push(sqlLiteral(value));
     this.fragments.push("");
 
     return this;
   }
 }
 
-const tableNames: Record<string, string> = {
+const tableNames = {
   account: "accounts",
   session: "sessions",
   twofactor: "two_factors",
   user: "users",
   verification: "verifications",
-};
+} satisfies Record<string, AuthTable>;
 
-const columnOverrides: Record<string, string> = {
+const columnOverrides = {
   impersonatedById: "impersonated_by",
-};
+} satisfies Record<string, string>;
+
+const comparisonSql = {
+  eq: "=",
+  gt: ">",
+  gte: ">=",
+  lt: "<",
+  lte: "<=",
+  ne: "<>",
+} satisfies Record<ComparisonOperator, string>;
 
 const quote = (identifier: string) => `"${identifier.replaceAll('"', '""')}"`;
 
 const rawTag = (statement: SqlStatement) =>
-  Object.assign([...statement.fragments], {
-    raw: [...statement.fragments],
-  }) as unknown as TemplateStringsArray;
+  Object.assign([...statement.fragments], { raw: [...statement.fragments] });
+
+const overrideColumn = (field: string) =>
+  Object.entries(columnOverrides).find(([name]) => name === field)?.[1];
 
 const fieldColumn = (field: string) =>
-  columnOverrides[field] ??
-  field.replaceAll(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+  overrideColumn(field) ??
+  field.replaceAll(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`);
 
-const escapeLike = (value: unknown) =>
-  String(value).replaceAll(/[\\%_]/g, (match) => `\\${match}`);
+const isAuthValueList = (value: WhereValue): value is readonly AuthValue[] =>
+  Array.isArray(value);
+
+const escapeLike = (value: AuthValue) => {
+  if (value === null || value === undefined) {
+    return "";
+  }
+
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+
+  if (value instanceof Uint8Array) {
+    return new TextDecoder().decode(value);
+  }
+
+  return String(value).replaceAll(/[\\%_]/gu, (match) => `\\${match}`);
+};
+
+const likePattern = (
+  operator: "contains" | "starts_with" | "ends_with",
+  text: string
+) => {
+  if (operator === "contains") {
+    return `%${text}%`;
+  }
+
+  if (operator === "starts_with") {
+    return `${text}%`;
+  }
+
+  return `%${text}`;
+};
+
+const inListSql = (
+  statement: SqlStatement,
+  column: string,
+  negated: boolean,
+  value: WhereValue
+) => {
+  const items = isAuthValueList(value)
+    ? value.filter((item) => item !== null && item !== undefined)
+    : [];
+
+  if (items.length === 0) {
+    statement.text(negated ? "TRUE" : "FALSE");
+
+    return;
+  }
+
+  statement.text(`${column} ${negated ? "NOT IN" : "IN"} (`);
+
+  for (const [index, item] of items.entries()) {
+    if (index > 0) {
+      statement.text(", ");
+    }
+
+    statement.param(item);
+  }
+
+  statement.text(")");
+};
+
+const comparisonSign = (operator: AuthOperator) => {
+  if (!isComparisonOperator(operator)) {
+    throw new Error(`Unsupported SQL operator: ${operator}`);
+  }
+
+  return Object.entries(comparisonSql).find(([name]) => name === operator)?.[1];
+};
 
 const conditionSql = (condition: WhereCondition, statement: SqlStatement) => {
   const column = quote(fieldColumn(condition.field));
@@ -84,25 +297,7 @@ const conditionSql = (condition: WhereCondition, statement: SqlStatement) => {
   }
 
   if (operator === "in" || operator === "not_in") {
-    const items = Array.isArray(condition.value)
-      ? condition.value.filter((value) => value !== null && value !== undefined)
-      : [];
-
-    if (items.length === 0) {
-      statement.text(operator === "in" ? "FALSE" : "TRUE");
-
-      return;
-    }
-
-    statement.text(`${column} ${operator === "in" ? "IN" : "NOT IN"} (`);
-    items.forEach((item, index) => {
-      if (index > 0) {
-        statement.text(", ");
-      }
-
-      statement.param(item);
-    });
-    statement.text(")");
+    inListSql(statement, column, operator === "not_in", condition.value);
 
     return;
   }
@@ -112,45 +307,36 @@ const conditionSql = (condition: WhereCondition, statement: SqlStatement) => {
     operator === "starts_with" ||
     operator === "ends_with"
   ) {
-    const text = escapeLike(condition.value);
-
-    const pattern =
-      operator === "contains"
-        ? `%${text}%`
-        : operator === "starts_with"
-          ? `${text}%`
-          : `%${text}`;
-
     statement.text(`${column} ${insensitive ? "ILIKE" : "LIKE"} `);
-    statement.param(pattern);
+    statement.param(
+      likePattern(
+        operator,
+        escapeLike(isAuthValueList(condition.value) ? "" : condition.value)
+      )
+    );
     statement.text(" ESCAPE '\\'");
 
     return;
   }
 
+  const sign = comparisonSign(operator) ?? "=";
+
   if (insensitive && (operator === "eq" || operator === "ne")) {
-    statement.text(`LOWER(${column}) ${operator === "eq" ? "=" : "<>"} LOWER(`);
+    statement.text(`LOWER(${column}) ${sign} LOWER(`);
     statement.param(condition.value);
     statement.text(")");
 
     return;
   }
 
-  const sqlOperator =
-    operator === "eq"
-      ? "="
-      : operator === "ne"
-        ? "<>"
-        : operator === "gt"
-          ? ">"
-          : operator === "gte"
-            ? ">="
-            : operator === "lt"
-              ? "<"
-              : "<=";
-
-  statement.text(`${column} ${sqlOperator} `);
+  statement.text(`${column} ${sign} `);
   statement.param(condition.value);
+};
+
+const appendStatement = (target: SqlStatement, part: SqlStatement) => {
+  target.fragments[target.fragments.length - 1] += part.fragments[0] ?? "";
+  target.fragments.push(...part.fragments.slice(1));
+  target.values.push(...part.values);
 };
 
 const whereSql = (
@@ -168,16 +354,15 @@ const whereSql = (
     if (orParts.length > 0) {
       const combined = new SqlStatement();
       combined.text("(");
-      orParts.forEach((part, index) => {
+
+      for (const [index, part] of orParts.entries()) {
         if (index > 0) {
           combined.text(" OR ");
         }
 
-        combined.fragments[combined.fragments.length - 1] +=
-          part.fragments[0] ?? "";
-        combined.fragments.push(...part.fragments.slice(1));
-        combined.values.push(...part.values);
-      });
+        appendStatement(combined, part);
+      }
+
       combined.text(")");
       andParts.push(combined);
       orParts = [];
@@ -204,17 +389,111 @@ const whereSql = (
   }
 
   statement.text(" WHERE ");
-  andParts.forEach((part, index) => {
+
+  for (const [index, part] of andParts.entries()) {
     if (index > 0) {
       statement.text(" AND ");
     }
 
-    statement.fragments[statement.fragments.length - 1] +=
-      part.fragments[0] ?? "";
-    statement.fragments.push(...part.fragments.slice(1));
-    statement.values.push(...part.values);
-  });
+    appendStatement(statement, part);
+  }
 };
+
+const rawPlan = (client: DatabaseClient, statement: SqlStatement) =>
+  client.raw.sql(rawTag(statement), ...statement.values);
+
+const runRows = async (
+  client: DatabaseClient,
+  statement: SqlStatement,
+  spec: AuthRowSpec
+) => {
+  const plan = rawPlan(client, statement).returnsRow(spec).build();
+  const rows = await client.query(plan);
+
+  return rows.map((row) =>
+    Object.fromEntries(
+      Object.entries(row).map(([field, value]) => [
+        field,
+        isAuthValue(value) ? value : String(value),
+      ])
+    )
+  );
+};
+
+const runCount = async (client: DatabaseClient, statement: SqlStatement) => {
+  const plan = rawPlan(client, statement)
+    .returnsRow({ total: "pg/int8number@1" })
+    .build();
+
+  const rows = await client.query(plan);
+
+  return rows[0]?.total ?? 0;
+};
+
+const runAffected = async (client: DatabaseClient, statement: SqlStatement) => {
+  const plan = rawPlan(client, statement).affectedCount().build();
+  const result = await client.execute(plan);
+
+  return result.affectedRows;
+};
+
+const setClause = (data: AuthRow, statement: SqlStatement) => {
+  const entries = Object.entries(data).filter(
+    ([, value]) => value !== undefined
+  );
+
+  for (const [index, [field, value]] of entries.entries()) {
+    if (index > 0) {
+      statement.text(", ");
+    }
+
+    const column = quote(fieldColumn(field));
+
+    if (value === null) {
+      statement.text(`${column} = NULL`);
+
+      continue;
+    }
+
+    statement.text(`${column} = `);
+    statement.param(value);
+  }
+};
+
+const insertColumnsSql = (
+  statement: SqlStatement,
+  columns: readonly { readonly column: string }[]
+) => {
+  for (const [index, { column }] of columns.entries()) {
+    if (index > 0) {
+      statement.text(", ");
+    }
+
+    statement.text(quote(column));
+  }
+};
+
+const insertValuesSql = (
+  statement: SqlStatement,
+  values: AuthRow,
+  columns: readonly { readonly alias: string }[]
+) => {
+  for (const [index, { alias }] of columns.entries()) {
+    if (index > 0) {
+      statement.text(", ");
+    }
+
+    statement.param(values[alias]);
+  }
+};
+
+function authRow<T>(
+  row: AuthRow,
+  fields: readonly (keyof T & string)[] | readonly string[]
+): T;
+function authRow(row: AuthRow, fields: readonly string[]) {
+  return Object.fromEntries(fields.map((field) => [field, row[field]]));
+}
 
 export const createPrisma8Adapter = (client: DatabaseClient) =>
   createAdapterFactory({
@@ -227,10 +506,13 @@ export const createPrisma8Adapter = (client: DatabaseClient) =>
       transaction: false,
       usePlural: false,
     },
-    adapter: ({ getDefaultModelName, schema }): CustomAdapter => {
+    adapter: ({ getDefaultModelName, schema }) => {
       const tableOf = (model: string) => {
         const key = getDefaultModelName(model).toLowerCase();
-        const table = tableNames[key];
+
+        const table = Object.entries(tableNames).find(
+          ([name]) => name === key
+        )?.[1];
 
         if (table === undefined) {
           throw new Error(`Unknown Better Auth model: ${model}`);
@@ -250,107 +532,35 @@ export const createPrisma8Adapter = (client: DatabaseClient) =>
         const table = tableOf(model);
         const fields = select ?? fieldsOf(model);
 
-        const columns = fields.map((field) => ({
-          alias: field,
-          column: fieldColumn(field),
-        }));
-
-        const sqlPublic = client.sql.public as unknown as Record<
-          string,
-          { columns: Record<string, unknown> }
-        >;
-
-        const tableColumns = sqlPublic[table]?.columns ?? {};
+        const columns = fields.map((field) =>
+          authColumnFor(client, table, field)
+        );
 
         return {
+          aliases: columns.map(({ alias }) => alias),
           columns,
           rowSpec: Object.fromEntries(
-            columns.map(({ alias, column }) => [alias, tableColumns[column]])
+            columns.map(({ alias, nullable, rowCodec }) => [
+              alias,
+              { codecId: rowCodec, nullable },
+            ])
           ),
           selectSql: columns
-            .map(({ alias, column }) => `${quote(column)} AS ${quote(alias)}`)
+            .map(
+              ({ alias, cast, column }) =>
+                `${quote(column)}${cast} AS ${quote(alias)}`
+            )
             .join(", "),
           table,
         };
       };
 
-      const runRows = async <T extends Record<string, unknown>>(
-        statement: SqlStatement,
-        spec: Record<string, unknown>
-      ): Promise<T[]> => {
-        const plan = client.raw
-          .sql(
-            rawTag(statement),
-            ...(statement.values as Parameters<
-              DatabaseClient["raw"]["sql"]
-            >[1][])
-          )
-          .returnsRow(spec as never)
-          .build();
-
-        return (await client.query(plan)) as T[];
-      };
-
-      const runCount = async (statement: SqlStatement): Promise<number> => {
-        const plan = client.raw
-          .sql(
-            rawTag(statement),
-            ...(statement.values as Parameters<
-              DatabaseClient["raw"]["sql"]
-            >[1][])
-          )
-          .returnsRow({ total: "pg/int8number@1" })
-          .build();
-
-        const rows = (await client.query(plan)) as { total: number }[];
-
-        return rows[0]?.total ?? 0;
-      };
-
-      const runAffected = async (statement: SqlStatement): Promise<number> => {
-        const plan = client.raw
-          .sql(
-            rawTag(statement),
-            ...(statement.values as Parameters<
-              DatabaseClient["raw"]["sql"]
-            >[1][])
-          )
-          .affectedCount()
-          .build();
-
-        return (await client.execute(plan)).affectedRows;
-      };
-
-      const setClause = (
-        data: Record<string, unknown>,
-        statement: SqlStatement
-      ) => {
-        const entries = Object.entries(data).filter(
-          ([, value]) => value !== undefined
-        );
-
-        entries.forEach(([field, value], index) => {
-          if (index > 0) {
-            statement.text(", ");
-          }
-
-          const column = quote(fieldColumn(field));
-
-          if (value === null) {
-            statement.text(`${column} = NULL`);
-
-            return;
-          }
-
-          statement.text(`${column} = `);
-          statement.param(value);
-        });
-      };
-
-      return {
+      const adapter: CustomAdapter = {
         async create({ data, model }) {
-          const { columns, rowSpec, selectSql, table } = columnsFor(model);
-          const values = data as Record<string, unknown>;
+          const { aliases, columns, rowSpec, selectSql, table } =
+            columnsFor(model);
+
+          const values: AuthRow = data;
 
           const inserted = columns.filter(({ alias }) => {
             const value = values[alias];
@@ -361,67 +571,73 @@ export const createPrisma8Adapter = (client: DatabaseClient) =>
           const statement = new SqlStatement();
 
           statement.text(`INSERT INTO ${quote(table)} (`);
-          inserted.forEach(({ column }, index) => {
-            if (index > 0) {
-              statement.text(", ");
-            }
-
-            statement.text(quote(column));
-          });
+          insertColumnsSql(statement, inserted);
           statement.text(") VALUES (");
-          inserted.forEach(({ alias }, index) => {
-            if (index > 0) {
-              statement.text(", ");
-            }
-
-            statement.param(values[alias]);
-          });
+          insertValuesSql(statement, values, inserted);
           statement.text(`) RETURNING ${selectSql}`);
 
-          const rows = await runRows(statement, rowSpec);
+          const [row] = await runRows(client, statement, rowSpec);
 
-          return rows[0] as never;
+          return await authRow(row ?? {}, aliases);
         },
 
         async update({ model, update, where }) {
-          const { rowSpec, selectSql, table } = columnsFor(model);
+          const { aliases, rowSpec, selectSql, table } = columnsFor(model);
           const statement = new SqlStatement();
 
           statement.text(`UPDATE ${quote(table)} SET `);
-          setClause(update as Record<string, unknown>, statement);
+
+          if (!isAuthRow(update)) {
+            throw new Error("Invalid Better Auth update payload.");
+          }
+
+          setClause(update, statement);
           whereSql(where, statement);
           statement.text(` RETURNING ${selectSql}`);
 
-          const rows = await runRows(statement, rowSpec);
+          const [row] = await runRows(client, statement, rowSpec);
 
-          return (rows[0] ?? null) as never;
+          return await (row === undefined ? null : authRow(row, aliases));
         },
 
         async updateMany({ model, update, where }) {
           const statement = new SqlStatement();
 
           statement.text(`UPDATE ${quote(tableOf(model))} SET `);
-          setClause(update as Record<string, unknown>, statement);
+
+          if (!isAuthRow(update)) {
+            throw new Error("Invalid Better Auth update payload.");
+          }
+
+          setClause(update, statement);
           whereSql(where, statement);
 
-          return await runAffected(statement);
+          return await runAffected(client, statement);
         },
 
         async findOne({ model, select, where }) {
-          const { rowSpec, selectSql, table } = columnsFor(model, select);
+          const { aliases, rowSpec, selectSql, table } = columnsFor(
+            model,
+            select
+          );
+
           const statement = new SqlStatement();
 
           statement.text(`SELECT ${selectSql} FROM ${quote(table)}`);
           whereSql(where, statement);
           statement.text(" LIMIT 1");
 
-          const rows = await runRows(statement, rowSpec);
+          const [row] = await runRows(client, statement, rowSpec);
 
-          return (rows[0] ?? null) as never;
+          return await (row === undefined ? null : authRow(row, aliases));
         },
 
         async findMany({ limit, model, offset, select, sortBy, where }) {
-          const { rowSpec, selectSql, table } = columnsFor(model, select);
+          const { aliases, rowSpec, selectSql, table } = columnsFor(
+            model,
+            select
+          );
+
           const statement = new SqlStatement();
 
           statement.text(`SELECT ${selectSql} FROM ${quote(table)}`);
@@ -434,11 +650,15 @@ export const createPrisma8Adapter = (client: DatabaseClient) =>
           }
 
           statement.text(" LIMIT ");
-          statement.param(limit || 100);
+          statement.param(limit ?? 100);
           statement.text(" OFFSET ");
-          statement.param(offset || 0);
+          statement.param(offset ?? 0);
 
-          return (await runRows(statement, rowSpec)) as never;
+          const rows = await runRows(client, statement, rowSpec);
+
+          return await Promise.resolve(
+            rows.map((row) => authRow(row, aliases))
+          );
         },
 
         async delete({ model, where }) {
@@ -446,7 +666,7 @@ export const createPrisma8Adapter = (client: DatabaseClient) =>
 
           statement.text(`DELETE FROM ${quote(tableOf(model))}`);
           whereSql(where, statement);
-          await runAffected(statement);
+          await runAffected(client, statement);
         },
 
         async deleteMany({ model, where }) {
@@ -455,7 +675,7 @@ export const createPrisma8Adapter = (client: DatabaseClient) =>
           statement.text(`DELETE FROM ${quote(tableOf(model))}`);
           whereSql(where, statement);
 
-          return await runAffected(statement);
+          return await runAffected(client, statement);
         },
 
         async count({ model, where }) {
@@ -466,21 +686,31 @@ export const createPrisma8Adapter = (client: DatabaseClient) =>
           );
           whereSql(where, statement);
 
-          return await runCount(statement);
+          return await runCount(client, statement);
         },
 
         async consumeOne({ model, where }) {
-          const { rowSpec, selectSql, table } = columnsFor(model);
+          const { aliases, rowSpec, selectSql, table } = columnsFor(model);
+          const target = new SqlStatement();
+
+          target.text(`SELECT ctid FROM ${quote(table)}`);
+          whereSql(where, target);
+          target.text(" LIMIT 1");
+
           const statement = new SqlStatement();
 
-          statement.text(`DELETE FROM ${quote(table)}`);
-          whereSql(where, statement);
-          statement.text(` RETURNING ${selectSql} LIMIT 1`);
+          statement.text("WITH target AS (");
+          appendStatement(statement, target);
+          statement.text(
+            `) DELETE FROM ${quote(table)} AS t USING target WHERE t.ctid = target.ctid RETURNING ${selectSql}`
+          );
 
-          const rows = await runRows(statement, rowSpec);
+          const [row] = await runRows(client, statement, rowSpec);
 
-          return (rows[0] ?? null) as never;
+          return await (row === undefined ? null : authRow(row, aliases));
         },
       };
+
+      return adapter;
     },
   });

@@ -693,11 +693,11 @@ const latest = async (
     institutionId,
     kind: "registration",
   })
-    .include("events", (e) =>
-      e
+    .include("events", (event) =>
+      event
         .select("text", "action", "createdAt")
-        .where((e) => e.action.in(["revision", "approve", "reject"]))
-        .orderBy((e) => e.id.asc())
+        .where((entry) => entry.action.in(["revision", "approve", "reject"]))
+        .orderBy((entry) => entry.id.asc())
     )
     .orderBy((r) => r.id.desc())
     .first();
@@ -1477,7 +1477,8 @@ export const resolveDuplicate = (input: {
           candidateCompanyId: String(candidateCompanyId),
           reasons:
             duplicate.reasons?.filter(
-              (reason): reason is string => reason !== null
+              (duplicateReason): duplicateReason is string =>
+                duplicateReason !== null
             ) ?? [],
           status: duplicate.status,
         },

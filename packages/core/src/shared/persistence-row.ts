@@ -2,12 +2,14 @@ import { Effect, Predicate, Result, Schema, SchemaIssue } from "effect";
 
 export type RowDecodeError = Schema.SchemaError;
 
-const isJsonObject = (value: unknown): value is Record<string, unknown> =>
-  Predicate.isObject(value) && !Array.isArray(value);
+const isJsonObject = (value: unknown): value is Schema.JsonObject =>
+  Predicate.isObject(value) &&
+  !Array.isArray(value) &&
+  Schema.is(Schema.Json)(value);
 
 export const jsonObjectRowSchema = Schema.declareConstructor<
-  Record<string, unknown>,
-  unknown
+  Schema.JsonObject,
+  Schema.Json
 >()(
   [],
   () => (value, ast, options) =>
@@ -18,7 +20,7 @@ export const jsonObjectRowSchema = Schema.declareConstructor<
 
 export const decodeRowResult = <A, E>(
   schema: Schema.Codec<A, E>,
-  row: E | unknown
+  row: unknown
 ) => Schema.decodeUnknownResult(schema)(row);
 
 export const liftRowResult = <A, X>(
@@ -28,6 +30,6 @@ export const liftRowResult = <A, X>(
 
 export const decodeRowEffect = <A, E, X>(
   schema: Schema.Codec<A, E>,
-  row: E | unknown,
+  row: unknown,
   makeError: (cause: RowDecodeError) => X
 ) => liftRowResult(decodeRowResult(schema, row), makeError);

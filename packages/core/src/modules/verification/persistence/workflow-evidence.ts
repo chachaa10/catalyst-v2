@@ -35,15 +35,6 @@ import { Effect, Option, Schema } from "effect";
 
 import { transition } from "./workflow-queue";
 
-type VerificationState =
-  | "submitted"
-  | "reviewing"
-  | "revision"
-  | "resubmitted"
-  | "approved"
-  | "rejected"
-  | "withdrawn";
-
 const companySelect = [
   "address",
   "employerUserId",
@@ -453,7 +444,7 @@ const ownedRenewalReferences = async (db: DatabaseClient, context: Scope) => {
     .where((r) => r.status.in(["reviewing", "resubmitted"]))
     .all();
 
-  return new Set(owned.map((row) => String(row.reference)));
+  return new Set(owned.map((row) => row.reference));
 };
 
 const rulesForInstitution = async (db: DatabaseClient, context: Scope) =>
@@ -539,8 +530,7 @@ export const readEvidenceDesk = async (
     buildDeskItem({
       audit: context.audit,
       item,
-      owned:
-        item.reference !== null && ownedReferences.has(String(item.reference)),
+      owned: item.reference !== null && ownedReferences.has(item.reference),
       today,
       versions: groupedVersions.get(item.id) ?? [],
     })
@@ -1466,32 +1456,6 @@ const decisionVersionStatus = (action: EvidenceDecisionInput["action"]) => {
   return "returned";
 };
 
-const decisionRequestData =
-  (
-    next: { ownerId: bigint | null; status: VerificationState },
-    action: EvidenceDecisionInput["action"],
-    now: Date
-  ) =>
-  (
-    x: { version: number },
-    {
-      fns,
-    }: {
-      fns: {
-        raw: (
-          strings: TemplateStringsArray,
-          ...values: unknown[]
-        ) => { returns: (codec: string) => number };
-      };
-    }
-  ) => ({
-    ...next,
-    activityAt: action === "approve" ? now : null,
-    completedAt: action === "approve" || action === "reject" ? now : null,
-    reminded: false,
-    version: fns.raw`${x.version} + 1`.returns("pg/int4@1"),
-  });
-
 const applyDecision = async (
   db: DatabaseClient,
   actor: Actor,
@@ -1526,7 +1490,11 @@ const applyDecision = async (
   })
     .where((r) => r.status.in(["reviewing", "resubmitted"]))
     .updateAndCount((x, { fns }) => ({
-      ...decisionRequestData(next, value.action, now),
+      ...next,
+      activityAt: value.action === "approve" ? now : null,
+      completedAt:
+        value.action === "approve" || value.action === "reject" ? now : null,
+      reminded: false,
       version: fns.raw`${x.version} + 1`.returns("pg/int4@1"),
     }));
 

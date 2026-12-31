@@ -163,11 +163,12 @@ import type { DiscoveredPostingView } from '#lib/features/student/recruitment/sh
 		}
 
 		const {result} = outcome.value;
+		const {page: resultPage, pageCount: count, resultCount, items} = result;
 
-		if (result.page <= currentPage) {
-			currentPage = result.page;
-			pageCount = result.pageCount;
-			totalCount = result.resultCount;
+		if (resultPage <= currentPage) {
+			currentPage = resultPage;
+			pageCount = count;
+			totalCount = resultCount;
 
 			return;
 		}
@@ -175,11 +176,11 @@ import type { DiscoveredPostingView } from '#lib/features/student/recruitment/sh
 		const known = new Set(loadedItems.map((item) => item.slug));
 		loadedItems = [
 			...loadedItems,
-			...result.items.filter((item) => !known.has(item.slug))
+			...items.filter((item) => !known.has(item.slug))
 		];
-		currentPage = result.page;
-		pageCount = result.pageCount;
-		totalCount = result.resultCount;
+		currentPage = resultPage;
+		pageCount = count;
+		totalCount = resultCount;
 	};
 
 	$effect(() => {
@@ -219,7 +220,7 @@ import type { DiscoveredPostingView } from '#lib/features/student/recruitment/sh
 
 	const isOpeningPosting = $derived(
 		navigating.to !== null &&
-			/^\/student\/postings\/[^/]+\/?$/.test(navigating.to.url.pathname)
+			/^\/student\/postings\/[^/]+\/?$/u.test(navigating.to.url.pathname)
 	);
 
 	const clearHref = $derived(

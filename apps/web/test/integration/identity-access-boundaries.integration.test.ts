@@ -245,17 +245,20 @@ const secret = "identity-boundaries-test-secret-000000000001";
 const withHarness = async (
   body: (input: { db: Database; run: ServerRun }) => Promise<void>
 ) => {
-  await withTestDatabase(async ({ db, run }) => {
-    harness.db = db;
-    harness.run = run;
+  await withTestDatabase(
+    async ({ db, run }) => {
+      harness.db = db;
+      harness.run = run;
 
-    try {
-      await body({ db, run });
-    } finally {
-      harness.db = undefined;
-      harness.run = undefined;
-    }
-  });
+      try {
+        await body({ db, run });
+      } finally {
+        harness.db = undefined;
+        harness.run = undefined;
+      }
+    },
+    { isolation: "truncate" }
+  );
 };
 
 const createUser = async (

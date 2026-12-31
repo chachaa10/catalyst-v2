@@ -1,8 +1,8 @@
-import { and } from "@prisma/orm-postgres/orm-client";
 import { EmailQueue } from "@core/modules/notifications/email-queue.public";
 import type { Actor } from "@core/shared/actor";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
+import { and } from "@prisma/orm-postgres/orm-client";
 import { DateTime, Effect } from "effect";
 
 import { authorize } from "./authorize";

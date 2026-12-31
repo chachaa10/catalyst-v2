@@ -1,20 +1,19 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import pg from "pg";
+import { Client } from "pg";
 
 const sqlFile = path.join(import.meta.dirname, "..", "prisma", "hand-sql.sql");
 
 const { DATABASE_URL, DATABASE_URL_UNPOOLED } = process.env;
 
-const connectionString =
-  DATABASE_URL_UNPOOLED || DATABASE_URL;
+const connectionString = DATABASE_URL_UNPOOLED || DATABASE_URL;
 
 if (!connectionString) {
   throw new Error("DATABASE_URL is required to apply hand-written SQL.");
 }
 
-const client = new pg.Client({ connectionString });
+const client = new Client({ connectionString });
 
 await client.connect();
 

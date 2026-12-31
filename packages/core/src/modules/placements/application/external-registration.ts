@@ -1,4 +1,3 @@
-import { closeRecruitmentForPlacement } from "@core/modules/applications/applications.public";
 import type {
   CompanyMode,
   DuplicateMatch,
@@ -1472,6 +1471,17 @@ export const createExternalRegistrationServiceWith = (
             const outcome = yield* repo.confirmPlacement({
               actor: input.actor,
               requestSlug: input.requestId,
+            });
+
+            const closeRecruitmentForPlacement = yield* Effect.tryPromise({
+              catch: (cause) =>
+                placementDatabaseError("confirm_external_placement", cause),
+              try: async () => {
+                const applications =
+                  await import("@core/modules/applications/applications.public");
+
+                return applications.closeRecruitmentForPlacement;
+              },
             });
 
             const closed = yield* closeRecruitmentForPlacement({

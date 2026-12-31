@@ -9,6 +9,7 @@ import {
   buildOfferLetter,
   offerTargetWarningFor,
 } from "@core/modules/applications/domain/offer-policy";
+import { confirmedPlacementCountForBranch } from "@core/modules/placements/placements.public";
 import { toBigIntId } from "@core/shared/keys";
 import { Result } from "effect";
 
@@ -18,7 +19,6 @@ import {
   offerBranchLocationFor,
 } from "./offer-snapshots";
 import {
-  confirmedPlacementCountForBranch,
   slugOrIdWhere,
   validPendingOfferCountForBranch,
 } from "./student-shared";

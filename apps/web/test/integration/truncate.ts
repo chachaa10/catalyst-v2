@@ -17,10 +17,9 @@ export const truncateTestDatabase = async (db: DatabaseClient) => {
   const names = tables.map((row) => `"public"."${row.table_name}"`).join(", ");
   const statement = `TRUNCATE TABLE ${names} RESTART IDENTITY CASCADE`;
 
-  await db.execute(
-    db.raw
-      .sql([statement] as unknown as TemplateStringsArray)
-      .affectedCount()
-      .build()
-  );
+  const template: TemplateStringsArray = Object.assign([statement], {
+    raw: [statement],
+  });
+
+  await db.execute(db.raw.sql(template).affectedCount().build());
 };

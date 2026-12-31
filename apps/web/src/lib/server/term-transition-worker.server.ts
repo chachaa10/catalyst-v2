@@ -1,9 +1,9 @@
 import { runScheduledTransitions } from "@catalyst-v2/core/academics";
 import { systemActorId } from "@catalyst-v2/core/identity";
 import type { Actor } from "@core/shared/actor";
-import { db } from "@/services";
 
 import { settle } from "#lib/settle.ts";
+import { db } from "@/services";
 
 import { runServerEffect } from "./effect-result.server";
 

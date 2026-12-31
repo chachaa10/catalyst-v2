@@ -15,13 +15,12 @@ import {
 } from "@catalyst-v2/core/requests";
 import type { Database } from "@catalyst-v2/db";
 import {
-  closeTestDatabase,
   outcomeOf,
   seedAdmin,
   withTestDatabase,
 } from "@test/integration/harness";
 import { Effect, Layer, Option, Schema } from "effect";
-import { afterAll, describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 interface ServerHarness {
   run:
@@ -136,10 +135,6 @@ const createRoleUser = async (
   });
 
 describe("account correction routing across roles", () => {
-  afterAll(async () => {
-    await closeTestDatabase();
-  });
-
   it("keeps staff corrections available to the new Admin after handover and refuses unrelated reviewers", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const base = await seedAdmin(db);
@@ -716,10 +711,6 @@ const actionFailureOf = (
 };
 
 describe("correction review server actions", () => {
-  afterAll(async () => {
-    await closeTestDatabase();
-  });
-
   it("confirms the verification step with an absolute link and approves after proof", async () => {
     const sent: SentMail[] = [];
 
@@ -1041,10 +1032,6 @@ describe("correction review server actions", () => {
 });
 
 describe("student request center privacy retirement", () => {
-  afterAll(async () => {
-    await closeTestDatabase();
-  });
-
   it("hides legacy privacy request rows, details and withdraw actions", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const base = await seedAdmin(db);

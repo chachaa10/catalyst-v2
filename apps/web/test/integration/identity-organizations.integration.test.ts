@@ -88,10 +88,6 @@ const seedCompany = async (
   });
 
 describe("identity staff invitations", () => {
-  afterAll(async () => {
-    await closeTestDatabase();
-  });
-
   it("invites staff with a queued activation link and consumes it only once", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
@@ -443,10 +439,6 @@ describe("identity staff invitations", () => {
 });
 
 describe("identity staff lifecycle", () => {
-  afterAll(async () => {
-    await closeTestDatabase();
-  });
-
   it("keeps staff account listing limited to the Admin role", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor: admin, institutionId } = await seedAdmin(db);
@@ -837,10 +829,6 @@ describe("identity staff lifecycle", () => {
 });
 
 describe("organizations companies", () => {
-  afterAll(async () => {
-    await closeTestDatabase();
-  });
-
   it("registers a company through registerEmployer and reads it back by search, status, and id", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor, institutionId } = await seedAdmin(db);
@@ -939,10 +927,6 @@ describe("organizations companies", () => {
 });
 
 describe("organizations memberships", () => {
-  afterAll(async () => {
-    await closeTestDatabase();
-  });
-
   it("denies Admin membership decisions and listings", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
@@ -1144,9 +1128,7 @@ describe("organizations memberships", () => {
 });
 
 describe("verification cases", () => {
-  afterAll(async () => {
-    await closeTestDatabase();
-  });
+  afterAll(closeTestDatabase);
 
   it("assigns and reassigns a submitted case while denying Admin full case reads", async () => {
     await withTestDatabase(async ({ db, run }) => {

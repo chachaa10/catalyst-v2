@@ -176,21 +176,25 @@ describe("notification audit writes replayed by use cases", () => {
 
       await run(publish(admin, false));
 
-      const notifications = (
-        await db.orm.public.Notification.where({
-          recipientId: studentId,
-        }).aggregate((a) => ({ total: a.count() }))
-      ).total;
+      const notificationsRows = await db.orm.public.Notification.where({
+        recipientId: studentId,
+      }).aggregate((a) => ({ total: a.count() }));
 
-      const jobsBeforeEmail = (
-        await db.orm.public.Job.aggregate((a) => ({ total: a.count() }))
-      ).total;
+      const notifications = notificationsRows.total;
+
+      const jobsBeforeEmailRows = await db.orm.public.Job.aggregate((a) => ({
+        total: a.count(),
+      }));
+
+      const jobsBeforeEmail = jobsBeforeEmailRows.total;
 
       await run(publish(admin, true));
 
-      const jobsAfterEnabled = (
-        await db.orm.public.Job.aggregate((a) => ({ total: a.count() }))
-      ).total;
+      const jobsAfterEnabledRows = await db.orm.public.Job.aggregate((a) => ({
+        total: a.count(),
+      }));
+
+      const jobsAfterEnabled = jobsAfterEnabledRows.total;
 
       await run(setBroadcastEmail(studentActor, true));
 
@@ -222,13 +226,15 @@ describe("notification audit writes replayed by use cases", () => {
 
       await run(publish(admin, false));
 
+      const jobsFinalRows = await db.orm.public.Job.aggregate((a) => ({
+        total: a.count(),
+      }));
+
       expect({
         deniedOk: denied.code === "ok",
         jobsAfterEnabled,
         jobsBeforeEmail,
-        jobsFinal: (
-          await db.orm.public.Job.aggregate((a) => ({ total: a.count() }))
-        ).total,
+        jobsFinal: jobsFinalRows.total,
         notifications,
         representativeCode: representativeOutcome.code,
       }).toStrictEqual({
@@ -370,67 +376,73 @@ describe("notification audit writes replayed by use cases", () => {
   });
 
   it("claims scheduled broadcasts once and resolves membership at dispatch", async () => {
-    await withTestDatabase(async ({ db, run }) => {
-      const { admin, studentActor } = await seedStudentContext(db);
-      const publishAt = new Date(Date.now() + 60_000);
-      await db.orm.public.Enrollment.where(all()).updateAndCount({
-        status: "inactive",
-      });
+    await withTestDatabase(
+      async ({ db, run }) => {
+        const { admin, studentActor } = await seedStudentContext(db);
+        const publishAt = new Date(Date.now() + 60_000);
+        await db.orm.public.Enrollment.where(all()).updateAndCount({
+          status: "inactive",
+        });
 
-      const scheduled = await run(
-        publishBroadcast({
-          actor: admin,
-          title: "Upcoming term",
-          body: "Term opens on Monday.",
-          audience: "school",
-          important: true,
-          publishAt,
-        })
-      );
+        const scheduled = await run(
+          publishBroadcast({
+            actor: admin,
+            title: "Upcoming term",
+            body: "Term opens on Monday.",
+            audience: "school",
+            important: true,
+            publishAt,
+          })
+        );
 
-      await db.orm.public.Enrollment.where(all()).updateAndCount({
-        status: "enrolled",
-      });
-      await run(dispatchBroadcasts(new Date(publishAt.getTime() - 1)));
+        await db.orm.public.Enrollment.where(all()).updateAndCount({
+          status: "enrolled",
+        });
+        await run(dispatchBroadcasts(new Date(publishAt.getTime() - 1)));
 
-      const hidden = await run(
-        outcomeOf(
-          readStudentAnnouncement({ actor: studentActor, slug: scheduled.slug })
-        )
-      );
+        const hidden = await run(
+          outcomeOf(
+            readStudentAnnouncement({
+              actor: studentActor,
+              slug: scheduled.slug,
+            })
+          )
+        );
 
-      expect(hidden.code).not.toBe("ok");
-      await expect(
-        db.orm.public.Notification.aggregate((a) => ({
-          total: a.count(),
-        })).then((r) => r.total)
-      ).resolves.toBe(0);
-      await Promise.all([
-        run(dispatchBroadcasts(publishAt)),
-        run(dispatchBroadcasts(publishAt)),
-      ]);
-      await run(dispatchBroadcasts(publishAt));
-      await expect(
-        db.orm.public.Notification.aggregate((a) => ({
-          total: a.count(),
-        })).then((r) => r.total)
-      ).resolves.toBe(1);
-      await expect(
-        db.orm.public.Job.aggregate((a) => ({ total: a.count() })).then(
-          (r) => r.total
-        )
-      ).resolves.toBe(1);
+        expect(hidden.code).not.toBe("ok");
+        await expect(
+          db.orm.public.Notification.aggregate((a) => ({
+            total: a.count(),
+          })).then((r) => r.total)
+        ).resolves.toBe(0);
+        await Promise.all([
+          run(dispatchBroadcasts(publishAt)),
+          run(dispatchBroadcasts(publishAt)),
+        ]);
+        await run(dispatchBroadcasts(publishAt));
+        await expect(
+          db.orm.public.Notification.aggregate((a) => ({
+            total: a.count(),
+          })).then((r) => r.total)
+        ).resolves.toBe(1);
+        await expect(
+          db.orm.public.Job.aggregate((a) => ({ total: a.count() })).then(
+            (r) => r.total
+          )
+        ).resolves.toBe(1);
 
-      const visible = await run(
-        readStudentAnnouncement({
-          actor: studentActor,
-          slug: scheduled.slug,
-          now: publishAt,
-        })
-      );
+        const visible = await run(
+          readStudentAnnouncement({
+            actor: studentActor,
+            slug: scheduled.slug,
+            now: publishAt,
+          })
+        );
 
-      expect(visible.title).toContain("Upcoming term");
-    });
+        expect(visible.title).toContain("Upcoming term");
+      },
+      { isolation: "truncate" }
+    );
   });
 
   it("retries a failed audience write without duplicate deliveries", async () => {

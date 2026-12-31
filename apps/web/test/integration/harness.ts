@@ -1,13 +1,21 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import { createAppLayer } from "@catalyst-v2/core/layers";
 import type { AppLayerOptions, AppServices } from "@catalyst-v2/core/layers";
-import type { Database } from "@catalyst-v2/db";
+import type { Database, DatabaseClient } from "@catalyst-v2/db";
 import { createPrismaClient } from "@db/index";
-import { Data, Effect, ManagedRuntime, Option, Schema } from "effect";
+import {
+  Data,
+  Effect,
+  ManagedRuntime,
+  Option,
+  Predicate,
+  Schema,
+} from "effect";
 
 import { mapModuleFailure } from "@/lib/server/module-error-mapping.server";
 
 import { testDatabaseUrl } from "./env";
+import { truncateTestDatabase } from "./truncate";
 
 class HarnessFailure extends Data.TaggedError("HarnessFailure")<{
   readonly cause: unknown;
@@ -28,14 +36,27 @@ export interface TestSuite {
 const client = createPrismaClient({ DATABASE_URL: testDatabaseUrl() });
 
 export const closeTestDatabase = async () => {
-  await client.close();
+  await Promise.resolve();
 };
 
+const isRepositoryDatabase = (db: DatabaseClient): db is Database =>
+  Predicate.isObject(db) &&
+  "orm" in db &&
+  "sql" in db &&
+  "raw" in db &&
+  "query" in db &&
+  "execute" in db &&
+  "transaction" in db;
+
 const runWithRuntime = async (
-  db: Database,
+  db: DatabaseClient,
   body: (suite: TestSuite) => Promise<void>,
   options?: AppLayerOptions
 ) => {
+  if (!isRepositoryDatabase(db)) {
+    throw new Error("Expected a database client with repository support.");
+  }
+
   const runtime = ManagedRuntime.make(createAppLayer(db, options));
 
   await Effect.runPromise(
@@ -53,15 +74,31 @@ const runWithRuntime = async (
   );
 };
 
+export interface TestDatabaseOptions extends AppLayerOptions {
+  readonly isolation?: "transaction" | "truncate";
+}
+
 export const withTestDatabase = async (
   body: (suite: TestSuite) => Promise<void>,
-  options?: AppLayerOptions
+  options: TestDatabaseOptions = {}
 ) => {
+  if (options.isolation === "truncate") {
+    await truncateTestDatabase(client);
+
+    try {
+      await runWithRuntime(client, body, options);
+    } finally {
+      await truncateTestDatabase(client);
+    }
+
+    return;
+  }
+
   const program = Effect.tryPromise({
     catch: asHarnessFailure,
     try: async () => {
       await client.transaction(async (tx) => {
-        await runWithRuntime(tx as unknown as Database, body, options);
+        await runWithRuntime(tx, body, options);
 
         throw new HarnessFailure({
           cause: new Error("rollback"),

@@ -1076,8 +1076,8 @@ describe("3.2 atomic enrollment imports", () => {
         exempt: true,
         committed: true,
         bulkStatus: "graduated",
-        bulkDate: new Date("2026-06-15"),
-        individualDate: new Date("2026-06-30"),
+        bulkDate: "2026-06-15",
+        individualDate: "2026-06-30",
         auditAction: "student.section_correction",
         auditValues: {
           outcome: "done",

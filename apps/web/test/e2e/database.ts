@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { Schema } from "effect";
+
 import {
   baseDatabaseUrl,
   e2eDatabaseName,
@@ -44,7 +46,7 @@ const migrationFiles = () => {
   const dir = path.join(repositoryRoot, "packages/db/prisma/migrations8/app");
 
   return readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
+    .filter((entry) => entry.isDirectory() && /^\d/u.test(entry.name))
     .map((entry) => path.join(dir, entry.name, "migration.ts"))
     .toSorted();
 };
@@ -90,15 +92,19 @@ const templateIsMigrated = (name: string) => {
       "SELECT core_hash FROM prisma.signatures WHERE space = 'app'"
     );
 
-    const ref = JSON.parse(
-      readFileSync(
-        path.join(
-          repositoryRoot,
-          "packages/db/prisma/migrations8/app/refs/db.json"
-        ),
-        "utf-8"
+    const ref = Schema.decodeUnknownSync(
+      Schema.Struct({ hash: Schema.String })
+    )(
+      JSON.parse(
+        readFileSync(
+          path.join(
+            repositoryRoot,
+            "packages/db/prisma/migrations8/app/refs/db.json"
+          ),
+          "utf-8"
+        )
       )
-    ) as { hash: string };
+    );
 
     return signed === ref.hash;
   } catch {

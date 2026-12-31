@@ -77,7 +77,7 @@ export const aggregateMinutesRowSchema = Schema.Struct({
 
 export const requirementRecordSchema = Schema.Struct({
   allowedFileFormats: Schema.NullOr(Schema.String),
-  deadline: Schema.NullOr(Schema.Date),
+  deadline: Schema.NullOr(Schema.String),
   documentSubmissions: array(
     Schema.Struct({
       approvedVersionId: Schema.NullOr(Schema.BigInt),

@@ -339,8 +339,8 @@ const backfillPlacementSnapshots: (
   const placements = await db.orm.public.Placement.where((x) =>
     x.pefThresholdHoursSnapshot.eq(null)
   )
-    .include("enrollment", (r) =>
-      r.include("term", (r) => r.select("institutionId"))
+    .include("enrollment", (enrollment) =>
+      enrollment.include("term", (term) => term.select("institutionId"))
     )
     .all();
 
@@ -355,10 +355,11 @@ const backfillPlacementSnapshots: (
       return Result.succeed(undefined);
     }
 
-    const setting = await db.orm.public.ProgramCohortSettings.where(
-      (x) =>
-        x.programId.eq(placement.programId) &&
+    const setting = await db.orm.public.ProgramCohortSettings.where((x) =>
+      and(
+        x.programId.eq(placement.programId),
         x.termId.eq(placement.enrollment?.termId ?? -1n)
+      )
     ).first();
 
     if (setting === null || setting.lockedAt === null) {
@@ -907,10 +908,11 @@ const lockedSettingForPlacement = async (
     return null;
   }
 
-  const setting = await db.orm.public.ProgramCohortSettings.where(
-    (x) =>
-      x.programId.eq(placement.programId) &&
+  const setting = await db.orm.public.ProgramCohortSettings.where((x) =>
+    and(
+      x.programId.eq(placement.programId),
       x.termId.eq(placement.enrollment?.termId ?? -1n)
+    )
   ).first();
 
   return setting === null || setting.lockedAt === null ? null : setting;
@@ -1315,6 +1317,23 @@ const closeByOverride: (
   );
 };
 
+const schedulableTermConflict = (term: {
+  archivedAt: Date | null;
+  status: string;
+}) => {
+  if (
+    term.status === "closed" ||
+    term.status === "archived" ||
+    term.archivedAt !== null
+  ) {
+    return cohortConflictError(
+      "Schedule transitions only for an upcoming or active term."
+    );
+  }
+
+  return null;
+};
+
 const createRepository: () => CohortSettingsRepositoryContract = () => ({
   getCohortSettings: (input) =>
     cohortDbCall<CohortSettingRecord | null>(
@@ -1705,16 +1724,10 @@ const createRepository: () => CohortSettingsRepositoryContract = () => ({
 
         const term = termResult.success;
 
-        if (
-          term.status === "closed" ||
-          term.status === "archived" ||
-          term.archivedAt !== null
-        ) {
-          return failWith(
-            cohortConflictError(
-              "Schedule transitions only for an upcoming or active term."
-            )
-          );
+        const conflict = schedulableTermConflict(term);
+
+        if (conflict !== null) {
+          return failWith(conflict);
         }
 
         const updated = await db.orm.public.AcademicTerm.where((x) =>

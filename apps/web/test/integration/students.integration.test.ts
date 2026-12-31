@@ -446,22 +446,23 @@ describe("students through the students facade", () => {
         getStudent({ actor: setup.actor, id: created.id })
       );
 
+      const auditRowsRows = await suite.db.orm.public.AuditLog.where((x) =>
+        x.action.eq("student.identity_correction")
+      ).aggregate((a) => ({ total: a.count() }));
+
+      const notificationsRows =
+        await suite.db.orm.public.Notification.aggregate((a) => ({
+          total: a.count(),
+        }));
+
       expect({
-        auditRows: (
-          await suite.db.orm.public.AuditLog.where((x) =>
-            x.action.eq("student.identity_correction")
-          ).aggregate((a) => ({ total: a.count() }))
-        ).total,
+        auditRows: auditRowsRows.total,
         detailSurname: detail.surname,
         missing:
           missing instanceof ProfileValidationError
             ? missing.fieldErrors
             : null,
-        notifications: (
-          await suite.db.orm.public.Notification.aggregate((a) => ({
-            total: a.count(),
-          }))
-        ).total,
+        notifications: notificationsRows.total,
         tooLong:
           tooLong instanceof ProfileValidationError
             ? tooLong.fieldErrors
@@ -684,11 +685,11 @@ describe("students through the students facade", () => {
         id: student.id,
       }).firstOrThrow();
 
-      const sessions = (
-        await suite.db.orm.public.Session.where((x) =>
-          x.userId.eq(student.id)
-        ).aggregate((a) => ({ total: a.count() }))
-      ).total;
+      const sessionsRows = await suite.db.orm.public.Session.where((x) =>
+        x.userId.eq(student.id)
+      ).aggregate((a) => ({ total: a.count() }));
+
+      const sessions = sessionsRows.total;
 
       const verification = await suite.db.orm.public.Verification.where((x) =>
         x.identifier.like("account-correction-email:%")
@@ -726,11 +727,11 @@ describe("students through the students facade", () => {
 
       const repeated = await suite.run(verifyCorrectionEmail({ token }));
 
-      const remaining = (
-        await suite.db.orm.public.Verification.where((x) =>
-          x.identifier.like("account-correction-email:%")
-        ).aggregate((a) => ({ total: a.count() }))
-      ).total;
+      const remainingRows = await suite.db.orm.public.Verification.where((x) =>
+        x.identifier.like("account-correction-email:%")
+      ).aggregate((a) => ({ total: a.count() }));
+
+      const remaining = remainingRows.total;
 
       expect({
         afterProofVerified: afterProof.emailVerified,

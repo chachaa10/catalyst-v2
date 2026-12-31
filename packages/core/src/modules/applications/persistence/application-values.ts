@@ -1,9 +1,9 @@
-import { Predicate } from "effect";
+import { Predicate, Schema } from "effect";
 
-type JsonInput = unknown | null | undefined;
+type JsonInput = Schema.Json | undefined;
 
 const asRecord = (value: JsonInput) =>
-  (Predicate.isObject(value) ? value : {}) satisfies Record<string, unknown>;
+  Schema.is(Schema.JsonObject)(value) ? value : {};
 
 export const dateOnly = (value: Date | null | undefined) =>
   value === null || value === undefined
@@ -11,11 +11,11 @@ export const dateOnly = (value: Date | null | undefined) =>
     : value.toISOString().slice(0, 10);
 
 export const metadataOf = (value: JsonInput) => {
-  if (!Predicate.isObject(value)) {
+  if (!Schema.is(Schema.JsonObject)(value)) {
     return null;
   }
 
-  const result: Record<string, unknown> = {};
+  const result: Record<string, Schema.Json> = {};
 
   for (const [key, entry] of Object.entries(value)) {
     if (key !== "outcome") {
@@ -26,25 +26,17 @@ export const metadataOf = (value: JsonInput) => {
   return result;
 };
 
-export const stringField = (
-  record: Record<string, unknown> | null,
-  key: string
-) => {
+export const stringField = (record: Schema.JsonObject | null, key: string) => {
   const value = record?.[key];
 
   return Predicate.isString(value) ? value : null;
 };
 
-export const numberField = (
-  record: Record<string, unknown> | null,
-  key: string
-) => {
+export const numberField = (record: Schema.JsonObject | null, key: string) => {
   const value = record?.[key];
 
   return Predicate.isNumber(value) ? value : null;
 };
 
-export const nestedRecord = (
-  record: Record<string, unknown> | null,
-  key: string
-) => asRecord(record?.[key]);
+export const nestedRecord = (record: Schema.JsonObject | null, key: string) =>
+  asRecord(record?.[key]);

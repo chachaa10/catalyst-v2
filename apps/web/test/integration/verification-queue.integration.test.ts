@@ -45,7 +45,6 @@ import { createPrismaClient } from "@db/index";
 import { Effect, ManagedRuntime, Option, Schema } from "effect";
 import { it, describe, expect, afterAll } from "vite-plus/test";
 
-import { all } from "../orm-client";
 import { testDatabaseUrl } from "./env";
 import { outcomeOf } from "./harness";
 
@@ -142,7 +141,7 @@ const fixture = async (prefix: string) => {
     );
 
   const age = async (days: number) =>
-    await db.orm.public.VerificationRequest.where(all()).updateFirst({
+    await db.orm.public.VerificationRequest.where({ reference }).updateFirst({
       activityAt: new Date(Date.now() - days * 86_400_000),
     });
 
@@ -482,15 +481,19 @@ describe("company registration", () => {
 
     const review = await run(registrationReview(rep, reference));
 
-    const versions = await db.orm.public.RegistrationVersion.where(all())
+    const versions = await db.orm.public.RegistrationVersion.where({
+      reference,
+    })
       .aggregate((a) => ({ total: a.count() }))
       .then((r) => r.total);
 
-    const storedVersions = await db.orm.public.RegistrationVersion.where(all())
+    const storedVersions = await db.orm.public.RegistrationVersion.where({
+      reference,
+    })
       .orderBy((x) => x.revision.asc())
       .all();
 
-    const reviews = await db.orm.public.ProposalReview.where(all())
+    const reviews = await db.orm.public.ProposalReview.where({ reference })
       .orderBy((x) => x.revision.asc())
       .all();
 
@@ -638,9 +641,9 @@ describe("company registration", () => {
       slug: reference,
     }).firstOrThrow();
 
-    const verificationCount = await db.orm.public.VerificationRequest.where(
-      all()
-    )
+    const verificationCount = await db.orm.public.VerificationRequest.where({
+      reference,
+    })
       .aggregate((a) => ({ total: a.count() }))
       .then((r) => r.total);
 
@@ -688,7 +691,7 @@ describe("company registration", () => {
     const { first, reference, input } = await registration("incomplete");
     expect(reference).toMatch(/^REG-/u);
     await expect(run(saveRegistration(first, input))).resolves.toBeNull();
-    await db.orm.public.VerificationRequest.where(all()).updateFirst({
+    await db.orm.public.VerificationRequest.where({ reference }).updateFirst({
       missing: ["authority"],
     });
     await expect(
@@ -759,7 +762,7 @@ describe("company registration", () => {
     await expect(
       run(registrationPreview(first, reference, 1, "original"))
     ).resolves.toBeNull();
-    await db.orm.public.VerificationRequest.where(all()).updateFirst({
+    await db.orm.public.VerificationRequest.where({ reference }).updateFirst({
       activityAt: new Date(0),
     });
     await expect(
@@ -823,7 +826,7 @@ describe("company registration", () => {
     expect(retained).toBe(original);
     expect(corrected?.history).toHaveLength(2);
     await expect(
-      db.orm.public.RegistrationVersion.where(all())
+      db.orm.public.RegistrationVersion.where({ reference })
         .aggregate((a) => ({ total: a.count() }))
         .then((r) => r.total)
     ).resolves.toBe(3);
@@ -2091,7 +2094,8 @@ describe("verification queue", () => {
   });
 
   it("returns a revision to the pool when its owner is no longer active", async () => {
-    const { act, first, applicant, queue } = await fixture("inactive");
+    const { act, first, applicant, queue, reference } =
+      await fixture("inactive");
 
     await act(first, "claim");
     await act(first, "revision");
@@ -2100,8 +2104,9 @@ describe("verification queue", () => {
     });
     await act(applicant, "resubmit");
 
-    const row =
-      await db.orm.public.VerificationRequest.where(all()).firstOrThrow();
+    const row = await db.orm.public.VerificationRequest.where({
+      reference,
+    }).firstOrThrow();
 
     expect(row.ownerId).toBeNull();
     expect(row.status).toBe("resubmitted");
@@ -2111,7 +2116,7 @@ describe("verification queue", () => {
   });
 
   it("resets activity on notes and rejects an expired decision racing release", async () => {
-    const { act, age, first } = await fixture("clock");
+    const { act, age, first, reference } = await fixture("clock");
 
     await act(first, "claim");
     await age(4);
@@ -2131,7 +2136,7 @@ describe("verification queue", () => {
 
     expect(decision).toBeFalsy();
     await expect(
-      db.orm.public.VerificationRequest.where(all()).firstOrThrow()
+      db.orm.public.VerificationRequest.where({ reference }).firstOrThrow()
     ).resolves.toMatchObject({ ownerId: null, completedAt: null });
   });
 

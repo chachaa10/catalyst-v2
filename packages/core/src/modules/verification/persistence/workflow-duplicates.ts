@@ -264,7 +264,7 @@ const addReciprocalCandidates = async (
     .all();
 
   const existingByReference = new Map<string, (typeof existingReviews)[number]>(
-    existingReviews.map((review) => [String(review.reference), review])
+    existingReviews.map((review) => [review.reference, review])
   );
 
   const { creates, reasonUpdates } = collectReciprocalChanges({
@@ -389,11 +389,11 @@ const readCompanyHistory = async (db: DatabaseClient, companyId: bigint) => {
     "status",
     "submittedAt"
   )
-    .include("events", (e) =>
-      e
+    .include("events", (event) =>
+      event
         .select("action", "createdAt")
-        .where((e) =>
-          e.action.in([
+        .where((entry) =>
+          entry.action.in([
             "submit",
             "revision",
             "resubmit",
@@ -402,7 +402,7 @@ const readCompanyHistory = async (db: DatabaseClient, companyId: bigint) => {
             "withdraw",
           ])
         )
-        .orderBy((e) => e.id.asc())
+        .orderBy((entry) => entry.id.asc())
     )
     .where((r) => r.reference.in(references))
     .orderBy((r) => r.id.asc())
@@ -615,7 +615,7 @@ export const readDuplicateNames = async (
       continue;
     }
 
-    const reference = String(review.reference);
+    const { reference } = review;
     const list = result.get(reference) ?? [];
     list.push(name);
     result.set(reference, list);
@@ -840,7 +840,8 @@ export const resolveDuplicate = async (
         candidateCompanyId: String(candidateCompanyId),
         reasons:
           duplicate.reasons?.filter(
-            (reason): reason is string => reason !== null
+            (duplicateReason): duplicateReason is string =>
+              duplicateReason !== null
           ) ?? [],
         status: duplicate.status,
       },

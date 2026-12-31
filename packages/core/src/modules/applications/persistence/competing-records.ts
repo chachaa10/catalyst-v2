@@ -1,4 +1,3 @@
-import type { ApplicationStatus as DbApplicationStatus } from "@catalyst-v2/db/enums";
 import type { ApplicationAuditEvent } from "@core/modules/applications/application/ports/applications-ports";
 import { Schema, Result } from "effect";
 
@@ -9,15 +8,7 @@ import {
 import { cancelFutureInterviewsWithClient } from "./interview-rounds";
 import { cancelOfferReminderJobs } from "./offer-reminder-jobs";
 import type { TransactionClient } from "./student-shared";
-
-export const ongoingApplicationStatuses: DbApplicationStatus[] = [
-  "submitted",
-  "under_review",
-  "shortlisted",
-  "offered",
-  "offer_declined",
-  "expired",
-];
+import { ongoingApplicationStatuses } from "./student-shared";
 
 export const closeCompetingRecordsFor = async (
   tx: TransactionClient,

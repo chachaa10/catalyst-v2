@@ -241,9 +241,7 @@ export const actions = {
 
     const userId = decoded.value.user.id;
 
-    const activated = await settle(
-      async () => await activateUser(db, userId)
-    );
+    const activated = await settle(async () => await activateUser(db, userId));
 
     if (!activated.ok || !activated.value) {
       await removeOrphanUser(userId);

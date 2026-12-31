@@ -17,7 +17,7 @@ import {
 import { fail, redirect } from "@sveltejs/kit";
 import type { Actions, Cookies, ServerLoad } from "@sveltejs/kit";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
-import { Option, Schema } from "effect";
+import { Option, Result, Schema } from "effect";
 
 import { forgotPasswordSchema } from "#lib/auth/forms.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
@@ -114,7 +114,10 @@ const devLoginData = async () => {
 
   const loaded = await settle(
     async () =>
-      await devLoginUsers(db, DEV_ACCOUNT_ORDER.map((entry) => entry.slug))
+      await devLoginUsers(
+        db,
+        DEV_ACCOUNT_ORDER.map((entry) => entry.slug)
+      )
   );
 
   if (!loaded.ok) {
@@ -573,6 +576,138 @@ export const load: ServerLoad = async ({ locals, url }) => {
   };
 };
 
+const devFailure = (status: number, email: string, error: string) =>
+  fail(status, loginFailure({ email, error, errors: undefined }));
+
+type DevTarget = NonNullable<Awaited<ReturnType<typeof userBySlug>>>;
+
+const devSignInTarget = async (request: Request) => {
+  const formData = await request.formData();
+  const slug = textOf(formData, "account");
+  const allowed = DEV_ACCOUNT_ORDER.find((entry) => entry.slug === slug);
+
+  if (allowed === undefined) {
+    return Result.fail(devFailure(400, "", "Choose a development account."));
+  }
+
+  const loadedTarget = await settle(async () => await userBySlug(db, slug));
+
+  if (!loadedTarget.ok || loadedTarget.value === null) {
+    return Result.fail(
+      devFailure(
+        400,
+        "",
+        "Run bun run db:seed to create the development accounts."
+      )
+    );
+  }
+
+  const target = loadedTarget.value;
+
+  if (target.role !== allowed.role) {
+    return Result.fail(
+      devFailure(
+        400,
+        target.email,
+        "The selected account role does not match the seed account."
+      )
+    );
+  }
+
+  return Result.succeed(target);
+};
+
+const devSignInHeaders = (request: Request) => {
+  const headers = new Headers({
+    "user-agent":
+      request.headers.get("user-agent") ?? "Catalyst development quick sign-in",
+  });
+
+  headers.set(
+    MFA_ENROLLMENT_HEADER,
+    mfaEnrollmentToken(ENV.BETTER_AUTH_SECRET)
+  );
+
+  return headers;
+};
+
+const devChallengeSignIn = async (
+  cookies: Cookies,
+  target: DevTarget,
+  responseHeaders: Headers,
+  challengeHeaders: Headers,
+  adminTotp: string | null
+) => {
+  if (target.role === "admin") {
+    const verified = await settle(
+      async () =>
+        await auth.api.verifyTOTP({
+          asResponse: true,
+          body: { code: generateTotp(adminTotp ?? "") },
+          headers: challengeHeaders,
+        })
+    );
+
+    if (!verified.ok || !verified.value.ok) {
+      return devFailure(
+        401,
+        target.email,
+        "Could not complete the development admin sign-in."
+      );
+    }
+
+    forwardSetCookies(cookies, verified.value.headers);
+
+    return redirect(303, roleHomeFor(target.role));
+  }
+
+  const sent = await settle(
+    async () => await auth.api.sendTwoFactorOTP({ headers: challengeHeaders })
+  );
+
+  if (!sent.ok) {
+    return devFailure(
+      503,
+      target.email,
+      "Could not prepare the development sign-in challenge."
+    );
+  }
+
+  const challenge = twoFactorChallengeOf(responseHeaders);
+
+  const code =
+    challenge === null ? null : await devEmailOtpForChallenge(challenge);
+
+  if (code === null) {
+    return devFailure(
+      503,
+      target.email,
+      "The development sign-in challenge was not created. Try again."
+    );
+  }
+
+  const verified = await settle(
+    async () =>
+      await auth.api.verifyTwoFactorOTP({
+        asResponse: true,
+        body: { code },
+        headers: challengeHeaders,
+      })
+  );
+
+  if (!verified.ok || !verified.value.ok) {
+    return devFailure(
+      401,
+      target.email,
+      "Could not complete the development sign-in challenge."
+    );
+  }
+
+  forwardSetCookies(cookies, verified.value.headers);
+
+  return redirect(303, roleHomeFor(target.role));
+};
+
 export const actions = {
   signIn: async ({ cookies, request }) => {
     const formData = await request.formData();
@@ -708,86 +843,29 @@ export const actions = {
   },
   devSignIn: async ({ cookies, request }) => {
     if (!devLoginAvailable(dev, ENV.APP_ENV)) {
-      return fail(
-        404,
-        loginFailure({
-          email: "",
-          error: "Development sign-in is not available.",
-          errors: undefined,
-        })
+      return devFailure(404, "", "Development sign-in is not available.");
+    }
+
+    const loaded = await devSignInTarget(request);
+
+    if (Result.isFailure(loaded)) {
+      return loaded.failure;
+    }
+
+    const target = loaded.success;
+
+    const adminTotp =
+      target.role === "admin" ? await ensureDevAdminTotp(target.id) : null;
+
+    if (target.role === "admin" && adminTotp === null) {
+      return devFailure(
+        503,
+        target.email,
+        "Could not prepare the development admin sign-in."
       );
     }
 
-    const formData = await request.formData();
-    const slug = textOf(formData, "account");
-    const allowed = DEV_ACCOUNT_ORDER.find((entry) => entry.slug === slug);
-
-    if (allowed === undefined) {
-      return fail(
-        400,
-        loginFailure({
-          email: "",
-          error: "Choose a development account.",
-          errors: undefined,
-        })
-      );
-    }
-
-    const loadedTarget = await settle(
-      async () => await userBySlug(db, slug)
-    );
-
-    if (!loadedTarget.ok || loadedTarget.value === null) {
-      return fail(
-        400,
-        loginFailure({
-          email: "",
-          error: "Run bun run db:seed to create the development accounts.",
-          errors: undefined,
-        })
-      );
-    }
-
-    const target = loadedTarget.value;
-
-    if (target.role !== allowed.role) {
-      return fail(
-        400,
-        loginFailure({
-          email: target.email,
-          error: "The selected account role does not match the seed account.",
-          errors: undefined,
-        })
-      );
-    }
-
-    let adminTotp: string | null = null;
-
-    if (target.role === "admin") {
-      adminTotp = await ensureDevAdminTotp(target.id);
-
-      if (adminTotp === null) {
-        return fail(
-          503,
-          loginFailure({
-            email: target.email,
-            error: "Could not prepare the development admin sign-in.",
-            errors: undefined,
-          })
-        );
-      }
-    }
-
-    const requestHeaders = new Headers({
-      "user-agent":
-        request.headers.get("user-agent") ??
-        "Catalyst development quick sign-in",
-    });
-
-    requestHeaders.set(
-      MFA_ENROLLMENT_HEADER,
-      mfaEnrollmentToken(ENV.BETTER_AUTH_SECRET)
-    );
+    const requestHeaders = devSignInHeaders(request);
 
     const signed = await settle(
       async () =>
@@ -799,25 +877,18 @@ export const actions = {
     );
 
     if (!signed.ok) {
-      return fail(
+      return devFailure(
         503,
-        loginFailure({
-          email: target.email,
-          error: "Development sign-in is unavailable. Try again later.",
-          errors: undefined,
-        })
+        target.email,
+        "Development sign-in is unavailable. Try again later."
       );
     }
 
     if (!signed.value.ok) {
-      return fail(
+      return devFailure(
         401,
-        loginFailure({
-          email: target.email,
-          error:
-            "The development seed password did not sign in. Run bun run db:seed.",
-          errors: undefined,
-        })
+        target.email,
+        "The development seed password did not sign in. Run bun run db:seed."
       );
     }
 
@@ -840,89 +911,13 @@ export const actions = {
       return redirect(303, roleHomeFor(target.role));
     }
 
-    const challengeHeaders = requestHeadersFromResponse(signed.value.headers);
-
-    if (target.role === "admin") {
-      const verified = await settle(
-        async () =>
-          await auth.api.verifyTOTP({
-            asResponse: true,
-            body: { code: generateTotp(adminTotp ?? "") },
-            headers: challengeHeaders,
-          })
-      );
-
-      if (!verified.ok || !verified.value.ok) {
-        return fail(
-          401,
-          loginFailure({
-            email: target.email,
-            error: "Could not complete the development admin sign-in.",
-            errors: undefined,
-          })
-        );
-      }
-
-      forwardSetCookies(cookies, verified.value.headers);
-
-      return redirect(303, roleHomeFor(target.role));
-    }
-
-    const sent = await settle(
-      async () => await auth.api.sendTwoFactorOTP({ headers: challengeHeaders })
+    return await devChallengeSignIn(
+      cookies,
+      target,
+      signed.value.headers,
+      requestHeadersFromResponse(signed.value.headers),
+      adminTotp
     );
-
-    if (!sent.ok) {
-      return fail(
-        503,
-        loginFailure({
-          email: target.email,
-          error: "Could not prepare the development sign-in challenge.",
-          errors: undefined,
-        })
-      );
-    }
-
-    const challenge = twoFactorChallengeOf(signed.value.headers);
-
-    const code =
-      challenge === null ? null : await devEmailOtpForChallenge(challenge);
-
-    if (code === null) {
-      return fail(
-        503,
-        loginFailure({
-          email: target.email,
-          error:
-            "The development sign-in challenge was not created. Try again.",
-          errors: undefined,
-        })
-      );
-    }
-
-    const verified = await settle(
-      async () =>
-        await auth.api.verifyTwoFactorOTP({
-          asResponse: true,
-          body: { code },
-          headers: challengeHeaders,
-        })
-    );
-
-    if (!verified.ok || !verified.value.ok) {
-      return fail(
-        401,
-        loginFailure({
-          email: target.email,
-          error: "Could not complete the development sign-in challenge.",
-          errors: undefined,
-        })
-      );
-    }
-
-    forwardSetCookies(cookies, verified.value.headers);
-
-    return redirect(303, roleHomeFor(target.role));
   },
   completeEnrollment: async ({ cookies, request }) => {
     const formData = await request.formData();

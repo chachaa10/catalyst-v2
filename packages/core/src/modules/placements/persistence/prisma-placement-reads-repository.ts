@@ -78,7 +78,7 @@ const dbResultCall = <A>(
 
 const parseDate = (value: string) => new Date(`${value}T00:00:00.000Z`);
 
-const requireRelation = <T>(value: T | null): T => {
+const requireRelation = <T>(value: T | null) => {
   if (value === null) {
     throw placementNotFoundError("placement");
   }
@@ -333,7 +333,7 @@ const toWarWeek = (
   confirmedAt: Date,
   studentName: string,
   aggregate: WeekAggregate
-): Result.Result<WarWeekView, RowDecodeError> => {
+) => {
   const status = warStatusToDomain(record.status);
 
   const draft =
@@ -506,14 +506,19 @@ const approvedMinutesForPlacement: (
   return Result.succeed(carryOverMinutes + approvedSum(rowsResult.success));
 };
 
+const resultMap = Result.map;
+
 type PlacementPredicate = (
   x: ModelAccessor<Contract, "Placement", "public">
 ) => Condition<Contract>;
 
-const adviserPlacementWhere = async (
+const adviserPlacementWhere: (
   db: DatabaseClient,
   adviserId: bigint
-): Promise<Result.Result<PlacementPredicate, RowDecodeError>> => {
+) => Promise<Result.Result<PlacementPredicate, RowDecodeError>> = async (
+  db,
+  adviserId
+) => {
   const rows = await db.orm.public.AdviserAssignment.select(
     "programId",
     "sectionId",
@@ -530,7 +535,7 @@ const adviserPlacementWhere = async (
     )
   );
 
-  return Result.map(scopesResult, (decoded) => {
+  return resultMap(scopesResult, (decoded) => {
     const scopes = decoded.flatMap((row) => {
       const programId = row.programId ?? row.section?.programId ?? null;
 
@@ -1010,10 +1015,13 @@ const readStudentPlacementFor: (
     : toStudentPlacementView(record);
 };
 
-const placeWhereFor = async (
+const placeWhereFor: (
   db: Database,
   adviserId: string | null
-): Promise<Result.Result<PlacementPredicate | null, RowDecodeError>> => {
+) => Promise<Result.Result<PlacementPredicate | null, RowDecodeError>> = async (
+  db,
+  adviserId
+) => {
   if (adviserId === null || adviserId === "") {
     return Result.succeed(null);
   }

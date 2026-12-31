@@ -43,7 +43,7 @@ import {
 } from "./ojt-records-row-schemas";
 import { asOjtRecordsError } from "./persistence-errors";
 
-type DbContract<T> = T extends PostgresClient<infer C, infer _> ? C : never;
+type DbContract<T> = T extends PostgresClient<infer C> ? C : never;
 
 type Contract = DbContract<Database>;
 
@@ -55,7 +55,7 @@ type IncludeRefinement<Model extends string> = Pick<
   HasTypeState<DefaultCollectionTypeState> & { readonly modelName: Model };
 
 const dateOf = (value: Date | string) =>
-  typeof value === "string" ? new Date(value) : value;
+  value instanceof Date ? value : new Date(value);
 
 const nullableDateOf = (value: Date | string | null) =>
   value === null ? null : dateOf(value);

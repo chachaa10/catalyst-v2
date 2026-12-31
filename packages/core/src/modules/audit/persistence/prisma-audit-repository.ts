@@ -353,12 +353,13 @@ export const createPrismaAuditRepository = () =>
           const rows = yield* Effect.tryPromise({
             catch: (cause) => auditDatabaseError("read_audit_target", cause),
             try: async () =>
-              await db.orm.public.AuditLog.where(
-                (a) =>
-                  a.entityType.eq(input.targetType) &&
-                  (numeric === null
+              await db.orm.public.AuditLog.where((a) =>
+                and(
+                  a.entityType.eq(input.targetType),
+                  numeric === null
                     ? a.entitySlug.eq(input.targetId)
-                    : a.entityId.eq(numeric))
+                    : a.entityId.eq(numeric)
+                )
               )
                 .orderBy((a) => a.createdAt.desc())
                 .limit(200)

@@ -492,11 +492,7 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
         return yield* Effect.tryPromise({
           catch: () => verificationDatabaseError("could_not_read_cases"),
           try: async () => {
-            const {
-              company_managerId: _managerId,
-              status,
-              search: rawSearch,
-            } = query;
+            const { status, search: rawSearch } = query;
 
             const search = rawSearch.trim();
 

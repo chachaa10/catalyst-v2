@@ -44,8 +44,7 @@ import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
-import type { Schema } from "effect";
-import { Effect, Predicate, Result } from "effect";
+import { Effect, Predicate, Result, Schema } from "effect";
 
 import {
   idRowSchema,
@@ -64,7 +63,7 @@ import { assertRecordingAllowedOnDates } from "./work-record-guards";
 
 type TransactionClient = PrismaDatabaseClient;
 
-type DbContract<T> = T extends PostgresClient<infer C, infer _> ? C : never;
+type DbContract<T> = T extends PostgresClient<infer C> ? C : never;
 
 type Contract = DbContract<Database>;
 
@@ -75,50 +74,11 @@ type IncludeRefinement<Model extends string> = Pick<
   HasRow<CollectionRowOf<Collection<Contract, Model>>> &
   HasTypeState<DefaultCollectionTypeState> & { readonly modelName: Model };
 
-type JsonValue =
-  | null
-  | boolean
-  | number
-  | string
-  | JsonObject
-  | readonly JsonValue[];
-
-interface JsonObject {
-  readonly [key: string]: JsonValue;
-}
-
-interface WarDayStatusesEncoded {
-  readonly [date: string]:
-    | "absent"
-    | "day_off"
-    | "holiday"
-    | "no_duty"
-    | "worked";
-}
-
-const writableJsonOf = (value: unknown | JsonValue): unknown => {
-  if (Array.isArray(value)) {
-    return value.map(writableJsonOf);
-  }
-
-  if (value !== null && typeof value === "object") {
-    const result: Record<string, unknown> = {};
-
-    for (const [key, item] of Object.entries(value)) {
-      result[key] = writableJsonOf(item);
-    }
-
-    return result;
-  }
-
-  return value;
-};
-
 const dateOf = (value: Date | string) =>
-  typeof value === "string" ? new Date(value) : value;
+  value instanceof Date ? value : new Date(value);
 
 const dateTextOf = (value: Date | string) =>
-  typeof value === "string" ? value : utcToDateOnly(value);
+  value instanceof Date ? utcToDateOnly(value) : value;
 
 const conflictError = ojtRecordsConflictError;
 const notFoundError = ojtRecordsNotFoundError;
@@ -205,7 +165,7 @@ type ReportRecord = ResultType<ReturnType<typeof reportQuery>>;
 
 const reportRecordOf = (row: ReportRecord) => ({
   createdAt: row.createdAt,
-  dayStatuses: (row.dayStatuses ?? null) as WarDayStatusesEncoded | null,
+  dayStatuses: row.dayStatuses ?? null,
   id: row.id,
   reviewFeedback: row.reviewFeedback,
   reviewedAt: row.reviewedAt,
@@ -555,29 +515,22 @@ export const timeRecordRowOf = (rowInput: {
     })
   );
 
-const metaObject = (value: unknown): Record<string, unknown> => {
-  const writable = writableJsonOf(value);
+const metaObject = (value: Schema.Json | undefined) =>
+  Schema.is(Schema.JsonObject)(value) ? value : {};
 
-  if (!Predicate.isObject(writable) || Array.isArray(writable)) {
-    return {};
-  }
-
-  return writable;
-};
-
-const metaText = (meta: Record<string, unknown>, key: string) => {
+const metaText = (meta: Schema.JsonObject, key: string) => {
   const value = meta[key];
 
   return Predicate.isString(value) ? value : null;
 };
 
-const metaNumber = (meta: Record<string, unknown>, key: string) => {
+const metaNumber = (meta: Schema.JsonObject, key: string) => {
   const value = meta[key];
 
   return Predicate.isNumber(value) && Number.isFinite(value) ? value : null;
 };
 
-const metaDays = (meta: Record<string, unknown>, key: string) => {
+const metaDays = (meta: Schema.JsonObject, key: string) => {
   const value = meta[key];
 
   return Array.isArray(value)
@@ -592,14 +545,14 @@ const historyRowOf = (rowInput: {
   createdAt: Date;
   entitySlug: string | null;
   id: bigint;
-  newValues: JsonValue;
+  newValues: Schema.Json;
   reason: string | null;
 }) =>
   Result.map(
     decodeRowResult(warHistoryRowSchema, {
       ...rowInput,
       actor: rowInput.actor === null ? null : { name: rowInput.actor.name },
-      newValues: writableJsonOf(rowInput.newValues ?? {}),
+      newValues: rowInput.newValues ?? {},
     }),
     (row) => {
       const meta = metaObject(row.newValues ?? {});
@@ -626,16 +579,16 @@ const submissionRevisionFor = async (
   tx: TransactionClient,
   existing: { slug: string; submittedAt: Date | null } | null
 ) => {
-  const priorSubmits =
+  const priorSubmitsResult =
     existing === null
-      ? 0
-      : (
-          await tx.orm.public.AuditLog.where({
-            action: "weekly_report.submit",
-            entitySlug: existing.slug,
-            entityType: "weekly_report",
-          }).aggregate((aggregate) => ({ total: aggregate.count() }))
-        ).total;
+      ? null
+      : await tx.orm.public.AuditLog.where({
+          action: "weekly_report.submit",
+          entitySlug: existing.slug,
+          entityType: "weekly_report",
+        }).aggregate((aggregate) => ({ total: aggregate.count() }));
+
+  const priorSubmits = priorSubmitsResult?.total ?? 0;
 
   const submitted =
     existing?.submittedAt !== null && existing?.submittedAt !== undefined;
@@ -672,7 +625,7 @@ const jsonStructuredSnapshot = (
     accomplishments[date] = text;
   }
 
-  const value: JsonObject = {
+  const value: Schema.JsonObject = {
     accomplishments,
     contentHash: snapshot.contentHash,
     dayStatuses: jsonDayStatuses(snapshot.dayStatuses) ?? {},
@@ -749,7 +702,7 @@ const saveSubmittedReport = async (
 const buildCreatedReport = (input: {
   actorId: bigint;
   createdFileId: bigint;
-  dayStatuses: JsonValue;
+  dayStatuses: Schema.Json;
   input: WarSubmitInput;
   now: Date;
   placementId: bigint;
@@ -770,7 +723,7 @@ const buildCreatedReport = (input: {
 
 const buildUpdatedReport = (input: {
   createdFileId: bigint;
-  dayStatuses: JsonValue;
+  dayStatuses: Schema.Json;
   input: WarSubmitInput;
   now: Date;
   weekEndDate: string;

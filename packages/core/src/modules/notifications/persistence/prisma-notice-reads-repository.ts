@@ -33,9 +33,11 @@ const decode = <A>(
 
 const failedCountImpl = (db: DatabaseClient) =>
   Effect.gen(function* failedCountEffect() {
-    const records = yield* dbCall("count_failed_notices", async () =>
-      (await notificationQuery(db).limit(1000).all()).map(toNotificationRecord)
-    );
+    const records = yield* dbCall("count_failed_notices", async () => {
+      const rows = await notificationQuery(db).limit(1000).all();
+
+      return rows.map(toNotificationRecord);
+    });
 
     const jobs = yield* dbCall(
       "count_failed_notices",
@@ -71,15 +73,15 @@ const listNotificationsImpl = (
         ? (toBigIntId(input.userId) ?? -1n)
         : undefined;
 
-    const records = yield* dbCall("read_notices", async () =>
-      (
-        await notificationQuery(db)
-          .orderBy((notification) => notification.createdAt.desc())
-          .limit(1000)
-          .with(optionalFilters({ isRead: unreadOnly, recipientId }))
-          .all()
-      ).map(toNotificationRecord)
-    );
+    const records = yield* dbCall("read_notices", async () => {
+      const rows = await notificationQuery(db)
+        .orderBy((notification) => notification.createdAt.desc())
+        .limit(1000)
+        .with(optionalFilters({ isRead: unreadOnly, recipientId }))
+        .all();
+
+      return rows.map(toNotificationRecord);
+    });
 
     const jobs = yield* dbCall(
       "read_notices",

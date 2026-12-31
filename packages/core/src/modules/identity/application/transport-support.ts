@@ -64,9 +64,7 @@ export const verifiedTwoFactorSecret = async (
     .where({ userId: BigInt(userId), verified: true })
     .first();
 
-  return row === null
-    ? null
-    : { id: String(row.id), secret: row.secret };
+  return row === null ? null : { id: String(row.id), secret: row.secret };
 };
 
 export const hasVerifiedTwoFactor = async (
@@ -143,8 +141,9 @@ export const userSlugById = async (db: DatabaseClient, userId: string) => {
 };
 
 export const activateUser = async (db: DatabaseClient, userId: string) => {
-  const row = await db.orm.public.User.where({ id: BigInt(userId) })
-    .updateFirst({ status: "active" });
+  const row = await db.orm.public.User.where({
+    id: BigInt(userId),
+  }).updateFirst({ status: "active" });
 
   return row !== null;
 };

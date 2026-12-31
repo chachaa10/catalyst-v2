@@ -523,7 +523,7 @@ describe("internship offer lifecycle", () => {
 
               const [row] = await tx.query(
                 tx.raw
-                  .sql`SELECT count(*) AS blocked FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%users%FOR UPDATE%'`
+                  .sql`SELECT count(*) AS blocked FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query ILIKE '%"users"%'`
                   .returnsRow({ blocked: "pg/int8@1" })
                   .build()
               );

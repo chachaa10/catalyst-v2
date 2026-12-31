@@ -67,9 +67,9 @@ const placementTermWhere = (termId: bigint) => (x: PlacementAccessor) =>
     )
   );
 
-export const placementScopeWheres = (
+export const placementScopeWheres: (
   scopes: readonly AdviserPlacementScope[]
-): PlacementPredicate[] =>
+) => PlacementPredicate[] = (scopes) =>
   scopes.map((scope) => {
     const termWhere = placementTermWhere(scope.termId);
     const { programId, sectionId } = scope;

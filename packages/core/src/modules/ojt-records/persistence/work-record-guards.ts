@@ -19,7 +19,7 @@ import type {
 } from "@core/modules/ojt-records/domain/work-eligibility";
 import { toBigIntId } from "@core/shared/keys";
 
-type DbContract<T> = T extends PostgresClient<infer C, infer _> ? C : never;
+type DbContract<T> = T extends PostgresClient<infer C> ? C : never;
 
 type Contract = DbContract<Database>;
 
@@ -30,12 +30,15 @@ type IncludeRefinement<Model extends string> = Pick<
   HasRow<CollectionRowOf<Collection<Contract, Model>>> &
   HasTypeState<DefaultCollectionTypeState> & { readonly modelName: Model };
 
-const dateKeyOf = (value: Date | string | null | undefined) =>
-  value === null || value === undefined
-    ? null
-    : typeof value === "string"
-      ? value.slice(0, 10)
-      : value.toISOString().slice(0, 10);
+const dateKeyOf = (value: Date | string | null | undefined) => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  return value instanceof Date
+    ? value.toISOString().slice(0, 10)
+    : value.slice(0, 10);
+};
 
 export const assertRecordingAllowedOnDates = async (
   client: PrismaDatabaseClient,

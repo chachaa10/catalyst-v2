@@ -147,14 +147,15 @@ export const createPrismaNoticeRelayRepository = () =>
 
           const notifications = yield* Effect.tryPromise({
             catch: (cause) => asNotificationError(cause, "read_notice_queue"),
-            try: async () =>
-              (
-                await notificationQuery(db)
-                  .where((notification) =>
-                    notification.id.in(jobs.map((job) => job.subjectId))
-                  )
-                  .all()
-              ).map(toNotificationRecord),
+            try: async () => {
+              const rows = await notificationQuery(db)
+                .where((notification) =>
+                  notification.id.in(jobs.map((job) => job.subjectId))
+                )
+                .all();
+
+              return rows.map(toNotificationRecord);
+            },
           });
 
           const byId = new Map(

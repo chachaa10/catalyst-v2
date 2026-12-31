@@ -127,13 +127,17 @@ describe("employer sign-up duplicate email", () => {
       services.db = db;
       services.signUpEmail = syntheticSignUp;
 
-      const usersBefore = (
-        await db.orm.public.User.aggregate((a) => ({ total: a.count() }))
-      ).total;
+      const usersBeforeRows = await db.orm.public.User.aggregate((a) => ({
+        total: a.count(),
+      }));
 
-      const companiesBefore = (
-        await db.orm.public.Company.aggregate((a) => ({ total: a.count() }))
-      ).total;
+      const usersBefore = usersBeforeRows.total;
+
+      const companiesBeforeRows = await db.orm.public.Company.aggregate(
+        (a) => ({ total: a.count() })
+      );
+
+      const companiesBefore = companiesBeforeRows.total;
 
       const event: EmployerSignUpEvent = {
         cookies: {
@@ -192,13 +196,17 @@ describe("employer sign-up duplicate email", () => {
         password: undefined,
       });
 
-      const usersAfter = (
-        await db.orm.public.User.aggregate((a) => ({ total: a.count() }))
-      ).total;
+      const usersAfterRows = await db.orm.public.User.aggregate((a) => ({
+        total: a.count(),
+      }));
 
-      const companiesAfter = (
-        await db.orm.public.Company.aggregate((a) => ({ total: a.count() }))
-      ).total;
+      const usersAfter = usersAfterRows.total;
+
+      const companiesAfterRows = await db.orm.public.Company.aggregate((a) => ({
+        total: a.count(),
+      }));
+
+      const companiesAfter = companiesAfterRows.total;
 
       expect({
         companiesCreated: companiesAfter - companiesBefore,

@@ -199,15 +199,15 @@ const claimOutboxEventsImpl = (
       return [] satisfies NoticeOutboxEvent[];
     }
 
-    const notifications = yield* dbCall("read_notice_queue", async () =>
-      (
-        await notificationQuery(db)
-          .where((notification) =>
-            notification.id.in(jobs.map((job) => job.subjectId))
-          )
-          .all()
-      ).map(toNotificationRecord)
-    );
+    const notifications = yield* dbCall("read_notice_queue", async () => {
+      const rows = await notificationQuery(db)
+        .where((notification) =>
+          notification.id.in(jobs.map((job) => job.subjectId))
+        )
+        .all();
+
+      return rows.map(toNotificationRecord);
+    });
 
     const byId = new Map(notifications.map((row) => [String(row.id), row]));
     const events: NoticeOutboxEvent[] = [];

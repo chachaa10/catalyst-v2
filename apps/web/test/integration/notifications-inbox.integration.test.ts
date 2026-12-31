@@ -340,57 +340,63 @@ describe("production-active notifications defects", () => {
   });
 
   it("returns one duplicate result for concurrent sends with the same nonce", async () => {
-    await withTestDatabase(async ({ db, run }) => {
-      const { studentActor } = await seedStudentContext(db);
-      const now = new Date("2026-06-01T10:00:00.000Z");
+    await withTestDatabase(
+      async ({ db, run }) => {
+        const { studentActor } = await seedStudentContext(db);
+        const now = new Date("2026-06-01T10:00:00.000Z");
 
-      const started = await run(startInquiry(studentActor, now));
+        const started = await run(startInquiry(studentActor, now));
 
-      expect(started.kind).toBe("thread");
+        expect(started.kind).toBe("thread");
 
-      if (started.kind !== "thread") {
-        return;
-      }
+        if (started.kind !== "thread") {
+          return;
+        }
 
-      const send = sendInboxMessage({
-        actor: studentActor,
-        attachments: [],
-        body: "Concurrent reply",
-        nonce: "concurrent-nonce",
-        now,
-        threadSlug: started.value.slug,
-      });
+        const send = sendInboxMessage({
+          actor: studentActor,
+          attachments: [],
+          body: "Concurrent reply",
+          nonce: "concurrent-nonce",
+          now,
+          threadSlug: started.value.slug,
+        });
 
-      const [first, second] = await Promise.allSettled([run(send), run(send)]);
+        const [first, second] = await Promise.allSettled([
+          run(send),
+          run(send),
+        ]);
 
-      expect([first.status, second.status]).toStrictEqual([
-        "fulfilled",
-        "fulfilled",
-      ]);
+        expect([first.status, second.status]).toStrictEqual([
+          "fulfilled",
+          "fulfilled",
+        ]);
 
-      if (first.status !== "fulfilled" || second.status !== "fulfilled") {
-        return;
-      }
+        if (first.status !== "fulfilled" || second.status !== "fulfilled") {
+          return;
+        }
 
-      expect(
-        [first.value.duplicate, second.value.duplicate].toSorted(
-          (left, right) => Number(left) - Number(right)
-        )
-      ).toStrictEqual([false, true]);
+        expect(
+          [first.value.duplicate, second.value.duplicate].toSorted(
+            (left, right) => Number(left) - Number(right)
+          )
+        ).toStrictEqual([false, true]);
 
-      const rows = await db.orm.public.ThreadMessage.where({
-        slug: "msg-concurrent-nonce",
-      }).all();
+        const rows = await db.orm.public.ThreadMessage.where({
+          slug: "msg-concurrent-nonce",
+        }).all();
 
-      expect(rows).toHaveLength(1);
+        expect(rows).toHaveLength(1);
 
-      const audits = await db.orm.public.AuditLog.where({
-        action: "inbox.message.send",
-        entitySlug: "msg-concurrent-nonce",
-      }).all();
+        const audits = await db.orm.public.AuditLog.where({
+          action: "inbox.message.send",
+          entitySlug: "msg-concurrent-nonce",
+        }).all();
 
-      expect(audits).toHaveLength(1);
-    });
+        expect(audits).toHaveLength(1);
+      },
+      { isolation: "truncate" }
+    );
   });
 
   it("does not lose a message arriving during read or move lastReadAt backwards", async () => {

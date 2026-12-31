@@ -42,7 +42,7 @@ const conflictError = ojtRecordsConflictError;
 const notFoundError = ojtRecordsNotFoundError;
 const validationError = ojtRecordsValidationError;
 
-type DbContract<T> = T extends PostgresClient<infer C, infer _> ? C : never;
+type DbContract<T> = T extends PostgresClient<infer C> ? C : never;
 
 type Contract = DbContract<Database>;
 
@@ -51,7 +51,7 @@ type OjtRecordsDatabaseReason = Parameters<typeof asOjtRecordsError>[1];
 type PlacementAccessor = ModelAccessor<Contract, "Placement", "public">;
 
 const dateOf = (value: Date | string) =>
-  typeof value === "string" ? new Date(value) : value;
+  value instanceof Date ? value : new Date(value);
 
 const nullableDateOf = (value: string | Date | null) =>
   value === null ? null : dateOf(value);

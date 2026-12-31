@@ -121,7 +121,7 @@ describe("term detail activation", () => {
 
       const row = await db.orm.public.ProgramCohortSettings.include(
         "term",
-        (term) => term.select("status")
+        (settingsTerm) => settingsTerm.select("status")
       )
         .where({ programId: program.id })
         .where((x) => x.term.some((t) => t.slug.eq(term.id)))

@@ -159,8 +159,11 @@ const rawStatementPlan = (client: Pick<DatabaseClient, "raw">, sql: string) => {
   return client.raw.sql(template).affectedCount().build();
 };
 
-const countWhere = async (query: PromiseLike<{ total: number }>) =>
-  (await query).total;
+const countWhere = async (query: PromiseLike<{ total: number }>) => {
+  const row = await query;
+
+  return row.total;
+};
 
 const tryCount = <E>(count: PromiseLike<number>, fail: Fail<E>) =>
   Effect.tryPromise({

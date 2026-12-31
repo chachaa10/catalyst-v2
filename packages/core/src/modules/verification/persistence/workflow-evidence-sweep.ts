@@ -34,8 +34,8 @@ export const readEvidenceReminders = async (db: DatabaseClient, now: Date) => {
         r
           .select("userId")
           .where({ isAuthorizedRepresentative: true, status: "active" })
-          .where((r) => r.userId.isNotNull())
-          .orderBy((r) => r.createdAt.asc())
+          .where((representative) => representative.userId.isNotNull())
+          .orderBy((representative) => representative.createdAt.asc())
           .limit(1)
       )
       .where((c) => c.id.in(companyIds))

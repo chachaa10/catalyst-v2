@@ -96,7 +96,13 @@ import { assertRecordingAllowedOnDates } from "./work-record-guards";
 
 type TransactionClient = DatabaseClient;
 
-type DbContract<T> = T extends PostgresClient<infer C, infer _> ? C : never;
+interface PlacementDeploymentUpdate {
+  deployedAt?: Date;
+  officialStartDate?: string;
+  status?: "active";
+}
+
+type DbContract<T> = T extends PostgresClient<infer C> ? C : never;
 
 type Contract = DbContract<Database>;
 
@@ -114,7 +120,7 @@ type IncludeRefinement<Model extends string> = Pick<
 const requireRow = <T>(
   value: T | null,
   reason: "placement" | "signed_report" | "submission" | "note"
-): T => {
+) => {
   if (value === null) {
     throw notFoundError(reason);
   }
@@ -123,13 +129,13 @@ const requireRow = <T>(
 };
 
 const asDate = (value: Date | string) =>
-  typeof value === "string" ? dateOnlyToUtc(value) : value;
+  value instanceof Date ? value : dateOnlyToUtc(value);
 
 const asOptionalDate = (value: Date | string | null) =>
   value === null ? null : asDate(value);
 
 const asDateOnly = (value: Date | string) =>
-  typeof value === "string" ? value : utcToDateOnly(value);
+  value instanceof Date ? utcToDateOnly(value) : value;
 
 const normalizePlacementDates = <
   T extends {
@@ -138,20 +144,28 @@ const normalizePlacementDates = <
   },
 >(
   placement: T | null
-) =>
-  placement === null
-    ? null
-    : {
-        ...placement,
-        ...(placement.officialCompletionDate === undefined
-          ? {}
-          : {
-              officialCompletionDate: asOptionalDate(
-                placement.officialCompletionDate
-              ),
-            }),
-        officialStartDate: asOptionalDate(placement.officialStartDate),
-      };
+) => {
+  if (placement === null) {
+    return null;
+  }
+
+  const normalized: Omit<T, "officialCompletionDate" | "officialStartDate"> & {
+    officialCompletionDate?: Date | null | undefined;
+    officialStartDate: Date | null;
+  } = {
+    ...placement,
+    officialCompletionDate: undefined,
+    officialStartDate: asOptionalDate(placement.officialStartDate),
+  };
+
+  if (placement.officialCompletionDate !== undefined) {
+    normalized.officialCompletionDate = asOptionalDate(
+      placement.officialCompletionDate
+    );
+  }
+
+  return normalized;
+};
 
 const decodeWeeklyRow = (row: WeeklyQueryRecord) =>
   Schema.decodeUnknownResult(workflowWeeklyRecordSchema)({
@@ -257,7 +271,7 @@ const hasActiveAdviserAssignment = async (
 const activeAdviserPlacementWhere = async (
   tx: TransactionClient,
   adviserId: bigint
-): Promise<PlacementPredicate | null> => {
+) => {
   const assignments = await tx.orm.public.AdviserAssignment.select(
     "programId",
     "sectionId",
@@ -307,7 +321,7 @@ const activeAdviserPlacementWhere = async (
     return null;
   }
 
-  return (p) =>
+  return (p: ModelAccessor<Contract, "Placement", "public">) =>
     and(p.adviserId.eq(adviserId), or(...scopes.map((scope) => scope(p))));
 };
 
@@ -474,8 +488,13 @@ const refinePlacement = (p: IncludeRefinement<"Placement">) =>
     .include("enrollment", (e) =>
       e.select("id", "programId", "sectionId", "termId")
     )
-    .include("program", (p) =>
-      p.select("abbreviation", "id", "institutionId", "requiredHoursDefault")
+    .include("program", (program) =>
+      program.select(
+        "abbreviation",
+        "id",
+        "institutionId",
+        "requiredHoursDefault"
+      )
     )
     .include("section", (s) => s.select("generatedName", "id"))
     .include("student", (s) => s.select("email", "id", "name"));
@@ -1336,11 +1355,7 @@ const deployPlacementTx = async (
       ? "active"
       : current.status;
 
-  const data: {
-    deployedAt?: Date;
-    officialStartDate?: string;
-    status?: "active";
-  } = {};
+  const data: PlacementDeploymentUpdate = {};
 
   if (current.deployedAt === null) {
     data.deployedAt = input.now;

@@ -104,12 +104,13 @@ const hasText = (value: string | null | undefined): value is string =>
 const isoDate = (value: Date | null | undefined) =>
   value ? value.toISOString() : null;
 
-const isoDay = (value: Date | string | null | undefined) =>
-  value
-    ? typeof value === "string"
-      ? value
-      : value.toISOString().slice(0, 10)
-    : null;
+const isoDay = (value: Date | string | null | undefined) => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  return value instanceof Date ? value.toISOString().slice(0, 10) : value;
+};
 
 const isoDayOrEmpty = (value: string | null | undefined) => value ?? "";
 
@@ -180,6 +181,11 @@ type AdviserAssignmentAccessor = ModelAccessor<
 
 type PlacementWhere = ConditionFor<PlacementAccessor>;
 
+const emptyWhere: PlacementWhere = () => all();
+
+const activeAssignmentWhere = (a: AdviserAssignmentAccessor) =>
+  and(a.status.eq("active"), a.revokedAt.eq(null));
+
 type CompanyWhere = ConditionFor<CompanyAccessor>;
 
 type PostingWhere = ConditionFor<PostingAccessor>;
@@ -194,7 +200,7 @@ interface ArchivedAtField {
 
 const combine = (
   ...conditions: readonly (Condition<Contract> | undefined)[]
-): Condition<Contract> => {
+) => {
   const present = conditions.filter(
     (condition): condition is Condition<Contract> => condition !== undefined
   );
@@ -202,13 +208,10 @@ const combine = (
   return present.length === 0 ? all() : and(...present);
 };
 
-const extendWhere =
-  <A>(
-    where: ConditionFor<A>,
-    extend: (x: A) => Condition<Contract> | undefined
-  ): ConditionFor<A> =>
-  (x) =>
-    combine(where(x), extend(x));
+const extendWhere: <A>(
+  where: ConditionFor<A>,
+  extend: (x: A) => Condition<Contract> | undefined
+) => ConditionFor<A> = (where, extend) => (x) => combine(where(x), extend(x));
 
 const archivedWhere = (
   range: DateRange | undefined,
@@ -337,18 +340,12 @@ const termIdFor = async (
   return await activeTermId(db);
 };
 
-const withTerm = (
-  where: PlacementWhere,
-  termId: bigint | null
-): PlacementWhere =>
+const withTerm = (where: PlacementWhere, termId: bigint | null) =>
   extendWhere(where, (x) =>
     termId === null ? undefined : x.enrollment.some((e) => e.termId.eq(termId))
   );
 
-const withProgram = (
-  where: PlacementWhere,
-  programId: bigint | null
-): PlacementWhere =>
+const withProgram = (where: PlacementWhere, programId: bigint | null) =>
   extendWhere(where, (x) =>
     programId === null ? undefined : x.programId.eq(programId)
   );
@@ -378,15 +375,15 @@ const termWindowFor = async (db: Db, termId: bigint | null) => {
   );
 };
 
-const overrideWhere =
-  (window: { endsAt: Date; startsAt: Date } | null): AuditLogWhere =>
-  (x) =>
-    combine(
-      x.action.in([...overrideActionKeys]),
-      window === null
-        ? undefined
-        : and(x.createdAt.gte(window.startsAt), x.createdAt.lte(window.endsAt))
-    );
+const overrideWhere: (
+  window: { endsAt: Date; startsAt: Date } | null
+) => AuditLogWhere = (window) => (x) =>
+  combine(
+    x.action.in([...overrideActionKeys]),
+    window === null
+      ? undefined
+      : and(x.createdAt.gte(window.startsAt), x.createdAt.lte(window.endsAt))
+  );
 
 const accreditationStatusFor = (status: string) => {
   if (status === "verified") {
@@ -540,7 +537,7 @@ const readOjtAggregateData = async (
   }
 
   const { programId, termId } = resolved.success;
-  let where: PlacementWhere = () => all();
+  let where = emptyWhere;
   where = withProgram(where, programId);
   where = withTerm(where, termId);
 
@@ -594,6 +591,57 @@ const completionDbStatusesFor: (
   return null;
 };
 
+interface CompletionFilterInput {
+  readonly adviserId: bigint | null;
+  readonly companyId: bigint | null;
+  readonly internalOnly: boolean | undefined;
+  readonly range: DateRange | undefined;
+  readonly sectionId: bigint | null;
+  readonly statuses: readonly DbPlacementStatus[] | null;
+}
+
+const completionFilters = (
+  x: PlacementAccessor,
+  input: CompletionFilterInput
+) => {
+  const conditions: (Condition<Contract> | undefined)[] = [];
+
+  if (input.adviserId !== null) {
+    conditions.push(x.adviserId.eq(input.adviserId));
+  }
+
+  if (input.companyId !== null) {
+    conditions.push(x.companyId.eq(input.companyId));
+  }
+
+  if (input.internalOnly === true) {
+    conditions.push(x.externalRequestId.eq(null), x.source.eq("internal"));
+  }
+
+  if (input.sectionId !== null) {
+    conditions.push(x.sectionId.eq(input.sectionId));
+  }
+
+  if (input.statuses !== null) {
+    conditions.push(x.status.in([...input.statuses]));
+  }
+
+  if (input.range !== undefined) {
+    conditions.push(
+      and(
+        ...(input.range.gte === undefined
+          ? []
+          : [x.officialCompletionDate.gte(dayString(input.range.gte))]),
+        ...(input.range.lte === undefined
+          ? []
+          : [x.officialCompletionDate.lte(dayString(input.range.lte))])
+      )
+    );
+  }
+
+  return conditions;
+};
+
 const studentProgressWhere = async (
   db: Db,
   filter: ReportFilter,
@@ -614,27 +662,19 @@ const studentProgressWhere = async (
   const { adviserId, companyId, programId, sectionId } = resolved.success;
   const statuses = completionDbStatusesFor(filter.status);
 
-  let where: PlacementWhere = () => all();
+  let where = emptyWhere;
   where = withTerm(where, termId);
   where = withProgram(where, programId);
   where = extendWhere(where, (x) =>
     combine(
-      adviserId === null ? undefined : x.adviserId.eq(adviserId),
-      companyId === null ? undefined : x.companyId.eq(companyId),
-      filter.internalOnly === true ? x.externalRequestId.eq(null) : undefined,
-      filter.internalOnly === true ? x.source.eq("internal") : undefined,
-      sectionId === null ? undefined : x.sectionId.eq(sectionId),
-      statuses === null ? undefined : x.status.in([...statuses]),
-      range === undefined
-        ? undefined
-        : and(
-            ...(range.gte === undefined
-              ? []
-              : [x.officialCompletionDate.gte(dayString(range.gte))]),
-            ...(range.lte === undefined
-              ? []
-              : [x.officialCompletionDate.lte(dayString(range.lte))])
-          )
+      ...completionFilters(x, {
+        adviserId,
+        companyId,
+        sectionId,
+        statuses,
+        internalOnly: filter.internalOnly,
+        range,
+      })
     )
   );
 
@@ -771,7 +811,7 @@ const listCompanyEngagementData = async (db: Db, filter: ReportFilter) => {
 
   const { companyId, programId, termId } = resolved.success;
 
-  let placementWhere: PlacementWhere = () => all();
+  let placementWhere = emptyWhere;
   placementWhere = withProgram(placementWhere, programId);
   placementWhere = withTerm(placementWhere, termId);
   placementWhere = extendWhere(placementWhere, (x) =>
@@ -883,7 +923,7 @@ const adviserPlacementWhere = async (
   }
 
   const { adviserId, programId, sectionId } = resolved.success;
-  let where: PlacementWhere = () => all();
+  let where = emptyWhere;
   where = withTerm(where, termId);
   where = withProgram(where, programId);
   where = extendWhere(where, (x) =>
@@ -1127,7 +1167,7 @@ const accreditationWhereFor = async (
   }
 
   const { companyId, companyManagerId, programId } = resolved.success;
-  let placementWhere: PlacementWhere = () => all();
+  let placementWhere = emptyWhere;
   placementWhere = withTerm(placementWhere, termId);
   placementWhere = withProgram(placementWhere, programId);
 
@@ -1277,11 +1317,11 @@ const fetchAdminGlobalParts = async (
     return Result.fail(windowResult.failure);
   }
 
-  const openOverrides = (
-    await db.orm.public.AuditLog.where(
-      overrideWhere(windowResult.success)
-    ).aggregate((a) => ({ total: a.count() }))
-  ).total;
+  const overrideCount = await db.orm.public.AuditLog.where(
+    overrideWhere(windowResult.success)
+  ).aggregate((a) => ({ total: a.count() }));
+
+  const openOverrides = overrideCount.total;
 
   const decoded = Result.all({
     byCompanyStatus: Result.all(
@@ -1385,7 +1425,7 @@ const readAdminGlobalData = async (db: Db, filter: ReportFilter) => {
   }
 
   const { programId, termId } = resolved.success;
-  let placementWhere: PlacementWhere = () => all();
+  let placementWhere = emptyWhere;
   placementWhere = withProgram(placementWhere, programId);
   placementWhere = withTerm(placementWhere, termId);
   const partsResult = await fetchAdminGlobalParts(db, placementWhere, termId);
@@ -1633,18 +1673,18 @@ const archivePlacementsData = async (
   db: Db,
   input: { before: Date; now: Date }
 ) => {
-  const placements = (
-    await db.orm.public.Placement.where((x) =>
-      and(
-        or(
-          x.completedAt.lte(input.before),
-          x.endedAt.lte(input.before),
-          x.officialCompletionDate.lte(dayString(input.before))
-        ),
-        x.status.in([...terminalPlacementStatuses])
-      )
-    ).aggregate((a) => ({ total: a.count() }))
-  ).total;
+  const placementCount = await db.orm.public.Placement.where((x) =>
+    and(
+      or(
+        x.completedAt.lte(input.before),
+        x.endedAt.lte(input.before),
+        x.officialCompletionDate.lte(dayString(input.before))
+      ),
+      x.status.in([...terminalPlacementStatuses])
+    )
+  ).aggregate((a) => ({ total: a.count() }));
+
+  const placements = placementCount.total;
 
   return { documents: 0, placements };
 };
@@ -1751,8 +1791,8 @@ const listArchiveData = async (db: Db, filter: ArchiveFilter, id?: string) => {
 
     appendRecords(records, (row) => {
       add("section", row, row.generatedName, [
-        { label: "Program", value: row.program!.name },
-        { label: "Term", value: row.term!.name },
+        { label: "Program", value: row.program?.name ?? "" },
+        { label: "Term", value: row.term?.name ?? "" },
       ]);
     });
   }
@@ -1882,9 +1922,6 @@ const restoreData = async (db: Db, input: ArchiveRestore) => {
 
   const data = { archivedAt: null, archivedById: null, archiveReason: null };
 
-  const free = (a: AdviserAssignmentAccessor) =>
-    and(a.status.eq("active"), a.revokedAt.eq(null));
-
   let count = 0;
 
   switch (input.type) {
@@ -1900,7 +1937,7 @@ const restoreData = async (db: Db, input: ArchiveRestore) => {
           where(x),
           x.id.neq(actorId),
           x.role.in(roles),
-          x.adviserAssignmentsAdviser.none(free)
+          x.adviserAssignmentsAdviser.none(activeAssignmentWhere)
         )
       ).updateAndCount({ ...data, status: "deactivated" });
       break;
@@ -1916,7 +1953,11 @@ const restoreData = async (db: Db, input: ArchiveRestore) => {
       }
 
       count = await db.orm.public.AcademicTerm.where((x) =>
-        and(where(x), x.status.eq(term.status), x.adviserAssignments.none(free))
+        and(
+          where(x),
+          x.status.eq(term.status),
+          x.adviserAssignments.none(activeAssignmentWhere)
+        )
       ).updateAndCount({
         ...data,
         status: term.status === "archived" ? "closed" : term.status,
@@ -1928,7 +1969,7 @@ const restoreData = async (db: Db, input: ArchiveRestore) => {
     case "program":
     case "course": {
       count = await db.orm.public.Program.where((x) =>
-        and(where(x), x.adviserAssignments.none(free))
+        and(where(x), x.adviserAssignments.none(activeAssignmentWhere))
       ).updateAndCount({ ...data, status: "inactive" });
       break;
     }
@@ -1937,7 +1978,7 @@ const restoreData = async (db: Db, input: ArchiveRestore) => {
       count = await db.orm.public.Section.where((x) =>
         and(
           where(x),
-          x.adviserAssignments.none(free),
+          x.adviserAssignments.none(activeAssignmentWhere),
           x.program.some((p) =>
             and(p.archivedAt.eq(null), p.status.eq("active"))
           ),

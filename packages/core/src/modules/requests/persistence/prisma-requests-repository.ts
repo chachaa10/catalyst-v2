@@ -162,25 +162,29 @@ const requireBigInt = (value: string, reason: RequestValidationReason) => {
 
 const iso = (value: Date) => value.toISOString();
 
-const storedJsonOf = (value: unknown) =>
+const storedJsonOf = (value: Parameters<typeof decodeRowResult>[1]) =>
   Schema.is(Schema.Json)(value) ? value : undefined;
 
 const isoOrNull = (value: Date | null) =>
   value === null ? null : value.toISOString();
 
-const dateOnlyOrNull = (value: Date | string | null) =>
-  value === null
-    ? null
-    : typeof value === "string"
-      ? value.slice(0, 10)
-      : value.toISOString().slice(0, 10);
+const dateOnlyOrNull = (value: Date | string | null) => {
+  if (value === null) {
+    return null;
+  }
 
-const asDate = (value: unknown): Date | null =>
-  value === null || value === undefined
-    ? null
-    : value instanceof Date
-      ? value
-      : new Date(String(value));
+  return Schema.is(Schema.String)(value)
+    ? value.slice(0, 10)
+    : value.toISOString().slice(0, 10);
+};
+
+const asDate = (value: string | Date | null | undefined) => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  return value instanceof Date ? value : new Date(value);
+};
 
 const staffParticipantRole = (role: string) => {
   if (role === "student") {
@@ -1412,8 +1416,8 @@ const reviewerForCorrection = async (
     const company = await db.orm.public.Company.where((x) =>
       and(x.employerUserId.eq(targetUserId), x.assignedManagerId.neq(null))
     )
-      .include("assignedManager", (manager) =>
-        manager.select("archivedAt", "id", "role", "status")
+      .include("assignedManager", (assignedManager) =>
+        assignedManager.select("archivedAt", "id", "role", "status")
       )
       .orderBy([(x) => x.id.asc()])
       .first();
@@ -2029,6 +2033,67 @@ const identityValues = (user: CorrectionUser) => ({
   email: user.email,
 });
 
+const updateCorrectionUser = async (
+  db: DatabaseClient,
+  user: CorrectionUser,
+  values: ReturnType<typeof identityValues>,
+  fullName: string,
+  proposed: Record<string, string>
+) => {
+  await db.orm.public.User.where((x) =>
+    and(x.id.eq(user.id), x.updatedAt.eq(user.updatedAt))
+  ).updateFirst({
+    birthday: values.birthday.length > 0 ? values.birthday : null,
+    extensionName: values.extensionName || null,
+    givenName: values.givenName,
+    gender: values.gender || null,
+    middleName: values.middleName || null,
+    name: fullName,
+    surname: values.surname,
+  });
+
+  const proposedEmail = proposed["email"];
+
+  if (proposedEmail !== undefined) {
+    await db.orm.public.User.where({ id: user.id }).updateFirst({
+      email: proposedEmail,
+      emailVerified: true,
+    });
+  }
+
+  const { studentId } = proposed;
+
+  if (studentId !== undefined) {
+    await db.orm.public.StudentProfile.where({ userId: user.id }).updateFirst({
+      studentId,
+    });
+  }
+
+  return proposedEmail;
+};
+
+const updateCorrectedRepresentative = async (
+  db: DatabaseClient,
+  userId: bigint,
+  fullName: string,
+  proposedEmail: string | undefined,
+  nameChanged: boolean
+) => {
+  if (proposedEmail === undefined && !nameChanged) {
+    return;
+  }
+
+  const data = { fullName };
+
+  if (proposedEmail !== undefined) {
+    Object.assign(data, { email: proposedEmail });
+  }
+
+  await db.orm.public.CompanyRepresentative.where({ userId }).updateAndCount(
+    data
+  );
+};
+
 const applyCorrection = async (
   db: DatabaseClient,
   user: CorrectionUser,
@@ -2045,27 +2110,13 @@ const applyCorrection = async (
     .filter(Boolean)
     .join(" ");
 
-  const { studentId } = proposed;
-
-  await db.orm.public.User.where((x) =>
-    and(x.id.eq(user.id), x.updatedAt.eq(user.updatedAt))
-  ).updateFirst({
-    birthday: values.birthday.length > 0 ? values.birthday : null,
-    extensionName: values.extensionName || null,
-    givenName: values.givenName,
-    gender: values.gender || null,
-    middleName: values.middleName || null,
-    name: fullName,
-    surname: values.surname,
-    ...(proposed["email"] === undefined
-      ? {}
-      : { email: proposed["email"], emailVerified: true }),
-    ...(studentId === undefined
-      ? {}
-      : {
-          studentProfile: (profile) => profile.updateFirst({ studentId }),
-        }),
-  });
+  const proposedEmail = await updateCorrectionUser(
+    db,
+    user,
+    values,
+    fullName,
+    proposed
+  );
 
   if (proposed["employeeId"] !== undefined) {
     const employeeId = proposed["employeeId"].trim();
@@ -2081,8 +2132,6 @@ const applyCorrection = async (
     });
   }
 
-  const proposedEmail = proposed["email"];
-
   const nameChanged = [
     "givenName",
     "middleName",
@@ -2090,16 +2139,14 @@ const applyCorrection = async (
     "extensionName",
   ].some((field) => proposed[field] !== undefined);
 
-  if (
-    user.role === "company_representative" &&
-    (proposedEmail !== undefined || nameChanged)
-  ) {
-    await db.orm.public.CompanyRepresentative.where({
-      userId: user.id,
-    }).updateAndCount({
-      ...(proposedEmail === undefined ? {} : { email: proposedEmail }),
-      ...(nameChanged ? { fullName } : {}),
-    });
+  if (user.role === "company_representative") {
+    await updateCorrectedRepresentative(
+      db,
+      user.id,
+      fullName,
+      proposedEmail,
+      nameChanged
+    );
   }
 
   if (proposedEmail !== undefined) {
@@ -2255,14 +2302,17 @@ const finalizeCorrectionReview = async (
       x.recordVersion.eq(row.recordVersion),
       x.status.in(["pending", "under_review"])
     )
-  ).updateAndCount((request, { fns }) => ({
-    ...(approve ? { appliedValues: proposed } : {}),
-    recordVersion: fns.raw`${request.recordVersion} + 1`.returns("pg/int4@1"),
-    reviewReason: input.reason,
-    reviewedAt: input.now,
-    reviewerId: id,
-    status: input.decision,
-  }));
+  ).updateAndCount((request, { fns }) => {
+    const base = {
+      recordVersion: fns.raw`${request.recordVersion} + 1`.returns("pg/int4@1"),
+      reviewReason: input.reason,
+      reviewedAt: input.now,
+      reviewerId: id,
+      status: input.decision,
+    };
+
+    return approve ? { ...base, appliedValues: proposed } : base;
+  });
 
   if (updated === 0) {
     return false;

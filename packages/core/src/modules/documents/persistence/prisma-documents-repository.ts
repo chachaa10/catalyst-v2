@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { and, or } from "@catalyst-v2/db";
-import type { Condition, ModelAccessor } from "@catalyst-v2/db";
+import type { ModelAccessor } from "@catalyst-v2/db";
 import type { Contract } from "@catalyst-v2/db/generated8";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
@@ -38,7 +38,7 @@ import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect, pipe, Predicate, Result } from "effect";
+import { Effect, pipe, Predicate, Result, Schema } from "effect";
 
 import {
   companyDocumentOwnerRowSchema,
@@ -208,8 +208,8 @@ const fromSubmissionVersion: OwnerDerivation = async (db, fileId) => {
   const versionRow = await db.orm.public.DocumentSubmissionVersion.where((x) =>
     x.fileId.eq(fileId)
   )
-    .include("submission", (r) =>
-      r.include("placement", (r) => r.select("slug"))
+    .include("submission", (submission) =>
+      submission.include("placement", (placement) => placement.select("slug"))
     )
     .first();
 
@@ -332,7 +332,9 @@ const fromThreadMessageFile: OwnerDerivation = async (db, fileId) => {
   const link = await db.orm.public.ThreadMessageFile.where((x) =>
     x.fileId.eq(fileId)
   )
-    .include("message", (r) => r.include("thread", (r) => r.select("slug")))
+    .include("message", (message) =>
+      message.include("thread", (thread) => thread.select("slug"))
+    )
     .first();
 
   if (link === null) {
@@ -474,12 +476,13 @@ const adviserHasActiveAssignment = async (
 ) => {
   const { termId, sectionId } = input;
 
-  const assignment = await db.orm.public.AdviserAssignment.where(
-    (x) =>
-      x.adviserId.eq(actorId) &&
-      x.status.eq("active") &&
-      x.revokedAt.eq(null) &&
+  const assignment = await db.orm.public.AdviserAssignment.where((x) =>
+    and(
+      x.adviserId.eq(actorId),
+      x.status.eq("active"),
+      x.revokedAt.eq(null),
       or(x.programId.eq(input.programId), x.programId.eq(null))
+    )
   )
     .with((q) => termId !== null && q.where((x) => x.termId.eq(termId)))
     .with(
@@ -513,12 +516,11 @@ const studentEnrollmentForRequirements = async (
   db: DatabaseClient,
   studentId: bigint
 ) => {
-  const placement = await db.orm.public.Placement.where(
-    (x) =>
-      x.status.in([
-        ...ongoingPlacementStatuses,
-        ...terminalPlacementStatuses,
-      ]) && x.studentId.eq(studentId)
+  const placement = await db.orm.public.Placement.where((x) =>
+    and(
+      x.status.in([...ongoingPlacementStatuses, ...terminalPlacementStatuses]),
+      x.studentId.eq(studentId)
+    )
   )
     .include("enrollment", (r) =>
       r.select("programId", "sectionId", "termId", "yearLevel")
@@ -864,15 +866,16 @@ const threadSubjectAuthorizers = {
 
     const { programId, termId } = announcement;
 
-    const authorAssigned = await db.orm.public.AdviserAssignment.where(
-      (x) =>
-        x.adviserId.eq(announcement.authorId) &&
-        x.programId.eq(programId) &&
-        x.revokedAt.eq(null) &&
-        x.sectionId.eq(null) &&
-        x.status.eq("active") &&
-        x.termId.eq(termId) &&
+    const authorAssigned = await db.orm.public.AdviserAssignment.where((x) =>
+      and(
+        x.adviserId.eq(announcement.authorId),
+        x.programId.eq(programId),
+        x.revokedAt.eq(null),
+        x.sectionId.eq(null),
+        x.status.eq("active"),
+        x.termId.eq(termId),
         x.yearLevel.eq(null)
+      )
     )
       .select("id")
       .first();
@@ -1155,19 +1158,22 @@ const adviserAllows = async (
 
 const revokedApplicationStatuses = ["rejected", "withdrawn", "closed"] as const;
 
-const snapshotDocumentIds = (value: unknown) => {
-  if (!Predicate.isObject(value)) {
+const isJsonRecord = (value: Schema.Json): value is Schema.JsonObject =>
+  Schema.is(Schema.JsonObject)(value);
+
+const snapshotDocumentIds = (value: Schema.Json) => {
+  if (!isJsonRecord(value)) {
     return [];
   }
 
   const { entries } = value;
 
-  if (!Array.isArray(entries)) {
+  if (!Schema.is(Schema.Array(Schema.Json))(entries)) {
     return [];
   }
 
   return entries.flatMap((entry) => {
-    if (!Predicate.isObject(entry)) {
+    if (!isJsonRecord(entry)) {
       return [];
     }
 
@@ -1227,16 +1233,18 @@ const employerAllows = async (
   const companyIds = companies.map((company) => company.id);
 
   if (owner.ownerType === "offer") {
-    const offer = await db.orm.public.Offer.where(
-      (x) =>
-        x.application.some(
-          (r) =>
-            r.posting.some((r) => r.companyId.in(companyIds)) &&
+    const offer = await db.orm.public.Offer.where((x) =>
+      and(
+        x.application.some((r) =>
+          and(
+            r.posting.some((p) => p.companyId.in(companyIds)),
             r.status.notIn([...revokedApplicationStatuses])
-        ) &&
-        x.reissuedOffers.none() &&
-        x.slug.eq(owner.ownerId) &&
+          )
+        ),
+        x.reissuedOffers.none(),
+        x.slug.eq(owner.ownerId),
         x.status.neq("withdrawn")
+      )
     )
       .select("id")
       .first();
@@ -1290,12 +1298,12 @@ const applicationThreadAllows = async (
     x.id.eq(subjectId)
   )
     .select("status", "studentId")
-    .include("posting", (r) =>
-      r.select("takedownStatus").include("company", (r) =>
-        r
+    .include("posting", (posting) =>
+      posting.select("takedownStatus").include("company", (company) =>
+        company
           .select("archivedAt", "employerUserId", "status", "vacantAt")
-          .include("companyRepresentatives", (r) =>
-            r
+          .include("companyRepresentatives", (representatives) =>
+            representatives
               .where((x) =>
                 and(
                   x.isAuthorizedRepresentative.eq(true),
@@ -1303,17 +1311,19 @@ const applicationThreadAllows = async (
                   x.userId.neq(null)
                 )
               )
-              .include("user", (r) => r.select(...conversationUserSelectFields))
-          )
-          .include("employerClaims", (r) =>
-            r
-              .where((x) => x.status.eq("approved"))
-              .include("claimant", (r) =>
-                r.select(...conversationUserSelectFields)
+              .include("user", (representativeUser) =>
+                representativeUser.select(...conversationUserSelectFields)
               )
           )
-          .include("employerUser", (r) =>
-            r.select(...conversationUserSelectFields)
+          .include("employerClaims", (claims) =>
+            claims
+              .where((x) => x.status.eq("approved"))
+              .include("claimant", (claimant) =>
+                claimant.select(...conversationUserSelectFields)
+              )
+          )
+          .include("employerUser", (employerUser) =>
+            employerUser.select(...conversationUserSelectFields)
           )
       )
     )
@@ -1540,11 +1550,12 @@ const auditEntitySlugs = async (
   userId: bigint,
   actions: readonly string[]
 ) => {
-  const rows = await db.orm.public.AuditLog.where(
-    (x) =>
-      x.action.in([...actions]) &&
-      x.actorId.eq(userId) &&
+  const rows = await db.orm.public.AuditLog.where((x) =>
+    and(
+      x.action.in([...actions]),
+      x.actorId.eq(userId),
       x.entityType.eq("file")
+    )
   )
     .select("entitySlug")
     .all();
@@ -1604,9 +1615,7 @@ const librarySupportingFiles = async (
   );
 };
 
-const unreferencedFile = (
-  x: ModelAccessor<Contract, "File", "public">
-): Condition<Contract> =>
+const unreferencedFile = (x: ModelAccessor<Contract, "File", "public">) =>
   and(
     x.accountCorrectionRequests.none(),
     x.announcementFiles.none(),
@@ -1627,8 +1636,7 @@ const unreferencedFile = (
   );
 
 const expiredUnreferencedWhere =
-  (now: Date) =>
-  (x: ModelAccessor<Contract, "File", "public">): Condition<Contract> =>
+  (now: Date) => (x: ModelAccessor<Contract, "File", "public">) =>
     and(unreferencedFile(x), x.retentionExpiresAt.lte(now));
 
 interface ResumeState {
@@ -1903,7 +1911,15 @@ const createLibraryFileInRepository = async (
 
   const createdResult = decodeRowResult(
     libraryCreatedFileRowSchema,
-    await db.orm.public.File.select("id").create({
+    await db.orm.public.File.select(
+      "createdAt",
+      "id",
+      "mimeType",
+      "originalFilename",
+      "scanStatus",
+      "sizeBytes",
+      "slug"
+    ).create({
       mimeType: input.mimeType,
       originalFilename: input.fileName,
       scanStatus: "pending",
@@ -1976,9 +1992,7 @@ const createLibraryFileInRepository = async (
 const companyIdentityWhere = (value: string) => {
   const id = toBigIntId(value);
 
-  return (
-    x: ModelAccessor<Contract, "Company", "public">
-  ): Condition<Contract> =>
+  return (x: ModelAccessor<Contract, "Company", "public">) =>
     id === null ? x.slug.eq(value) : or(x.slug.eq(value), x.id.eq(id));
 };
 
@@ -2033,12 +2047,13 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
 
         const companyId = toBigIntId(input.companyId);
 
-        const company = await db.orm.public.Company.where(
-          (x) =>
-            x.archivedAt.eq(null) &&
-            (companyId === null
+        const company = await db.orm.public.Company.where((x) =>
+          and(
+            x.archivedAt.eq(null),
+            companyId === null
               ? x.slug.eq(input.companyId)
-              : or(x.slug.eq(input.companyId), x.id.eq(companyId)))
+              : or(x.slug.eq(input.companyId), x.id.eq(companyId))
+          )
         )
           .select("id")
           .first();
@@ -2181,11 +2196,12 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
     isPublicCompanyLogo: (storageKey) =>
       dbResultCall("check_file", async () => {
         const logo = await db.orm.public.Company.where((x) =>
-          x.logoFile.some(
-            (r) =>
-              r.scanStatus.neq("infected") &&
-              r.storageKey.eq(storageKey) &&
+          x.logoFile.some((r) =>
+            and(
+              r.scanStatus.neq("infected"),
+              r.storageKey.eq(storageKey),
               r.visibility.eq("public")
+            )
           )
         )
           .select("id")

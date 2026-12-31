@@ -97,7 +97,7 @@ const dbResultCall = <A>(
 const parseDate = (value: string | null) =>
   value === null ? null : new Date(`${value}T00:00:00.000Z`);
 
-const requireRelation = <T>(value: T | null): T => {
+const requireRelation = <T>(value: T | null) => {
   if (value === null) {
     throw placementNotFoundError("placement");
   }
@@ -302,15 +302,15 @@ const adviserNamesFor = async (client: Client, adviserIds: bigint[]) => {
   );
 };
 
-const companyScopeFor = async (
+const companyScopeFor: (
   db: Database,
   companyId: string | null,
   userId: bigint | null
-): Promise<
+) => Promise<
   Result.Result<{ id: bigint } | { companyId: bigint }, RowDecodeError>
-> => {
+> = async (db, companyId, userId) => {
   if (companyId === null || companyId === "" || userId === null) {
-    return Result.succeed<{ id: bigint }>({ id: -1n });
+    return Result.succeed({ id: -1n });
   }
 
   const companyRow = await db.orm.public.Company.select("id")
@@ -336,10 +336,13 @@ interface AdviserPlacementScope {
   readonly termId: bigint;
 }
 
-const adviserPlacementScopeFor = async (
+const adviserPlacementScopeFor: (
   db: Database,
   adviserId: bigint
-): Promise<Result.Result<PlacementScope, RowDecodeError>> => {
+) => Promise<Result.Result<PlacementScope, RowDecodeError>> = async (
+  db,
+  adviserId
+) => {
   const rows = await db.orm.public.AdviserAssignment.select(
     "programId",
     "sectionId",
@@ -362,7 +365,7 @@ const adviserPlacementScopeFor = async (
         decodeRowResult(placementAdviserScopeAssignmentSchema, row)
       )
     ),
-    (decoded): PlacementScope => {
+    (decoded) => {
       const scopes: AdviserPlacementScope[] = decoded.flatMap((row) => {
         const programId = row.programId ?? row.section?.programId ?? null;
 
@@ -390,10 +393,13 @@ type PlacementScope =
     }
   | { kind: "company"; companyId: bigint };
 
-const scopeFor = async (
+const scopeFor: (
   db: Database,
   viewer: PlacementViewer
-): Promise<Result.Result<PlacementScope, RowDecodeError>> => {
+) => Promise<Result.Result<PlacementScope, RowDecodeError>> = async (
+  db,
+  viewer
+) => {
   const userId = toBigIntId(viewer.userId);
 
   if (viewer.role === "student") {
@@ -452,23 +458,23 @@ const scopedPlacementQuery = (db: Database, scope: PlacementScope) => {
         and(
           placement.adviserId.eq(adviserId),
           or(
-            ...scopes.map((scope) =>
+            ...scopes.map((adviserScope) =>
               and(
-                placement.programId.eq(scope.programId),
+                placement.programId.eq(adviserScope.programId),
                 or(
                   placement.enrollment.some((enrollment) =>
-                    enrollment.termId.eq(scope.termId)
+                    enrollment.termId.eq(adviserScope.termId)
                   ),
                   and(
                     placement.enrollmentId.eq(null),
                     placement.section.some((section) =>
-                      section.termId.eq(scope.termId)
+                      section.termId.eq(adviserScope.termId)
                     )
                   )
                 ),
-                ...(scope.sectionId === null
+                ...(adviserScope.sectionId === null
                   ? []
-                  : [placement.sectionId.eq(scope.sectionId)])
+                  : [placement.sectionId.eq(adviserScope.sectionId)])
               )
             )
           )
@@ -478,11 +484,19 @@ const scopedPlacementQuery = (db: Database, scope: PlacementScope) => {
 
     case "company": {
       return query.where((placement) =>
-        placement.company.some((company) => company.id.eq(scope.companyId))
+        and(
+          placement.company.some((company) => company.id.eq(scope.companyId)),
+          placement.externalRequestId.eq(null),
+          placement.source.eq("internal")
+        )
       );
     }
 
     case "none": {
+      return query;
+    }
+
+    default: {
       return query;
     }
   }

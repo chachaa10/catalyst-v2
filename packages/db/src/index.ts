@@ -1,8 +1,8 @@
+import type { Contract } from "@catalyst-v2/db/generated8";
+import contractJson from "@db/../prisma/generated8/contract.json" with { type: "json" };
 import postgres from "@prisma/orm-postgres/runtime";
 import { contractFromJson } from "@prisma/orm-postgres/static";
 
-import type { Contract } from "../prisma/generated8/contract.d.js";
-import contractJson from "../prisma/generated8/contract.json" with { type: "json" };
 import type { DatabaseConfig } from "./config";
 import { normalizeSslMode } from "./connection-string";
 
@@ -53,7 +53,6 @@ export {
 export type {
   ResultType,
   Scalars,
-  Shape,
 } from "@prisma/orm-postgres/components/runtime";
 
 export type { PostgresClient } from "@prisma/orm-postgres/runtime";
@@ -62,4 +61,10 @@ export type { DatabaseConfig } from "./config";
 
 export * from "./full-name";
 
-export * from "./rate-limit";
+export {
+  RATE_LIMITS,
+  consumeRateLimit,
+  type RateLimitDatabase,
+  type RateLimitRule,
+  type RateLimitState,
+} from "./rate-limit";

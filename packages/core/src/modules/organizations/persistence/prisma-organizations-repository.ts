@@ -7,6 +7,7 @@ import type {
   CompanyStatus as DbCompanyStatus,
   EmployerClaimStatus,
 } from "@catalyst-v2/db/enums";
+import type { Contract, Models } from "@catalyst-v2/db/generated8";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import { activePostingTakedownStatuses } from "@core/modules/internships/internships.public";
 import { adminNoticeTemplates } from "@core/modules/notifications/notifications.public";
@@ -62,24 +63,6 @@ import type { RowDecodeError } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect, Option, pipe, Predicate, Result, Schema } from "effect";
 
-import type {
-  Contract,
-  Models,
-} from "../../../../../db/prisma/generated8/contract.d.js";
-
-type DatabaseClient = Pick<
-  Database,
-  "orm" | "sql" | "raw" | "query" | "execute"
->;
-
-const dateOrNull = (value: string | null | undefined) =>
-  value === null || value === undefined ? null : new Date(value);
-
-const dateStringOrNull = (value: Date | null | undefined) =>
-  value === null || value === undefined
-    ? null
-    : value.toISOString().slice(0, 10);
-
 import {
   accountInstitutionRowSchema,
   addressCompanyRowSchema,
@@ -95,6 +78,19 @@ import {
   institutionIdRowSchema,
   pendingClaimRowSchema,
 } from "./organizations-row-schemas";
+
+type DatabaseClient = Pick<
+  Database,
+  "orm" | "sql" | "raw" | "query" | "execute"
+>;
+
+const dateOrNull = (value: string | null | undefined) =>
+  value === null || value === undefined ? null : new Date(value);
+
+const dateStringOrNull = (value: Date | null | undefined) =>
+  value === null || value === undefined
+    ? null
+    : value.toISOString().slice(0, 10);
 
 const companyStatusToDomain: (status: string) => CompanyStatus = (status) => {
   if (status === "verified") {
@@ -238,7 +234,9 @@ const accreditationFor: (status: string) => CompanyAccreditation | null = (
   return null;
 };
 
-const toCompanyRow = (recordInput: unknown) =>
+const toCompanyRow = (
+  recordInput: Schema.Codec.Encoded<typeof companyRecordSchema8> | null
+) =>
   Result.map(
     Schema.decodeUnknownResult(companyRecordSchema8)(recordInput),
     (record) =>
@@ -260,7 +258,9 @@ const contactNameFor = (record: {
   companyRepresentatives: readonly { fullName: string }[];
 }) => record.companyRepresentatives[0]?.fullName ?? "";
 
-const toCompanyDetail = (recordInput: unknown) =>
+const toCompanyDetail = (
+  recordInput: Schema.Codec.Encoded<typeof companyRecordSchema8> | null
+) =>
   Result.flatMap(
     Schema.decodeUnknownResult(companyRecordSchema8)(recordInput),
     (record) =>
@@ -336,7 +336,18 @@ const companyWhereFor = (viewer: { role: string; userId: string }) => {
   };
 };
 
-const toMembershipRow = (recordInput: unknown) =>
+interface MembershipRecordInput {
+  claimant: { id: bigint; name: string } | null;
+  company: { registeredName: string } | null;
+  createdAt: Date;
+  decidedAt: Date | null;
+  id: bigint;
+  reviewReason: string | null;
+  slug: string;
+  status: string;
+}
+
+const toMembershipRow = (recordInput: MembershipRecordInput) =>
   Result.map(
     decodeRowResult(claimRecordSchema, recordInput),
     (record) =>
@@ -826,15 +837,19 @@ const lifecycleCompanyFragment = (
       .where((x) =>
         numeric === null ? x.slug.eq(ref) : or(x.slug.eq(ref), x.id.eq(numeric))
       )
-      .with((q) =>
-        institutionId === null
-          ? undefined
-          : institution === null
-            ? q.where((x) =>
-                x.institution.some((i) => i.slug.eq(institutionId))
-              )
-            : q.where({ institutionId: institution })
-      )
+      .with((q) => {
+        if (institutionId === null) {
+          return q;
+        }
+
+        if (institution === null) {
+          return q.where((x) =>
+            x.institution.some((i) => i.slug.eq(institutionId))
+          );
+        }
+
+        return q.where({ institutionId: institution });
+      })
       .where((x) => x.status.neq("draft"))
   );
 };
@@ -892,8 +907,8 @@ const versionPayloadFields = Schema.Struct({
   organizationType: Schema.optional(Schema.String),
 });
 
-const organizationTypeFromPayload = (value: unknown) => {
-  const fromString = Schema.decodeUnknownOption(
+const organizationTypeFromPayload = (value: string) => {
+  const fromString = Schema.decodeOption(
     Schema.fromJsonString(versionPayloadFields)
   )(value);
 
@@ -1093,67 +1108,53 @@ const blockerFactsForCompany = async (
   const knownReferences = references.map((row) => row.reference);
 
   const [
-    activePostings,
-    unresolvedApplications,
-    unresolvedOffers,
-    ongoingInternalPlacements,
-    ongoingExternalPlacements,
-    externalRequests,
+    activePostingsResult,
+    unresolvedApplicationsResult,
+    unresolvedOffersResult,
+    ongoingInternalPlacementsResult,
+    ongoingExternalPlacementsResult,
+    externalRequestsResult,
     activeRequests,
   ] = await Promise.all([
-    (
-      await db.orm.public.Posting.where({
-        archivedAt: null,
-        companyId: company.id,
-        status: "published",
-      }).aggregate((a) => ({ total: a.count() }))
-    ).total,
-    (
-      await db.orm.public.Application.where((x) =>
-        x.posting.some((posting) => posting.companyId.eq(company.id))
-      )
-        .where((x) =>
-          or(
-            x.status.in([...lifecycleUnresolvedApplicationStatuses]),
-            and(x.placement.none(), x.status.eq("offer_accepted"))
-          )
-        )
-        .aggregate((a) => ({ total: a.count() }))
-    ).total,
-    (
-      await db.orm.public.Offer.where((x) =>
-        x.application.some((application) =>
-          application.posting.some((posting) =>
-            posting.companyId.eq(company.id)
-          )
+    db.orm.public.Posting.where({
+      archivedAt: null,
+      companyId: company.id,
+      status: "published",
+    }).aggregate((a) => ({ total: a.count() })),
+    db.orm.public.Application.where((x) =>
+      x.posting.some((posting) => posting.companyId.eq(company.id))
+    )
+      .where((x) =>
+        or(
+          x.status.in([...lifecycleUnresolvedApplicationStatuses]),
+          and(x.placement.none(), x.status.eq("offer_accepted"))
         )
       )
-        .where({ status: "pending" })
-        .aggregate((a) => ({ total: a.count() }))
-    ).total,
-    (
-      await db.orm.public.Placement.where({
-        companyId: company.id,
-        source: "internal",
-      })
-        .where((x) => x.status.in([...lifecycleOngoingPlacementStatuses]))
-        .aggregate((a) => ({ total: a.count() }))
-    ).total,
-    (
-      await db.orm.public.Placement.where({
-        companyId: company.id,
-        source: "external",
-      })
-        .where((x) => x.status.in([...lifecycleOngoingPlacementStatuses]))
-        .aggregate((a) => ({ total: a.count() }))
-    ).total,
-    (
-      await db.orm.public.ExternalPlacementRequest.where({
-        companyId: company.id,
-      })
-        .where((x) => x.status.in([...lifecycleOngoingRequestStatuses]))
-        .aggregate((a) => ({ total: a.count() }))
-    ).total,
+      .aggregate((a) => ({ total: a.count() })),
+    db.orm.public.Offer.where((x) =>
+      x.application.some((application) =>
+        application.posting.some((posting) => posting.companyId.eq(company.id))
+      )
+    )
+      .where({ status: "pending" })
+      .aggregate((a) => ({ total: a.count() })),
+    db.orm.public.Placement.where({
+      companyId: company.id,
+      source: "internal",
+    })
+      .where((x) => x.status.in([...lifecycleOngoingPlacementStatuses]))
+      .aggregate((a) => ({ total: a.count() })),
+    db.orm.public.Placement.where({
+      companyId: company.id,
+      source: "external",
+    })
+      .where((x) => x.status.in([...lifecycleOngoingPlacementStatuses]))
+      .aggregate((a) => ({ total: a.count() })),
+    db.orm.public.ExternalPlacementRequest.where({
+      companyId: company.id,
+    })
+      .where((x) => x.status.in([...lifecycleOngoingRequestStatuses]))
+      .aggregate((a) => ({ total: a.count() })),
     db.orm.public.VerificationRequest.select("kind")
       .where({ completedAt: null })
       .where((x) =>
@@ -1171,6 +1172,14 @@ const blockerFactsForCompany = async (
       .all(),
   ]);
 
+  const activePostings = activePostingsResult.total;
+  const unresolvedApplications = unresolvedApplicationsResult.total;
+  const unresolvedOffers = unresolvedOffersResult.total;
+  const ongoingInternalPlacements = ongoingInternalPlacementsResult.total;
+
+  const ongoingExternalPlacements =
+    ongoingExternalPlacementsResult.total + externalRequestsResult.total;
+
   const pendingReplacementRequests = activeRequests.filter(
     (request) => request.kind === "replacement"
   ).length;
@@ -1181,7 +1190,7 @@ const blockerFactsForCompany = async (
 
   return {
     activePostings,
-    ongoingExternalPlacements: ongoingExternalPlacements + externalRequests,
+    ongoingExternalPlacements,
     ongoingInternalPlacements,
     pendingReplacementRequests,
     pendingVerificationRequests,
@@ -1311,7 +1320,7 @@ const historyValueSchema = Schema.Struct({
   toStatus: Schema.optional(Schema.String),
 });
 
-const historyValueOf = (value: unknown) => {
+const historyValueOf = (value: Schema.Json) => {
   const parsed = Schema.decodeUnknownOption(historyValueSchema)(value);
 
   if (Option.isNone(parsed)) {
@@ -1332,7 +1341,7 @@ const historyRowOf = (row: {
   actorRole: string | null;
   createdAt: Date;
   id: bigint;
-  newValues: unknown;
+  newValues: Schema.Json;
   reason: string | null;
 }) => ({
   action: row.action,
@@ -1362,38 +1371,42 @@ const readCompanyLifecycle = async (
     return null;
   }
 
-  const [blockers, activity, evidence, archivedBy, history, postingTakedowns] =
-    await Promise.all([
-      blockerFactsForCompany(db, company).then(archiveBlockersFor),
-      recruitmentActivityFor(db, [company.id]),
-      restorationEvidenceState(db, company, input.today),
-      company.archivedById === null
-        ? Promise.resolve(null)
-        : db.orm.public.User.select("name")
-            .where({ id: company.archivedById })
-            .first(),
-      db.orm.public.AuditLog.select(
-        "action",
-        "actorRole",
-        "createdAt",
-        "id",
-        "newValues",
-        "reason"
+  const [
+    blockers,
+    activity,
+    evidence,
+    archivedBy,
+    history,
+    postingTakedownsResult,
+  ] = await Promise.all([
+    blockerFactsForCompany(db, company).then(archiveBlockersFor),
+    recruitmentActivityFor(db, [company.id]),
+    restorationEvidenceState(db, company, input.today),
+    company.archivedById === null
+      ? Promise.resolve(null)
+      : db.orm.public.User.select("name")
+          .where({ id: company.archivedById })
+          .first(),
+    db.orm.public.AuditLog.select(
+      "action",
+      "actorRole",
+      "createdAt",
+      "id",
+      "newValues",
+      "reason"
+    )
+      .include("actor", (actor) => actor.select("name"))
+      .where({ entityType: "company" })
+      .where((x) =>
+        or(x.entityId.eq(company.id), x.entitySlug.eq(company.slug))
       )
-        .include("actor", (actor) => actor.select("name"))
-        .where({ entityType: "company" })
-        .where((x) =>
-          or(x.entityId.eq(company.id), x.entitySlug.eq(company.slug))
-        )
-        .orderBy([(x) => x.createdAt.desc(), (x) => x.id.desc()])
-        .limit(100)
-        .all(),
-      (
-        await db.orm.public.Posting.where({ companyId: company.id })
-          .where((x) => x.takedownStatus.in([...activePostingTakedownStatuses]))
-          .aggregate((a) => ({ total: a.count() }))
-      ).total,
-    ]);
+      .orderBy([(x) => x.createdAt.desc(), (x) => x.id.desc()])
+      .limit(100)
+      .all(),
+    db.orm.public.Posting.where({ companyId: company.id })
+      .where((x) => x.takedownStatus.in([...activePostingTakedownStatuses]))
+      .aggregate((a) => ({ total: a.count() })),
+  ]);
 
   const lifecycleStatus = lifecycleStateOf({
     archivedAt: company.archivedAt,
@@ -1422,7 +1435,7 @@ const readCompanyLifecycle = async (
     industry: company.industry,
     lastRecruitmentActivityAt: activity.get(company.id)?.toISOString() ?? null,
     name: company.registeredName,
-    postingTakedowns,
+    postingTakedowns: postingTakedownsResult.total,
     restorationPending: company.restorationPending,
     status: lifecycleStatus,
     statusReason: company.statusReason,
@@ -1949,13 +1962,19 @@ const listCompanyLifecycleRows = async (
     .with(
       (q) => status !== undefined && q.where(lifecycleStatusCondition(status))
     )
-    .with((q) =>
-      institutionId === null
-        ? undefined
-        : institution === null
-          ? q.where((x) => x.institution.some((i) => i.slug.eq(institutionId)))
-          : q.where({ institutionId: institution })
-    )
+    .with((q) => {
+      if (institutionId === null) {
+        return q;
+      }
+
+      if (institution === null) {
+        return q.where((x) =>
+          x.institution.some((i) => i.slug.eq(institutionId))
+        );
+      }
+
+      return q.where({ institutionId: institution });
+    })
     .with(
       (q) =>
         query !== "" && q.where((x) => x.registeredName.ilike(`%${query}%`))
@@ -1986,6 +2005,14 @@ const listCompanyLifecycleRows = async (
 type CompanyProfileUpdateInput = Parameters<
   OrganizationsRepositoryPort["updateCompanyProfile"]
 >[0];
+
+interface ProfileUpdateData {
+  contactEmail?: string;
+  contactPhone?: string;
+  description?: string | null;
+  logoFileId?: bigint | null;
+  website?: string | null;
+}
 
 interface CompanyProfileValues {
   contactEmail: string;
@@ -2061,24 +2088,32 @@ const profileLogoId: (
 const profileUpdateData = (
   profile: CompanyProfileUpdateInput["profile"],
   logoFileId: bigint | null | undefined
-) => ({
-  ...(profile.contactEmail === undefined
-    ? {}
-    : { contactEmail: profile.contactEmail }),
-  ...(profile.contactPhone === undefined
-    ? {}
-    : { contactPhone: profile.contactPhone }),
-  ...(profile.description === undefined
-    ? {}
-    : {
-        description:
-          profile.description.length === 0 ? null : profile.description,
-      }),
-  ...(logoFileId === undefined ? {} : { logoFileId }),
-  ...(profile.website === undefined
-    ? {}
-    : { website: profile.website.length === 0 ? null : profile.website }),
-});
+) => {
+  const data: ProfileUpdateData = {};
+
+  if (profile.contactEmail !== undefined) {
+    data.contactEmail = profile.contactEmail;
+  }
+
+  if (profile.contactPhone !== undefined) {
+    data.contactPhone = profile.contactPhone;
+  }
+
+  if (profile.description !== undefined) {
+    data.description =
+      profile.description.length === 0 ? null : profile.description;
+  }
+
+  if (logoFileId !== undefined) {
+    data.logoFileId = logoFileId;
+  }
+
+  if (profile.website !== undefined) {
+    data.website = profile.website.length === 0 ? null : profile.website;
+  }
+
+  return data;
+};
 
 const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
   ({
@@ -2278,15 +2313,19 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               status: "active",
               archivedAt: null,
             })
-            .with((q) =>
-              input.institution === null
-                ? undefined
-                : institution === null
-                  ? q.where((x) =>
-                      x.institution.some((i) => i.slug.eq(input.institution))
-                    )
-                  : q.where({ institutionId: institution })
-            )
+            .with((q) => {
+              if (input.institution === null) {
+                return q;
+              }
+
+              if (institution === null) {
+                return q.where((x) =>
+                  x.institution.some((i) => i.slug.eq(input.institution))
+                );
+              }
+
+              return q.where({ institutionId: institution });
+            })
             .first();
 
           if (auditor === null || auditor.institutionId === null) {
@@ -2396,7 +2435,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
                   m.isActive &&
                   m.notarized &&
                   m.coveredFrom.slice(0, 10) <= coverageDate &&
-                  (!m.coveredUntil ||
+                  (m.coveredUntil === null ||
                     m.coveredUntil.slice(0, 10) >= coverageDate)
               ).length,
             };
@@ -2558,9 +2597,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
 
         const claim = await db.orm.public.EmployerClaim.select("id")
           .where({ claimantId: userId, status: "approved" })
-          .where((x) =>
-            x.company.some((company) => company.slug.eq(input.companyId))
-          )
+          .where((x) => x.company.some((item) => item.slug.eq(input.companyId)))
           .first();
 
         return Result.succeed(claim !== null);
@@ -2697,7 +2734,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
             }
 
             const decodedResult =
-              Schema.decodeUnknownResult(companyRecordSchema8)(company);
+              Schema.decodeResult(companyRecordSchema8)(company);
 
             if (Result.isFailure(decodedResult)) {
               return Result.fail(decodedResult.failure);

@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, or } from "@catalyst-v2/db";
 import type { CreateInput } from "@catalyst-v2/db";
 import type { ApplicationStatus as DbApplicationStatus } from "@catalyst-v2/db/enums";
+import type { Contract } from "@catalyst-v2/db/generated8";
 import type { ApplicationError } from "@core/modules/applications/application/application-errors";
 import {
   applicationConflictError,
@@ -46,9 +47,8 @@ import type { AuditMetadata } from "@core/modules/audit/audit.public";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import type { RowDecodeError } from "@core/shared/persistence-row";
-import { Effect, Option, Result, Schema } from "effect";
+import { Effect, Option, Predicate, Result, Schema } from "effect";
 
-import type { Contract } from "../../../../../db/prisma/generated8/contract.d.js";
 import type { TransactionClient } from "./student-shared";
 import { slugOrIdWhere } from "./student-shared";
 
@@ -764,10 +764,15 @@ const noticeFactsFor = async (
 const decodeRound = (row: unknown) =>
   Schema.decodeUnknownResult(interviewRoundRowSchema)(row);
 
+const hasApplication = (
+  row: unknown
+): row is { readonly application: unknown } =>
+  Predicate.isObject(row) && "application" in row;
+
 const decodeRoundWithApplication = (row: unknown) =>
   Result.all([
     decodeRound(row),
-    decodeApplicationFacts((row as { application?: unknown }).application),
+    decodeApplicationFacts(hasApplication(row) ? row.application : undefined),
   ]).pipe(Result.map(([record, application]) => ({ application, record })));
 
 const loadRound: (
@@ -2140,7 +2145,7 @@ export const requestInterviewRescheduleWithClient = async (
     .where({ slug: requestSlug })
     .firstOrThrow();
 
-  const decodedRequest = Schema.decodeUnknownResult(rescheduleRequestRowSchema)(
+  const decodedRequest = Schema.decodeResult(rescheduleRequestRowSchema)(
     requestRow
   );
 
@@ -2283,7 +2288,7 @@ const loadRequestForDecision: (
     return Result.fail(accessResult.failure);
   }
 
-  const decodedRequest = Schema.decodeUnknownResult(rescheduleRequestRowSchema)(
+  const decodedRequest = Schema.decodeResult(rescheduleRequestRowSchema)(
     request
   );
 
@@ -3078,9 +3083,9 @@ export const cancelFutureInterviewsWithClient: (
   const recipientEntries = await Effect.runPromise(
     Effect.forEach(
       [...applicationsByCompany.entries()],
-      ([companyId, application]) =>
+      ([companyKey, application]) =>
         Effect.promise(async () => ({
-          companyId,
+          companyId: companyKey,
           recipients: await recipientsForRecord(client, application),
         })),
       { concurrency: "unbounded" }

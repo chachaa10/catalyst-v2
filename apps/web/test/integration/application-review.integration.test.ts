@@ -23,7 +23,7 @@ import {
   savePublicationDraft,
 } from "@catalyst-v2/core/internships";
 import type { Database } from "@catalyst-v2/db";
-import { Effect, Predicate } from "effect";
+import { Effect, Predicate, Schema } from "effect";
 import { afterAll, describe, it } from "vite-plus/test";
 
 import { or } from "../orm-client";
@@ -50,8 +50,8 @@ const itemAt = <T>(items: readonly T[], index: number) => {
   return value;
 };
 
-const jsonStringField = (value: unknown, key: string) => {
-  if (!Predicate.isObject(value)) {
+const jsonStringField = (value: Schema.Json, key: string) => {
+  if (!Schema.is(Schema.JsonObject)(value)) {
     return null;
   }
 

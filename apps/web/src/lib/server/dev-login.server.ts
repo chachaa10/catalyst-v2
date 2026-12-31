@@ -41,16 +41,16 @@ export const DEV_ACCOUNT_ORDER: readonly { role: DevRole; slug: string }[] = [
 export const devLoginAvailable = (isDev: boolean, appEnv: string) =>
   isDev && appEnv === "development";
 
-const roleAliases: Record<string, DevRole> = {
-  admin: "admin",
-  adviser: "adviser",
-  advisor: "adviser",
-  auditor: "auditor",
-  company: "company_representative",
-  "company-representative": "company_representative",
-  employer: "company_representative",
-  student: "student",
-};
+const roleAliases = new Map<string, DevRole>([
+  ["admin", "admin"],
+  ["adviser", "adviser"],
+  ["advisor", "adviser"],
+  ["auditor", "auditor"],
+  ["company", "company_representative"],
+  ["company-representative", "company_representative"],
+  ["employer", "company_representative"],
+  ["student", "student"],
+]);
 
 export const devRoleAlias = (value: string) => {
   const normalized = value
@@ -59,5 +59,5 @@ export const devRoleAlias = (value: string) => {
     .replaceAll("_", "-")
     .replaceAll(" ", "-");
 
-  return roleAliases[normalized] ?? null;
+  return roleAliases.get(normalized) ?? null;
 };

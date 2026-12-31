@@ -47,8 +47,7 @@ import { toBigIntId } from "@core/shared/keys";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
-import type { Schema } from "effect";
-import { Effect, Result } from "effect";
+import { Effect, Result, Schema } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
 import {
@@ -133,10 +132,12 @@ const optionalDate = (value: string | null) => {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
+interface PlacementDateRow {
+  readonly officialCompletionDate: string | Date | null;
+  readonly officialStartDate: string | Date | null;
+}
 
-const parseDate = (value: unknown) => {
+const parseDate = (value: string | Date | null | undefined) => {
   if (value === null || value === undefined) {
     return null;
   }
@@ -145,34 +146,29 @@ const parseDate = (value: unknown) => {
     return value;
   }
 
-  return typeof value === "string" ? new Date(`${value}T00:00:00.000Z`) : null;
+  return Schema.is(Schema.String)(value)
+    ? new Date(`${value}T00:00:00.000Z`)
+    : null;
 };
 
 const dateKeyOf = (value: string | Date) =>
   value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);
 
-const normalizePlacementDates = (row: unknown): unknown => {
-  if (!isObject(row)) {
-    return row;
-  }
+const normalizePlacementDates = <T extends PlacementDateRow>(row: T) => ({
+  ...row,
+  officialCompletionDate: parseDate(row.officialCompletionDate),
+  officialStartDate: parseDate(row.officialStartDate),
+});
 
-  return {
-    ...row,
-    officialCompletionDate: parseDate(row["officialCompletionDate"]),
-    officialStartDate: parseDate(row["officialStartDate"]),
-  };
-};
-
-const normalizeSubmissionDates = (row: unknown): unknown => {
-  if (!isObject(row) || !isObject(row["placement"])) {
-    return row;
-  }
-
-  return {
-    ...row,
-    placement: normalizePlacementDates(row["placement"]),
-  };
-};
+const normalizeSubmissionDates = <
+  T extends { placement: PlacementDateRow | null },
+>(
+  row: T
+) => ({
+  ...row,
+  placement:
+    row.placement === null ? null : normalizePlacementDates(row.placement),
+});
 
 const placementStatusToDomain: (status: string) => PlacementStatusView = (
   status
@@ -376,7 +372,7 @@ const adviserScopeWhere = (input: {
   programId: bigint | null;
   sectionId: bigint | null;
   termId: bigint | null;
-}): AdviserAssignmentPredicate[] => {
+}) => {
   const { programId, sectionId, termId } = input;
   const ors: AdviserAssignmentPredicate[] = [];
 
@@ -754,7 +750,11 @@ const clearanceSubmittedAtOf = (
   latest?.group[0]?.createdAt.toISOString() ??
   null;
 
-const toClearanceRow = (recordInput: unknown) =>
+interface SubmissionDateInput {
+  readonly placement: PlacementDateRow | null;
+}
+
+const toClearanceRow = (recordInput: SubmissionDateInput) =>
   Result.map(
     decodeRowResult(
       submissionRecordSchema,
@@ -797,7 +797,7 @@ const toClearanceRow = (recordInput: unknown) =>
     }
   );
 
-const outsideOf = (recordInput: unknown) =>
+const outsideOf = (recordInput: SubmissionDateInput) =>
   Result.map(
     decodeRowResult(
       submissionRecordSchema,
@@ -1329,18 +1329,10 @@ const submitNewClearance = async (
     submittedAt: new Date(),
   });
 
-  const createdResult = decodeRowResult(submissionRecordSchema, createdRow);
-
-  if (Result.isFailure(createdResult)) {
-    return Result.fail(createdResult.failure);
-  }
-
-  const created = createdResult.success;
-
   const versionsResult = await appendVersions(tx, {
     files: input.files.map((row) => ({ fileId: row.file.id, kind: row.kind })),
     notes: clearanceNotes(input.request, input.revision, input.route),
-    submissionId: created.id,
+    submissionId: createdRow.id,
     uploadedById: input.studentId,
   });
 
@@ -1352,10 +1344,10 @@ const submitNewClearance = async (
     actorId: input.actorId,
     evidenceCount: input.files.length,
     revision: input.revision,
-    slug: created.slug,
+    slug: createdRow.slug,
   });
 
-  const submissionResult = await readSubmission(tx, created.slug);
+  const submissionResult = await readSubmission(tx, createdRow.slug);
 
   if (Result.isFailure(submissionResult)) {
     return Result.fail(submissionResult.failure);

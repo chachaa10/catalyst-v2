@@ -33,7 +33,7 @@ const ongoingStatuses = [
 
 const terminalStatuses = ["completed", "cancelled", "terminated"] as const;
 
-const requireRelation = <T>(value: T | null): T => {
+const requireRelation = <T>(value: T | null) => {
   if (value === null) {
     throw placementNotFoundError("placement");
   }

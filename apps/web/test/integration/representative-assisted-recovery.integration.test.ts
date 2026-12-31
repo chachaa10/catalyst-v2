@@ -5,7 +5,6 @@ import {
 } from "@catalyst-v2/core/identity";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
-import { all } from "../orm-client";
 import { closeTestDatabase, seedAdmin, withTestDatabase } from "./harness";
 
 describe("representative assisted recovery", () => {
@@ -27,7 +26,7 @@ describe("representative assisted recovery", () => {
       await auth.api.signUpEmail({
         body: { email, name: "Rep Test", password: "Original1!" },
       });
-      await db.orm.public.User.where(all()).updateFirst({
+      await db.orm.public.User.where({ email }).updateFirst({
         emailVerified: true,
         institutionId: BigInt(institutionId),
         role: "company_representative",

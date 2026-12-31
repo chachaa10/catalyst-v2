@@ -5,7 +5,6 @@ import {
 } from "@catalyst-v2/core/identity";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
-import { all } from "../orm-client";
 import { closeTestDatabase, seedAdmin, withTestDatabase } from "./harness";
 
 const cookiePairs = (headers: Headers) =>
@@ -43,7 +42,7 @@ describe("assisted recovery", () => {
       await auth.api.signUpEmail({
         body: { email, name: "Adviser Recovery", password: initialPassword },
       });
-      await db.orm.public.User.where(all()).updateFirst({
+      await db.orm.public.User.where({ email }).updateFirst({
         status: "active",
         emailVerified: true,
         twoFactorEnabled: true,
@@ -174,7 +173,7 @@ describe("assisted recovery", () => {
       await auth.api.signUpEmail({
         body: { email, name: "Adviser Test", password: "Original1!" },
       });
-      await db.orm.public.User.where(all()).updateFirst({
+      await db.orm.public.User.where({ email }).updateFirst({
         status: "active",
         emailVerified: true,
         role: "adviser",
@@ -183,8 +182,9 @@ describe("assisted recovery", () => {
       const recovery = await run(issueRecovery({ actor, email }));
       const temporaryPassword = recovery?.temporaryPassword ?? "";
 
-      const recoveredUser =
-        await db.orm.public.User.where(all()).firstOrThrow();
+      const recoveredUser = await db.orm.public.User.where({
+        email,
+      }).firstOrThrow();
 
       const recoveryJobs = await db.orm.public.Job.where({
         jobType: "email_notification",

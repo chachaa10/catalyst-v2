@@ -5,7 +5,7 @@ import {
   graduationCutoff,
 } from "@catalyst-v2/auth/graduate-access";
 import type { Database, Condition, ModelAccessor } from "@catalyst-v2/db";
-import { parseFullName,and,or } from "@catalyst-v2/db";
+import { and, or, parseFullName } from "@catalyst-v2/db";
 import { UserRole as DatabaseUserRole } from "@catalyst-v2/db/enums";
 import type { UserRole } from "@catalyst-v2/db/enums";
 import type { Contract } from "@catalyst-v2/db/generated8";
@@ -136,10 +136,10 @@ type UserPredicate = (
   x: ModelAccessor<Contract, "User", "public">
 ) => Condition<Contract>;
 
-const userWhere = (userId: string): UserPredicate =>
-  isNumericId(userId)
+const userWhere = (userId: string) =>
+  (isNumericId(userId)
     ? (x) => x.id.eq(toBigIntId(userId) ?? -1n)
-    : (x) => x.slug.eq(userId);
+    : (x) => x.slug.eq(userId)) satisfies UserPredicate;
 
 const findUser: (
   db: DatabaseClient,
@@ -468,11 +468,12 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
       ),
     deactivateGraduates: (now) =>
       dbResultCall("could_not_change_the_account", async () => {
-        const batch = await db.orm.public.User.where(
-          (x) =>
-            x.role.eq("student") &&
-            x.status.in(["active", "pending_activation"]) &&
+        const batch = await db.orm.public.User.where((x) =>
+          and(
+            x.role.eq("student"),
+            x.status.in(["active", "pending_activation"]),
             x.enrollments.some(expiredGraduation(now))
+          )
         )
           .select("id")
           .orderBy([(x) => x.id.asc()])
@@ -1145,13 +1146,15 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
     findRecoveryTarget: (input) =>
       dbResultCall("could_not_read_the_account", async () => {
-        const row = await db.orm.public.User.where(
-          (x) =>
-            recoveryEligibleWhere(x) &&
-            (input.institutionId === null ||
-              x.institutionId.eq(input.institutionId)) &&
-            x.accounts.some((a) => a.providerId.eq("credential")) &&
+        const row = await db.orm.public.User.where((x) =>
+          and(
+            recoveryEligibleWhere(x),
+            input.institutionId === null
+              ? and()
+              : x.institutionId.eq(input.institutionId),
+            x.accounts.some((a) => a.providerId.eq("credential")),
             x.email.eq(input.email)
+          )
         )
           .select("email", "id")
           .first();
@@ -1315,9 +1318,11 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
       }),
   }) satisfies DirectIdentityRepository;
 
-const invitationActivationWhere =
-  (input: { invitationTokenHash: string; now: Date }): UserPredicate =>
-  (x) =>
+const invitationActivationWhere = (input: {
+  invitationTokenHash: string;
+  now: Date;
+}) =>
+  ((x) =>
     and(
       x.archivedAt.eq(null),
       x.banned.eq(false),
@@ -1325,7 +1330,7 @@ const invitationActivationWhere =
       x.invitationTokenHash.eq(input.invitationTokenHash),
       x.role.in(["student", "adviser", "auditor"]),
       x.status.eq("pending_activation")
-    );
+    )) satisfies UserPredicate;
 
 const recoveryEligibleWhere: UserPredicate = (x) =>
   and(

@@ -298,12 +298,12 @@ const noticeRecordExistsByType = {
     const submission = await db.orm.public.DocumentSubmission.where({
       slug: subjectSlug,
     })
-      .where((submission) =>
+      .where((candidate) =>
         or(
-          submission.placement.some((placement) =>
+          candidate.placement.some((placement) =>
             placement.studentId.eq(actorId)
           ),
-          submission.studentId.eq(actorId)
+          candidate.studentId.eq(actorId)
         )
       )
       .select("id")

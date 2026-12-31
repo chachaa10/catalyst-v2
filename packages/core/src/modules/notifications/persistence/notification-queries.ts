@@ -1,6 +1,7 @@
 import type { DatabaseClient, ResultType } from "@catalyst-v2/db";
 import { and, or } from "@catalyst-v2/db";
 import { toBigIntId } from "@core/shared/keys";
+import { Schema } from "effect";
 
 export const notificationQuery = (client: DatabaseClient) =>
   client.orm.public.Notification.select(
@@ -34,43 +35,10 @@ export interface NotificationRecord {
   title: string;
 }
 
-export const toNotificationRecord = (
-  row: NotificationQueryRow
-): NotificationRecord => ({
+export const toNotificationRecord = (row: NotificationQueryRow) => ({
   ...row,
   recipient: row.recipient ?? { email: "" },
 });
-
-export type JsonInput =
-  | string
-  | number
-  | boolean
-  | null
-  | JsonInput[]
-  | { [key: string]: JsonInput };
-
-export const toJsonInput = (value: unknown): JsonInput => {
-  if (
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "boolean"
-  ) {
-    return value;
-  }
-
-  if (Array.isArray(value)) {
-    return value.map(toJsonInput);
-  }
-
-  if (typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [key, toJsonInput(entry)])
-    );
-  }
-
-  return null;
-};
 
 export const jobQuery = (client: DatabaseClient) =>
   client.orm.public.Job.select(
@@ -93,13 +61,13 @@ export interface JobRecord {
   idempotencyKey: string | null;
   lastError: string | null;
   leaseExpiresAt: Date | null;
-  payload: JsonInput;
+  payload: Schema.Json;
   status: JobQueryRow["status"];
 }
 
-export const toJobRecord = (row: JobQueryRow): JobRecord => ({
+export const toJobRecord = (row: JobQueryRow) => ({
   ...row,
-  payload: toJsonInput(row.payload),
+  payload: Schema.is(Schema.Json)(row.payload) ? row.payload : null,
 });
 
 export type JobRecordWithSubject = JobRecord & { subjectId: bigint };
@@ -150,10 +118,7 @@ export const jobsByNotification = async (
   return byNotification;
 };
 
-export const findNotification = async (
-  client: DatabaseClient,
-  id: string
-): Promise<NotificationRecord | null> => {
+export const findNotification = async (client: DatabaseClient, id: string) => {
   const numericId = toBigIntId(id);
 
   const query = notificationQuery(client);

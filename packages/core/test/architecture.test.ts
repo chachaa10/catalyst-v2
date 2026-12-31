@@ -189,11 +189,7 @@ const webCoreBoundary = (file: FileInfo) => {
 };
 
 const webOrmBoundary = (file: FileInfo) => {
-  const forbiddenPrefixes = [
-    "@catalyst-v2/db",
-    "@db/",
-    "@prisma/",
-  ];
+  const forbiddenPrefixes = ["@catalyst-v2/db", "@db/", "@prisma/"];
 
   if (/\bdb\.orm\b/u.test(file.content)) {
     return false;

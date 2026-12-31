@@ -77,11 +77,11 @@ const inList = (db: DatabaseClient, values: readonly string[]) => {
     return db.raw.sql`NULL`.returns("pg/text@1");
   }
 
-  const strings = ["(", ...values.slice(1).map(() => ", "), ")"];
+  const strings = ["", ...values.slice(1).map(() => ", "), ""];
 
-  const template = Object.assign(strings, {
+  const template: TemplateStringsArray = Object.assign(strings, {
     raw: [...strings],
-  }) as unknown as TemplateStringsArray;
+  });
 
   return db.raw.sql(template, ...values).returns("pg/text@1");
 };
@@ -222,7 +222,7 @@ const selectDueRows = async (
 
   const subjectFilter =
     subjectTypes === undefined
-      ? db.raw.sql`TRUE`.returns("pg/bool@1")
+      ? db.raw.sql`AND TRUE`.returns("pg/bool@1")
       : db.raw
           .sql`AND "subject_type" IN (${inList(db, [...subjectTypes])})`.returns(
           "pg/bool@1"
@@ -230,7 +230,7 @@ const selectDueRows = async (
 
   const excludeSubjectFilter =
     excludeSubjectTypes === undefined || excludeSubjectTypes.length === 0
-      ? db.raw.sql`TRUE`.returns("pg/bool@1")
+      ? db.raw.sql`AND TRUE`.returns("pg/bool@1")
       : db.raw
           .sql`AND "subject_type" NOT IN (${inList(db, [...excludeSubjectTypes])})`.returns(
           "pg/bool@1"
@@ -238,7 +238,7 @@ const selectDueRows = async (
 
   const subjectIdFilter =
     input.subjectId === undefined
-      ? db.raw.sql`TRUE`.returns("pg/bool@1")
+      ? db.raw.sql`AND TRUE`.returns("pg/bool@1")
       : db.raw.sql`AND "subject_id" = ${input.subjectId}`.returns("pg/bool@1");
 
   return await db.query(
@@ -319,7 +319,7 @@ const claimDueJobsImpl = (db: DatabaseClient, input: EmailQueueClaimInput) =>
 
     const used = yield* decode(
       "read_notice_queue",
-      Schema.decodeUnknownResult(Schema.Array(usedSchema))(usedRows)
+      Schema.decodeResult(Schema.Array(usedSchema))(usedRows)
     );
 
     const remaining = paused ? 0 : input.dailyLimit - (used[0]?.used ?? 0);
@@ -336,7 +336,7 @@ const claimDueJobsImpl = (db: DatabaseClient, input: EmailQueueClaimInput) =>
 
     const min = yield* decode(
       "read_notice_queue",
-      Schema.decodeUnknownResult(Schema.Array(prioritySchema))(minRows)
+      Schema.decodeResult(Schema.Array(prioritySchema))(minRows)
     );
 
     const minPriority = min[0]?.priority;
@@ -357,7 +357,7 @@ const claimDueJobsImpl = (db: DatabaseClient, input: EmailQueueClaimInput) =>
 
     const selected = yield* decode(
       "read_notice_queue",
-      Schema.decodeUnknownResult(Schema.Array(queueRowSchema))(dueRows)
+      Schema.decodeResult(Schema.Array(queueRowSchema))(dueRows)
     );
 
     if (selected.length === 0) {
@@ -718,26 +718,24 @@ const health: EmailQueueRepositoryContract["health"] = {
     return String(sizes.total ?? 0n);
   }),
   backup: backupSetting("backup.last_success_at"),
-  queued: metric(
-    async (db) =>
-      (
-        await db.orm.public.Job.where((job) =>
-          and(
-            job.jobType.eq("email_notification"),
-            job.status.in(["pending", "retry"])
-          )
-        ).aggregate((aggregate) => ({ total: aggregate.count() }))
-      ).total
-  ),
-  failed: metric(
-    async (db) =>
-      (
-        await db.orm.public.Job.where({
-          jobType: "email_notification",
-          status: "failed",
-        }).aggregate((aggregate) => ({ total: aggregate.count() }))
-      ).total
-  ),
+  queued: metric(async (db) => {
+    const rows = await db.orm.public.Job.where((job) =>
+      and(
+        job.jobType.eq("email_notification"),
+        job.status.in(["pending", "retry"])
+      )
+    ).aggregate((aggregate) => ({ total: aggregate.count() }));
+
+    return rows.total;
+  }),
+  failed: metric(async (db) => {
+    const rows = await db.orm.public.Job.where({
+      jobType: "email_notification",
+      status: "failed",
+    }).aggregate((aggregate) => ({ total: aggregate.count() }));
+
+    return rows.total;
+  }),
   processing: (now: Date) =>
     metric(async (db) => await processingStatus(db, now)),
   email: (now: Date) => metric(async (db) => await mailStatus(db, now)),

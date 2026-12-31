@@ -60,7 +60,7 @@ import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect, Predicate, Result, Schema } from "effect";
+import { Effect, Result, Schema } from "effect";
 
 import {
   accountCandidateRowSchema,
@@ -181,9 +181,9 @@ const studentSelect = (q: Database["orm"]["public"]["User"]) =>
     .include("enrollments", (r) =>
       r
         .select("graduationDate", "status", "yearLevel")
-        .include("program", (r) => r.select("abbreviation", "slug"))
-        .include("section", (r) =>
-          r.select("generatedName", "sectionIdentifier", "slug")
+        .include("program", (program) => program.select("abbreviation", "slug"))
+        .include("section", (section) =>
+          section.select("generatedName", "sectionIdentifier", "slug")
         )
         .orderBy([(x) => x.enrolledAt.desc()])
         .limit(1)
@@ -198,12 +198,15 @@ const studentSelect = (q: Database["orm"]["public"]["User"]) =>
 
 type StudentRecord = CollectionRowOf<ReturnType<typeof studentSelect>>;
 
-const dateOf = (value: string | Date | null) =>
-  value === null
-    ? null
-    : typeof value === "string"
-      ? new Date(`${value}T00:00:00.000Z`)
-      : value;
+const dateOf = (value: string | Date | null) => {
+  if (value === null) {
+    return null;
+  }
+
+  return Schema.is(Schema.String)(value)
+    ? new Date(`${value}T00:00:00.000Z`)
+    : value;
+};
 
 const toStudentSchemaRow = (row: StudentRecord) => ({
   ...row,
@@ -272,10 +275,10 @@ type UserPredicate = (
   x: ModelAccessor<Contract, "User", "public">
 ) => Condition<Contract>;
 
-const studentScopeFor = async (
+const studentScopeFor: (
   db: DatabaseClient,
   viewer: StudentViewer
-): Promise<UserPredicate | null> => {
+) => Promise<UserPredicate | null> = async (db, viewer) => {
   const userId = toBigIntId(viewer.userId) ?? -1n;
 
   if (viewer.role === "adviser") {
@@ -354,10 +357,10 @@ const studentScopeFor = async (
   return null;
 };
 
-const baseWhere = async (
+const baseWhere: (
   db: DatabaseClient,
   viewer: StudentViewer
-): Promise<UserPredicate> => {
+) => Promise<UserPredicate> = async (db, viewer) => {
   const scope = await studentScopeFor(db, viewer);
 
   return (x) =>
@@ -396,10 +399,10 @@ const toSectionCourseOption = (rowInput: {
   return Result.map(
     decodeRowResult(sectionCourseOptionRowSchema, {
       ...rowInput,
-      generatedName: String(rowInput.generatedName),
-      program: { slug: String(rowInput.program.slug) },
-      slug: String(rowInput.slug),
-      term: { slug: String(rowInput.term.slug) },
+      generatedName: rowInput.generatedName,
+      program: { slug: rowInput.program.slug },
+      slug: rowInput.slug,
+      term: { slug: rowInput.term.slug },
     }),
     (row) => ({
       courseCode: "",
@@ -629,8 +632,7 @@ const updateStudentRecord = async (
   const emailChanged =
     nextEmail.trim().toLowerCase() !== existing.email.trim().toLowerCase();
 
-  await tx.orm.public.User.where((x) => x.id.eq(userId)).updateFirst({
-    ...(emailChanged ? { emailVerified: false } : {}),
+  const userUpdate = {
     email: nextEmail,
     extensionName: fields.extensionName.trim() || null,
     givenName: fields.firstName.trim(),
@@ -638,7 +640,11 @@ const updateStudentRecord = async (
     middleName: fields.middleName.trim() || null,
     name: input.name,
     surname: fields.surname.trim(),
-  });
+  };
+
+  await tx.orm.public.User.where((x) => x.id.eq(userId)).updateFirst(
+    emailChanged ? { ...userUpdate, emailVerified: false } : userUpdate
+  );
   await tx.orm.public.StudentProfile.upsert({
     create: { studentId: fields.studentId, userId },
     update: { studentId: fields.studentId },
@@ -912,8 +918,8 @@ const decode = <A>(
 
 const dateOnlyOf = (date: Date) => date.toISOString().slice(0, 10);
 
-const jsonTextRecord = (value: unknown | null) => {
-  if (value === null || !Predicate.isObject(value) || Array.isArray(value)) {
+const jsonTextRecord = (value: Schema.JsonObject | null) => {
+  if (value === null) {
     return null;
   }
 
@@ -935,8 +941,8 @@ const statusOfCorrection = (status: string) =>
 
 const toCorrectionRow = (rowInput: {
   createdAt: Date;
-  previousValues: unknown | null;
-  proposedChanges: unknown;
+  previousValues: Schema.JsonObject | null;
+  proposedChanges: Schema.JsonObject;
   reason: string;
   reviewReason: string | null;
   reviewedAt: Date | null;
@@ -967,7 +973,7 @@ const toResumeLink = (fileInput: {
     uploadedAt: file.createdAt.toISOString(),
   }));
 
-const parseImageMaxBytes = (value: unknown | null | undefined) => {
+const parseImageMaxBytes = (value: string | number | null) => {
   if (Schema.is(Schema.Finite)(value) && Number.isInteger(value) && value > 0) {
     return value;
   }
@@ -1016,33 +1022,40 @@ const profileSnapshotSelect = (q: Database["orm"]["public"]["User"]) =>
     .include("enrollments", (r) =>
       r
         .select("status", "yearLevel")
-        .include("program", (r) =>
-          r
+        .include("program", (program) =>
+          program
             .select("abbreviation", "name", "requiredHoursDefault")
-            .include("institution", (r) => r.select("name"))
+            .include("institution", (institution) => institution.select("name"))
         )
-        .include("section", (r) => r.select("generatedName"))
-        .include("term", (r) => r.select("name", "status"))
+        .include("section", (section) => section.select("generatedName"))
+        .include("term", (term) => term.select("name", "status"))
         .orderBy([(x) => x.enrolledAt.desc()])
         .limit(1)
     )
     .include("placementsStudent", (r) =>
       r
         .select("requiredHoursSnapshot", "status")
-        .include("adviser", (r) => r.select("name"))
-        .include("company", (r) => r.select("registeredName"))
+        .include("adviser", (adviser) => adviser.select("name"))
+        .include("company", (company) => company.select("registeredName"))
         .orderBy([(x) => x.createdAt.desc()])
         .limit(1)
     )
     .include("studentProfile", (r) =>
       r
         .select("bio", "preferredLocations", "studentId")
-        .include("resumeFile", (r) =>
-          r.select("createdAt", "originalFilename", "sizeBytes", "slug")
+        .include("resumeFile", (resumeFile) =>
+          resumeFile.select(
+            "createdAt",
+            "originalFilename",
+            "sizeBytes",
+            "slug"
+          )
         )
     )
-    .include("studentSkills", (r) =>
-      r.include("skill", (r) => r.select("archivedAt", "name", "slug"))
+    .include("studentSkills", (studentSkills) =>
+      studentSkills.include("skill", (skill) =>
+        skill.select("archivedAt", "name", "slug")
+      )
     );
 
 type ProfileSnapshotRecord = CollectionRowOf<
@@ -1270,6 +1283,8 @@ const saveStudentPersonalRecord = async (
       )
     ).updateFirst({
       address: input.address,
+      birthday: identity.birthday ?? user.birthday,
+      gender: identity.gender ?? user.gender,
       phoneNumber: input.phoneNumber,
       postalCode: input.postalCode,
     });
@@ -1331,7 +1346,7 @@ const studentSkillsUserFor = async (db: DatabaseClient, actorId: string) => {
     .include("studentSkills", (r) =>
       r
         .select("id", "skillId")
-        .include("skill", (r) => r.select("name", "slug"))
+        .include("skill", (skill) => skill.select("name", "slug"))
     )
     .first();
 
@@ -1921,18 +1936,18 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
     missingDates: Effect.tryPromise({
       catch: (cause) =>
         studentDatabaseError("could_not_read_the_students", cause),
-      try: async () =>
-        (
-          await db.orm.public.Enrollment.where((x) =>
-            and(x.status.eq("graduated"), x.graduationDate.eq(null))
-          )
-            .select("slug")
-            .include("student", (r) => r.select("name", "email"))
-            .include("term", (r) => r.select("name"))
-            .orderBy([(x) => x.id.asc()])
-            .limit(100)
-            .all()
-        ).flatMap((row) =>
+      try: async () => {
+        const rows = await db.orm.public.Enrollment.where((x) =>
+          and(x.status.eq("graduated"), x.graduationDate.eq(null))
+        )
+          .select("slug")
+          .include("student", (student) => student.select("name", "email"))
+          .include("term", (term) => term.select("name"))
+          .orderBy([(x) => x.id.asc()])
+          .limit(100)
+          .all();
+
+        return rows.flatMap((row) =>
           row.student === null || row.term === null
             ? []
             : [
@@ -1945,7 +1960,8 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
                   term: { name: String(row.term.name) },
                 },
               ]
-        ),
+        );
+      },
     }),
     verifyDate: (slug, date) =>
       Effect.tryPromise({
@@ -2391,7 +2407,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
                 )
               )
                 .aggregate((a) => ({ total: a.count() }))
-                .then((result) => result.total)
+                .then((countRow) => countRow.total)
             );
           },
         });
@@ -2551,7 +2567,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
               .include("accounts", (r) => r.select("id").limit(1))
               .include("enrollments", (r) =>
                 r
-                  .include("program", (r) => r.select("slug"))
+                  .include("program", (program) => program.select("slug"))
                   .orderBy([(x) => x.enrolledAt.desc()])
                   .limit(1)
               )

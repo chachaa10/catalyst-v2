@@ -53,10 +53,10 @@ export const offerLetterSnapshotSchema = Schema.Struct({
   version: Schema.Literal("1"),
 });
 
-export const parseOfferTerms = (value: unknown | null) =>
+export const parseOfferTerms = (value: Schema.Json | undefined | null) =>
   Option.getOrNull(Schema.decodeUnknownOption(offerTermsSnapshotSchema)(value));
 
-export const parseOfferLetter = (value: unknown | null) =>
+export const parseOfferLetter = (value: Schema.Json | undefined | null) =>
   Option.getOrNull(
     Schema.decodeUnknownOption(offerLetterSnapshotSchema)(value)
   );
