@@ -3,7 +3,8 @@
 	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "#lib/components/ui/card/index.js";
-	import { Field, FieldError, FieldLabel } from "#lib/components/ui/field/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
+	import { FieldError } from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 
 	import type { ActionData, PageData } from "./$types";
@@ -131,42 +132,53 @@
 						<input type="hidden" name="programId" value={cohort.programId} />
 						<input type="hidden" name="termId" value={cohort.termId} />
 						<div class="grid gap-4 sm:grid-cols-2">
-							<Field>
-								<FieldLabel for="pef-{recordKey}">PEF eligibility hours</FieldLabel>
-								<Input
-									id="pef-{recordKey}"
-									name="pefThresholdHours"
-									type="number"
-									min="1"
-									value={cohort.pefThresholdHours ?? ""}
-									disabled={cohort.locked || busyKey === recordKey}
-									required
-								/>
-							</Field>
-							<Field>
-								<FieldLabel for="ceiling-{recordKey}">Credit ceiling hours (optional)</FieldLabel>
-								<Input
-									id="ceiling-{recordKey}"
-									name="creditCeilingHours"
-									type="number"
-									min="1"
-									value={cohort.creditCeilingHours ?? ""}
-									disabled={cohort.locked || busyKey === recordKey}
-								/>
-							</Field>
+							<FormField id="pef-{recordKey}" label="PEF eligibility hours">
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="pefThresholdHours"
+										type="number"
+										min="1"
+										value={cohort.pefThresholdHours ?? ""}
+										disabled={cohort.locked || busyKey === recordKey}
+										required
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+									/>
+								{/snippet}
+							</FormField>
+							<FormField id="ceiling-{recordKey}" label="Credit ceiling hours" optional>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="creditCeilingHours"
+										type="number"
+										min="1"
+										value={cohort.creditCeilingHours ?? ""}
+										disabled={cohort.locked || busyKey === recordKey}
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+									/>
+								{/snippet}
+							</FormField>
 						</div>
-						<Field>
-							<FieldLabel for="reason-{recordKey}">Override justification (optional)</FieldLabel>
-							<Input
-								id="reason-{recordKey}"
-								name="overrideJustification"
-								value={cohort.overrideJustification}
-								disabled={cohort.locked || busyKey === recordKey}
-							/>
-							{#if form?.fieldErrors?.["overrideJustification"]}
-								<FieldError>{form.fieldErrors["overrideJustification"]}</FieldError>
-							{/if}
-						</Field>
+						<FormField
+							error={form?.fieldErrors?.["overrideJustification"]}
+							id="reason-{recordKey}"
+							label="Override justification"
+							optional
+						>
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Input
+									{id}
+									name="overrideJustification"
+									value={cohort.overrideJustification}
+									disabled={cohort.locked || busyKey === recordKey}
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								/>
+							{/snippet}
+						</FormField>
 						{#if form?.fieldErrors?.["pefThresholdHours"] || form?.fieldErrors?.["creditCeilingHours"] || form?.fieldErrors?.["requiredHours"]}
 							<FieldError>
 								{form.fieldErrors["pefThresholdHours"] ?? form.fieldErrors["creditCeilingHours"] ?? form.fieldErrors["requiredHours"]}
