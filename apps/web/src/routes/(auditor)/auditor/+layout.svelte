@@ -13,6 +13,6 @@
 	let { data, children }: Props = $props();
 </script>
 
-<AuditorShell account={data.account}>
+<AuditorShell account={data.account} flash={data.flash}>
 	{@render children()}
 </AuditorShell>

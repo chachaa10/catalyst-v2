@@ -153,7 +153,10 @@ test("Auditor publishes a checklist and reviews a representative evidence renewa
   );
 
   await signInWithMfa(page, { ...auditor, role: "auditor" });
-  await page.getByRole("link", { name: "Evidence renewals" }).click();
+  await page
+    .locator("#auditor-content")
+    .getByRole("link", { name: "Evidence renewals" })
+    .click();
   await page.getByLabel("Requirement name").fill("Renewal Permit");
   await page
     .getByLabel("Submission instructions")
@@ -202,7 +205,10 @@ test("Auditor publishes a checklist and reviews a representative evidence renewa
   const repPage = await browser.newPage();
   repPage.setDefaultTimeout(60_000);
   await signInWithMfa(repPage, { ...rep, role: "company_representative" });
-  await repPage.getByRole("link", { name: "Evidence renewals" }).click();
+  await repPage
+    .locator("#company-representative-content")
+    .getByRole("link", { name: "Evidence renewals" })
+    .click();
   await expect(
     repPage.getByText("Cedar Evidence Co · Renewal Permit version 1")
   ).toBeVisible();
@@ -280,7 +286,7 @@ test("Auditor publishes a checklist and reviews a representative evidence renewa
   await resubmitted.getByRole("link", { name: "Review renewal" }).click();
   await page.getByRole("button", { name: "Approve evidence" }).click();
   await expect(page).toHaveURL(/queue\?view=completed/u);
-  await expect(page.getByText(/Evidence approved/u)).toBeVisible();
+  await expect(page.getByText(/Evidence approved/u).first()).toBeVisible();
 
   await repPage.reload();
   await expect(repPage.getByText(`Expiry: ${deadline}`)).toBeVisible();

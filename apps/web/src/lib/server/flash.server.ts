@@ -17,6 +17,10 @@ const FLASH_MAX_AGE = 30;
 const FLASH_PATH = "/admin";
 const STUDENT_FLASH_COOKIE = "student_flash";
 const STUDENT_FLASH_PATH = "/student";
+const ADVISER_FLASH_COOKIE = "adviser_flash";
+const ADVISER_FLASH_PATH = "/adviser";
+const AUDITOR_FLASH_COOKIE = "auditor_flash";
+const AUDITOR_FLASH_PATH = "/auditor";
 const MAX_CHANGES = 8;
 const MAX_VALUE = 120;
 
@@ -346,6 +350,38 @@ export const takeFlash = (cookies: Cookies) =>
 
 export const takeStudentFlash = (cookies: Cookies) =>
   readFlash(cookies, STUDENT_FLASH_COOKIE, STUDENT_FLASH_PATH);
+
+export const setAdviserFlash = (
+  cookies: Cookies,
+  text: string,
+  options?: FlashOptions
+) => {
+  writeFeedback(
+    cookies,
+    ADVISER_FLASH_COOKIE,
+    ADVISER_FLASH_PATH,
+    feedbackFor(text, options)
+  );
+};
+
+export const takeAdviserFlash = (cookies: Cookies) =>
+  readFlash(cookies, ADVISER_FLASH_COOKIE, ADVISER_FLASH_PATH);
+
+export const setAuditorFlash = (
+  cookies: Cookies,
+  text: string,
+  options?: FlashOptions
+) => {
+  writeFeedback(
+    cookies,
+    AUDITOR_FLASH_COOKIE,
+    AUDITOR_FLASH_PATH,
+    feedbackFor(text, options)
+  );
+};
+
+export const takeAuditorFlash = (cookies: Cookies) =>
+  readFlash(cookies, AUDITOR_FLASH_COOKIE, AUDITOR_FLASH_PATH);
 
 const POSTING_FLASH_COOKIE = "posting_flash";
 const POSTING_FLASH_PATH = "/company-representative/postings";

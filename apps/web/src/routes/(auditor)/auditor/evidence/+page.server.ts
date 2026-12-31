@@ -18,6 +18,7 @@ import {
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { setAuditorFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -204,12 +205,12 @@ export const actions = {
       return fail(409, { error: message, fieldErrors: {}, message });
     }
 
-    cookies.set(
-      "registration-result",
+    setAuditorFlash(
+      cookies,
       `${result.value.reference}: Evidence approved. New expiry ${
         result.value.expiry
       }. Other restrictions still apply.`,
-      { maxAge: 60, path: "/auditor/queue" }
+      { title: "Evidence approved" }
     );
 
     return redirect(303, "/auditor/queue?view=completed");
@@ -262,10 +263,10 @@ export const actions = {
         ? ""
         : ` Submit corrected evidence by ${result.value.correctionDeadline}.`;
 
-    cookies.set(
-      "registration-result",
+    setAuditorFlash(
+      cookies,
       `${result.value.reference}: Evidence returned for correction. ${feedback}${deadline}`,
-      { maxAge: 60, path: "/auditor/queue" }
+      { title: "Evidence returned for correction" }
     );
 
     return redirect(303, "/auditor/queue?view=revision");

@@ -1,6 +1,4 @@
 <script lang="ts">
- import {onMount} from 'svelte';
- import {toast} from 'svelte-sonner';
  import { enhance } from '$app/forms';
  import { resolve } from '$app/paths';
  import ShieldCheckIcon from '@hugeicons/core-free-icons/ShieldCheckIcon';
@@ -23,8 +21,6 @@
  let {data,form}:PageProps=$props();
  let pending=$state('');
  let claimError=$state('');
-
- onMount(()=>{if(data.outcome){toast.success(data.outcome);}});
 
  const views = choiceOptions(queueViews);
  const fields = $derived(data.queue ? queueFilterFields(data.queue.auditors) : []);

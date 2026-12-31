@@ -18,6 +18,7 @@ import {
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { setAuditorFlash } from "#lib/server/flash.server.ts";
 import { readFileUpload } from "#lib/server/upload.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
@@ -193,8 +194,8 @@ export const actions = {
 
     const proposal = textOf(body, "proposal") === "true";
 
-    cookies.set(
-      "registration-result",
+    setAuditorFlash(
+      cookies,
       proposal
         ? `${decoded.value.reference}: ${
             {
@@ -210,7 +211,7 @@ export const actions = {
               reject: "Registration rejected",
             }[decoded.value.action]
           }. Representative notified.`,
-      { path: "/auditor/queue", maxAge: 60 }
+      { title: "Registration decision recorded" }
     );
 
     return redirect(
