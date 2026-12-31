@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { nextStudentAction } from "@/lib/ojt/student-home";
-import type { StudentHomeInput } from "@/lib/ojt/student-home";
-import type { ClearanceView, WarWeekRow } from "@/lib/ojt/views";
+import { nextStudentAction } from "@/lib/features/ojt/student-home";
+import type { StudentHomeInput } from "@/lib/features/ojt/student-home";
+import type { ClearanceView, WarWeekRow } from "@/lib/features/ojt/views";
 
 const clearanceOf: (
   state: ClearanceView["state"],

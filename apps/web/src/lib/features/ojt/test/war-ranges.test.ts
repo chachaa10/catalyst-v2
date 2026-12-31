@@ -6,9 +6,9 @@ import {
   parseClockTime,
   parseDayRanges,
   toRangeFields,
-} from "@/lib/ojt/war-ranges";
-import { schemaIssues, warDraftSchema } from "@/lib/ojt/war-schema";
-import { isValidIsoDate } from "@/lib/ojt/week";
+} from "@/lib/features/ojt/war-ranges";
+import { schemaIssues, warDraftSchema } from "@/lib/features/ojt/war-schema";
+import { isValidIsoDate } from "@/lib/features/ojt/week";
 
 const parseDraft = (input: (typeof warDraftSchema)["Encoded"]) =>
   Schema.decodeResult(warDraftSchema)(input);

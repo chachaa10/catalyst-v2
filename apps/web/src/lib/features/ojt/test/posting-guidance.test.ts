@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { editLockOf, publishBlockFixFor } from "@/lib/ojt/posting-guidance";
+import {
+  editLockOf,
+  publishBlockFixFor,
+} from "@/lib/features/ojt/posting-guidance";
 
 describe("the publish block fix", () => {
   it("names the deadline fix and the slot fix", () => {

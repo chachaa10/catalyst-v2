@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   employerActionConfirm,
   employerNextAction,
-} from "@/lib/ojt/employer-application-guidance";
+} from "@/lib/features/ojt/employer-application-guidance";
 
 describe("the next application action", () => {
   it("asks for a review while no answer exists", () => {

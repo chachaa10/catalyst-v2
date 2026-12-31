@@ -64,7 +64,7 @@ import type {
   AdviserWarRow,
   RepresentativePlacementRow,
 } from "#lib/features/adviser/work-records.ts";
-import { toManilaDateInput } from "#lib/ojt/manila.js";
+import { toManilaDateInput } from "#lib/features/ojt/manila.js";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 

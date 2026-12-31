@@ -6,7 +6,7 @@ import {
   todayIso,
   weekDays,
   weekStartOf,
-} from "@/lib/ojt/week";
+} from "@/lib/features/ojt/week";
 
 describe("the Sunday-to-Saturday week helper", () => {
   it("keeps a Sunday as the week start", () => {

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { checkFolderInput, folderFileProblem } from "@/lib/ojt/clearance";
+import {
+  checkFolderInput,
+  folderFileProblem,
+} from "@/lib/features/ojt/clearance";
 
 const pdf = (name: string, size = 2048) =>
   new File([new Uint8Array(size)], name, { type: "application/pdf" });

@@ -8,7 +8,7 @@ import {
   toManilaDateInput,
   toManilaDateTimeInput,
   todayManilaDate,
-} from "@/lib/ojt/manila";
+} from "@/lib/features/ojt/manila";
 
 describe("the Manila date input helpers", () => {
   it("shows the Manila day of a UTC instant", () => {

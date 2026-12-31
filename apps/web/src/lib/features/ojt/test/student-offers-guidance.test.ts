@@ -3,8 +3,8 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   applicationGuidance,
   offerResponseGuidance,
-} from "@/lib/ojt/application-guidance";
-import { postingEligibilityNote } from "@/lib/ojt/posting-eligibility";
+} from "@/lib/features/ojt/application-guidance";
+import { postingEligibilityNote } from "@/lib/features/ojt/posting-eligibility";
 
 describe("application guidance", () => {
   it("names the company while the application waits for a decision", () => {

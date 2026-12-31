@@ -1,9 +1,12 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 
-import type { WarWeekDetail } from "#lib/ojt/views.js";
-import type { TimeRangeFields, TimeRangeMinutes } from "#lib/ojt/war-ranges.js";
-import { parseDayRanges, toRangeFields } from "#lib/ojt/war-ranges.js";
-import { weekDays } from "#lib/ojt/week.js";
+import type { WarWeekDetail } from "#lib/features/ojt/views.js";
+import type {
+  TimeRangeFields,
+  TimeRangeMinutes,
+} from "#lib/features/ojt/war-ranges.js";
+import { parseDayRanges, toRangeFields } from "#lib/features/ojt/war-ranges.js";
+import { weekDays } from "#lib/features/ojt/week.js";
 
 import type { OjtResult } from "./gateway.server.js";
 import { saveWarDraft } from "./gateway.server.js";

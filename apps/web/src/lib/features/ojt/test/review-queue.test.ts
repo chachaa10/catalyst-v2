@@ -11,13 +11,13 @@ import {
   reviewHref,
   reviewQueueView,
   reviewReturnHref,
-} from "@/lib/ojt/review-queue";
-import type { ReviewItem } from "@/lib/ojt/review-queue";
+} from "@/lib/features/ojt/review-queue";
+import type { ReviewItem } from "@/lib/features/ojt/review-queue";
 import type {
   AdviserClearanceRow,
   AdviserNarrativeRow,
   WarWeekRow,
-} from "@/lib/ojt/views";
+} from "@/lib/features/ojt/views";
 
 const reviewItemSchema = Schema.Struct({
   companyName: Schema.NullOr(Schema.String),

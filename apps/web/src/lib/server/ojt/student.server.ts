@@ -37,13 +37,16 @@ import {
   saveFolderDraft as saveFolderDraftCore,
 } from "@catalyst-v2/core/requirements";
 
-import { manilaDateToIso, toManilaDateInput } from "#lib/ojt/manila.js";
+import {
+  manilaDateToIso,
+  toManilaDateInput,
+} from "#lib/features/ojt/manila.js";
 import type {
   ClearanceDocKind,
   ClearanceSubmissionRow,
   NarrativeStatus,
-} from "#lib/ojt/views.js";
-import { weekDays } from "#lib/ojt/week.js";
+} from "#lib/features/ojt/views.js";
+import { weekDays } from "#lib/features/ojt/week.js";
 import { storeNarrativePdf } from "#lib/server/student/work/narrative.server.ts";
 
 import { runOjt } from "./result.server.js";

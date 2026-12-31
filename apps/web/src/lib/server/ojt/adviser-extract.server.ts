@@ -1,6 +1,6 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 
-import { manilaDateTimeToIso } from "#lib/ojt/manila.js";
+import { manilaDateTimeToIso } from "#lib/features/ojt/manila.js";
 
 import {
   decideNarrativeReport,
