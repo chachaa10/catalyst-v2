@@ -259,9 +259,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
 
       - name: Install the browser
-        run: |
-          bunx playwright install --only-shell chromium
-          bunx playwright install-deps --dry-run chromium-headless-shell || bunx playwright install-deps chromium-headless-shell
+        run: bunx playwright install --only-shell chromium
 
       # The shard runs on its own runner with its own database and test ports.
       # Keep one worker because tests within a shard can alter shared records.
@@ -312,9 +310,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
 
       - name: Install the browser
-        run: |
-          bunx playwright install --only-shell chromium
-          bunx playwright install-deps --dry-run chromium-headless-shell || bunx playwright install-deps chromium-headless-shell
+        run: bunx playwright install --only-shell chromium
 
       - name: Run the credential journeys
         env:
