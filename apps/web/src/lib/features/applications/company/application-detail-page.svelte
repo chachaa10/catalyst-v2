@@ -14,6 +14,7 @@
 		isString,
 	} from "#lib/action-payload.ts";
 	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -489,24 +490,26 @@
 						variant="destructive"
 					>
 						{@render dialogFailure("reject")}
-							<Field.Field data-invalid={rejectReasonError !== undefined}>
-								<Field.FieldLabel for="reject-reason">Rejection reason</Field.FieldLabel>
-								<Textarea
-									id="reject-reason"
-									name="reason"
-									rows={3}
-									maxlength={500}
-									required
-									bind:value={rejectReason}
-									placeholder="Write a short, respectful reason related to the role."
-								/>
-								<p class="text-xs text-muted-foreground">
-									Write at least 5 characters. Use factual, role-related wording.
-								</p>
-								{#if rejectReasonError}
-									<Field.FieldError>{rejectReasonError}</Field.FieldError>
-								{/if}
-							</Field.Field>
+							<FormField
+								error={rejectReasonError}
+								hint="Write at least 5 characters. Use factual, role-related wording."
+								id="reject-reason"
+								label="Rejection reason"
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Textarea
+										{id}
+										name="reason"
+										rows={3}
+										maxlength={500}
+										required
+										bind:value={rejectReason}
+										placeholder="Write a short, respectful reason related to the role."
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+									/>
+								{/snippet}
+							</FormField>
 					</ConfirmDialog>
 				{/if}
 			</div>
@@ -603,33 +606,61 @@
 													<div class="mt-2 grid gap-2 sm:grid-cols-2">
 														<form method="POST" action="?/approveExtension" class="flex flex-col gap-2" use:enhance={enhanceDecision("approveExtension")}>
 															<input type="hidden" name="requestId" value={request.id} />
-															<Field.Field>
-																<Field.FieldLabel for={`approve-deadline-${request.id}`}>Approved deadline (optional)</Field.FieldLabel>
-																<Input id={`approve-deadline-${request.id}`} name="approvedDeadline" type="datetime-local" value={manilaDateTimeInputValue(request.requestedUntil)} />
-																{#if approveDeadlineError}
-																	<Field.FieldError>{approveDeadlineError}</Field.FieldError>
-																{/if}
-															</Field.Field>
-															<Field.Field>
-																<Field.FieldLabel for={`approve-reason-${request.id}`}>Decision note (optional)</Field.FieldLabel>
-																<Input id={`approve-reason-${request.id}`} name="reason" maxlength={500} />
-																{#if approveReasonError}
-																	<Field.FieldError>{approveReasonError}</Field.FieldError>
-																{/if}
-															</Field.Field>
+															<FormField
+																error={approveDeadlineError}
+																id={`approve-deadline-${request.id}`}
+																label="Approved deadline"
+																optional
+															>
+																{#snippet children({ ariaInvalid, describedBy, id })}
+																	<Input
+																		{id}
+																		name="approvedDeadline"
+																		type="datetime-local"
+																		value={manilaDateTimeInputValue(request.requestedUntil)}
+																		aria-invalid={ariaInvalid}
+																		aria-describedby={describedBy}
+																	/>
+																{/snippet}
+															</FormField>
+															<FormField
+																error={approveReasonError}
+																id={`approve-reason-${request.id}`}
+																label="Decision note"
+																optional
+															>
+																{#snippet children({ ariaInvalid, describedBy, id })}
+																	<Input
+																		{id}
+																		name="reason"
+																		maxlength={500}
+																		aria-invalid={ariaInvalid}
+																		aria-describedby={describedBy}
+																	/>
+																{/snippet}
+															</FormField>
 															<Button type="submit" size="sm" class="min-h-9" disabled={pending !== null} aria-busy={pending === "approveExtension"}>
 																{pending === "approveExtension" ? "Approving…" : "Approve extension"}
 															</Button>
 														</form>
 														<form method="POST" action="?/denyExtension" class="flex flex-col gap-2" use:enhance={enhanceDecision("denyExtension")}>
 															<input type="hidden" name="requestId" value={request.id} />
-															<Field.Field>
-																<Field.FieldLabel for={`deny-reason-${request.id}`}>Denial note (optional)</Field.FieldLabel>
-																<Input id={`deny-reason-${request.id}`} name="reason" maxlength={500} />
-																{#if denyReasonError}
-																	<Field.FieldError>{denyReasonError}</Field.FieldError>
-																{/if}
-															</Field.Field>
+															<FormField
+																error={denyReasonError}
+																id={`deny-reason-${request.id}`}
+																label="Denial note"
+																optional
+															>
+																{#snippet children({ ariaInvalid, describedBy, id })}
+																	<Input
+																		{id}
+																		name="reason"
+																		maxlength={500}
+																		aria-invalid={ariaInvalid}
+																		aria-describedby={describedBy}
+																	/>
+																{/snippet}
+															</FormField>
 															<Button type="submit" variant="outline" size="sm" class="min-h-9" disabled={pending !== null} aria-busy={pending === "denyExtension"}>
 																{pending === "denyExtension" ? "Declining…" : "Decline extension"}
 															</Button>
@@ -697,29 +728,59 @@
 							</Field.Field>
 						{/if}
 						<div class="grid gap-4 sm:grid-cols-2">
-							<Field.Field>
-								<Field.FieldLabel for="offer-deadline">Response deadline (optional)</Field.FieldLabel>
-								<Input id="offer-deadline" name="responseDeadline" type="datetime-local" value={manilaDateTimeInputValue(offerContext.defaultResponseDeadline)} />
-								<p class="text-xs text-muted-foreground">Defaults to seven days from issue. Expiry applies at the exact deadline.</p>
-								{#if issueDeadlineError}
-									<Field.FieldError>{issueDeadlineError}</Field.FieldError>
-								{/if}
-							</Field.Field>
-							<Field.Field>
-								<Field.FieldLabel for="offer-pdf">Company PDF (optional)</Field.FieldLabel>
-								<Input id="offer-pdf" name="companyPdf" type="file" accept="application/pdf" />
-								{#if issuePdfError}
-									<Field.FieldError>{issuePdfError}</Field.FieldError>
-								{/if}
-							</Field.Field>
+							<FormField
+								error={issueDeadlineError}
+								hint="Defaults to seven days from issue. Expiry applies at the exact deadline."
+								id="offer-deadline"
+								label="Response deadline"
+								optional
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="responseDeadline"
+										type="datetime-local"
+										value={manilaDateTimeInputValue(offerContext.defaultResponseDeadline)}
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+									/>
+								{/snippet}
+							</FormField>
+							<FormField
+								error={issuePdfError}
+								id="offer-pdf"
+								label="Company PDF"
+								optional
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="companyPdf"
+										type="file"
+										accept="application/pdf"
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+									/>
+								{/snippet}
+							</FormField>
 						</div>
-						<Field.Field>
-							<Field.FieldLabel for="offer-note">Employer message (optional)</Field.FieldLabel>
-							<Textarea id="offer-note" name="senderNote" rows={3} maxlength={1000} />
-							{#if issueSenderNoteError}
-								<Field.FieldError>{issueSenderNoteError}</Field.FieldError>
-							{/if}
-						</Field.Field>
+						<FormField
+							error={issueSenderNoteError}
+							id="offer-note"
+							label="Employer message"
+							optional
+						>
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Textarea
+									{id}
+									name="senderNote"
+									rows={3}
+									maxlength={1000}
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								/>
+							{/snippet}
+						</FormField>
 						<div>
 							<Button type="submit" disabled={pending !== null} aria-busy={pending === "issueOffer"}>
 								{#if pending === "issueOffer"}<Spinner data-icon="inline-start" />{/if}
@@ -753,13 +814,25 @@
 		variant="destructive"
 	>
 		{@render dialogFailure("withdrawOffer")}
-			<Field.Field>
-				<Field.FieldLabel for="withdraw-offer-reason">Withdrawal reason</Field.FieldLabel>
-				<Textarea id="withdraw-offer-reason" name="reason" rows={3} maxlength={500} required minlength={5} bind:value={withdrawReason} />
-{#if withdrawOfferReasonError}
-								<Field.FieldError>{withdrawOfferReasonError}</Field.FieldError>
-							{/if}
-			</Field.Field>
+			<FormField
+				error={withdrawOfferReasonError}
+				id="withdraw-offer-reason"
+				label="Withdrawal reason"
+			>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Textarea
+						{id}
+						name="reason"
+						rows={3}
+						maxlength={500}
+						required
+						minlength={5}
+						bind:value={withdrawReason}
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
 	</ConfirmDialog>
 
 	<Dialog.Root bind:open={reissueOpen}>
@@ -774,49 +847,97 @@
 {@render dialogFailure("reissueOffer")}
 				<input type="hidden" name="offerId" value={reissueOfferId} />
 				{#if offerContext.branches.length > 0}
-					<Field.Field>
-						<Field.FieldLabel for="reissue-branch">Offered workplace</Field.FieldLabel>
-						<NativeSelect.Root id="reissue-branch" name="branchId" class="w-full" bind:value={selectedBranchId}>
-							{#each offerContext.branches as branch (branch.id)}
-								<NativeSelect.Option value={branch.id}>
-									{branch.address} · target {branch.target} · confirmed {branch.confirmedPlacements} · pending {branch.pendingOffers}
-								</NativeSelect.Option>
-							{/each}
-						</NativeSelect.Root>
-						{#if reissueBranchError}
-							<Field.FieldError>{reissueBranchError}</Field.FieldError>
-						{/if}
-					</Field.Field>
+					<FormField
+						error={reissueBranchError}
+						id="reissue-branch"
+						label="Offered workplace"
+					>
+						{#snippet children({ ariaInvalid, describedBy, id })}
+							<NativeSelect.Root
+								{id}
+								name="branchId"
+								class="w-full"
+								bind:value={selectedBranchId}
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							>
+								{#each offerContext.branches as branch (branch.id)}
+									<NativeSelect.Option value={branch.id}>
+										{branch.address} · target {branch.target} · confirmed {branch.confirmedPlacements} · pending {branch.pendingOffers}
+									</NativeSelect.Option>
+								{/each}
+							</NativeSelect.Root>
+						{/snippet}
+					</FormField>
 				{/if}
-				<Field.Field>
-					<Field.FieldLabel for="reissue-deadline">Response deadline (optional)</Field.FieldLabel>
-					<Input id="reissue-deadline" name="responseDeadline" type="datetime-local" />
-								{#if reissueDeadlineError}
-									<Field.FieldError>{reissueDeadlineError}</Field.FieldError>
-								{/if}
-					<p class="text-xs text-muted-foreground">Defaults to seven days from issue.</p>
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="reissue-reason">Reissue reason (optional)</Field.FieldLabel>
-					<Textarea id="reissue-reason" name="reason" rows={2} maxlength={500} />
-{#if reissueReasonError}
-									<Field.FieldError>{reissueReasonError}</Field.FieldError>
-								{/if}
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="reissue-note">Employer message (optional)</Field.FieldLabel>
-					<Textarea id="reissue-note" name="senderNote" rows={2} maxlength={1000} />
-{#if reissueSenderNoteError}
-									<Field.FieldError>{reissueSenderNoteError}</Field.FieldError>
-								{/if}
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="reissue-pdf">Company PDF (optional)</Field.FieldLabel>
-					<Input id="reissue-pdf" name="companyPdf" type="file" accept="application/pdf" />
-{#if reissuePdfError}
-									<Field.FieldError>{reissuePdfError}</Field.FieldError>
-								{/if}
-				</Field.Field>
+				<FormField
+					error={reissueDeadlineError}
+					hint="Defaults to seven days from issue."
+					id="reissue-deadline"
+					label="Response deadline"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="responseDeadline"
+							type="datetime-local"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField
+					error={reissueReasonError}
+					id="reissue-reason"
+					label="Reissue reason"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Textarea
+							{id}
+							name="reason"
+							rows={2}
+							maxlength={500}
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField
+					error={reissueSenderNoteError}
+					id="reissue-note"
+					label="Employer message"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Textarea
+							{id}
+							name="senderNote"
+							rows={2}
+							maxlength={1000}
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField
+					error={reissuePdfError}
+					id="reissue-pdf"
+					label="Company PDF"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="companyPdf"
+							type="file"
+							accept="application/pdf"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 				<div class="flex flex-wrap justify-end gap-2">
 					<Button type="button" variant="outline" disabled={pending === "reissueOffer"} onclick={() => (reissueOpen = false)}>Cancel</Button>
 					<Button type="submit" disabled={pending === "reissueOffer"} aria-busy={pending === "reissueOffer"}>
@@ -968,42 +1089,110 @@
 							<div class="mt-3 grid gap-3 rounded-lg border border-border bg-card p-3">
 								<form method="POST" action="?/approveReschedule" class="flex flex-wrap items-end gap-2" use:enhance={enhanceInterview("approve")}>
 									<input type="hidden" name="requestId" value={request.id} />
-									<Field.Field>
-										<Field.FieldLabel for={`approve-time-${request.id}`}>Approved time (optional)</Field.FieldLabel>
-										<Input id={`approve-time-${request.id}`} name="scheduledAt" type="datetime-local" />
-									</Field.Field>
-									<Field.Field>
-										<Field.FieldLabel for={`approve-duration-${request.id}`}>Duration minutes (optional)</Field.FieldLabel>
-										<Input id={`approve-duration-${request.id}`} name="durationMinutes" type="number" min={5} max={480} />
-									</Field.Field>
-									<Field.Field>
-										<Field.FieldLabel for={`approve-reason-${request.id}`}>Decision reason (optional)</Field.FieldLabel>
-										<Input id={`approve-reason-${request.id}`} name="reason" maxlength={500} />
-									</Field.Field>
+									<FormField
+										id={`approve-time-${request.id}`}
+										label="Approved time"
+										optional
+									>
+										{#snippet children({ ariaInvalid, describedBy, id })}
+											<Input
+												{id}
+												name="scheduledAt"
+												type="datetime-local"
+												aria-invalid={ariaInvalid}
+												aria-describedby={describedBy}
+											/>
+										{/snippet}
+									</FormField>
+									<FormField
+										id={`approve-duration-${request.id}`}
+										label="Duration minutes"
+										optional
+									>
+										{#snippet children({ ariaInvalid, describedBy, id })}
+											<Input
+												{id}
+												name="durationMinutes"
+												type="number"
+												min={5}
+												max={480}
+												aria-invalid={ariaInvalid}
+												aria-describedby={describedBy}
+											/>
+										{/snippet}
+									</FormField>
+									<FormField
+										id={`approve-reason-${request.id}`}
+										label="Decision reason"
+										optional
+									>
+										{#snippet children({ ariaInvalid, describedBy, id })}
+											<Input
+												{id}
+												name="reason"
+												maxlength={500}
+												aria-invalid={ariaInvalid}
+												aria-describedby={describedBy}
+											/>
+										{/snippet}
+									</FormField>
 									<Button type="submit" disabled={interviewPending !== null} aria-busy={interviewPending === "approve"}>
 										{interviewPending === "approve" ? "Approving…" : "Approve reschedule"}
 									</Button>
 								</form>
 								<form method="POST" action="?/proposeAlternative" class="flex flex-wrap items-end gap-2" use:enhance={enhanceInterview("alternative")}>
 									<input type="hidden" name="requestId" value={request.id} />
-									<Field.Field>
-										<Field.FieldLabel for={`alternative-time-${request.id}`}>Alternative time</Field.FieldLabel>
-										<Input id={`alternative-time-${request.id}`} name="scheduledAt" type="datetime-local" required />
-									</Field.Field>
-									<Field.Field>
-										<Field.FieldLabel for={`alternative-duration-${request.id}`}>Duration minutes (optional)</Field.FieldLabel>
-										<Input id={`alternative-duration-${request.id}`} name="durationMinutes" type="number" min={5} max={480} />
-									</Field.Field>
+									<FormField id={`alternative-time-${request.id}`} label="Alternative time">
+										{#snippet children({ ariaInvalid, describedBy, id })}
+											<Input
+												{id}
+												name="scheduledAt"
+												type="datetime-local"
+												required
+												aria-invalid={ariaInvalid}
+												aria-describedby={describedBy}
+											/>
+										{/snippet}
+									</FormField>
+									<FormField
+										id={`alternative-duration-${request.id}`}
+										label="Duration minutes"
+										optional
+									>
+										{#snippet children({ ariaInvalid, describedBy, id })}
+											<Input
+												{id}
+												name="durationMinutes"
+												type="number"
+												min={5}
+												max={480}
+												aria-invalid={ariaInvalid}
+												aria-describedby={describedBy}
+											/>
+										{/snippet}
+									</FormField>
 									<Button type="submit" variant="outline" disabled={interviewPending !== null} aria-busy={interviewPending === "alternative"}>
 										{interviewPending === "alternative" ? "Proposing…" : "Propose alternative"}
 									</Button>
 								</form>
 								<form method="POST" action="?/declineReschedule" class="flex flex-wrap items-end gap-2" use:enhance={enhanceInterview("decline")}>
 									<input type="hidden" name="requestId" value={request.id} />
-									<Field.Field>
-										<Field.FieldLabel for={`decline-reason-${request.id}`}>Decline reason</Field.FieldLabel>
-										<Input id={`decline-reason-${request.id}`} name="reason" required minlength={5} maxlength={500} />
-									</Field.Field>
+									<FormField
+										id={`decline-reason-${request.id}`}
+										label="Decline reason"
+									>
+										{#snippet children({ ariaInvalid, describedBy, id })}
+											<Input
+												{id}
+												name="reason"
+												required
+												minlength={5}
+												maxlength={500}
+												aria-invalid={ariaInvalid}
+												aria-describedby={describedBy}
+											/>
+										{/snippet}
+									</FormField>
 									<Button type="submit" variant="destructive" disabled={interviewPending !== null} aria-busy={interviewPending === "decline"}>
 										{interviewPending === "decline" ? "Declining…" : "Decline reschedule"}
 									</Button>
@@ -1017,22 +1206,47 @@
 							{#if !round.attendanceOutcome}
 								<form method="POST" action="?/recordAttendance" class="flex flex-wrap items-end gap-2" use:enhance={enhanceInterview("attendance")}>
 									<input type="hidden" name="interviewId" value={round.id} />
-									<Field.Field>
-										<Field.FieldLabel for={`attendance-outcome-${round.id}`}>Actual attendance</Field.FieldLabel>
-										<Select.Root type="single" name="outcome" bind:value={attendanceOutcome} items={[{ label: "Completed", value: "completed" }, { label: "Absent", value: "absent" }]}>
-											<Select.Trigger id={`attendance-outcome-${round.id}`} class="w-full">
-												<Select.Value placeholder="Choose outcome" />
-											</Select.Trigger>
-											<Select.Content>
-												<Select.Item value="completed">Completed</Select.Item>
-												<Select.Item value="absent">Absent</Select.Item>
-											</Select.Content>
-										</Select.Root>
-									</Field.Field>
-									<Field.Field>
-										<Field.FieldLabel for={`attendance-note-${round.id}`}>Attendance note (optional)</Field.FieldLabel>
-										<Input id={`attendance-note-${round.id}`} name="note" maxlength={500} />
-									</Field.Field>
+									<FormField
+										id={`attendance-outcome-${round.id}`}
+										label="Actual attendance"
+									>
+										{#snippet children({ ariaInvalid, describedBy, id })}
+											<Select.Root
+												type="single"
+												name="outcome"
+												bind:value={attendanceOutcome}
+												items={[{ label: "Completed", value: "completed" }, { label: "Absent", value: "absent" }]}
+											>
+												<Select.Trigger
+													{id}
+													class="w-full"
+													aria-invalid={ariaInvalid}
+													aria-describedby={describedBy}
+												>
+													<Select.Value placeholder="Choose outcome" />
+												</Select.Trigger>
+												<Select.Content>
+													<Select.Item value="completed">Completed</Select.Item>
+													<Select.Item value="absent">Absent</Select.Item>
+												</Select.Content>
+											</Select.Root>
+										{/snippet}
+									</FormField>
+									<FormField
+										id={`attendance-note-${round.id}`}
+										label="Attendance note"
+										optional
+									>
+										{#snippet children({ ariaInvalid, describedBy, id })}
+											<Input
+												{id}
+												name="note"
+												maxlength={500}
+												aria-invalid={ariaInvalid}
+												aria-describedby={describedBy}
+											/>
+										{/snippet}
+									</FormField>
 									<Button type="submit" variant="outline" disabled={interviewPending !== null} aria-busy={interviewPending === "attendance"}>
 										{interviewPending === "attendance" ? "Recording…" : "Record attendance"}
 									</Button>
@@ -1044,22 +1258,59 @@
 							<summary class="cursor-pointer text-sm font-medium">Change time or cancel this round</summary>
 							<form method="POST" action="?/changeInterview" class="mt-3 grid gap-3 sm:grid-cols-2" use:enhance={enhanceInterview("change")}>
 								<input type="hidden" name="interviewId" value={round.id} />
-								<Field.Field>
-									<Field.FieldLabel for={`change-time-${round.id}`}>New time (optional)</Field.FieldLabel>
-									<Input id={`change-time-${round.id}`} name="scheduledAt" type="datetime-local" />
-								</Field.Field>
-								<Field.Field>
-									<Field.FieldLabel for={`change-duration-${round.id}`}>Duration minutes (optional)</Field.FieldLabel>
-									<Input id={`change-duration-${round.id}`} name="durationMinutes" type="number" min={5} max={480} />
-								</Field.Field>
-								<Field.Field>
-									<Field.FieldLabel for={`change-title-${round.id}`}>Title (optional)</Field.FieldLabel>
-									<Input id={`change-title-${round.id}`} name="title" maxlength={160} />
-								</Field.Field>
-								<Field.Field>
-									<Field.FieldLabel for={`change-reason-${round.id}`}>Change reason</Field.FieldLabel>
-									<Textarea id={`change-reason-${round.id}`} name="reason" rows={2} required minlength={5} maxlength={500} />
-								</Field.Field>
+								<FormField id={`change-time-${round.id}`} label="New time" optional>
+									{#snippet children({ ariaInvalid, describedBy, id })}
+										<Input
+											{id}
+											name="scheduledAt"
+											type="datetime-local"
+											aria-invalid={ariaInvalid}
+											aria-describedby={describedBy}
+										/>
+									{/snippet}
+								</FormField>
+								<FormField
+									id={`change-duration-${round.id}`}
+									label="Duration minutes"
+									optional
+								>
+									{#snippet children({ ariaInvalid, describedBy, id })}
+										<Input
+											{id}
+											name="durationMinutes"
+											type="number"
+											min={5}
+											max={480}
+											aria-invalid={ariaInvalid}
+											aria-describedby={describedBy}
+										/>
+									{/snippet}
+								</FormField>
+								<FormField id={`change-title-${round.id}`} label="Title" optional>
+									{#snippet children({ ariaInvalid, describedBy, id })}
+										<Input
+											{id}
+											name="title"
+											maxlength={160}
+											aria-invalid={ariaInvalid}
+											aria-describedby={describedBy}
+										/>
+									{/snippet}
+								</FormField>
+								<FormField id={`change-reason-${round.id}`} label="Change reason">
+									{#snippet children({ ariaInvalid, describedBy, id })}
+										<Textarea
+											{id}
+											name="reason"
+											rows={2}
+											required
+											minlength={5}
+											maxlength={500}
+											aria-invalid={ariaInvalid}
+											aria-describedby={describedBy}
+										/>
+									{/snippet}
+								</FormField>
 								<div class="sm:col-span-2 flex flex-wrap gap-2">
 									<Button type="submit" disabled={interviewPending !== null} aria-busy={interviewPending === "change"}>
 										{interviewPending === "change" ? "Saving…" : "Save new time"}
@@ -1068,10 +1319,22 @@
 							</form>
 							<form method="POST" action="?/cancelInterview" class="mt-3 flex flex-wrap items-end gap-2" use:enhance={enhanceInterview("cancel")}>
 								<input type="hidden" name="interviewId" value={round.id} />
-								<Field.Field>
-									<Field.FieldLabel for={`cancel-reason-${round.id}`}>Cancellation reason</Field.FieldLabel>
-									<Input id={`cancel-reason-${round.id}`} name="reason" required minlength={5} maxlength={500} />
-								</Field.Field>
+								<FormField
+									id={`cancel-reason-${round.id}`}
+									label="Cancellation reason"
+								>
+									{#snippet children({ ariaInvalid, describedBy, id })}
+										<Input
+											{id}
+											name="reason"
+											required
+											minlength={5}
+											maxlength={500}
+											aria-invalid={ariaInvalid}
+											aria-describedby={describedBy}
+										/>
+									{/snippet}
+								</FormField>
 								<Button type="submit" variant="destructive" disabled={interviewPending !== null} aria-busy={interviewPending === "cancel"}>
 									{interviewPending === "cancel" ? "Cancelling…" : "Cancel interview"}
 								</Button>
@@ -1087,47 +1350,119 @@
 				<details class="rounded-lg border border-border bg-card p-3" open={application.interview === null}>
 					<summary class="cursor-pointer text-sm font-medium">Schedule another interview round</summary>
 					<form method="POST" action="?/scheduleInterview" class="mt-3 grid gap-3 sm:grid-cols-2" use:enhance={enhanceInterview("schedule")}>
-						<Field.Field>
-							<Field.FieldLabel for="interview-mode">Mode</Field.FieldLabel>
-							<Select.Root type="single" name="mode" bind:value={scheduleMode} items={[{ label: "Onsite", value: "onsite" }, { label: "Phone", value: "phone" }, { label: "Video", value: "video" }]}>
-								<Select.Trigger id="interview-mode" class="w-full">
-									<Select.Value placeholder="Choose mode" />
-								</Select.Trigger>
-								<Select.Content>
-									<Select.Item value="onsite">Onsite</Select.Item>
-									<Select.Item value="phone">Phone</Select.Item>
-									<Select.Item value="video">Video</Select.Item>
-								</Select.Content>
-							</Select.Root>
-						</Field.Field>
-						<Field.Field>
-							<Field.FieldLabel for="interview-time">Interview time</Field.FieldLabel>
-							<Input id="interview-time" name="scheduledAt" type="datetime-local" required />
-						</Field.Field>
-						<Field.Field>
-							<Field.FieldLabel for="interview-duration">Duration minutes (optional, default 30)</Field.FieldLabel>
-							<Input id="interview-duration" name="durationMinutes" type="number" min={5} max={480} />
-						</Field.Field>
-						<Field.Field>
-							<Field.FieldLabel for="interview-title">Round title (optional)</Field.FieldLabel>
-							<Input id="interview-title" name="title" maxlength={160} />
-						</Field.Field>
-						<Field.Field>
-							<Field.FieldLabel for="interview-location">Onsite location (optional)</Field.FieldLabel>
-							<Textarea id="interview-location" name="location" rows={2} maxlength={300} />
-						</Field.Field>
-						<Field.Field>
-							<Field.FieldLabel for="interview-phone">Phone contact or instructions (optional)</Field.FieldLabel>
-							<Input id="interview-phone" name="phoneContact" maxlength={80} />
-						</Field.Field>
-						<Field.Field>
-							<Field.FieldLabel for="interview-video">Video meeting link (optional)</Field.FieldLabel>
-							<Input id="interview-video" name="videoLink" maxlength={500} />
-						</Field.Field>
-						<Field.Field class="sm:col-span-2">
-							<Field.FieldLabel for="interview-instructions">Instructions (optional)</Field.FieldLabel>
-							<Textarea id="interview-instructions" name="instructions" rows={3} maxlength={2000} />
-						</Field.Field>
+						<FormField id="interview-mode" label="Mode">
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Select.Root
+									type="single"
+									name="mode"
+									bind:value={scheduleMode}
+									items={[{ label: "Onsite", value: "onsite" }, { label: "Phone", value: "phone" }, { label: "Video", value: "video" }]}
+								>
+									<Select.Trigger
+										{id}
+										class="w-full"
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+									>
+										<Select.Value placeholder="Choose mode" />
+									</Select.Trigger>
+									<Select.Content>
+										<Select.Item value="onsite">Onsite</Select.Item>
+										<Select.Item value="phone">Phone</Select.Item>
+										<Select.Item value="video">Video</Select.Item>
+									</Select.Content>
+								</Select.Root>
+							{/snippet}
+						</FormField>
+						<FormField id="interview-time" label="Interview time">
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Input
+									{id}
+									name="scheduledAt"
+									type="datetime-local"
+									required
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								/>
+							{/snippet}
+						</FormField>
+						<FormField
+							id="interview-duration"
+							label="Duration minutes (optional, default 30)"
+						>
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Input
+									{id}
+									name="durationMinutes"
+									type="number"
+									min={5}
+									max={480}
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								/>
+							{/snippet}
+						</FormField>
+						<FormField id="interview-title" label="Round title" optional>
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Input
+									{id}
+									name="title"
+									maxlength={160}
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								/>
+							{/snippet}
+						</FormField>
+						<FormField id="interview-location" label="Onsite location" optional>
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Textarea
+									{id}
+									name="location"
+									rows={2}
+									maxlength={300}
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								/>
+							{/snippet}
+						</FormField>
+						<FormField
+							id="interview-phone"
+							label="Phone contact or instructions"
+							optional
+						>
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Input
+									{id}
+									name="phoneContact"
+									maxlength={80}
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								/>
+							{/snippet}
+						</FormField>
+						<FormField id="interview-video" label="Video meeting link" optional>
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Input
+									{id}
+									name="videoLink"
+									maxlength={500}
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								/>
+							{/snippet}
+						</FormField>
+						<FormField class="sm:col-span-2" id="interview-instructions" label="Instructions" optional>
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Textarea
+									{id}
+									name="instructions"
+									rows={3}
+									maxlength={2000}
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								/>
+							{/snippet}
+						</FormField>
 						<div class="sm:col-span-2 flex flex-wrap gap-2">
 							<Button type="submit" disabled={interviewPending !== null} aria-busy={interviewPending === "schedule"}>
 								{interviewPending === "schedule" ? "Scheduling…" : "Schedule interview"}

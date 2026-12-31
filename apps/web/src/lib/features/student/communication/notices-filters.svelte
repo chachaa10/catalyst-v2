@@ -5,6 +5,7 @@
 	import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -75,47 +76,61 @@
 >
 	<input type="hidden" name="view" value={filters.view} />
 	<Field.FieldGroup class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-		<Field.Field>
-			<Field.FieldLabel for={`${id}-search`}>
-				Search notifications (optional)
-			</Field.FieldLabel>
-			<Input
-				id={`${id}-search`}
-				name="q"
-				bind:value={search}
-				placeholder="Title, body or record"
-			/>
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for={`${id}-category`}>
-				Category (optional)
-			</Field.FieldLabel>
-			<NativeSelect.Root
-				id={`${id}-category`}
-				name="category"
-				bind:value={category}
-				class="w-full"
-			>
-				<NativeSelect.Option value="all">All categories</NativeSelect.Option>
-				{#each noticeCategoryOptions as option (option.key)}
-					<NativeSelect.Option value={option.key}>
-						{option.label}
-					</NativeSelect.Option>
-				{/each}
-			</NativeSelect.Root>
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for={`${id}-from`}>
-				From date (optional)
-			</Field.FieldLabel>
-			<Input id={`${id}-from`} type="date" name="from" bind:value={from} />
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for={`${id}-to`}>
-				To date (optional)
-			</Field.FieldLabel>
-			<Input id={`${id}-to`} type="date" name="to" bind:value={to} />
-		</Field.Field>
+		<FormField id={`${id}-search`} label="Search notifications" optional>
+			{#snippet children({ ariaInvalid, describedBy, id: fieldId })}
+				<Input
+					id={fieldId}
+					name="q"
+					bind:value={search}
+					placeholder="Title, body or record"
+					aria-invalid={ariaInvalid}
+					aria-describedby={describedBy}
+				/>
+			{/snippet}
+		</FormField>
+		<FormField id={`${id}-category`} label="Category" optional>
+			{#snippet children({ ariaInvalid, describedBy, id: fieldId })}
+				<NativeSelect.Root
+					id={fieldId}
+					name="category"
+					bind:value={category}
+					class="w-full"
+					aria-invalid={ariaInvalid}
+					aria-describedby={describedBy}
+				>
+					<NativeSelect.Option value="all">All categories</NativeSelect.Option>
+					{#each noticeCategoryOptions as option (option.key)}
+						<NativeSelect.Option value={option.key}>
+							{option.label}
+						</NativeSelect.Option>
+					{/each}
+				</NativeSelect.Root>
+			{/snippet}
+		</FormField>
+		<FormField id={`${id}-from`} label="From date" optional>
+			{#snippet children({ ariaInvalid, describedBy, id: fieldId })}
+				<Input
+					id={fieldId}
+					type="date"
+					name="from"
+					bind:value={from}
+					aria-invalid={ariaInvalid}
+					aria-describedby={describedBy}
+				/>
+			{/snippet}
+		</FormField>
+		<FormField id={`${id}-to`} label="To date" optional>
+			{#snippet children({ ariaInvalid, describedBy, id: fieldId })}
+				<Input
+					id={fieldId}
+					type="date"
+					name="to"
+					bind:value={to}
+					aria-invalid={ariaInvalid}
+					aria-describedby={describedBy}
+				/>
+			{/snippet}
+		</FormField>
 	</Field.FieldGroup>
 	<div class="flex flex-wrap items-center gap-2">
 		<Button type="submit" variant="outline" class="min-h-11">

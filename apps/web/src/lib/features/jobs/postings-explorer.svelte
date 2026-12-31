@@ -9,8 +9,8 @@
 	import { untrack } from "svelte";
 
 	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
@@ -329,48 +329,60 @@ import type { DiscoveredPostingView } from '#lib/features/student/recruitment/sh
 			{/if}
 
 			<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)_minmax(0,0.55fr)_auto_auto] lg:items-end">
-				<Field.Field>
-					<Field.FieldLabel for="postings-q">Role, skill or company (optional)</Field.FieldLabel>
-					<Input
-						id="postings-q"
-						name="q"
-						bind:value={queryText}
-						placeholder="Job title, skill or company"
-						class="h-9"
-					/>
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="postings-location">City or municipality (optional)</Field.FieldLabel>
-					<Input
-						id="postings-location"
-						name="location"
-						bind:value={locationText}
-						placeholder="City or municipality"
-						class="h-9"
-					/>
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="postings-sort">Sort by</Field.FieldLabel>
-					<Select.Root
-						type="single"
-						bind:value={sortValue}
-						items={[...sortOptions]}
-						onValueChange={handleSortChange}
-					>
-						<Select.Trigger id="postings-sort" class="min-h-9 w-full">
-							<Select.Value placeholder="Best match" />
-						</Select.Trigger>
-						<Select.Content>
-							<Select.Group>
-								{#each sortOptions as option (option.value)}
-									<Select.Item value={option.value} label={option.label}>
-										{option.label}
-									</Select.Item>
-								{/each}
-							</Select.Group>
-						</Select.Content>
-					</Select.Root>
-				</Field.Field>
+				<FormField id="postings-q" label="Role, skill or company" optional>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="q"
+							bind:value={queryText}
+							placeholder="Job title, skill or company"
+							class="h-9"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField id="postings-location" label="City or municipality" optional>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="location"
+							bind:value={locationText}
+							placeholder="City or municipality"
+							class="h-9"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField id="postings-sort" label="Sort by">
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Select.Root
+							type="single"
+							bind:value={sortValue}
+							items={[...sortOptions]}
+							onValueChange={handleSortChange}
+						>
+							<Select.Trigger
+								{id}
+								class="min-h-9 w-full"
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							>
+								<Select.Value placeholder="Best match" />
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Group>
+									{#each sortOptions as option (option.value)}
+										<Select.Item value={option.value} label={option.label}>
+											{option.label}
+										</Select.Item>
+									{/each}
+								</Select.Group>
+							</Select.Content>
+						</Select.Root>
+					{/snippet}
+				</FormField>
 				<Button type="submit" class="h-9 px-4">Search</Button>
 				<Button
 					type="button"

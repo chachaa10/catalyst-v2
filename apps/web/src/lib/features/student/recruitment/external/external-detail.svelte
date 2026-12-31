@@ -17,6 +17,7 @@
 	} from "#lib/action-payload.ts";
 	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
 	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -1121,17 +1122,24 @@
 						<Alert.Description>{withdrawError}</Alert.Description>
 					</Alert.Root>
 				{/if}
-				<Field.Field>
-					<Field.FieldLabel for="external-withdraw-reason">Reason (optional)</Field.FieldLabel>
-					<Textarea
-						id="external-withdraw-reason"
-						name="reason"
-						bind:value={reason}
-						rows={3}
-						maxlength={500}
-						placeholder="Tell the school why you are withdrawing, if you wish."
-					/>
-				</Field.Field>
+				<FormField
+					id="external-withdraw-reason"
+					label="Reason"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Textarea
+							{id}
+							name="reason"
+							bind:value={reason}
+							rows={3}
+							maxlength={500}
+							placeholder="Tell the school why you are withdrawing, if you wish."
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 			</ConfirmDialog>
 		{/if}
 

@@ -23,7 +23,7 @@
 		CardHeader,
 	} from "#lib/components/ui/card/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
-	import * as Field from "#lib/components/ui/field/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
@@ -190,100 +190,121 @@
 		</CardHeader>
 		<CardContent>
 			<form method="GET" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-				<div class="grid gap-1.5 lg:col-span-2">
-					<label for="application-search" class="text-sm font-medium">Search (optional)</label>
-					<Input
-						id="application-search"
-						name="search"
-						placeholder="Applicant, posting or company"
-						value={data.filters.search}
-					/>
-				</div>
-				<div class="grid gap-1.5">
-					<label for="application-posting" class="text-sm font-medium">Posting (optional)</label>
-					<Select.Root
-						type="single"
-						name="postingId"
-						value={data.filters.postingId || "all"}
-						items={[
-							{ label: "All postings", value: "all" },
-							...data.postings.map((posting) => ({
-								label: posting.title,
-								value: posting.id,
-							})),
-						]}
-					>
-						<Select.Trigger id="application-posting" class="w-full">
-							<Select.Value placeholder="All postings" />
-						</Select.Trigger>
-						<Select.Content>
-							<Select.Item value="all">All postings</Select.Item>
-							{#each data.postings as posting (posting.id)}
-								<Select.Item value={posting.id}>{posting.title}</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-				</div>
-				<div class="grid gap-1.5">
-					<label for="application-outcome" class="text-sm font-medium">Outcome (optional)</label>
-					<Select.Root
-						type="single"
-						name="outcome"
-						value={data.filters.outcome || "all"}
-						items={[
-							{ label: "All outcomes", value: "all" },
-							{ label: "Submitted", value: "submitted" },
-							{ label: "Under review", value: "under_review" },
-							{ label: "Shortlisted", value: "shortlisted" },
-							{ label: "Offer sent", value: "offered" },
-							{ label: "Offer accepted", value: "offer_accepted" },
-							{ label: "Offer declined", value: "offer_declined" },
-							{ label: "Offer expired", value: "expired" },
-							{ label: "Rejected", value: "rejected" },
-							{ label: "Withdrawn", value: "withdrawn" },
-							{ label: "Closed", value: "closed" },
-						]}
-					>
-						<Select.Trigger id="application-outcome" class="w-full">
-							<Select.Value placeholder="All outcomes" />
-						</Select.Trigger>
-						<Select.Content>
-							<Select.Item value="all">All outcomes</Select.Item>
-							<Select.Item value="submitted">Submitted</Select.Item>
-							<Select.Item value="under_review">Under review</Select.Item>
-							<Select.Item value="shortlisted">Shortlisted</Select.Item>
-							<Select.Item value="offered">Offer sent</Select.Item>
-							<Select.Item value="offer_accepted">Offer accepted</Select.Item>
-							<Select.Item value="offer_declined">Offer declined</Select.Item>
-							<Select.Item value="expired">Offer expired</Select.Item>
-							<Select.Item value="rejected">Rejected</Select.Item>
-							<Select.Item value="withdrawn">Withdrawn</Select.Item>
-							<Select.Item value="closed">Closed</Select.Item>
-						</Select.Content>
-					</Select.Root>
-				</div>
-				<div class="grid gap-1.5">
-					<label for="application-read" class="text-sm font-medium">Read state (optional)</label>
-					<Select.Root
-						type="single"
-						name="read"
-						value={data.filters.read || "all"}
-						items={[
-							{ label: "All", value: "all" },
-							{ label: "Unread", value: "unread" },
-							{ label: "Read", value: "read" },
-						]}
-					>
-						<Select.Trigger id="application-read" class="w-full">
-							<Select.Value placeholder="All" />
-						</Select.Trigger>
-						<Select.Content>
-							<Select.Item value="all">All</Select.Item>
-							<Select.Item value="unread">Unread</Select.Item>
-							<Select.Item value="read">Read</Select.Item>
-						</Select.Content>
-					</Select.Root>
-				</div>
+				<FormField class="gap-1.5 lg:col-span-2" id="application-search" label="Search" optional>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="search"
+							placeholder="Applicant, posting or company"
+							value={data.filters.search}
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField class="gap-1.5" id="application-posting" label="Posting" optional>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Select.Root
+							type="single"
+							name="postingId"
+							value={data.filters.postingId || "all"}
+							items={[
+								{ label: "All postings", value: "all" },
+								...data.postings.map((posting) => ({
+									label: posting.title,
+									value: posting.id,
+								})),
+							]}
+						>
+							<Select.Trigger
+								{id}
+								class="w-full"
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							>
+								<Select.Value placeholder="All postings" />
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Item value="all">All postings</Select.Item>
+								{#each data.postings as posting (posting.id)}
+									<Select.Item value={posting.id}>{posting.title}</Select.Item>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					{/snippet}
+				</FormField>
+				<FormField class="gap-1.5" id="application-outcome" label="Outcome" optional>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Select.Root
+							type="single"
+							name="outcome"
+							value={data.filters.outcome || "all"}
+							items={[
+								{ label: "All outcomes", value: "all" },
+								{ label: "Submitted", value: "submitted" },
+								{ label: "Under review", value: "under_review" },
+								{ label: "Shortlisted", value: "shortlisted" },
+								{ label: "Offer sent", value: "offered" },
+								{ label: "Offer accepted", value: "offer_accepted" },
+								{ label: "Offer declined", value: "offer_declined" },
+								{ label: "Offer expired", value: "expired" },
+								{ label: "Rejected", value: "rejected" },
+								{ label: "Withdrawn", value: "withdrawn" },
+								{ label: "Closed", value: "closed" },
+							]}
+						>
+							<Select.Trigger
+								{id}
+								class="w-full"
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							>
+								<Select.Value placeholder="All outcomes" />
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Item value="all">All outcomes</Select.Item>
+								<Select.Item value="submitted">Submitted</Select.Item>
+								<Select.Item value="under_review">Under review</Select.Item>
+								<Select.Item value="shortlisted">Shortlisted</Select.Item>
+								<Select.Item value="offered">Offer sent</Select.Item>
+								<Select.Item value="offer_accepted">Offer accepted</Select.Item>
+								<Select.Item value="offer_declined">Offer declined</Select.Item>
+								<Select.Item value="expired">Offer expired</Select.Item>
+								<Select.Item value="rejected">Rejected</Select.Item>
+								<Select.Item value="withdrawn">Withdrawn</Select.Item>
+								<Select.Item value="closed">Closed</Select.Item>
+							</Select.Content>
+						</Select.Root>
+					{/snippet}
+				</FormField>
+				<FormField class="gap-1.5" id="application-read" label="Read state" optional>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Select.Root
+							type="single"
+							name="read"
+							value={data.filters.read || "all"}
+							items={[
+								{ label: "All", value: "all" },
+								{ label: "Unread", value: "unread" },
+								{ label: "Read", value: "read" },
+							]}
+						>
+							<Select.Trigger
+								{id}
+								class="w-full"
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							>
+								<Select.Value placeholder="All" />
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Item value="all">All</Select.Item>
+								<Select.Item value="unread">Unread</Select.Item>
+								<Select.Item value="read">Read</Select.Item>
+							</Select.Content>
+						</Select.Root>
+					{/snippet}
+				</FormField>
 				<div class="flex items-end gap-2">
 					<Button type="submit">Apply filters</Button>
 					<Button href="/company-representative/applications" variant="ghost">Clear</Button>
@@ -393,51 +414,58 @@
 										<Alert.Description>{bulkLocalError}</Alert.Description>
 									</Alert.Root>
 								{/if}
-								<Field.Field>
-									<Field.FieldLabel for="bulk-status">Decision</Field.FieldLabel>
-									<Select.Root
-										type="single"
-										name="status"
-										bind:value={bulkStatus}
-										items={[
-											{ label: "Start review", value: "under_review" },
-											{ label: "Shortlist", value: "shortlisted" },
-											{ label: "Reject with reason", value: "rejected" },
-										]}
-									>
-										<Select.Trigger id="bulk-status" class="w-full">
-											<Select.Value placeholder="Choose a decision" />
-										</Select.Trigger>
-										<Select.Content>
-											<Select.Item value="under_review">Start review</Select.Item>
-											<Select.Item value="shortlisted">Shortlist</Select.Item>
-											<Select.Item value="rejected">Reject with reason</Select.Item>
-										</Select.Content>
-									</Select.Root>
-								</Field.Field>
-								<Field.Field data-invalid={bulkReasonError !== undefined}>
-									<Field.FieldLabel for="bulk-reason">
-										{bulkStatus === "rejected"
-											? "Rejection reason"
-											: "Note for the record (optional)"}
-									</Field.FieldLabel>
-									<Textarea
-										id="bulk-reason"
-										name="reason"
-										rows={3}
-										maxlength={500}
-										required={bulkStatus === "rejected"}
-										bind:value={bulkReason}
-									/>
-									{#if bulkStatus === "rejected"}
-										<p class="text-xs text-muted-foreground">
-											Write a respectful reason the student can read. Use factual, role-related wording.
-										</p>
-									{/if}
-									{#if bulkReasonError}
-										<Field.FieldError>{bulkReasonError}</Field.FieldError>
-									{/if}
-								</Field.Field>
+								<FormField id="bulk-status" label="Decision">
+									{#snippet children({ ariaInvalid, describedBy, id })}
+										<Select.Root
+											type="single"
+											name="status"
+											bind:value={bulkStatus}
+											items={[
+												{ label: "Start review", value: "under_review" },
+												{ label: "Shortlist", value: "shortlisted" },
+												{ label: "Reject with reason", value: "rejected" },
+											]}
+										>
+											<Select.Trigger
+												{id}
+												class="w-full"
+												aria-invalid={ariaInvalid}
+												aria-describedby={describedBy}
+											>
+												<Select.Value placeholder="Choose a decision" />
+											</Select.Trigger>
+											<Select.Content>
+												<Select.Item value="under_review">Start review</Select.Item>
+												<Select.Item value="shortlisted">Shortlist</Select.Item>
+												<Select.Item value="rejected">Reject with reason</Select.Item>
+											</Select.Content>
+										</Select.Root>
+									{/snippet}
+								</FormField>
+								<FormField
+									error={bulkReasonError}
+									hint={bulkStatus === "rejected"
+										? "Write a respectful reason the student can read. Use factual, role-related wording."
+										: undefined}
+									id="bulk-reason"
+									label={bulkStatus === "rejected"
+										? "Rejection reason"
+										: "Note for the record"}
+									optional={bulkStatus !== "rejected"}
+								>
+									{#snippet children({ ariaInvalid, describedBy, id })}
+										<Textarea
+											{id}
+											name="reason"
+											rows={3}
+											maxlength={500}
+											required={bulkStatus === "rejected"}
+											bind:value={bulkReason}
+											aria-invalid={ariaInvalid}
+											aria-describedby={describedBy}
+										/>
+									{/snippet}
+								</FormField>
 								<div class="flex flex-wrap justify-end gap-2">
 									<Dialog.Close>
 										{#snippet child({ props })}

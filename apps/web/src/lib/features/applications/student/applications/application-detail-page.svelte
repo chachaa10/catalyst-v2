@@ -23,7 +23,6 @@
 	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
-	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Separator } from "#lib/components/ui/separator/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
@@ -659,10 +658,22 @@
 								{#if pendingRequest.status === "alternative_proposed" && pendingRequest.id}
 									<form method="POST" action="?/respondAlternative" class="mt-3 flex flex-col gap-2" use:enhance={handleAlternative(pendingRequest.id)}>
 										<input type="hidden" name="requestId" value={pendingRequest.id} />
-										<Field.Field>
-											<Field.FieldLabel for={`alternative-reason-${pendingRequest.id}`}>Reason for declining (optional)</Field.FieldLabel>
-											<Textarea id={`alternative-reason-${pendingRequest.id}`} name="reason" rows={2} maxlength={500} />
-										</Field.Field>
+										<FormField
+											id={`alternative-reason-${pendingRequest.id}`}
+											label="Reason for declining"
+											optional
+										>
+											{#snippet children({ ariaInvalid, describedBy, id })}
+												<Textarea
+													{id}
+													name="reason"
+													rows={2}
+													maxlength={500}
+													aria-invalid={ariaInvalid}
+													aria-describedby={describedBy}
+												/>
+											{/snippet}
+										</FormField>
 										{#if alternativeError}
 											<p class="text-sm text-destructive">{alternativeError}</p>
 										{/if}

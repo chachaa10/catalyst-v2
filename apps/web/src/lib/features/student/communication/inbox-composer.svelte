@@ -6,6 +6,7 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
 	import { inboxSendSuccessOf, isActionRecord } from "#lib/action-payload.ts";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
@@ -104,27 +105,26 @@
 	}}
 >
 	<Field.FieldGroup class="gap-4">
-		<Field.Field data-invalid={bodyError !== undefined}>
-			<Field.FieldLabel for={`${id}-body`}>Message</Field.FieldLabel>
-			<Textarea
-				id={`${id}-body`}
-				name="body"
-				bind:value={body}
-				rows={4}
-				maxlength={4000}
-				class="min-h-28 text-sm leading-6"
-				placeholder="Write a clear question or reply for the authorized participants."
-				aria-invalid={bodyError !== undefined}
-				aria-describedby={`${id}-body-help`}
-			/>
-			<Field.FieldDescription id={`${id}-body-help`}>
-				Plain text up to 4,000 characters. New lines are kept. Sent messages
-				cannot be edited or deleted.
-			</Field.FieldDescription>
-			{#if bodyError}
-				<Field.FieldError>{bodyError}</Field.FieldError>
-			{/if}
-		</Field.Field>
+		<FormField
+			error={bodyError}
+			hint="Plain text up to 4,000 characters. New lines are kept. Sent messages cannot be edited or deleted."
+			id={`${id}-body`}
+			label="Message"
+		>
+			{#snippet children({ ariaInvalid, describedBy, id: fieldId })}
+				<Textarea
+					id={fieldId}
+					name="body"
+					bind:value={body}
+					rows={4}
+					maxlength={4000}
+					class="min-h-28 text-sm leading-6"
+					placeholder="Write a clear question or reply for the authorized participants."
+					aria-invalid={ariaInvalid}
+					aria-describedby={describedBy}
+				/>
+			{/snippet}
+		</FormField>
 
 		<Field.Field data-invalid={attachmentsError !== undefined}>
 			<Field.FieldLabel for={`${id}-files`}>

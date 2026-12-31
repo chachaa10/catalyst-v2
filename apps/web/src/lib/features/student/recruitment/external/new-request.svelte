@@ -19,6 +19,7 @@
 	} from "#lib/action-payload.ts";
 	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
 	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Badge } from "#lib/components/ui/badge/index.js";
@@ -915,16 +916,24 @@
 									{#if requestSlug}
 										<input type="hidden" name="request" value={requestSlug} />
 									{/if}
-									<Field.Field class="min-w-52 flex-1">
-										<Field.FieldLabel for="company-search-q">Search verified companies (optional)</Field.FieldLabel>
-										<Input
-											id="company-search-q"
-											name="q"
-											bind:value={queryInput}
-											placeholder="Company, industry or location"
-											class="h-10"
-										/>
-									</Field.Field>
+									<FormField
+										class="min-w-52 flex-1"
+										id="company-search-q"
+										label="Search verified companies"
+										optional
+									>
+										{#snippet children({ ariaInvalid, describedBy, id })}
+											<Input
+												{id}
+												name="q"
+												bind:value={queryInput}
+												placeholder="Company, industry or location"
+												class="h-10"
+												aria-invalid={ariaInvalid}
+												aria-describedby={describedBy}
+											/>
+										{/snippet}
+									</FormField>
 									<Button type="submit" variant="outline" class="min-h-10">
 										<HugeiconsIcon
 											icon={Search01Icon}
@@ -1085,113 +1094,141 @@
 									class="grid gap-4 sm:grid-cols-2"
 									oninput={() => (confirmNewCompany = false)}
 								>
-									<Field.Field class="sm:col-span-2" data-invalid={fieldErrors["registeredName"] ? "true" : undefined}>
-										<Field.FieldLabel for="external-registered-name">Registered company name</Field.FieldLabel>
-										<Input
-											id="external-registered-name"
-											name="registeredName"
-											bind:value={companyRegisteredName}
-											aria-invalid={fieldErrors["registeredName"] ? "true" : undefined}
-											maxlength={255}
-										/>
-										{#if fieldErrors["registeredName"]}
-											<Field.FieldError>{fieldErrors["registeredName"]}</Field.FieldError>
-										{/if}
-									</Field.Field>
-									<Field.Field data-invalid={fieldErrors["industry"] ? "true" : undefined}>
-										<Field.FieldLabel for="external-industry">Industry</Field.FieldLabel>
-										<Input
-											id="external-industry"
-											name="industry"
-											bind:value={companyIndustry}
-											aria-invalid={fieldErrors["industry"] ? "true" : undefined}
-											maxlength={100}
-										/>
-										{#if fieldErrors["industry"]}
-											<Field.FieldError>{fieldErrors["industry"]}</Field.FieldError>
-										{/if}
-									</Field.Field>
-									<Field.Field data-invalid={fieldErrors["addressLine"] ? "true" : undefined}>
-										<Field.FieldLabel for="external-address-line">Street address</Field.FieldLabel>
-										<Input
-											id="external-address-line"
-											name="addressLine"
-											bind:value={companyAddressLine}
-											aria-invalid={fieldErrors["addressLine"] ? "true" : undefined}
-											maxlength={200}
-										/>
-										{#if fieldErrors["addressLine"]}
-											<Field.FieldError>{fieldErrors["addressLine"]}</Field.FieldError>
-										{/if}
-									</Field.Field>
-									<Field.Field data-invalid={fieldErrors["cityMunicipality"] ? "true" : undefined}>
-										<Field.FieldLabel for="external-city">City or municipality</Field.FieldLabel>
-										<Input
-											id="external-city"
-											name="cityMunicipality"
-											bind:value={companyCity}
-											aria-invalid={fieldErrors["cityMunicipality"] ? "true" : undefined}
-											maxlength={100}
-										/>
-										{#if fieldErrors["cityMunicipality"]}
-											<Field.FieldError>{fieldErrors["cityMunicipality"]}</Field.FieldError>
-										{/if}
-									</Field.Field>
-									<Field.Field data-invalid={fieldErrors["businessEmail"] ? "true" : undefined}>
-										<Field.FieldLabel for="external-business-email">Business email address</Field.FieldLabel>
-										<Input
-											id="external-business-email"
-											name="businessEmail"
-											type="email"
-											bind:value={companyEmail}
-											aria-invalid={fieldErrors["businessEmail"] ? "true" : undefined}
-											maxlength={254}
-										/>
-										{#if fieldErrors["businessEmail"]}
-											<Field.FieldError>{fieldErrors["businessEmail"]}</Field.FieldError>
-										{/if}
-									</Field.Field>
-									<Field.Field data-invalid={fieldErrors["businessPhone"] ? "true" : undefined}>
-										<Field.FieldLabel for="external-business-phone">Business phone number</Field.FieldLabel>
-										<Input
-											id="external-business-phone"
-											name="businessPhone"
-											type="tel"
-											bind:value={companyPhone}
-											aria-invalid={fieldErrors["businessPhone"] ? "true" : undefined}
-											maxlength={30}
-										/>
-										{#if fieldErrors["businessPhone"]}
-											<Field.FieldError>{fieldErrors["businessPhone"]}</Field.FieldError>
-										{/if}
-									</Field.Field>
-									<Field.Field data-invalid={fieldErrors["website"] ? "true" : undefined}>
-										<Field.FieldLabel for="external-website">Website (optional)</Field.FieldLabel>
-										<Input
-											id="external-website"
-											name="website"
-											bind:value={companyWebsite}
-											aria-invalid={fieldErrors["website"] ? "true" : undefined}
-											maxlength={255}
-										/>
-										{#if fieldErrors["website"]}
-											<Field.FieldError>{fieldErrors["website"]}</Field.FieldError>
-										{/if}
-									</Field.Field>
-									<Field.Field class="sm:col-span-2" data-invalid={fieldErrors["description"] ? "true" : undefined}>
-										<Field.FieldLabel for="external-description">Company description (optional)</Field.FieldLabel>
-										<Textarea
-											id="external-description"
-											name="description"
-											bind:value={companyDescription}
-											aria-invalid={fieldErrors["description"] ? "true" : undefined}
-											rows={3}
-											maxlength={2000}
-										/>
-										{#if fieldErrors["description"]}
-											<Field.FieldError>{fieldErrors["description"]}</Field.FieldError>
-										{/if}
-									</Field.Field>
+									<FormField
+										class="sm:col-span-2"
+										error={fieldErrors["registeredName"]}
+										id="external-registered-name"
+										label="Registered company name"
+									>
+										{#snippet children({ ariaInvalid, describedBy, id })}
+											<Input
+												{id}
+												name="registeredName"
+												bind:value={companyRegisteredName}
+												aria-invalid={ariaInvalid}
+												aria-describedby={describedBy}
+												maxlength={255}
+											/>
+										{/snippet}
+									</FormField>
+									<FormField
+										error={fieldErrors["industry"]}
+										id="external-industry"
+										label="Industry"
+									>
+										{#snippet children({ ariaInvalid, describedBy, id })}
+											<Input
+												{id}
+												name="industry"
+												bind:value={companyIndustry}
+												aria-invalid={ariaInvalid}
+												aria-describedby={describedBy}
+												maxlength={100}
+											/>
+										{/snippet}
+									</FormField>
+									<FormField
+										error={fieldErrors["addressLine"]}
+										id="external-address-line"
+										label="Street address"
+									>
+										{#snippet children({ ariaInvalid, describedBy, id })}
+											<Input
+												{id}
+												name="addressLine"
+												bind:value={companyAddressLine}
+												aria-invalid={ariaInvalid}
+												aria-describedby={describedBy}
+												maxlength={200}
+											/>
+										{/snippet}
+									</FormField>
+									<FormField
+										error={fieldErrors["cityMunicipality"]}
+										id="external-city"
+										label="City or municipality"
+									>
+										{#snippet children({ ariaInvalid, describedBy, id })}
+											<Input
+												{id}
+												name="cityMunicipality"
+												bind:value={companyCity}
+												aria-invalid={ariaInvalid}
+												aria-describedby={describedBy}
+												maxlength={100}
+											/>
+										{/snippet}
+									</FormField>
+									<FormField
+										error={fieldErrors["businessEmail"]}
+										id="external-business-email"
+										label="Business email address"
+									>
+										{#snippet children({ ariaInvalid, describedBy, id })}
+											<Input
+												{id}
+												name="businessEmail"
+												type="email"
+												bind:value={companyEmail}
+												aria-invalid={ariaInvalid}
+												aria-describedby={describedBy}
+												maxlength={254}
+											/>
+										{/snippet}
+									</FormField>
+									<FormField
+										error={fieldErrors["businessPhone"]}
+										id="external-business-phone"
+										label="Business phone number"
+									>
+										{#snippet children({ ariaInvalid, describedBy, id })}
+											<Input
+												{id}
+												name="businessPhone"
+												type="tel"
+												bind:value={companyPhone}
+												aria-invalid={ariaInvalid}
+												aria-describedby={describedBy}
+												maxlength={30}
+											/>
+										{/snippet}
+									</FormField>
+									<FormField
+										error={fieldErrors["website"]}
+										id="external-website"
+										label="Website"
+										optional
+									>
+										{#snippet children({ ariaInvalid, describedBy, id })}
+											<Input
+												{id}
+												name="website"
+												bind:value={companyWebsite}
+												aria-invalid={ariaInvalid}
+												aria-describedby={describedBy}
+												maxlength={255}
+											/>
+										{/snippet}
+									</FormField>
+									<FormField
+										class="sm:col-span-2"
+										error={fieldErrors["description"]}
+										id="external-description"
+										label="Company description"
+										optional
+									>
+										{#snippet children({ ariaInvalid, describedBy, id })}
+											<Textarea
+												{id}
+												name="description"
+												bind:value={companyDescription}
+												aria-invalid={ariaInvalid}
+												aria-describedby={describedBy}
+												rows={3}
+												maxlength={2000}
+											/>
+										{/snippet}
+									</FormField>
 
 								</Field.FieldGroup>
 
@@ -1277,33 +1314,41 @@
 						</div>
 
 						<Field.FieldGroup class="grid gap-4 sm:grid-cols-2">
-							<Field.Field class="sm:col-span-2" data-invalid={fieldErrors["positionTitle"] ? "true" : undefined}>
-								<Field.FieldLabel for="external-position-title">Position title</Field.FieldLabel>
-								<Input
-									id="external-position-title"
-									name="positionTitle"
-									bind:value={positionTitle}
-									aria-invalid={fieldErrors["positionTitle"] ? "true" : undefined}
-									maxlength={200}
-								/>
-								{#if fieldErrors["positionTitle"]}
-									<Field.FieldError>{fieldErrors["positionTitle"]}</Field.FieldError>
-								{/if}
-							</Field.Field>
-							<Field.Field class="sm:col-span-2" data-invalid={fieldErrors["responsibilities"] ? "true" : undefined}>
-								<Field.FieldLabel for="external-responsibilities">Responsibilities</Field.FieldLabel>
-								<Textarea
-									id="external-responsibilities"
-									name="responsibilities"
-									bind:value={responsibilities}
-									aria-invalid={fieldErrors["responsibilities"] ? "true" : undefined}
-									rows={4}
-									maxlength={5000}
-								/>
-								{#if fieldErrors["responsibilities"]}
-									<Field.FieldError>{fieldErrors["responsibilities"]}</Field.FieldError>
-								{/if}
-							</Field.Field>
+							<FormField
+								class="sm:col-span-2"
+								error={fieldErrors["positionTitle"]}
+								id="external-position-title"
+								label="Position title"
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="positionTitle"
+										bind:value={positionTitle}
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+										maxlength={200}
+									/>
+								{/snippet}
+							</FormField>
+							<FormField
+								class="sm:col-span-2"
+								error={fieldErrors["responsibilities"]}
+								id="external-responsibilities"
+								label="Responsibilities"
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Textarea
+										{id}
+										name="responsibilities"
+										bind:value={responsibilities}
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+										rows={4}
+										maxlength={5000}
+									/>
+								{/snippet}
+							</FormField>
 							<Field.Field data-invalid={fieldErrors["workLocation"] ? "true" : undefined}>
 								<Field.FieldLabel for="external-work-location">Onsite work location</Field.FieldLabel>
 								<div class="flex flex-col gap-2">
@@ -1329,80 +1374,108 @@
 									<Field.FieldError>{fieldErrors["workLocation"]}</Field.FieldError>
 								{/if}
 							</Field.Field>
-							<Field.Field>
-								<Field.FieldLabel for="external-work-arrangement">Work arrangement</Field.FieldLabel>
-								<Input id="external-work-arrangement" value="Onsite" disabled />
-								<Field.FieldDescription>
-									This registration supports onsite internships only.
-								</Field.FieldDescription>
-							</Field.Field>
-							<Field.Field class="sm:col-span-2" data-invalid={fieldErrors["schedule"] ? "true" : undefined}>
-								<Field.FieldLabel for="external-schedule">Schedule</Field.FieldLabel>
-								<Textarea
-									id="external-schedule"
-									name="schedule"
-									bind:value={schedule}
-									aria-invalid={fieldErrors["schedule"] ? "true" : undefined}
-									rows={2}
-									maxlength={500}
-								/>
-								{#if fieldErrors["schedule"]}
-									<Field.FieldError>{fieldErrors["schedule"]}</Field.FieldError>
-								{/if}
-							</Field.Field>
-							<Field.Field data-invalid={fieldErrors["expectedStartDate"] ? "true" : undefined}>
-								<Field.FieldLabel for="external-start-date">Expected start date (optional)</Field.FieldLabel>
-								<Input
-									id="external-start-date"
-									name="expectedStartDate"
-									type="date"
-									bind:value={expectedStartDate}
-									aria-invalid={fieldErrors["expectedStartDate"] ? "true" : undefined}
-								/>
-								{#if fieldErrors["expectedStartDate"]}
-									<Field.FieldError>{fieldErrors["expectedStartDate"]}</Field.FieldError>
-								{/if}
-							</Field.Field>
-							<Field.Field data-invalid={fieldErrors["expectedEndDate"] ? "true" : undefined}>
-								<Field.FieldLabel for="external-end-date">Expected end date (optional)</Field.FieldLabel>
-								<Input
-									id="external-end-date"
-									name="expectedEndDate"
-									type="date"
-									bind:value={expectedEndDate}
-									aria-invalid={fieldErrors["expectedEndDate"] ? "true" : undefined}
-								/>
-								{#if fieldErrors["expectedEndDate"]}
-									<Field.FieldError>{fieldErrors["expectedEndDate"]}</Field.FieldError>
-								{/if}
-							</Field.Field>
-							<Field.Field data-invalid={fieldErrors["allowance"] ? "true" : undefined}>
-								<Field.FieldLabel for="external-allowance">Allowance (optional)</Field.FieldLabel>
-								<Input
-									id="external-allowance"
-									name="allowance"
-									bind:value={allowance}
-									aria-invalid={fieldErrors["allowance"] ? "true" : undefined}
-									maxlength={120}
-									placeholder="For example, ₱300 per day or unpaid"
-								/>
-								{#if fieldErrors["allowance"]}
-									<Field.FieldError>{fieldErrors["allowance"]}</Field.FieldError>
-								{/if}
-							</Field.Field>
-							<Field.Field data-invalid={fieldErrors["notes"] ? "true" : undefined}>
-								<Field.FieldLabel for="external-notes">Notes for the school (optional)</Field.FieldLabel>
-								<Input
-									id="external-notes"
-									name="notes"
-									bind:value={notes}
-									aria-invalid={fieldErrors["notes"] ? "true" : undefined}
-									maxlength={4000}
-								/>
-								{#if fieldErrors["notes"]}
-									<Field.FieldError>{fieldErrors["notes"]}</Field.FieldError>
-								{/if}
-							</Field.Field>
+							<FormField
+								hint="This registration supports onsite internships only."
+								id="external-work-arrangement"
+								label="Work arrangement"
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										value="Onsite"
+										disabled
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+									/>
+								{/snippet}
+							</FormField>
+							<FormField
+								class="sm:col-span-2"
+								error={fieldErrors["schedule"]}
+								id="external-schedule"
+								label="Schedule"
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Textarea
+										{id}
+										name="schedule"
+										bind:value={schedule}
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+										rows={2}
+										maxlength={500}
+									/>
+								{/snippet}
+							</FormField>
+							<FormField
+								error={fieldErrors["expectedStartDate"]}
+								id="external-start-date"
+								label="Expected start date"
+								optional
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="expectedStartDate"
+										type="date"
+										bind:value={expectedStartDate}
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+									/>
+								{/snippet}
+							</FormField>
+							<FormField
+								error={fieldErrors["expectedEndDate"]}
+								id="external-end-date"
+								label="Expected end date"
+								optional
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="expectedEndDate"
+										type="date"
+										bind:value={expectedEndDate}
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+									/>
+								{/snippet}
+							</FormField>
+							<FormField
+								error={fieldErrors["allowance"]}
+								id="external-allowance"
+								label="Allowance"
+								optional
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="allowance"
+										bind:value={allowance}
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+										maxlength={120}
+										placeholder="For example, ₱300 per day or unpaid"
+									/>
+								{/snippet}
+							</FormField>
+							<FormField
+								error={fieldErrors["notes"]}
+								id="external-notes"
+								label="Notes for the school"
+								optional
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="notes"
+										bind:value={notes}
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+										maxlength={4000}
+									/>
+								{/snippet}
+							</FormField>
 						</Field.FieldGroup>
 
 						<div class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
@@ -1449,60 +1522,74 @@
 						</div>
 
 						<Field.FieldGroup class="grid gap-4 sm:grid-cols-2">
-							<Field.Field data-invalid={fieldErrors["supervisorName"] ? "true" : undefined}>
-								<Field.FieldLabel for="external-supervisor-name">Supervisor name</Field.FieldLabel>
-								<Input
-									id="external-supervisor-name"
-									name="supervisorName"
-									bind:value={supervisorName}
-									aria-invalid={fieldErrors["supervisorName"] ? "true" : undefined}
-									maxlength={150}
-								/>
-								{#if fieldErrors["supervisorName"]}
-									<Field.FieldError>{fieldErrors["supervisorName"]}</Field.FieldError>
-								{/if}
-							</Field.Field>
-							<Field.Field data-invalid={fieldErrors["supervisorPosition"] ? "true" : undefined}>
-								<Field.FieldLabel for="external-supervisor-position">Supervisor position</Field.FieldLabel>
-								<Input
-									id="external-supervisor-position"
-									name="supervisorPosition"
-									bind:value={supervisorPosition}
-									aria-invalid={fieldErrors["supervisorPosition"] ? "true" : undefined}
-									maxlength={100}
-								/>
-								{#if fieldErrors["supervisorPosition"]}
-									<Field.FieldError>{fieldErrors["supervisorPosition"]}</Field.FieldError>
-								{/if}
-							</Field.Field>
-							<Field.Field data-invalid={fieldErrors["supervisorEmail"] ? "true" : undefined}>
-								<Field.FieldLabel for="external-supervisor-email">Supervisor email address (optional)</Field.FieldLabel>
-								<Input
-									id="external-supervisor-email"
-									name="supervisorEmail"
-									type="email"
-									bind:value={supervisorEmail}
-									aria-invalid={fieldErrors["supervisorEmail"] ? "true" : undefined}
-									maxlength={254}
-								/>
-								{#if fieldErrors["supervisorEmail"]}
-									<Field.FieldError>{fieldErrors["supervisorEmail"]}</Field.FieldError>
-								{/if}
-							</Field.Field>
-							<Field.Field data-invalid={fieldErrors["supervisorPhone"] ? "true" : undefined}>
-								<Field.FieldLabel for="external-supervisor-phone">Supervisor phone number (optional)</Field.FieldLabel>
-								<Input
-									id="external-supervisor-phone"
-									name="supervisorPhone"
-									type="tel"
-									bind:value={supervisorPhone}
-									aria-invalid={fieldErrors["supervisorPhone"] ? "true" : undefined}
-									maxlength={30}
-								/>
-								{#if fieldErrors["supervisorPhone"]}
-									<Field.FieldError>{fieldErrors["supervisorPhone"]}</Field.FieldError>
-								{/if}
-							</Field.Field>
+							<FormField
+								error={fieldErrors["supervisorName"]}
+								id="external-supervisor-name"
+								label="Supervisor name"
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="supervisorName"
+										bind:value={supervisorName}
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+										maxlength={150}
+									/>
+								{/snippet}
+							</FormField>
+							<FormField
+								error={fieldErrors["supervisorPosition"]}
+								id="external-supervisor-position"
+								label="Supervisor position"
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="supervisorPosition"
+										bind:value={supervisorPosition}
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+										maxlength={100}
+									/>
+								{/snippet}
+							</FormField>
+							<FormField
+								error={fieldErrors["supervisorEmail"]}
+								id="external-supervisor-email"
+								label="Supervisor email address"
+								optional
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="supervisorEmail"
+										type="email"
+										bind:value={supervisorEmail}
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+										maxlength={254}
+									/>
+								{/snippet}
+							</FormField>
+							<FormField
+								error={fieldErrors["supervisorPhone"]}
+								id="external-supervisor-phone"
+								label="Supervisor phone number"
+								optional
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="supervisorPhone"
+										type="tel"
+										bind:value={supervisorPhone}
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+										maxlength={30}
+									/>
+								{/snippet}
+							</FormField>
 							<Field.Field>
 								<Field.FieldDescription>
 									Add an email address or phone number for the supervisor. Other
@@ -1510,32 +1597,40 @@
 								</Field.FieldDescription>
 							</Field.Field>
 							<Field.Field />
-							<Field.Field data-invalid={fieldErrors["supervisorDepartment"] ? "true" : undefined}>
-								<Field.FieldLabel for="external-supervisor-department">Department (optional)</Field.FieldLabel>
-								<Input
-									id="external-supervisor-department"
-									name="supervisorDepartment"
-									bind:value={supervisorDepartment}
-									aria-invalid={fieldErrors["supervisorDepartment"] ? "true" : undefined}
-									maxlength={100}
-								/>
-								{#if fieldErrors["supervisorDepartment"]}
-									<Field.FieldError>{fieldErrors["supervisorDepartment"]}</Field.FieldError>
-								{/if}
-							</Field.Field>
-							<Field.Field data-invalid={fieldErrors["supervisorAdditionalContact"] ? "true" : undefined}>
-								<Field.FieldLabel for="external-supervisor-extra">Additional contact (optional)</Field.FieldLabel>
-								<Input
-									id="external-supervisor-extra"
-									name="supervisorAdditionalContact"
-									bind:value={supervisorAdditionalContact}
-									aria-invalid={fieldErrors["supervisorAdditionalContact"] ? "true" : undefined}
-									maxlength={200}
-								/>
-								{#if fieldErrors["supervisorAdditionalContact"]}
-									<Field.FieldError>{fieldErrors["supervisorAdditionalContact"]}</Field.FieldError>
-								{/if}
-							</Field.Field>
+							<FormField
+								error={fieldErrors["supervisorDepartment"]}
+								id="external-supervisor-department"
+								label="Department"
+								optional
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="supervisorDepartment"
+										bind:value={supervisorDepartment}
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+										maxlength={100}
+									/>
+								{/snippet}
+							</FormField>
+							<FormField
+								error={fieldErrors["supervisorAdditionalContact"]}
+								id="external-supervisor-extra"
+								label="Additional contact"
+								optional
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="supervisorAdditionalContact"
+										bind:value={supervisorAdditionalContact}
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+										maxlength={200}
+									/>
+								{/snippet}
+							</FormField>
 						</Field.FieldGroup>
 
 						<div class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
@@ -1628,69 +1723,76 @@
 						{/if}
 
 						<Field.FieldGroup class="grid gap-4 sm:grid-cols-2">
-							<Field.Field data-invalid={fieldErrors["evidenceType"] ? "true" : undefined}>
-								<Field.FieldLabel for="external-evidence-type">Evidence type</Field.FieldLabel>
-								<Select.Root
-									type="single"
-									name="evidenceType"
-									bind:value={evidenceType}
-									items={[...evidenceTypeOptions]}
-								>
-									<Select.Trigger
-										id="external-evidence-type"
-										class="h-10 w-full justify-between"
-										aria-invalid={fieldErrors["evidenceType"] ? "true" : undefined}
+							<FormField
+								error={fieldErrors["evidenceType"]}
+								id="external-evidence-type"
+								label="Evidence type"
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Select.Root
+										type="single"
+										name="evidenceType"
+										bind:value={evidenceType}
+										items={[...evidenceTypeOptions]}
 									>
-										<Select.Value placeholder="Choose evidence type" />
-									</Select.Trigger>
-									<Select.Content>
-										<Select.Group>
-											{#each evidenceTypeOptions as option (option.value)}
-												<Select.Item value={option.value} label={option.label}>
-													{option.label}
-												</Select.Item>
-											{/each}
-										</Select.Group>
-									</Select.Content>
-								</Select.Root>
-								{#if fieldErrors["evidenceType"]}
-									<Field.FieldError>{fieldErrors["evidenceType"]}</Field.FieldError>
-								{/if}
-							</Field.Field>
-							<Field.Field data-invalid={fieldErrors["evidenceVersion"] ? "true" : undefined}>
-								<Field.FieldLabel for="external-evidence-version">Evidence version label</Field.FieldLabel>
-								<Input
-									id="external-evidence-version"
-									name="evidenceVersion"
-									bind:value={evidenceVersion}
-									aria-invalid={fieldErrors["evidenceVersion"] ? "true" : undefined}
-									maxlength={100}
-									placeholder="For example, signed copy dated 1 Dec 2026"
-								/>
-								{#if fieldErrors["evidenceVersion"]}
-									<Field.FieldError>{fieldErrors["evidenceVersion"]}</Field.FieldError>
-								{/if}
-							</Field.Field>
-							<Field.Field class="sm:col-span-2" data-invalid={fieldErrors["proofFile"] ? "true" : undefined}>
-								<Field.FieldLabel for="external-proof-file">
-									Proof of acceptance file{existingProof ? " (optional)" : ""}
-								</Field.FieldLabel>
-								<Input
-									id="external-proof-file"
-									name="proofFile"
-									type="file"
-									accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-									aria-invalid={fieldErrors["proofFile"] ? "true" : undefined}
-								/>
-								<Field.FieldDescription>
-									PDF, JPG or PNG up to 10 MB. {existingProof
-										? "Leave empty to keep the current proof or upload a new version to replace it."
-										: "Required before the draft can be sent for review."}
-								</Field.FieldDescription>
-								{#if fieldErrors["proofFile"]}
-									<Field.FieldError>{fieldErrors["proofFile"]}</Field.FieldError>
-								{/if}
-							</Field.Field>
+										<Select.Trigger
+											{id}
+											class="h-10 w-full justify-between"
+											aria-invalid={ariaInvalid}
+											aria-describedby={describedBy}
+										>
+											<Select.Value placeholder="Choose evidence type" />
+										</Select.Trigger>
+										<Select.Content>
+											<Select.Group>
+												{#each evidenceTypeOptions as option (option.value)}
+													<Select.Item value={option.value} label={option.label}>
+														{option.label}
+													</Select.Item>
+												{/each}
+											</Select.Group>
+										</Select.Content>
+									</Select.Root>
+								{/snippet}
+							</FormField>
+							<FormField
+								error={fieldErrors["evidenceVersion"]}
+								id="external-evidence-version"
+								label="Evidence version label"
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="evidenceVersion"
+										bind:value={evidenceVersion}
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+										maxlength={100}
+										placeholder="For example, signed copy dated 1 Dec 2026"
+									/>
+								{/snippet}
+							</FormField>
+							<FormField
+								class="sm:col-span-2"
+								error={fieldErrors["proofFile"]}
+								hint={`PDF, JPG or PNG up to 10 MB. ${existingProof
+									? "Leave empty to keep the current proof or upload a new version to replace it."
+									: "Required before the draft can be sent for review."}`}
+								id="external-proof-file"
+								label="Proof of acceptance file"
+								optional={existingProof !== null}
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Input
+										{id}
+										name="proofFile"
+										type="file"
+										accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+									/>
+								{/snippet}
+							</FormField>
 						</Field.FieldGroup>
 
 						<div class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
@@ -1894,26 +1996,25 @@
 							>
 								<input type="hidden" name="request" value={currentRequest.slug} />
 								{#if currentRequest.companyMode === "new" && currentRequest.companyStatus !== "verified"}
-									<Field.Field>
-										<Field.FieldLabel for="business">
-											Business evidence
-											{currentRequest.status === "needs_revision"
-												? "(optional unless returned)"
-												: ""}
-										</Field.FieldLabel>
-										<Input
-											id="business"
-											name="business"
-											type="file"
-											accept="image/jpeg"
-											required={currentRequest.status === "draft"}
-										/>
-										<Field.FieldDescription>
-											Upload a business permit or registration certificate as a JPEG up
-											to 1.2 MB and 4 megapixels. The Auditor checks the host only.
-											Your adviser reviews placement evidence separately.
-										</Field.FieldDescription>
-									</Field.Field>
+									<FormField
+										hint="Upload a business permit or registration certificate as a JPEG up to 1.2 MB and 4 megapixels. The Auditor checks the host only. Your adviser reviews placement evidence separately."
+										id="business"
+										label={currentRequest.status === "needs_revision"
+											? "Business evidence (optional unless returned)"
+											: "Business evidence"}
+									>
+										{#snippet children({ ariaInvalid, describedBy, id })}
+											<Input
+												{id}
+												name="business"
+												type="file"
+												accept="image/jpeg"
+												required={currentRequest.status === "draft"}
+												aria-invalid={ariaInvalid}
+												aria-describedby={describedBy}
+											/>
+										{/snippet}
+									</FormField>
 								{/if}
 								{#if currentRequest.status === "needs_revision"}
 									<Alert.Root class="border-state-warning-ink/30 bg-state-warning-soft">

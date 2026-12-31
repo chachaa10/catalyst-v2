@@ -531,6 +531,7 @@
 						cancelLabel="Cancel"
 						description={`Accepting confirms one placement for ${offer.role} at ${offer.offeredLocation}. The school rechecks eligibility, company status and the single-placement rule.`}
 						fields={{ acknowledged: acceptAck ? "true" : "false", alternateBranchAcknowledged: alternateAck ? "true" : "false" }}
+						label="Accept offer"
 						onResult={handleAcceptResult}
 						onSubmit={() => {
 							acceptError = null;
@@ -650,6 +651,7 @@
 						action="?/declineOffer"
 						cancelLabel="Keep offer"
 						description={`This declines the offer from ${offer.companyName} for ${offer.role}. The offer is released and your application stays available for a later offer.`}
+						label="Decline offer"
 						onResult={handleDeclineResult}
 						onSubmit={() => {
 							declineError = null;

@@ -9,6 +9,7 @@
 	import { untrack } from "svelte";
 
 	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -65,48 +66,68 @@
 		<form method="GET" action="/student/postings" novalidate>
 			<input type="hidden" name="tab" value="companies" />
 			<Field.FieldGroup class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.8fr)_minmax(0,0.85fr)_auto] lg:items-end">
-				<Field.Field>
-					<Field.FieldLabel for="companies-q">Company, industry or location (optional)</Field.FieldLabel>
-					<Input
-						id="companies-q"
-						name="q"
-						bind:value={queryText}
-						placeholder="Search verified companies"
-						class="h-9"
-					/>
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="companies-industry">Industry (optional)</Field.FieldLabel>
-					<Select.Root
-						type="single"
-						name="industry"
-						bind:value={industryValue}
-						items={industryOptions}
-					>
-						<Select.Trigger id="companies-industry" class="min-h-9 w-full justify-between">
-							<Select.Value placeholder="All industries" />
-						</Select.Trigger>
-						<Select.Content>
-							<Select.Group>
-								{#each industryOptions as option (option.value)}
-									<Select.Item value={option.value} label={option.label}>
-										{option.label}
-									</Select.Item>
-								{/each}
-							</Select.Group>
-						</Select.Content>
-					</Select.Root>
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="companies-location">City or municipality (optional)</Field.FieldLabel>
-					<Input
-						id="companies-location"
-						name="location"
-						bind:value={locationText}
-						placeholder="City or municipality"
-						class="h-9"
-					/>
-				</Field.Field>
+				<FormField
+					id="companies-q"
+					label="Company, industry or location"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="q"
+							bind:value={queryText}
+							placeholder="Search verified companies"
+							class="h-9"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField id="companies-industry" label="Industry" optional>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Select.Root
+							type="single"
+							name="industry"
+							bind:value={industryValue}
+							items={industryOptions}
+						>
+							<Select.Trigger
+								{id}
+								class="min-h-9 w-full justify-between"
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							>
+								<Select.Value placeholder="All industries" />
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Group>
+									{#each industryOptions as option (option.value)}
+										<Select.Item value={option.value} label={option.label}>
+											{option.label}
+										</Select.Item>
+									{/each}
+								</Select.Group>
+							</Select.Content>
+						</Select.Root>
+					{/snippet}
+				</FormField>
+				<FormField
+					id="companies-location"
+					label="City or municipality"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="location"
+							bind:value={locationText}
+							placeholder="City or municipality"
+							class="h-9"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 				<Button type="submit" class="h-9 px-4">
 					<HugeiconsIcon icon={Search01Icon} data-icon="inline-start" aria-hidden="true" />
 					Search companies

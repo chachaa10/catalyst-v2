@@ -8,8 +8,8 @@
 		isActionRecord,
 	} from "#lib/action-payload.ts";
 	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
-	import * as Field from "#lib/components/ui/field/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 
 	interface Props {
@@ -88,18 +88,22 @@
 			<Alert.Description>{error}</Alert.Description>
 		</Alert.Root>
 	{/if}
-	<Field.Field data-invalid={fieldError !== null}>
-		<Field.FieldLabel for={reasonId}>Reason for withdrawing (optional)</Field.FieldLabel>
-		<Textarea
-			id={reasonId}
-			name="reason"
-			rows={3}
-			maxlength={500}
-			aria-invalid={fieldError !== null}
-			placeholder="Share why you are withdrawing this application."
-		/>
-		{#if fieldError}
-			<Field.FieldError>{fieldError}</Field.FieldError>
-		{/if}
-	</Field.Field>
+	<FormField
+		error={fieldError ?? undefined}
+		id={reasonId}
+		label="Reason for withdrawing"
+		optional
+	>
+		{#snippet children({ ariaInvalid, describedBy, id })}
+			<Textarea
+				{id}
+				name="reason"
+				rows={3}
+				maxlength={500}
+				aria-invalid={ariaInvalid}
+				aria-describedby={describedBy}
+				placeholder="Share why you are withdrawing this application."
+			/>
+		{/snippet}
+	</FormField>
 </ConfirmDialog>

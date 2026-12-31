@@ -8,10 +8,10 @@
 		isActionRecord,
 	} from "#lib/action-payload.ts";
 	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
-	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { settle } from "#lib/settle.ts";
 
@@ -138,19 +138,22 @@
 					}}
 				>
 					<input type="hidden" name="savedSearch" value={search.key} />
-					<Field.Field>
-						<Field.FieldLabel for={`${renameId}-rename`}>Search name</Field.FieldLabel>
-						<Input
-							id={`${renameId}-rename`}
-							name="name"
-							bind:value={renameName}
-							maxlength={100}
-							aria-invalid={renameFieldErrors["name"] ? "true" : undefined}
-						/>
-						{#if renameFieldErrors["name"]}
-							<Field.FieldError>{renameFieldErrors["name"]}</Field.FieldError>
-						{/if}
-					</Field.Field>
+					<FormField
+						error={renameFieldErrors["name"]}
+						id={`${renameId}-rename`}
+						label="Search name"
+					>
+						{#snippet children({ ariaInvalid, describedBy, id })}
+							<Input
+								{id}
+								name="name"
+								bind:value={renameName}
+								maxlength={100}
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							/>
+						{/snippet}
+					</FormField>
 
 					{#if renameError}
 						<p
@@ -222,19 +225,22 @@
 					<input type="hidden" name="location" value={search.criteria.location} />
 					<input type="hidden" name="tab" value={search.criteria.tab} />
 
-					<Field.Field>
-						<Field.FieldLabel for={`${renameId}-edit-name`}>Search name</Field.FieldLabel>
-						<Input
-							id={`${renameId}-edit-name`}
-							name="name"
-							bind:value={editName}
-							maxlength={100}
-							aria-invalid={editFieldErrors["name"] ? "true" : undefined}
-						/>
-						{#if editFieldErrors["name"]}
-							<Field.FieldError>{editFieldErrors["name"]}</Field.FieldError>
-						{/if}
-					</Field.Field>
+					<FormField
+						error={editFieldErrors["name"]}
+						id={`${renameId}-edit-name`}
+						label="Search name"
+					>
+						{#snippet children({ ariaInvalid, describedBy, id })}
+							<Input
+								{id}
+								name="name"
+								bind:value={editName}
+								maxlength={100}
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							/>
+						{/snippet}
+					</FormField>
 
 					{#key `${search.key}:${editOpen}:${JSON.stringify(search.criteria)}`}
 						<CriteriaFields

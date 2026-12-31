@@ -7,9 +7,9 @@
 		actionFieldErrorsOf,
 		isActionRecord
 	} from "#lib/action-payload.ts";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
-	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { settle } from "#lib/settle.ts";
 
@@ -116,20 +116,23 @@
 				<input type="hidden" name="savedSearch" value={savedSearchParam} />
 			{/if}
 
-			<Field.Field>
-				<Field.FieldLabel for={`${inputId}-name`}>Search name</Field.FieldLabel>
-				<Input
-					id={`${inputId}-name`}
-					name="name"
-					bind:value={name}
-					maxlength={100}
-					placeholder="Name this search"
-					aria-invalid={fieldErrors["name"] ? "true" : undefined}
-				/>
-				{#if fieldErrors["name"]}
-					<Field.FieldError>{fieldErrors["name"]}</Field.FieldError>
-				{/if}
-			</Field.Field>
+			<FormField
+				error={fieldErrors["name"]}
+				id={`${inputId}-name`}
+				label="Search name"
+			>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="name"
+						bind:value={name}
+						maxlength={100}
+						placeholder="Name this search"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
 
 			{#if error}
 				<p

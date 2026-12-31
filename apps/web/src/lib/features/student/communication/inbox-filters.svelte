@@ -5,6 +5,7 @@
 	import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -57,34 +58,36 @@
 <form method="GET" action={basePath} novalidate class="flex flex-col gap-3">
 	<input type="hidden" name="view" value={filters.view} />
 	<Field.FieldGroup class="gap-3">
-		<Field.Field>
-			<Field.FieldLabel for={`${id}-search`}>
-				Search conversations (optional)
-			</Field.FieldLabel>
-			<Input
-				id={`${id}-search`}
-				name="q"
-				bind:value={query}
-				placeholder="Company, participant, title or record"
-			/>
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for={`${id}-category`}>
-				Category (optional)
-			</Field.FieldLabel>
-			<NativeSelect.Root
-				id={`${id}-category`}
-				name="category"
-				bind:value={category}
-				class="w-full"
-			>
-				{#each inboxCategoryOptions as option (option.key)}
-					<NativeSelect.Option value={option.key}>
-						{option.label}
-					</NativeSelect.Option>
-				{/each}
-			</NativeSelect.Root>
-		</Field.Field>
+		<FormField id={`${id}-search`} label="Search conversations" optional>
+			{#snippet children({ ariaInvalid, describedBy, id: fieldId })}
+				<Input
+					id={fieldId}
+					name="q"
+					bind:value={query}
+					placeholder="Company, participant, title or record"
+					aria-invalid={ariaInvalid}
+					aria-describedby={describedBy}
+				/>
+			{/snippet}
+		</FormField>
+		<FormField id={`${id}-category`} label="Category" optional>
+			{#snippet children({ ariaInvalid, describedBy, id: fieldId })}
+				<NativeSelect.Root
+					id={fieldId}
+					name="category"
+					bind:value={category}
+					class="w-full"
+					aria-invalid={ariaInvalid}
+					aria-describedby={describedBy}
+				>
+					{#each inboxCategoryOptions as option (option.key)}
+						<NativeSelect.Option value={option.key}>
+							{option.label}
+						</NativeSelect.Option>
+					{/each}
+				</NativeSelect.Root>
+			{/snippet}
+		</FormField>
 	</Field.FieldGroup>
 	<div class="flex flex-wrap items-center gap-2">
 		<Button type="submit" variant="outline" class="min-h-11">
