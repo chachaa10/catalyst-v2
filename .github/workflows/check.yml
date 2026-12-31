@@ -13,6 +13,7 @@ jobs:
   static:
     name: Static checks (${{ matrix.check }})
     runs-on: ubuntu-latest
+    timeout-minutes: 3
     strategy:
       fail-fast: false
       matrix:
@@ -57,7 +58,7 @@ jobs:
     needs: [static, worker-size, architecture]
     if: ${{ always() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 3
     steps:
       - name: Check lint, types, architecture, and Worker size passed
         env:
@@ -69,7 +70,7 @@ jobs:
   architecture:
     name: Architecture rules
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
       - name: Check out the repository
         uses: actions/checkout@v5
@@ -99,7 +100,7 @@ jobs:
   worker-size:
     name: Worker size guard
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 3
     steps:
       - name: Check out the repository
         uses: actions/checkout@v5
@@ -129,7 +130,7 @@ jobs:
   unit:
     name: Unit and component tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 3
     steps:
       - name: Check out the repository
         uses: actions/checkout@v5
@@ -145,7 +146,7 @@ jobs:
   integration:
     name: Integration tests (isolated modules)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 3
     services:
       postgres:
         image: postgres:17
@@ -188,7 +189,7 @@ jobs:
   integration-mocked:
     name: Integration tests (mocked modules)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 3
     services:
       postgres:
         image: postgres:17
@@ -217,7 +218,7 @@ jobs:
     needs: [unit, integration, integration-mocked]
     if: ${{ always() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 3
     steps:
       - name: Check unit, component, and integration tests passed
         env:
@@ -229,7 +230,7 @@ jobs:
   e2e-shard:
     name: Browser role journeys (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 3
     strategy:
       fail-fast: false
       matrix:
@@ -286,7 +287,7 @@ jobs:
   e2e-credentials:
     name: Browser credential journeys
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 3
     services:
       postgres:
         image: postgres:17
@@ -338,7 +339,7 @@ jobs:
     needs: [e2e-shard, e2e-credentials]
     if: ${{ always() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 3
     steps:
       - name: Check all shards and credential journeys passed
         env:
@@ -351,7 +352,7 @@ jobs:
     needs: [check, test, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 3
     env:
       APP_ENV: production
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
