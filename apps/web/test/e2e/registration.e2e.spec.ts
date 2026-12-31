@@ -1,10 +1,23 @@
 import { fileURLToPath } from "node:url";
 
 import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import { signInWithMfa } from "./admin.fixture";
 import { AUTH_ROLE_USERS, seedAuthRolesFixture } from "./auth-roles.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
+
+const declareAuthentic = async (page: Page) => {
+  const declare = page.locator("#declare");
+
+  await expect(async () => {
+    if (!(await declare.isChecked())) {
+      await declare.click();
+    }
+
+    await expect(declare).toBeChecked({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+};
 
 test("representative submits and the assigned Auditor reviews both proofs", async ({
   page,
@@ -53,7 +66,7 @@ test("representative submits and the assigned Auditor reviews both proofs", asyn
 
   await page.locator("#business").setInputFiles(proof);
   await page.locator("#authority").setInputFiles(proof);
-  await page.locator("#declare").click();
+  await declareAuthentic(page);
   await page.getByRole("button", { name: "Submit registration" }).click();
   await expect(
     page.getByText("Submitted for combined review:", { exact: false })
@@ -171,7 +184,7 @@ test("representative submits and the assigned Auditor reviews both proofs", asyn
     .setInputFiles(
       fileURLToPath(new URL("../registration-2.jpg", import.meta.url))
     );
-  await page.locator("#declare").click();
+  await declareAuthentic(page);
   await page.getByRole("button", { name: "Resubmit registration" }).click();
   await expect(page.getByText(/Resubmitted · REG-/u)).toBeVisible();
   await reviewer.getByRole("link", { name: "My reviews" }).click();

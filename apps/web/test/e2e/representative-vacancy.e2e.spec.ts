@@ -170,6 +170,7 @@ test("auditor vacancy creates a vacancy that a successor can claim and restore",
   reviewer.setDefaultTimeout(30_000);
   await signInWithMfa(reviewer, { ...auditor, role: "auditor" });
   await reviewer.getByRole("link", { name: "Verification queue" }).click();
+  await reviewer.getByRole("link", { name: "Unassigned" }).click();
   const row = reviewer.getByRole("article").filter({ hasText: hostName });
   await row.getByRole("button", { name: "Claim request" }).click();
   await reviewer.getByRole("link", { name: "My reviews" }).click();
