@@ -1,15 +1,9 @@
 import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 
-import {
-  APPLICATION_E2E_POSTING_SLUG,
-  seedApplicationE2eFixture,
-} from "./application-submission.fixture";
+import { seedApplicationE2eFixture } from "./application-submission.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import { createSignedSessionCookie } from "./session.fixture";
-
-const reviewApplicationSlug = "e2e-review-application";
-const secondApplicationSlug = "e2e-review-second-application";
 
 test("representative reviews, bulk-decides and revokes stale file access", async ({
   page,
@@ -21,17 +15,18 @@ test("representative reviews, bulk-decides and revokes stale file access", async
   const db = createPrismaClient({ DATABASE_URL: url });
 
   try {
+    const reviewApplicationSlug = `e2e-review-application-${seeded.runKey}`;
+    const secondApplicationSlug = `e2e-review-second-application-${seeded.runKey}`;
+
     const posting = await db.orm.public.Posting.where({
-      slug: APPLICATION_E2E_POSTING_SLUG,
+      slug: seeded.postingSlug,
     }).firstOrThrow();
 
     const student = await db.orm.public.User.where({
-      slug: "e2e-role-student",
+      slug: seeded.student.slug,
     }).firstOrThrow();
 
-    const representative = await db.orm.public.User.where({
-      slug: "e2e-application-representative",
-    }).firstOrThrow();
+    const { representative } = seeded;
 
     const enrollment = await db.orm.public.Enrollment.where({
       studentId: student.id,
@@ -44,26 +39,26 @@ test("representative reviews, bulk-decides and revokes stale file access", async
     }).firstOrThrow();
 
     const resume = await db.orm.public.File.where({
-      slug: "e2e-application-resume",
+      slug: seeded.resumeFileSlug,
     }).firstOrThrow();
 
     const endorsement = await db.orm.public.File.where({
-      slug: "e2e-application-endorsement",
+      slug: seeded.endorsementFileSlug,
     }).firstOrThrow();
 
     const portfolio = await db.orm.public.File.where({
-      slug: "e2e-application-portfolio",
+      slug: seeded.portfolioFileSlug,
     }).firstOrThrow();
 
     const secondStudent = await db.orm.public.User.upsert({
       create: {
-        email: "second.candidate@catalyst.seed",
+        email: `second.candidate.${seeded.runKey}@catalyst.seed`,
         emailVerified: true,
         givenName: "Second",
         institutionId: seeded.company.institutionId,
         name: "Second Candidate",
         role: "student",
-        slug: "e2e-review-second-student",
+        slug: `e2e-review-second-student-${seeded.runKey}`,
         status: "active",
         surname: "Candidate",
       },
@@ -163,7 +158,7 @@ test("representative reviews, bulk-decides and revokes stale file access", async
     await page.context().addCookies([{ ...cookie, url: baseURL }]);
 
     await page.goto(
-      `/company-representative/applications?postingId=${APPLICATION_E2E_POSTING_SLUG}`
+      `/company-representative/applications?postingId=${seeded.postingSlug}`
     );
     await page.waitForLoadState("networkidle");
 
@@ -182,12 +177,12 @@ test("representative reviews, bulk-decides and revokes stale file access", async
 
     await expect(page.getByText("Read", { exact: true }).first()).toBeVisible();
     await expect(
-      page.getByText("mikaela.ramos@catalyst.seed").first()
+      page.getByText(seeded.studentCredentials.email).first()
     ).toBeVisible();
     await expect(page.getByText(resume.originalFilename).first()).toBeVisible();
 
     await page.goto(
-      `/company-representative/applications?postingId=${APPLICATION_E2E_POSTING_SLUG}`
+      `/company-representative/applications?postingId=${seeded.postingSlug}`
     );
     await page.waitForLoadState("networkidle");
 

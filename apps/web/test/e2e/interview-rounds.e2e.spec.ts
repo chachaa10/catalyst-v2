@@ -1,14 +1,9 @@
 import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 
-import {
-  APPLICATION_E2E_POSTING_SLUG,
-  seedApplicationE2eFixture,
-} from "./application-submission.fixture";
+import { seedApplicationE2eFixture } from "./application-submission.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import { createSignedSessionCookie } from "./session.fixture";
-
-const applicationSlug = "e2e-interview-application";
 
 test("representative and student schedule, reschedule, confirm and record attendance", async ({
   page,
@@ -16,21 +11,21 @@ test("representative and student schedule, reschedule, confirm and record attend
   test.setTimeout(180_000);
 
   const url = guardE2eDatabase(e2eDatabaseUrl());
-  await seedApplicationE2eFixture(url);
+  const seeded = await seedApplicationE2eFixture(url);
   const db = createPrismaClient({ DATABASE_URL: url });
 
   try {
+    const applicationSlug = `e2e-interview-application-${seeded.runKey}`;
+
     const posting = await db.orm.public.Posting.where({
-      slug: APPLICATION_E2E_POSTING_SLUG,
+      slug: seeded.postingSlug,
     }).firstOrThrow();
 
     const student = await db.orm.public.User.where({
-      slug: "e2e-role-student",
+      slug: seeded.student.slug,
     }).firstOrThrow();
 
-    const representative = await db.orm.public.User.where({
-      slug: "e2e-application-representative",
-    }).firstOrThrow();
+    const { representative } = seeded;
 
     const enrollment = await db.orm.public.Enrollment.where({
       studentId: student.id,
@@ -153,7 +148,7 @@ test("representative and student schedule, reschedule, confirm and record attend
     });
     await page.getByRole("button", { name: "Record attendance" }).click();
     await expect(
-      page.getByText(/attendance recorded as completed/iu)
+      page.getByText(/attendance recorded as completed/iu).first()
     ).toBeVisible({
       timeout: 10_000,
     });

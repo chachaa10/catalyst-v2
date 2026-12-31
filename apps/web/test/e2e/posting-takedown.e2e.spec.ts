@@ -1,9 +1,12 @@
+import { randomUUID } from "node:crypto";
+
 import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { or } from "../orm-client";
-import { seedAuthRolesFixture } from "./auth-roles.fixture";
+import type { AuthRoleUser } from "./auth-roles.fixture";
+import { AUTH_ROLE_USERS, seedAuthRolesFixture } from "./auth-roles.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import { createSignedSessionCookie } from "./session.fixture";
 
@@ -12,10 +15,29 @@ const applicationSlug = "e2e-takedown-application";
 
 const seedPostingTakedownFixture = async () => {
   const url = guardE2eDatabase(e2eDatabaseUrl());
-  const seeded = await seedAuthRolesFixture(url);
+  const runKey = randomUUID().slice(0, 8);
+
+  const studentAccount: AuthRoleUser = {
+    email: `takedown.student.${runKey}@catalyst.seed`,
+    givenName: "Takedown",
+    home: "/student",
+    name: "Takedown Student",
+    password: "RoleStudent1234!",
+    role: "student",
+    slug: `e2e-takedown-student-${runKey}`,
+    surname: "Student",
+  };
+
+  const seeded = await seedAuthRolesFixture(url, [
+    ...AUTH_ROLE_USERS,
+    studentAccount,
+  ]);
+
   const auditor = seeded.users.find((user) => user.role === "auditor");
 
-  const student = seeded.users.find((user) => user.role === "student");
+  const student = seeded.users.find(
+    (user) => user.slug === studentAccount.slug
+  );
 
   if (!auditor || !student) {
     throw new Error("Missing role fixture");
@@ -169,23 +191,23 @@ const seedPostingTakedownFixture = async () => {
     conflictOn: ["slug"],
   });
 
+  const studentId = `7${String(
+    Number.parseInt(runKey.slice(0, 7), 16) % 10_000_000
+  ).padStart(7, "0")}`;
+
   await db.orm.public.StudentProfile.upsert({
-    create: { studentId: "20261220", userId: student.id },
-    update: { studentId: "20261220" },
+    create: { studentId, userId: student.id },
+    update: { studentId },
     conflictOn: ["userId"],
   });
 
-  const enrollment = await db.orm.public.Enrollment.upsert({
-    create: {
-      programId: program.id,
-      sectionId: section.id,
-      slug: "e2e-takedown-enrollment",
-      studentId: student.id,
-      termId: term.id,
-      yearLevel: 3,
-    },
-    update: { programId: program.id, sectionId: section.id, termId: term.id },
-    conflictOn: ["slug"],
+  const enrollment = await db.orm.public.Enrollment.create({
+    programId: program.id,
+    sectionId: section.id,
+    slug: `e2e-takedown-enrollment-${runKey}`,
+    studentId: student.id,
+    termId: term.id,
+    yearLevel: 3,
   });
 
   const posting = await db.orm.public.Posting.upsert({

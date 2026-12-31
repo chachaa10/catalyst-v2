@@ -2,23 +2,26 @@ import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { all } from "../orm-client";
 import { gotoSettled, signInAsAdviser, signInWithMfa } from "./admin.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import {
   STUDENT_WORK_RECORDS_COMPANY,
-  STUDENT_WORK_RECORDS_EMAIL,
-  STUDENT_WORK_RECORDS_PASSWORD,
-  STUDENT_WORK_RECORDS_USER,
   seedStudentWorkRecordsFixture,
 } from "./student-work-records.fixture";
 
-const signInStudent = async (page: Page) => {
+type WorkRecordsCredentials = Awaited<
+  ReturnType<typeof seedStudentWorkRecordsFixture>
+>["credentials"];
+
+const signInStudent = async (
+  page: Page,
+  credentials: WorkRecordsCredentials
+) => {
   await signInWithMfa(page, {
-    email: STUDENT_WORK_RECORDS_EMAIL,
-    home: STUDENT_WORK_RECORDS_USER.home,
-    password: STUDENT_WORK_RECORDS_PASSWORD,
-    role: "student",
+    email: credentials.email,
+    home: credentials.home,
+    password: credentials.password,
+    role: credentials.role,
   });
 };
 
@@ -31,10 +34,10 @@ test("student checks credit, reads holds and sees template variants", async ({
 }) => {
   test.setTimeout(180_000);
 
-  const { placementSlug } =
+  const { credentials, placementSlug } =
     await seedStudentWorkRecordsFixture(e2eDatabaseUrl());
 
-  await signInStudent(page);
+  await signInStudent(page, credentials);
   await gotoSettled(page, `/student/records/${placementSlug}`);
 
   await page.getByRole("link", { name: "Work credit summary" }).click();
@@ -62,7 +65,7 @@ test("student checks credit, reads holds and sees template variants", async ({
     page.locator("p").filter({ hasText: "PEF threshold:" })
   ).toContainText("Unlocked");
   await expect(page.locator("main#student-content")).not.toContainText(
-    STUDENT_WORK_RECORDS_EMAIL
+    credentials.email
   );
 
   await gotoSettled(page, `/student/records/${placementSlug}/holds`);
@@ -75,7 +78,7 @@ test("student checks credit, reads holds and sees template variants", async ({
     page.getByText("Company safety drill closed the host office.")
   ).toBeVisible();
   await expect(page.locator("main#student-content")).not.toContainText(
-    STUDENT_WORK_RECORDS_EMAIL
+    credentials.email
   );
 
   await gotoSettled(page, "/student/templates");
@@ -135,10 +138,10 @@ test("student checks credit, reads holds and sees template variants", async ({
 test("student submits a signed overtime letter", async ({ page }) => {
   test.setTimeout(180_000);
 
-  const { placementSlug } =
+  const { credentials, placementSlug } =
     await seedStudentWorkRecordsFixture(e2eDatabaseUrl());
 
-  await signInStudent(page);
+  await signInStudent(page, credentials);
   await gotoSettled(page, `/student/records/${placementSlug}/overtime`);
   await expect(
     page.getByRole("heading", { name: "Overtime letters", exact: true })
@@ -182,7 +185,7 @@ test("student submits a signed overtime letter", async ({ page }) => {
   await expect(newLetter).toContainText("1 h 30 min (90 minutes)");
   await expect(newLetter).toContainText("Nov 10, 2026 to Nov 11, 2026");
   await expect(page.locator("main#student-content")).not.toContainText(
-    STUDENT_WORK_RECORDS_EMAIL
+    credentials.email
   );
 
   const db = createPrismaClient({
@@ -221,10 +224,10 @@ test("student saves Ledger details and proposes non-covering MOA terms", async (
 }) => {
   test.setTimeout(180_000);
 
-  const { placementSlug } =
+  const { credentials, placementSlug } =
     await seedStudentWorkRecordsFixture(e2eDatabaseUrl());
 
-  await signInStudent(page);
+  await signInStudent(page, credentials);
   await gotoSettled(page, `/student/records/${placementSlug}/ledger`);
 
   await expect(
@@ -236,7 +239,7 @@ test("student saves Ledger details and proposes non-covering MOA terms", async (
   ).toBeVisible();
   await expect(page.getByText("Work Records Student").first()).toBeVisible();
   await expect(page.locator("main#student-content")).not.toContainText(
-    STUDENT_WORK_RECORDS_EMAIL
+    credentials.email
   );
 
   await page
@@ -279,7 +282,7 @@ test("student saves Ledger details and proposes non-covering MOA terms", async (
   await expect(page.getByText("Software team rotation.")).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await expect(page.locator("main#student-content")).not.toContainText(
-    STUDENT_WORK_RECORDS_EMAIL
+    credentials.email
   );
 
   await gotoSettled(page, `/student/records/${placementSlug}/moa`);
@@ -336,7 +339,7 @@ test("student saves Ledger details and proposes non-covering MOA terms", async (
   );
   await expect(proposal).toContainText("This proposal is not MOA coverage.");
   await expect(page.locator("main#student-content")).not.toContainText(
-    STUDENT_WORK_RECORDS_EMAIL
+    credentials.email
   );
 
   await page.reload({ waitUntil: "networkidle" });
@@ -354,7 +357,7 @@ test("adviser records physical delivery and student prepares final evidence at t
 }) => {
   test.setTimeout(180_000);
 
-  const { placementSlug } =
+  const { credentials, moaRequirementSlug, placementSlug, runKey } =
     await seedStudentWorkRecordsFixture(e2eDatabaseUrl());
 
   const db = createPrismaClient({
@@ -365,7 +368,6 @@ test("adviser records physical delivery and student prepares final evidence at t
     officialCompletionDate: null,
     requiredHoursSnapshot: 16,
   });
-  await db.close();
   await signInAsAdviser(page);
   await gotoSettled(page, `/adviser/placements/${placementSlug}`);
   await expect(page.getByLabel("Certified hours")).toBeVisible();
@@ -385,7 +387,7 @@ test("adviser records physical delivery and student prepares final evidence at t
   ).toBeVisible();
   const student = await browser.newPage({ baseURL });
 
-  await signInStudent(student);
+  await signInStudent(student, credentials);
   await gotoSettled(student, `/student/records/${placementSlug}`);
   await expect(student.getByText(/486 certified hours/u).first()).toBeVisible();
   await expect(
@@ -492,20 +494,25 @@ test("adviser records physical delivery and student prepares final evidence at t
   }).firstOrThrow();
 
   const placementId = current.id;
-  await db.orm.public.TimeRecord.where({ status: "draft" }).deleteAll();
-  await db.orm.public.PlacementHold.where(all()).deleteAll();
-  await db.orm.public.OvertimeAuthorization.where(all()).updateAndCount({
+  await db.orm.public.TimeRecord.where({
+    placementId,
+    status: "draft",
+  }).deleteAll();
+  await db.orm.public.PlacementHold.where({ placementId }).deleteAll();
+  await db.orm.public.OvertimeAuthorization.where({
+    placementId,
+  }).updateAndCount({
     status: "denied",
   });
 
   const moa = await db.orm.public.Requirement.where({
-    slug: "moa-e2e-student-workrecords",
+    slug: moaRequirementSlug,
   }).firstOrThrow();
 
   await db.orm.public.DocumentSubmission.create({
     placementId,
     studentId: current.studentId,
-    slug: "completion-moa",
+    slug: `completion-moa-${runKey}`,
     requirementId: moa.id,
     status: "waived",
   });
@@ -513,7 +520,7 @@ test("adviser records physical delivery and student prepares final evidence at t
   const war = await db.orm.public.WeeklyReport.create({
     placementId,
     studentId: current.studentId,
-    slug: "complete-war",
+    slug: `complete-war-${runKey}`,
     weekStartDate: "2026-11-01",
     weekEndDate: "2026-11-07",
     summary: "Verified work",
@@ -568,10 +575,8 @@ test("adviser records physical delivery and student prepares final evidence at t
 test("graduate retains read-only records until account expiry", async ({
   page,
 }) => {
-  const { placementSlug } = await seedStudentWorkRecordsFixture(
-    e2eDatabaseUrl(),
-    true
-  );
+  const { credentials, placementSlug, runKey } =
+    await seedStudentWorkRecordsFixture(e2eDatabaseUrl(), true);
 
   const db = createPrismaClient({
     DATABASE_URL: guardE2eDatabase(e2eDatabaseUrl()),
@@ -592,8 +597,8 @@ test("graduate retains read-only records until account expiry", async ({
   });
 
   await signInWithMfa(page, {
-    email: "graduate@catalyst.seed",
-    password: STUDENT_WORK_RECORDS_PASSWORD,
+    email: credentials.email,
+    password: credentials.password,
     home: "/student/records",
     role: "student",
   });
@@ -618,14 +623,16 @@ test("graduate retains read-only records until account expiry", async ({
 
   expect(mutation.status()).toBe(403);
 
+  const resumeSlug = `graduate-resume-${runKey}`;
+
   const resume = await db.orm.public.File.upsert({
     create: {
-      slug: "graduate-resume",
+      slug: resumeSlug,
       mimeType: "application/pdf",
       originalFilename: "Resume.pdf",
       scanStatus: "clean",
       sizeBytes: 4096n,
-      storageKey: "e2e/graduate-resume.pdf",
+      storageKey: `e2e/${resumeSlug}.pdf`,
       uploadedById: placement.studentId,
     },
     update: { uploadedById: placement.studentId },
@@ -636,7 +643,7 @@ test("graduate retains read-only records until account expiry", async ({
     userId: placement.studentId,
   }).updateFirst({ resumeFileId: resume.id });
 
-  const own = await page.request.get("/student/files/graduate-resume", {
+  const own = await page.request.get(`/student/files/${resumeSlug}`, {
     maxRedirects: 0,
   });
 
@@ -668,8 +675,8 @@ test("graduate retains read-only records until account expiry", async ({
   const login = await page.request.post("/api/auth/sign-in/email", {
     headers: { origin: baseURL },
     data: {
-      email: "graduate@catalyst.seed",
-      password: STUDENT_WORK_RECORDS_PASSWORD,
+      email: credentials.email,
+      password: credentials.password,
     },
   });
 

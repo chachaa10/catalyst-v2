@@ -1,6 +1,5 @@
 import { createPrismaClient } from "@catalyst-v2/db";
 
-import { all } from "../orm-client";
 import { guardE2eDatabase } from "./env";
 
 export const GOV_TERM_SLUG = "gov-archived-term";
@@ -93,7 +92,10 @@ export const withHealthAlert = async (
   });
 
   const settingKey = "health.open_incidents";
-  const previous = await db.orm.public.SystemSetting.where(all()).first();
+
+  const previous = await db.orm.public.SystemSetting.where({
+    settingKey,
+  }).first();
 
   try {
     await db.orm.public.SystemSetting.upsert({
@@ -104,10 +106,10 @@ export const withHealthAlert = async (
     await check();
   } finally {
     await (Array.isArray(previous?.settingValue)
-      ? db.orm.public.SystemSetting.where(all()).updateFirst({
+      ? db.orm.public.SystemSetting.where({ settingKey }).updateFirst({
           settingValue: previous.settingValue,
         })
-      : db.orm.public.SystemSetting.where(all()).deleteAll());
+      : db.orm.public.SystemSetting.where({ settingKey }).deleteAll());
     await db.close();
   }
 };

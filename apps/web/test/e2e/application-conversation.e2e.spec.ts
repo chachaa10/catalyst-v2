@@ -4,14 +4,9 @@ import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import {
-  APPLICATION_E2E_POSTING_SLUG,
-  seedApplicationE2eFixture,
-} from "./application-submission.fixture";
+import { seedApplicationE2eFixture } from "./application-submission.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import { createSignedSessionCookie } from "./session.fixture";
-
-const applicationSlug = "e2e-conversation-application";
 
 const attachmentPath = fileURLToPath(
   new URL("../registration-1.jpg", import.meta.url)
@@ -33,21 +28,21 @@ test("student and representative discuss an application and access ends after cl
   test.setTimeout(180_000);
 
   const url = guardE2eDatabase(e2eDatabaseUrl());
-  await seedApplicationE2eFixture(url);
+  const seeded = await seedApplicationE2eFixture(url);
   const db = createPrismaClient({ DATABASE_URL: url });
 
   try {
+    const applicationSlug = `e2e-conversation-application-${seeded.runKey}`;
+
     const posting = await db.orm.public.Posting.where({
-      slug: APPLICATION_E2E_POSTING_SLUG,
+      slug: seeded.postingSlug,
     }).firstOrThrow();
 
     const student = await db.orm.public.User.where({
-      slug: "e2e-role-student",
+      slug: seeded.student.slug,
     }).firstOrThrow();
 
-    const representative = await db.orm.public.User.where({
-      slug: "e2e-application-representative",
-    }).firstOrThrow();
+    const { representative } = seeded;
 
     const outsider = await db.orm.public.User.where({
       slug: "e2e-role-employer",
@@ -64,15 +59,15 @@ test("student and representative discuss an application and access ends after cl
     }).firstOrThrow();
 
     const resume = await db.orm.public.File.where({
-      slug: "e2e-application-resume",
+      slug: seeded.resumeFileSlug,
     }).firstOrThrow();
 
     const endorsement = await db.orm.public.File.where({
-      slug: "e2e-application-endorsement",
+      slug: seeded.endorsementFileSlug,
     }).firstOrThrow();
 
     const portfolio = await db.orm.public.File.where({
-      slug: "e2e-application-portfolio",
+      slug: seeded.portfolioFileSlug,
     }).firstOrThrow();
 
     const policies = await db.orm.public.PolicyDocument.where((x) =>
@@ -349,12 +344,12 @@ test("only the assigned Adviser can answer a student notice question", async ({
   test.setTimeout(180_000);
 
   const url = guardE2eDatabase(e2eDatabaseUrl());
-  await seedApplicationE2eFixture(url);
+  const seeded = await seedApplicationE2eFixture(url);
   const db = createPrismaClient({ DATABASE_URL: url });
 
   try {
     const student = await db.orm.public.User.where({
-      slug: "e2e-role-student",
+      slug: seeded.student.slug,
     }).firstOrThrow();
 
     const adviser = await db.orm.public.User.where({
@@ -369,13 +364,21 @@ test("only the assigned Adviser can answer a student notice question", async ({
       studentId: student.id,
     }).firstOrThrow();
 
+    await db.orm.public.AdviserAssignment.where({
+      adviserId: adviser.id,
+      programId,
+      termId,
+    }).deleteAll();
+
     const assignment = await db.orm.public.AdviserAssignment.create({
       adviserId: adviser.id,
       assignedById: admin.id,
       programId,
       termId,
-      slug: "question-assignment",
+      slug: `question-assignment-${seeded.runKey}`,
     });
+
+    const announcementSlug = `question-notice-${seeded.runKey}`;
 
     await db.orm.public.Announcement.create({
       authorId: adviser.id,
@@ -384,14 +387,14 @@ test("only the assigned Adviser can answer a student notice question", async ({
       body: "Bring your logbook.",
       publishAt: new Date(),
       scopeType: "program",
-      slug: "question-notice",
+      slug: announcementSlug,
       audienceResolved: true,
       announcementReceipts: (r) => r.create({ userId: student.id }),
       status: "published",
       title: "Logbook check",
     });
     await useSession(page, db, student.id);
-    await page.goto("/student/announcements/question-notice");
+    await page.goto(`/student/announcements/${announcementSlug}`);
     await page.getByRole("link", { name: "Ask a question" }).click();
     await page.getByLabel("Your question").fill("Can I bring a digital copy?");
     await page.getByRole("button", { name: "Send question" }).click();

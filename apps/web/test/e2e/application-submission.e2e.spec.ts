@@ -7,40 +7,26 @@ import {
   APPLICATION_E2E_ENDORSEMENT,
   APPLICATION_E2E_MESSAGE,
   APPLICATION_E2E_PORTFOLIO,
-  APPLICATION_E2E_POSTING_SLUG,
   APPLICATION_E2E_RESUME,
   seedApplicationE2eFixture,
 } from "./application-submission.fixture";
-import { AUTH_ROLE_USERS } from "./auth-roles.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
 
-const student = AUTH_ROLE_USERS.find((user) => user.role === "student");
-
-if (student === undefined) {
-  throw new Error("Missing student role fixture");
-}
+let seeded: Awaited<ReturnType<typeof seedApplicationE2eFixture>>;
 
 const signInStudent = async (page: Page) => {
-  await signInWithMfa(page, {
-    email: student.email,
-    home: student.home,
-    password: student.password,
-    role: student.role,
-  });
+  await signInWithMfa(page, seeded.studentCredentials);
 };
 
 test.beforeAll(async () => {
-  await seedApplicationE2eFixture(guardE2eDatabase(e2eDatabaseUrl()));
+  seeded = await seedApplicationE2eFixture(guardE2eDatabase(e2eDatabaseUrl()));
 });
 
 test("student autosaves, resumes, discards and submits a private branch application", async ({
   page,
 }) => {
   await signInStudent(page);
-  await gotoSettled(
-    page,
-    `/student/postings/${APPLICATION_E2E_POSTING_SLUG}/apply`
-  );
+  await gotoSettled(page, `/student/postings/${seeded.postingSlug}/apply`);
 
   const message = page.getByLabel("Message to the employer (optional)");
   await message.fill(APPLICATION_E2E_MESSAGE);
@@ -123,9 +109,9 @@ test("student autosaves, resumes, discards and submits a private branch applicat
 
   try {
     const applications = await db.orm.public.Application.where((x) =>
-      x.posting.some((r) => r.slug.eq(APPLICATION_E2E_POSTING_SLUG))
+      x.posting.some((r) => r.slug.eq(seeded.postingSlug))
     )
-      .where((x) => x.student.some((r) => r.slug.eq("e2e-role-student")))
+      .where((x) => x.student.some((r) => r.slug.eq(seeded.student.slug)))
       .select("branchId", "status")
       .all();
 
@@ -134,9 +120,9 @@ test("student autosaves, resumes, discards and submits a private branch applicat
     expect(applications[0]?.branchId).not.toBeNull();
     expect(
       await db.orm.public.ApplicationDraft.where((x) =>
-        x.posting.some((r) => r.slug.eq(APPLICATION_E2E_POSTING_SLUG))
+        x.posting.some((r) => r.slug.eq(seeded.postingSlug))
       )
-        .where((x) => x.student.some((r) => r.slug.eq("e2e-role-student")))
+        .where((x) => x.student.some((r) => r.slug.eq(seeded.student.slug)))
         .aggregate((a) => ({ total: a.count() }))
         .then((r) => r.total)
     ).toBe(0);
