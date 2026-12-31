@@ -212,6 +212,8 @@ const sectionCourse = {
   termCode: "2026-1",
 };
 
+await submit([["adviserId", ""]]);
+
 const renderPage = (form: BulkFailure["data"]) => {
   render(Page, {
     props: {

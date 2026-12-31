@@ -156,7 +156,10 @@ test("Auditor compares possible duplicates and confirms a duplicate without merg
     password,
     role: "company_representative",
   });
-  await page.getByRole("link", { name: "Company registration" }).click();
+  await page
+    .locator("#company-representative-content")
+    .getByRole("link", { name: "Company registration" })
+    .click();
   await page.locator("#search").fill("Maple");
   await page.getByRole("button", { name: "Search companies" }).click();
   await page.locator("#companyName").fill(ownName);
