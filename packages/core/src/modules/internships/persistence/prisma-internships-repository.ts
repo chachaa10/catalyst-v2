@@ -34,11 +34,20 @@ import type {
 import type {
   BookmarkRecord,
   CompanyPublicInfo,
+  DiscoveryMatchWeights,
   DiscoveryPostingRecord,
   DiscoveryProfile,
   SavedSearchRecord,
 } from "@core/modules/internships/domain/discovery";
-import { parsePreferredLocations } from "@core/modules/internships/domain/discovery";
+import {
+  discoveryMatchWeightSettingKeys,
+  parseDiscoveryMatchWeights,
+  parsePreferredLocations,
+} from "@core/modules/internships/domain/discovery";
+import type {
+  DiscoverySearchOutcome,
+  DiscoverySearchQuery,
+} from "@core/modules/internships/domain/discovery-search";
 import {
   branchCutoff,
   targetCutoff,
@@ -80,7 +89,7 @@ import {
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect, Option, Result, Schema } from "effect";
+import { Data, Effect, Option, Result, Schema } from "effect";
 
 import {
   bookmarkPayloadSchema,
@@ -1049,6 +1058,137 @@ const deadlineJobPostingOf = (
   };
 };
 
+class DiscoverySearchQueryError extends Data.TaggedError(
+  "DiscoverySearchQueryError"
+)<{
+  readonly cause: unknown;
+}> {}
+
+const trigramTokenMatchesQuery = (
+  db: DatabaseClient,
+  tokens: readonly string[]
+) => {
+  if (tokens.length === 0) {
+    return db.raw.sql`SELECT NULL::bigint AS posting_id WHERE FALSE`.returns(
+      "pg/int8@1"
+    );
+  }
+
+  const strings: string[] = [];
+  const values: string[] = [];
+
+  for (const [index, token] of tokens.entries()) {
+    strings.push(
+      index === 0
+        ? "SELECT posting_id FROM public.posting_search_tokens WHERE token % "
+        : " INTERSECT SELECT posting_id FROM public.posting_search_tokens WHERE token % "
+    );
+    values.push(token);
+  }
+
+  strings.push("");
+
+  const template: TemplateStringsArray = Object.assign(strings, {
+    raw: [...strings],
+  });
+
+  return db.raw.sql(template, ...values).returns("pg/int8@1");
+};
+
+const searchDiscoveryPostingIdsWithDb = async (
+  db: DatabaseClient,
+  query: DiscoverySearchQuery
+) => {
+  const trigramTokenMatches = trigramTokenMatchesQuery(db, query.trigramTokens);
+
+  return await db.query(
+    db.raw.sql`
+      WITH search_query AS (
+        SELECT to_tsquery('simple', ${query.tsQuery}) AS ts_query
+      ),
+      full_text_matches AS MATERIALIZED (
+        SELECT
+          d."posting_id",
+          ts_rank_cd(d."search_vector", q.ts_query, 32) AS "full_text_rank",
+          0::real AS "similarity"
+        FROM public.posting_search_documents d
+        CROSS JOIN search_query q
+        WHERE d."search_vector" @@ q.ts_query
+      ),
+      trigram_token_matches AS MATERIALIZED (
+        ${trigramTokenMatches}
+      ),
+      trigram_matches AS MATERIALIZED (
+        SELECT
+          m."posting_id",
+          0::real AS "full_text_rank",
+          word_similarity(${query.trigramText}, d."document_text")::real AS "similarity"
+        FROM trigram_token_matches m
+        JOIN public.posting_search_documents d ON d."posting_id" = m."posting_id"
+        WHERE NOT EXISTS (
+          SELECT 1 FROM full_text_matches f WHERE f."posting_id" = m."posting_id"
+        )
+      ),
+      candidates AS MATERIALIZED (
+        SELECT
+          "posting_id",
+          max("full_text_rank") AS "full_text_rank",
+          max("similarity") AS "similarity"
+        FROM (
+          SELECT * FROM full_text_matches
+          UNION ALL
+          SELECT * FROM trigram_matches
+        ) matched
+        GROUP BY "posting_id"
+      )
+      SELECT p."id"::text AS "postingId"
+      FROM candidates s
+      JOIN public.postings p ON p."id" = s."posting_id"
+      JOIN public.companies c ON c."id" = p."company_id"
+      WHERE p."archived_at" IS NULL
+        AND p."status" = 'published'::"PostingStatus"
+        AND c."archived_at" IS NULL
+        AND c."status" = 'verified'::"CompanyStatus"
+        AND c."vacant_at" IS NULL
+      ORDER BY s."full_text_rank" DESC, s."similarity" DESC, p."id" ASC
+    `
+      .returnsRow({ postingId: "pg/text@1" })
+      .build()
+  );
+};
+
+const searchDiscoveryPostingIds = (
+  db: DatabaseClient,
+  input: { query: DiscoverySearchQuery }
+) =>
+  Effect.gen(function* searchDiscoveryPostingIdsEffect() {
+    const startedAt = performance.now();
+
+    const attempt = yield* Effect.result(
+      Effect.tryPromise({
+        catch: (cause) => new DiscoverySearchQueryError({ cause }),
+        try: async () => await searchDiscoveryPostingIdsWithDb(db, input.query),
+      })
+    );
+
+    const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
+
+    if (Result.isFailure(attempt)) {
+      yield* Effect.logWarning(
+        "Discovery search query failed; falling back to keyword filter.",
+        { cause: attempt.failure }
+      );
+
+      return { durationMs, kind: "fallback" } satisfies DiscoverySearchOutcome;
+    }
+
+    return {
+      durationMs,
+      kind: "matched",
+      postingIds: attempt.success.map((row) => row.postingId),
+    } satisfies DiscoverySearchOutcome;
+  });
+
 const discoveryPostingFragment = (db: TransactionClient) =>
   db.orm.public.Posting.fragment((posting) =>
     posting
@@ -1063,6 +1203,7 @@ const discoveryPostingFragment = (db: TransactionClient) =>
         "description",
         "eligibleAllPrograms",
         "expectedStartDate",
+        "id",
         "location",
         "positionTitle",
         "publishedAt",
@@ -1123,7 +1264,9 @@ const discoveryPostingFragment = (db: TransactionClient) =>
         postingSkill
           .select("skillType")
           .orderBy((x) => x.createdAt.asc())
-          .include("skill", (skill) => skill.select("name", "slug"))
+          .include("skill", (skill) =>
+            skill.select("archivedAt", "name", "slug")
+          )
       )
   );
 
@@ -1159,10 +1302,18 @@ const discoveryPostingOf = (
     postingPrograms: postingPrograms.map((postingProgram) => ({
       program: required(postingProgram.program, "program"),
     })),
-    postingSkills: postingSkills.map((postingSkill) => ({
-      skill: required(postingSkill.skill, "skill"),
-      skillType: postingSkill.skillType,
-    })),
+    postingSkills: postingSkills.map((postingSkill) => {
+      const skill = required(postingSkill.skill, "skill");
+
+      return {
+        skill: {
+          archived: skill.archivedAt !== null,
+          name: skill.name,
+          slug: skill.slug,
+        },
+        skillType: postingSkill.skillType,
+      };
+    }),
   };
 };
 
@@ -1219,6 +1370,7 @@ const toDiscoveryPostingRecord = (
         eligibleAllPrograms: record.eligibleAllPrograms,
         expectedStartDate:
           record.expectedStartDate?.toISOString().slice(0, 10) ?? null,
+        id: String(record.id),
         location: record.location,
         preferredSkills: record.postingSkills
           .filter((row) => row.skillType === "preferred")
@@ -3497,6 +3649,44 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
         async () => await readDiscoveryProfileFromDb(db, input)
       ),
 
+    readDiscoveryMatchWeights: dbResultCall(
+      "could_not_read_the_matching_settings",
+      async () => {
+        const keys = Object.values(discoveryMatchWeightSettingKeys);
+
+        const rows = await db.orm.public.SystemSetting.select(
+          "settingKey",
+          "settingValue"
+        )
+          .where((x) => x.settingKey.in(keys))
+          .all();
+
+        const values = new Map<string, (typeof rows)[number]["settingValue"]>(
+          rows.map((row) => [row.settingKey, row.settingValue])
+        );
+
+        const readNumber = (key: string) => {
+          const value = values.get(key);
+
+          return value === undefined
+            ? null
+            : Option.getOrNull(
+                Schema.decodeUnknownOption(Schema.Finite)(value)
+              );
+        };
+
+        return Result.succeed(
+          parseDiscoveryMatchWeights({
+            location: readNumber(discoveryMatchWeightSettingKeys.location),
+            program: readNumber(discoveryMatchWeightSettingKeys.program),
+            skills: readNumber(discoveryMatchWeightSettingKeys.skills),
+          }) satisfies DiscoveryMatchWeights
+        );
+      }
+    ),
+
+    searchDiscoveryPostingIds: (input) => searchDiscoveryPostingIds(db, input),
+
     listDiscoveryPostings: (input) =>
       dbResultCall("could_not_read_the_internship_postings", async () => {
         const rows = await db.orm.public.Posting.with(
@@ -3908,6 +4098,9 @@ const runOnRepository = <A, E>(
 
 export const createPrismaInternshipsRepository = () => {
   const repository: InternshipsRepositoryContract = {
+    searchDiscoveryPostingIds: (input) =>
+      runOnRepository((repo) => repo.searchDiscoveryPostingIds(input)),
+
     recordTarget: (input) =>
       runOnRepository((repo) => repo.recordTarget(input)),
     listDueDeadlineJobs: (now) =>
@@ -3944,6 +4137,9 @@ export const createPrismaInternshipsRepository = () => {
       runOnRepository((repo) => repo.listPostings(query)),
     readDiscoveryProfile: (input) =>
       runOnRepository((repo) => repo.readDiscoveryProfile(input)),
+    readDiscoveryMatchWeights: runOnRepository(
+      (repo) => repo.readDiscoveryMatchWeights
+    ),
     listDiscoveryPostings: (input) =>
       runOnRepository((repo) => repo.listDiscoveryPostings(input)),
     listDiscoveryPrograms: runOnRepository(

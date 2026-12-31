@@ -86,6 +86,12 @@ const skillRefSchema = Schema.Struct({
   slug: Schema.String,
 });
 
+const discoverySkillRefSchema = Schema.Struct({
+  archived: Schema.Boolean,
+  name: Schema.String,
+  slug: Schema.String,
+});
+
 export const idRowSchema = Schema.Struct({ id: Schema.BigInt });
 
 export const programIdRowSchema = Schema.Struct({
@@ -231,12 +237,13 @@ export const discoveryPostingPayloadSchema = Schema.Struct({
   description: Schema.String,
   eligibleAllPrograms: Schema.Boolean,
   expectedStartDate: Schema.NullOr(Schema.Date),
+  id: Schema.BigInt,
   location: Schema.String,
   positionTitle: Schema.String,
   postingPrograms: array(Schema.Struct({ program: discoveryProgramRefSchema })),
   postingSkills: array(
     Schema.Struct({
-      skill: skillRefSchema,
+      skill: discoverySkillRefSchema,
       skillType: postingSkillTypeSchema,
     })
   ),

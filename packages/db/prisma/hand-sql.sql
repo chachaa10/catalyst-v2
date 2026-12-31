@@ -929,3 +929,248 @@ ORDER BY unread_count DESC, u.name ASC;
 
 COMMENT ON VIEW vw_unread_notification_summary IS
   'Notification inbox counters per recipient: total, unread, and oldest-unread timestamp. The app reads the caller''s own row for badge counts; this view is the admin/monitoring aggregate.';
+
+-- ============================================================================
+-- JOB MATCHING SEARCH (Option B full-text and trigram)
+-- ============================================================================
+
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS unaccent;
+
+CREATE OR REPLACE FUNCTION discovery_search_normalize(value text) RETURNS text
+LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+  SELECT btrim(regexp_replace(lower(public.unaccent('public.unaccent', value)), '[^a-z0-9]+', ' ', 'g'))
+$$;
+
+CREATE TABLE IF NOT EXISTS public.posting_search_documents (
+  posting_id bigint PRIMARY KEY REFERENCES public.postings(id) ON DELETE CASCADE,
+  title_text text NOT NULL,
+  company_text text NOT NULL,
+  skills_text text NOT NULL,
+  body_text text NOT NULL,
+  document_text text NOT NULL,
+  search_vector tsvector NOT NULL,
+  refreshed_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS posting_search_documents_vector_gin
+  ON public.posting_search_documents USING gin (search_vector);
+
+CREATE INDEX IF NOT EXISTS posting_search_documents_document_trgm
+  ON public.posting_search_documents USING gin (document_text gin_trgm_ops);
+
+CREATE INDEX IF NOT EXISTS posting_search_documents_title_trgm
+  ON public.posting_search_documents USING gin (title_text gin_trgm_ops);
+
+CREATE TABLE IF NOT EXISTS public.posting_search_tokens (
+  posting_id bigint NOT NULL REFERENCES public.postings(id) ON DELETE CASCADE,
+  token text NOT NULL,
+  PRIMARY KEY (posting_id, token)
+);
+
+CREATE INDEX IF NOT EXISTS posting_search_tokens_token_trgm
+  ON public.posting_search_tokens USING gin (token gin_trgm_ops);
+
+CREATE OR REPLACE FUNCTION refresh_posting_search_document(target_posting_id bigint) RETURNS void
+LANGUAGE plpgsql VOLATILE AS $$
+BEGIN
+  DELETE FROM public.posting_search_tokens WHERE posting_id = target_posting_id;
+
+  WITH source AS (
+    SELECT
+      p.id,
+      discovery_search_normalize(p.position_title) AS title_text,
+      discovery_search_normalize(c.registered_name) AS company_text,
+      discovery_search_normalize(COALESCE(skills.names, '')) AS skills_text,
+      discovery_search_normalize(concat_ws(' ', p.description, p.responsibilities, p.qualifications)) AS body_text
+    FROM public.postings p
+    JOIN public.companies c ON c.id = p.company_id
+    LEFT JOIN LATERAL (
+      SELECT string_agg(s.name, ' ' ORDER BY s.name) AS names
+      FROM public.posting_skills ps
+      JOIN public.skills s ON s.id = ps.skill_id
+      WHERE ps.posting_id = p.id AND s.archived_at IS NULL
+    ) skills ON true
+    WHERE p.id = target_posting_id
+  )
+  INSERT INTO public.posting_search_documents (
+    posting_id,
+    title_text,
+    company_text,
+    skills_text,
+    body_text,
+    document_text,
+    search_vector,
+    refreshed_at
+  )
+  SELECT
+    id,
+    title_text,
+    company_text,
+    skills_text,
+    body_text,
+    btrim(concat_ws(' ', title_text, company_text, skills_text, body_text)),
+    setweight(to_tsvector('simple', title_text), 'A') ||
+    setweight(to_tsvector('simple', skills_text), 'A') ||
+    setweight(to_tsvector('simple', company_text), 'B') ||
+    setweight(to_tsvector('simple', body_text), 'C'),
+    now()
+  FROM source
+  ON CONFLICT (posting_id) DO UPDATE SET
+    title_text = EXCLUDED.title_text,
+    company_text = EXCLUDED.company_text,
+    skills_text = EXCLUDED.skills_text,
+    body_text = EXCLUDED.body_text,
+    document_text = EXCLUDED.document_text,
+    search_vector = EXCLUDED.search_vector,
+    refreshed_at = EXCLUDED.refreshed_at;
+
+  INSERT INTO public.posting_search_tokens (posting_id, token)
+  SELECT DISTINCT d.posting_id, token
+  FROM public.posting_search_documents d
+  CROSS JOIN LATERAL regexp_split_to_table(d.document_text, '\s+') AS token
+  WHERE d.posting_id = target_posting_id AND token <> ''
+  ON CONFLICT DO NOTHING;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION posting_search_refresh_row() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM refresh_posting_search_document(NEW.id);
+  RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION company_search_refresh_postings() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  target record;
+BEGIN
+  FOR target IN SELECT id FROM public.postings WHERE company_id = NEW.id LOOP
+    PERFORM refresh_posting_search_document(target.id);
+  END LOOP;
+  RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION posting_skill_search_refresh() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    PERFORM refresh_posting_search_document(OLD.posting_id);
+    RETURN OLD;
+  END IF;
+  PERFORM refresh_posting_search_document(NEW.posting_id);
+  IF TG_OP = 'UPDATE' AND OLD.posting_id <> NEW.posting_id THEN
+    PERFORM refresh_posting_search_document(OLD.posting_id);
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION skill_search_refresh_postings() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  target record;
+BEGIN
+  FOR target IN
+    SELECT DISTINCT ps.posting_id
+    FROM public.posting_skills ps
+    WHERE ps.skill_id = NEW.id
+  LOOP
+    PERFORM refresh_posting_search_document(target.posting_id);
+  END LOOP;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS posting_search_refresh ON public.postings;
+CREATE TRIGGER posting_search_refresh
+AFTER INSERT OR UPDATE OF position_title, description, responsibilities, qualifications, company_id
+ON public.postings FOR EACH ROW EXECUTE FUNCTION posting_search_refresh_row();
+
+DROP TRIGGER IF EXISTS company_search_refresh ON public.companies;
+CREATE TRIGGER company_search_refresh
+AFTER UPDATE OF registered_name
+ON public.companies FOR EACH ROW
+WHEN (OLD.registered_name IS DISTINCT FROM NEW.registered_name)
+EXECUTE FUNCTION company_search_refresh_postings();
+
+DROP TRIGGER IF EXISTS posting_skill_search_refresh ON public.posting_skills;
+CREATE TRIGGER posting_skill_search_refresh
+AFTER INSERT OR UPDATE OR DELETE
+ON public.posting_skills FOR EACH ROW EXECUTE FUNCTION posting_skill_search_refresh();
+
+DROP TRIGGER IF EXISTS skill_search_refresh ON public.skills;
+CREATE TRIGGER skill_search_refresh
+AFTER UPDATE OF name, archived_at
+ON public.skills FOR EACH ROW
+WHEN (OLD.name IS DISTINCT FROM NEW.name OR OLD.archived_at IS DISTINCT FROM NEW.archived_at)
+EXECUTE FUNCTION skill_search_refresh_postings();
+
+DELETE FROM public.posting_search_documents d
+WHERE NOT EXISTS (SELECT 1 FROM public.postings p WHERE p.id = d.posting_id);
+
+WITH source AS (
+  SELECT
+    p.id,
+    discovery_search_normalize(p.position_title) AS title_text,
+    discovery_search_normalize(c.registered_name) AS company_text,
+    discovery_search_normalize(COALESCE(skills.names, '')) AS skills_text,
+    discovery_search_normalize(concat_ws(' ', p.description, p.responsibilities, p.qualifications)) AS body_text
+  FROM public.postings p
+  JOIN public.companies c ON c.id = p.company_id
+  LEFT JOIN LATERAL (
+    SELECT string_agg(s.name, ' ' ORDER BY s.name) AS names
+    FROM public.posting_skills ps
+    JOIN public.skills s ON s.id = ps.skill_id
+    WHERE ps.posting_id = p.id AND s.archived_at IS NULL
+  ) skills ON true
+)
+INSERT INTO public.posting_search_documents (
+  posting_id,
+  title_text,
+  company_text,
+  skills_text,
+  body_text,
+  document_text,
+  search_vector,
+  refreshed_at
+)
+SELECT
+  id,
+  title_text,
+  company_text,
+  skills_text,
+  body_text,
+  btrim(concat_ws(' ', title_text, company_text, skills_text, body_text)),
+  setweight(to_tsvector('simple', title_text), 'A') ||
+  setweight(to_tsvector('simple', skills_text), 'A') ||
+  setweight(to_tsvector('simple', company_text), 'B') ||
+  setweight(to_tsvector('simple', body_text), 'C'),
+  now()
+FROM source
+ON CONFLICT (posting_id) DO UPDATE SET
+  title_text = EXCLUDED.title_text,
+  company_text = EXCLUDED.company_text,
+  skills_text = EXCLUDED.skills_text,
+  body_text = EXCLUDED.body_text,
+  document_text = EXCLUDED.document_text,
+  search_vector = EXCLUDED.search_vector,
+  refreshed_at = EXCLUDED.refreshed_at;
+
+INSERT INTO public.posting_search_tokens (posting_id, token)
+SELECT DISTINCT d.posting_id, token
+FROM public.posting_search_documents d
+CROSS JOIN LATERAL regexp_split_to_table(d.document_text, '\s+') AS token
+WHERE token <> ''
+ON CONFLICT DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS public.skill_search_aliases (
+  alias text PRIMARY KEY,
+  terms text[] NOT NULL,
+  skill_slug text REFERENCES public.skills(slug) ON UPDATE CASCADE ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+

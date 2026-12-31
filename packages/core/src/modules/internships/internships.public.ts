@@ -154,6 +154,7 @@ export type {
   DiscoveryCriteria,
   DiscoveryDocuments,
   DiscoveryFacets,
+  DiscoveryMatchWeightValues,
   DiscoveryMatchWeights,
   DiscoveryPostingRecord,
   DiscoveryPostingTab,
@@ -167,6 +168,8 @@ export type {
   EligibilityProblem,
   EligibilityProblemCode,
   EligibilityProblemFacts,
+  MatchReason,
+  MatchReasonCode,
   PostingEligibility,
   PostingMatching,
   SavedBookmarksResult,
@@ -175,6 +178,7 @@ export type {
   SavedSearchView,
   ScheduleCategory,
   ScheduleFilter,
+  SkillGap,
   UnavailableBookmark,
 } from "./domain/discovery";
 
@@ -183,14 +187,41 @@ export {
   bookmarkReasonLabel,
   closingFilters,
   discoveryDocuments,
-  discoveryTabs,
+  discoveryMatchWeightSettingKeys,
   discoveryMatchWeights,
+  discoveryTabs,
   discoveryPageSize,
+  parseDiscoveryMatchWeights,
   eligibilityFilters,
   scheduleCategories,
   scheduleCategoryLabels,
   scheduleFilters,
 } from "./domain/discovery";
+
+export type {
+  DiscoverySearchAlias,
+  DiscoverySearchFallback,
+  DiscoverySearchMatch,
+  DiscoverySearchMetadata,
+  DiscoverySearchOutcome,
+  DiscoverySearchQuery,
+} from "./domain/discovery-search";
+
+export {
+  discoverySearchAliases,
+  discoverySearchQueryIsEmpty,
+  normalizeDiscoverySearchQuery,
+  normalizeDiscoverySearchText,
+} from "./domain/discovery-search";
+
+export type { JobMatchingProgram } from "./domain/program-skill-matches";
+
+export {
+  generalJobSkills,
+  jobMatchingSkillsForPrograms,
+  programJobSkillMatches,
+  programJobSkills,
+} from "./domain/program-skill-matches";
 
 export {
   bookmarkToggleFormSchema,
