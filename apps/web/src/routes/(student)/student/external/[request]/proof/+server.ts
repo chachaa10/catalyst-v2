@@ -1,9 +1,9 @@
 import { error } from "@sveltejs/kit";
 
+import { privateFileDownload } from "#lib/server/download.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { externalRegistrationService } from "#lib/server/student/recruitment/external/service.server.ts";
-import { privateFileDownload } from "#lib/server/student/recruitment/shared/download.server.ts";
 import { requireStudent } from "#lib/server/student/session.server.ts";
 
 import type { RequestHandler } from "./$types";

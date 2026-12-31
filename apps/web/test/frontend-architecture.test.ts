@@ -238,7 +238,7 @@ describe("role layouts", () => {
     ).toStrictEqual(["role-layout-shell-only", "role-layout-shell-only"]);
   });
 
-  it("keeps role layout server files off other role server bridges", () => {
+  it("allows role routes to import their own or common server modules", () => {
     expect(
       checkSource(
         "apps/web/src/routes/(admin)/admin/+layout.server.ts",
@@ -247,9 +247,39 @@ describe("role layouts", () => {
     ).toStrictEqual([]);
 
     expect(
+      checkSource(
+        "apps/web/src/routes/(admin)/admin/settings/security/+page.server.ts",
+        'import { readSecurityPage } from "#lib/server/security/account-security.server.ts";'
+      )
+    ).toStrictEqual([]);
+  });
+
+  it("rejects role route files importing another role server bridge", () => {
+    expect(
       rulesFor(
         studentLayoutServer,
         'import { readAdminSetup } from "#lib/server/admin/setup-facts.server.ts";'
+      )
+    ).toStrictEqual(["role-layout-cross-role-server"]);
+
+    expect(
+      rulesFor(
+        "apps/web/src/routes/(admin)/admin/settings/security/+page.server.ts",
+        'import { readSecurityPage } from "#lib/server/student/account/security.server.ts";'
+      )
+    ).toStrictEqual(["role-layout-cross-role-server"]);
+
+    expect(
+      rulesFor(
+        "apps/web/src/routes/(company-representative)/company-representative/inbox/[thread]/files/[fileId]/+server.ts",
+        'import { openInboxAttachmentForActor } from "#lib/server/student/communication/inbox.server.ts";'
+      )
+    ).toStrictEqual(["role-layout-cross-role-server"]);
+
+    expect(
+      rulesFor(
+        "apps/web/src/routes/(auditor)/auditor/security/+page.server.ts",
+        'import { readSecurityPage } from "#lib/server/admin/setup-facts.server.ts";'
       )
     ).toStrictEqual(["role-layout-cross-role-server"]);
 

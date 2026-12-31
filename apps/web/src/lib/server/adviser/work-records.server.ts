@@ -20,9 +20,7 @@ import {
   listSharedMoaCoverages,
   listWarQueue,
   readAdviserWorkSummaries,
-  workPageSchema,
   readPlacementWorkSummary,
-  readRepresentativeInternSummaries,
 } from "@catalyst-v2/core/ojt-records";
 import {
   listOjtTemplates,
@@ -32,7 +30,6 @@ import {
 } from "@catalyst-v2/core/placements";
 import type { RequirementListItemView } from "@catalyst-v2/core/requirements";
 import { listAdviserRequirements } from "@catalyst-v2/core/requirements";
-import { Option, Schema } from "effect";
 
 import {
   holdSourceLabel,
@@ -62,11 +59,11 @@ import type {
   AdviserTemplateRow,
   AdviserTimeRecordView,
   AdviserWarRow,
-  RepresentativePlacementRow,
 } from "#lib/features/adviser/work-records.ts";
 import { toManilaDateInput } from "#lib/features/ojt/manila.js";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
+import { workPageRequest, workPageSize } from "#lib/server/work-page.server.ts";
 
 const emptyPlacementRows: AdviserPlacementListRow[] = [];
 const emptySharedCoverages: AdviserSharedCoverageRow[] = [];
@@ -78,7 +75,6 @@ const emptyRequirements: AdviserRequirementView[] = [];
 const emptyTimeRecords: AdviserTimeRecordView[] = [];
 const emptyWarRows: AdviserWarRow[] = [];
 const emptyTemplates: AdviserTemplateRow[] = [];
-const emptyRepresentativeRows: RepresentativePlacementRow[] = [];
 const emptyTemplateKinds: { label: string; value: string }[] = [];
 
 const emptySections: {
@@ -308,34 +304,9 @@ const mapTemplate = (row: TemplateListRow) => {
   return result;
 };
 
-const pageSize = 20;
-
-const pageRequest = (url: URL, key: string) => {
-  const page = Option.getOrElse(
-    Schema.decodeUnknownOption(workPageSchema)(url.searchParams.get(key)),
-    () => 1
-  );
-
-  const link = (number: number) => {
-    const search = new URLSearchParams(url.search);
-    search.set(key, String(number));
-
-    return `?${search.toString()}`;
-  };
-
-  return {
-    query: { limit: pageSize + 1, offset: (page - 1) * pageSize },
-    links: (length: number) => ({
-      previous: page > 1 ? link(page - 1) : null,
-      next: length > pageSize ? link(page + 1) : null,
-      page,
-    }),
-  };
-};
-
 export const loadAdviserPlacements = async (actor: Actor, url: URL) => {
-  const students = pageRequest(url, "page");
-  const agreements = pageRequest(url, "agreements");
+  const students = workPageRequest(url, "page");
+  const agreements = workPageRequest(url, "agreements");
 
   const [result, sharedResult] = await Promise.all([
     runServerEffect(readAdviserWorkSummaries({ actor, ...students.query })),
@@ -351,7 +322,7 @@ export const loadAdviserPlacements = async (actor: Actor, url: URL) => {
   }
 
   const rows = result.value
-    .slice(0, pageSize)
+    .slice(0, workPageSize)
     .map((row) => mapPlacementListRow(row.placement, row.credit));
 
   if (!sharedResult.ok) {
@@ -363,7 +334,7 @@ export const loadAdviserPlacements = async (actor: Actor, url: URL) => {
   }
 
   const sharedCoverages: AdviserSharedCoverageRow[] = sharedResult.value
-    .slice(0, pageSize)
+    .slice(0, workPageSize)
     .map((row) => ({
       slug: row.slug,
       agreementReference: row.agreementReference,
@@ -570,47 +541,5 @@ export const loadAdviserTemplates = async (actor: Actor) => {
       { label: "General endorsement letter", value: "general" },
       { label: "Named endorsement letter", value: "named" },
     ],
-  };
-};
-
-export const loadRepresentativePlacements = async (actor: Actor, url: URL) => {
-  const students = pageRequest(url, "page");
-
-  const result = await runServerEffect(
-    readRepresentativeInternSummaries({ actor, ...students.query })
-  );
-
-  if (!result.ok) {
-    return {
-      error: diagnose(result.error).message,
-      rows: emptyRepresentativeRows,
-    };
-  }
-
-  const rows: RepresentativePlacementRow[] = result.value
-    .slice(0, pageSize)
-    .map((row) => {
-      const status = placementStatusOf(row.status);
-
-      return {
-        adviserName: row.adviserName,
-        branchName: row.branchName,
-        officialMinutes: row.credit.officialMinutes,
-        officialStartDate: row.officialStartDate,
-        positionTitle: row.positionTitle,
-        programName: row.programName,
-        remainingMinutes: row.credit.remainingMinutes,
-        semesterEndDate: row.semesterEndDate,
-        slug: row.slug,
-        statusLabel: status.label,
-        studentName: row.studentName,
-        targetMinutes: row.credit.targetMinutes,
-      };
-    });
-
-  return {
-    error: null,
-    rows,
-    students: students.links(result.value.length),
   };
 };

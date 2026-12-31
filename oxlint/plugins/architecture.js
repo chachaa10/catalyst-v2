@@ -1332,11 +1332,6 @@ const roleLayoutCrossRoleServer = defineRule({
   create(context) {
     const filename = context.physicalFilename;
     const webPath = webPathOf(filename);
-
-    if (path.posix.basename(webPath) !== "+layout.server.ts") {
-      return {};
-    }
-
     const location = frontendRoleGroupOf(webPath);
 
     if (location === null) {
@@ -1391,11 +1386,10 @@ const roleLayoutCrossRoleServer = defineRule({
   meta: {
     docs: {
       description:
-        "Reject role layout server files importing another role's server bridge.",
+        "Reject role route files importing another role's server bridge.",
     },
     messages: {
-      crossRole:
-        "Role layout server file must not import another role server bridge.",
+      crossRole: "Role route files must not import another role server bridge.",
     },
     schema: [],
     type: "problem",

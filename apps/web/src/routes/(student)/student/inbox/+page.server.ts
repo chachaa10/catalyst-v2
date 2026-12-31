@@ -1,11 +1,11 @@
 import { fail, redirect } from "@sveltejs/kit";
 
-import { setStudentFlash } from "#lib/server/flash.server.ts";
 import {
   inboxThreadHref,
   readInboxPage,
   startConversationFromForm,
-} from "#lib/server/student/communication/inbox.server.ts";
+} from "#lib/server/communication/inbox.server.ts";
+import { setStudentFlash } from "#lib/server/flash.server.ts";
 import { requireStudent } from "#lib/server/student/session.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";

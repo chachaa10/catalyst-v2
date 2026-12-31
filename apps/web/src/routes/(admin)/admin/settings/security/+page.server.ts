@@ -20,7 +20,7 @@ import {
   readSecurityPage,
   revokeOtherSessionsFromForm,
   revokeSessionFromForm,
-} from "#lib/server/student/account/security.server.ts";
+} from "#lib/server/security/account-security.server.ts";
 import { settle } from "#lib/settle.ts";
 import { auth, db } from "@/services";
 

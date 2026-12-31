@@ -19,10 +19,9 @@ import type {
   NoticeOpenSuccess,
   NoticeReadSuccess,
 } from "#lib/features/student/communication/types.ts";
+import { failureOf } from "#lib/server/communication/form.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
-
-import { failureOf } from "./form.server.ts";
 
 export interface NoticesPageData {
   filters: NoticeFiltersData;

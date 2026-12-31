@@ -545,8 +545,36 @@ tester.run(
         code: 'import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";',
         filename: "/repo/apps/web/src/routes/(student)/+layout.server.ts",
       },
+      {
+        code: 'import { readSecurityPage } from "#lib/server/security/account-security.server.ts";\nimport { readInboxPage } from "#lib/server/communication/inbox.server.ts";',
+        filename:
+          "/repo/apps/web/src/routes/(admin)/admin/settings/security/+page.server.ts",
+      },
+      {
+        code: 'import { openInboxAttachmentForActor } from "#lib/server/communication/inbox.server.ts";',
+        filename:
+          "/repo/apps/web/src/routes/(company-representative)/company-representative/inbox/[thread]/files/[fileId]/+server.ts",
+      },
     ],
     invalid: [
+      {
+        code: 'import { readSecurityPage } from "#lib/server/student/account/security.server.ts";',
+        filename:
+          "/repo/apps/web/src/routes/(admin)/admin/settings/security/+page.server.ts",
+        errors: [{ messageId: "crossRole" }],
+      },
+      {
+        code: 'import { loadAdviserForms } from "#lib/server/adviser/forms.server.ts";',
+        filename:
+          "/repo/apps/web/src/routes/(company-representative)/company-representative/inbox/+page.server.ts",
+        errors: [{ messageId: "crossRole" }],
+      },
+      {
+        code: 'import { readInboxPage } from "#lib/server/student/communication/inbox.server.ts";',
+        filename:
+          "/repo/apps/web/src/routes/(auditor)/auditor/queue/+page.server.ts",
+        errors: [{ messageId: "crossRole" }],
+      },
       {
         code: 'import { readAdminSetup } from "#lib/server/admin/setup-facts.server.ts";',
         filename: "/repo/apps/web/src/routes/(student)/+layout.server.ts",

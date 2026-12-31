@@ -2,9 +2,9 @@ import { getOfferCompanyPdf } from "@catalyst-v2/core/applications";
 import { error } from "@sveltejs/kit";
 
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
+import { privateDocumentError } from "#lib/server/download.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { privateDownload } from "#lib/server/ojt/private-download.server.ts";
-import { privateDocumentError } from "#lib/server/student/recruitment/shared/download.server.ts";
 
 import type { RequestHandler } from "./$types";
 

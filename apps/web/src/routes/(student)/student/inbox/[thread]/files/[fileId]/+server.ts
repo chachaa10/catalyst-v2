@@ -1,7 +1,7 @@
 import { error } from "@sveltejs/kit";
 
+import { openInboxAttachmentForStudent } from "#lib/server/communication/inbox.server.ts";
 import { privateDownload } from "#lib/server/ojt/private-download.server.ts";
-import { openInboxAttachmentForStudent } from "#lib/server/student/communication/inbox.server.ts";
 import { requireStudent } from "#lib/server/student/session.server.ts";
 
 import type { RequestHandler } from "./$types";

@@ -387,10 +387,6 @@ const layoutServerIssues = (
   source: string,
   imports: readonly SourceImport[]
 ) => {
-  if (path.posix.basename(filePath) !== "+layout.server.ts") {
-    return [];
-  }
-
   const location = roleGroupOf(filePath);
 
   if (location === null) {
@@ -424,7 +420,7 @@ const layoutServerIssues = (
       column,
       file: filePath,
       line,
-      message: "Role layout must not import another role server bridge.",
+      message: "Role route file must not import another role server bridge.",
       rule: "role-layout-cross-role-server",
     });
   }

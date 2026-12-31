@@ -5,7 +5,7 @@ import {
   inboxThreadHref,
   readInboxPage,
   startConversationFromForm,
-} from "#lib/server/student/communication/inbox.server.ts";
+} from "#lib/server/communication/inbox.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 

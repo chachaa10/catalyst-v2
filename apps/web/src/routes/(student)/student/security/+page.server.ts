@@ -6,7 +6,7 @@ import {
   readSecurityPage,
   revokeOtherSessionsFromForm,
   revokeSessionFromForm,
-} from "#lib/server/student/account/security.server.ts";
+} from "#lib/server/security/account-security.server.ts";
 import { requireStudent } from "#lib/server/student/session.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
