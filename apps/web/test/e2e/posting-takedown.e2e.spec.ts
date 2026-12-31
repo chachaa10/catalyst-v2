@@ -669,9 +669,21 @@ test("a representative cancels a schedule and publishes registered branches afte
     await expect(
       studentPage.getByText("With allowance", { exact: true })
     ).toBeVisible();
+
+    const postingSkills = studentPage.locator("section").filter({
+      has: studentPage.getByRole("heading", { name: "Skills", exact: true }),
+    });
+
     await expect(
-      studentPage.getByText("Release testing", { exact: true })
+      postingSkills.getByText("Release testing", { exact: true })
     ).toBeVisible();
+
+    await expect(
+      studentPage
+        .locator("#skill-guidance")
+        .getByText("Release testing", { exact: true })
+    ).toBeVisible();
+
     await expect(
       studentPage.getByText(
         "Manila · Target 3 · Accepting applications through"

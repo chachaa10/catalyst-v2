@@ -309,14 +309,14 @@
 						Why this matches
 					</h3>
 					<ul class="mt-2 flex flex-col gap-2">
-						{#each posting.matching.reasons as reason (reason)}
+						{#each posting.matching.reasons as reason (`${reason.code}-${reason.text}`)}
 							<li class="flex items-start gap-2 text-sm leading-5 text-muted-foreground">
 								<HugeiconsIcon
 									icon={SparklesIcon}
 									class="mt-0.5 size-4 shrink-0 text-state-info-ink"
 									aria-hidden="true"
 								/>
-								<span>{reason}</span>
+								<span>{reason.text}</span>
 							</li>
 						{/each}
 					</ul>
@@ -349,6 +349,42 @@
 					{posting.qualifications ?? "Not stated."}
 				</p>
 			</section>
+
+			{#if posting.matching.missingSkills.required.length > 0 || posting.matching.missingSkills.preferred.length > 0}
+				<section
+					id="skill-guidance"
+					aria-labelledby="skill-guidance-heading"
+					class="rounded-xl border border-border bg-muted/30 p-4"
+				>
+					<h3 id="skill-guidance-heading" class="text-[13px] font-semibold text-foreground">
+						Skills to add to your profile
+					</h3>
+					<p class="mt-1.5 text-sm leading-5 text-muted-foreground">
+						These posting skills are not in your profile yet. Adding them can improve your
+						match. This does not block your application.
+					</p>
+					{#if posting.matching.missingSkills.required.length > 0}
+						<p class="mt-3 text-[10px] font-medium tracking-[0.04em] text-muted-foreground uppercase">
+							Required skills
+						</p>
+						<div class="mt-1.5 flex flex-wrap gap-1.5">
+							{#each posting.matching.missingSkills.required as skill (skill.slug)}
+								<Badge variant="secondary">{skill.name}</Badge>
+							{/each}
+						</div>
+					{/if}
+					{#if posting.matching.missingSkills.preferred.length > 0}
+						<p class="mt-3 text-[10px] font-medium tracking-[0.04em] text-muted-foreground uppercase">
+							Preferred skills
+						</p>
+						<div class="mt-1.5 flex flex-wrap gap-1.5">
+							{#each posting.matching.missingSkills.preferred as skill (skill.slug)}
+								<Badge variant="outline">{skill.name}</Badge>
+							{/each}
+						</div>
+					{/if}
+				</section>
+			{/if}
 
 			<section>
 				<h3 class="text-[13px] font-semibold text-foreground">Skills</h3>

@@ -5,6 +5,7 @@
 	import CheckmarkCircle01Icon from "@hugeicons/core-free-icons/CheckmarkCircle01Icon";
 	import SaveIcon from "@hugeicons/core-free-icons/SaveIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { jobMatchingSkillsForPrograms } from "@catalyst-v2/core/internships-client";
 	import type { StudentProfileView } from "@catalyst-v2/core/students";
 
 	import * as Alert from "#lib/components/ui/alert/index.js";
@@ -44,21 +45,37 @@
 
 	const query = $derived(search.trim().toLowerCase());
 
+	const suggestedSkillSlugs = $derived(
+		new Set(
+			jobMatchingSkillsForPrograms(
+				profile.programAbbreviation === null
+					? []
+					: [profile.programAbbreviation.toLowerCase()]
+			)
+		)
+	);
+
 	const suggestions = $derived(
-		profile.catalog.filter((skill) => {
-			if (selected.includes(skill.slug)) {
-				return false;
-			}
+		profile.catalog
+			.filter((skill) => {
+				if (selected.includes(skill.slug)) {
+					return false;
+				}
 
-			if (query.length === 0) {
-				return true;
-			}
+				if (query.length === 0) {
+					return true;
+				}
 
-			return (
-				skill.name.toLowerCase().includes(query) ||
-				skill.slug.toLowerCase().includes(query)
-			);
-		})
+				return (
+					skill.name.toLowerCase().includes(query) ||
+					skill.slug.toLowerCase().includes(query)
+				);
+			})
+			.toSorted(
+				(left, right) =>
+					Number(suggestedSkillSlugs.has(right.slug)) -
+					Number(suggestedSkillSlugs.has(left.slug))
+			)
 	);
 
 	const addSkill = (slug: string) => {
@@ -196,7 +213,8 @@
 						<h2 class="text-sm font-semibold">Search the skills catalog</h2>
 						<p class="mt-1 text-sm text-muted-foreground">
 							Suggestions come from active catalog skills that are not selected yet and match
-							your search text. Check a suggestion to move it into selected skills.
+							your search text. Skills for your program and general work skills appear first.
+							Check a suggestion to move it into selected skills.
 						</p>
 					</div>
 					<FormField

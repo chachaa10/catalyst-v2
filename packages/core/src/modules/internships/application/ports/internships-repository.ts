@@ -3,10 +3,15 @@ import type { InternshipError } from "@core/modules/internships/application/inte
 import type {
   BookmarkRecord,
   CompanyPublicInfo,
+  DiscoveryMatchWeights,
   DiscoveryPostingRecord,
   DiscoveryProfile,
   SavedSearchRecord,
 } from "@core/modules/internships/domain/discovery";
+import type {
+  DiscoverySearchOutcome,
+  DiscoverySearchQuery,
+} from "@core/modules/internships/domain/discovery-search";
 import type {
   PostingDetail,
   PostingInput,
@@ -189,6 +194,13 @@ export interface InternshipsRepositoryContract {
     now: Date;
     userId: string;
   }) => Effect.Effect<DiscoveryProfile, InternshipError>;
+  readonly readDiscoveryMatchWeights: Effect.Effect<
+    DiscoveryMatchWeights,
+    InternshipError
+  >;
+  readonly searchDiscoveryPostingIds: (input: {
+    query: DiscoverySearchQuery;
+  }) => Effect.Effect<DiscoverySearchOutcome, InternshipError>;
   readonly listDiscoveryPostings: (input: {
     now: Date;
   }) => Effect.Effect<DiscoveryPostingRecord[], InternshipError>;

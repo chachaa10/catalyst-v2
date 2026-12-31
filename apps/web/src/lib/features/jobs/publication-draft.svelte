@@ -2,7 +2,7 @@
   import { enhance } from "$app/forms";
   import type { SubmitFunction } from "$app/forms";
   import type { CompanyLocationOption, PostingDetail, ProgramOption } from "@catalyst-v2/core/internships";
-  import { allowanceCategoryLabels } from "@catalyst-v2/core/internships-client";
+  import { allowanceCategoryLabels, jobMatchingSkillsForPrograms } from "@catalyst-v2/core/internships-client";
   import { onDestroy } from "svelte";
 
   import { Button } from "#lib/components/ui/button/index.js";
@@ -25,6 +25,25 @@
 
   let { applicationRequirements = [], locations, programs, posting, skills, preview, onEdit }: Props = $props();
   let draft = $derived(posting.publication);
+
+  const selectedProgramIds = $derived(
+    draft?.eligibleAllPrograms
+      ? []
+      : (draft?.programIds ?? [posting.programId])
+  );
+
+  const suggestedSkillSlugs = $derived(
+    new Set(jobMatchingSkillsForPrograms(selectedProgramIds))
+  );
+
+  const orderedSkills = $derived(
+    skills.toSorted(
+      (left, right) =>
+        Number(suggestedSkillSlugs.has(right.slug)) -
+        Number(suggestedSkillSlugs.has(left.slug))
+    )
+  );
+
   let formElement: HTMLFormElement;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending = $state(false);
@@ -157,12 +176,20 @@
     </fieldset>
   {/if}
 
-  {#if skills.length > 0}
+  {#if orderedSkills.length > 0}
     <details class="grid gap-2">
       <summary class="font-medium">Skills (optional)</summary>
-      {#each skills as skill (skill.slug)}
+      <p class="text-sm text-muted-foreground">
+        Skills for the selected programs and general work skills appear first.
+      </p>
+      {#each orderedSkills as skill (skill.slug)}
         <div class="mt-2 grid items-center gap-2 sm:grid-cols-[1fr_12rem]">
-          <Label for={`skill-${skill.slug}`}>{skill.name} (optional)</Label>
+          <Label for={`skill-${skill.slug}`}>
+            {skill.name} (optional)
+            {#if suggestedSkillSlugs.has(skill.slug)}
+              <span class="text-xs text-muted-foreground">Suggested</span>
+            {/if}
+          </Label>
           <NativeSelect.Root
             id={`skill-${skill.slug}`}
             name={`skill-${skill.slug}`}

@@ -1,3 +1,6 @@
+import type { DiscoverySearchMetadata } from "./discovery-search";
+import { generalJobSkills, programJobSkills } from "./program-skill-matches";
+
 export const discoveryTabs = ["recommended", "all", "companies"] as const;
 
 export type DiscoveryTab = (typeof discoveryTabs)[number];
@@ -49,11 +52,52 @@ export const discoveryMatchWeights = {
   skills: 0.4,
 } as const;
 
+export const discoveryMatchWeightSettingKeys = {
+  location: "matching.weight_location",
+  program: "matching.weight_program",
+  skills: "matching.weight_skills",
+} as const;
+
 export interface DiscoveryMatchWeights {
   readonly location: number;
   readonly program: number;
   readonly skills: number;
 }
+
+export interface DiscoveryMatchWeightValues {
+  readonly location?: number | null;
+  readonly program?: number | null;
+  readonly skills?: number | null;
+}
+
+const validMatchWeight = (value: number | null | undefined): value is number =>
+  value !== null &&
+  value !== undefined &&
+  Number.isFinite(value) &&
+  value >= 0 &&
+  value <= 1;
+
+export const parseDiscoveryMatchWeights = (
+  values: DiscoveryMatchWeightValues
+) => {
+  const { location, program, skills } = values;
+
+  if (
+    !validMatchWeight(location) ||
+    !validMatchWeight(program) ||
+    !validMatchWeight(skills)
+  ) {
+    return discoveryMatchWeights;
+  }
+
+  const total = location + program + skills;
+
+  if (total <= 0 || Math.abs(total - 1) > 0.0001) {
+    return discoveryMatchWeights;
+  }
+
+  return { location, program, skills };
+};
 
 export interface ProgramRef {
   readonly abbreviation: string;
@@ -63,6 +107,7 @@ export interface ProgramRef {
 }
 
 export interface SkillRef {
+  readonly archived?: boolean;
   readonly name: string;
   readonly slug: string;
 }
@@ -133,6 +178,7 @@ export interface DiscoveryPostingRecord {
   readonly description: string;
   readonly eligibleAllPrograms: boolean;
   readonly expectedStartDate: string | null;
+  readonly id: string;
   readonly location: string;
   readonly preferredSkills: readonly SkillRef[];
   readonly programs: readonly ProgramRef[];
@@ -184,10 +230,62 @@ const eligibilityFacts = (
     yearLevel: facts.yearLevel ?? null,
   }) satisfies EligibilityProblemFacts;
 
+export type MatchReasonCode =
+  | "all_programs"
+  | "program_match"
+  | "matched_skills"
+  | "program_job_skills"
+  | "other_skills"
+  | "preferred_location";
+
+export interface AllProgramsMatchReason {
+  readonly code: "all_programs";
+}
+
+export interface ProgramMatchReason {
+  readonly code: "program_match";
+  readonly program: string;
+}
+
+export interface MatchedSkillsReason {
+  readonly code: "matched_skills";
+  readonly skills: readonly string[];
+}
+
+export interface ProgramJobSkillsReason {
+  readonly code: "program_job_skills";
+  readonly program: string;
+  readonly skills: readonly string[];
+}
+
+export interface OtherSkillsReason {
+  readonly code: "other_skills";
+  readonly skills: readonly string[];
+}
+
+export interface PreferredLocationReason {
+  readonly code: "preferred_location";
+  readonly location: string;
+}
+
+export type MatchReason =
+  | AllProgramsMatchReason
+  | ProgramMatchReason
+  | MatchedSkillsReason
+  | ProgramJobSkillsReason
+  | OtherSkillsReason
+  | PreferredLocationReason;
+
+export interface SkillGap {
+  readonly preferred: readonly SkillRef[];
+  readonly required: readonly SkillRef[];
+}
+
 export interface PostingMatching {
   readonly matchedSkills: readonly string[];
+  readonly missingSkills: SkillGap;
   readonly otherSkills: readonly string[];
-  readonly reasons: readonly string[];
+  readonly reasons: readonly MatchReason[];
   readonly score: number;
 }
 
@@ -249,6 +347,7 @@ export interface DiscoveryResult {
   readonly pageSize: number;
   readonly profileSufficient: boolean;
   readonly resultCount: number;
+  readonly search: DiscoverySearchMetadata;
 }
 
 export type BookmarkAvailabilityState =
@@ -475,6 +574,16 @@ export const locationMatchesPreference = (
 
 const skillKey = (value: string) => value.trim().toLowerCase();
 
+const skillSlugKey = (value: string) => value.trim().toLowerCase();
+
+const activeSkill = (skill: SkillRef) => skill.archived !== true;
+
+const activeSkills = (skills: readonly SkillRef[]) =>
+  skills.filter(activeSkill);
+
+const activeSkillKeys = (skills: readonly SkillRef[]) =>
+  new Set(activeSkills(skills).map((skill) => skillSlugKey(skill.slug)));
+
 type PostingMatchFields = Pick<
   DiscoveryPostingRecord,
   | "eligibleAllPrograms"
@@ -490,7 +599,7 @@ const programMatchReason = (
   posting: PostingMatchFields
 ) => {
   if (posting.eligibleAllPrograms) {
-    return "Open to all programs";
+    return { code: "all_programs" } satisfies MatchReason;
   }
 
   const { program } = profile;
@@ -499,7 +608,10 @@ const programMatchReason = (
     program !== null &&
     posting.programs.some((candidate) => candidate.slug === program.slug)
   ) {
-    return `For your ${program.abbreviation} program`;
+    return {
+      code: "program_match",
+      program: program.abbreviation,
+    } satisfies MatchReason;
   }
 
   return null;
@@ -509,15 +621,13 @@ const matchedSkillNames = (
   profileSkills: readonly SkillRef[],
   postingSkills: readonly SkillRef[]
 ) => {
-  const postingKeys = new Set(
-    postingSkills.map((skill) => skillKey(skill.name))
-  );
+  const postingKeys = activeSkillKeys(postingSkills);
 
   const seen = new Set<string>();
   const names: string[] = [];
 
-  for (const skill of profileSkills) {
-    const key = skillKey(skill.name);
+  for (const skill of activeSkills(profileSkills)) {
+    const key = skillSlugKey(skill.slug);
 
     if (postingKeys.has(key) && !seen.has(key)) {
       seen.add(key);
@@ -528,21 +638,24 @@ const matchedSkillNames = (
   return names;
 };
 
-const otherSkillNames = (
+const programMatchedSkillNames = (
   profileSkills: readonly SkillRef[],
-  postingSkills: readonly SkillRef[]
+  postingSkills: readonly SkillRef[],
+  programSkills: readonly string[]
 ) => {
-  const profileKeys = new Set(
-    profileSkills.map((skill) => skillKey(skill.name))
+  const profileKeys = activeSkillKeys(profileSkills);
+
+  const programKeys = new Set(
+    programSkills.map((skill) => skillSlugKey(skill))
   );
 
   const seen = new Set<string>();
   const names: string[] = [];
 
-  for (const skill of postingSkills) {
-    const key = skillKey(skill.name);
+  for (const skill of activeSkills(postingSkills)) {
+    const key = skillSlugKey(skill.slug);
 
-    if (!profileKeys.has(key) && !seen.has(key)) {
+    if (programKeys.has(key) && !profileKeys.has(key) && !seen.has(key)) {
       seen.add(key);
       names.push(skill.name);
     }
@@ -551,40 +664,88 @@ const otherSkillNames = (
   return names;
 };
 
-const matchedSkillCount = (
+const otherSkillNames = (
   profileSkills: readonly SkillRef[],
-  postingSkills: readonly SkillRef[]
+  postingSkills: readonly SkillRef[],
+  programSkills: readonly string[]
 ) => {
-  const profileKeys = new Set(
-    profileSkills.map((skill) => skillKey(skill.name))
-  );
+  const excludedKeys = new Set([
+    ...activeSkillKeys(profileSkills),
+    ...programSkills.map((skill) => skillSlugKey(skill)),
+  ]);
 
-  return postingSkills.filter((skill) => profileKeys.has(skillKey(skill.name)))
-    .length;
+  const seen = new Set<string>();
+  const names: string[] = [];
+
+  for (const skill of activeSkills(postingSkills)) {
+    const key = skillSlugKey(skill.slug);
+
+    if (!excludedKeys.has(key) && !seen.has(key)) {
+      seen.add(key);
+      names.push(skill.name);
+    }
+  }
+
+  return names;
 };
 
+const missingSkillRefs = (
+  postingSkills: readonly SkillRef[],
+  listedKeys: ReadonlySet<string>,
+  priorityKeys: ReadonlySet<string>
+) => {
+  const seen = new Set<string>();
+  const gaps: SkillRef[] = [];
+
+  for (const skill of activeSkills(postingSkills)) {
+    const key = skillSlugKey(skill.slug);
+
+    if (!listedKeys.has(key) && !seen.has(key)) {
+      seen.add(key);
+      gaps.push(skill);
+    }
+  }
+
+  return gaps.toSorted(
+    (left, right) =>
+      Number(priorityKeys.has(skillSlugKey(right.slug))) -
+      Number(priorityKeys.has(skillSlugKey(left.slug)))
+  );
+};
+
+const matchedSkillCount = (
+  matchedKeys: ReadonlySet<string>,
+  postingSkills: readonly SkillRef[]
+) =>
+  activeSkills(postingSkills).filter((skill) =>
+    matchedKeys.has(skillSlugKey(skill.slug))
+  ).length;
+
 const skillMatchScore = (
-  profileSkills: readonly SkillRef[],
+  matchedKeys: ReadonlySet<string>,
   requiredSkills: readonly SkillRef[],
   preferredSkills: readonly SkillRef[]
 ) => {
+  const activeRequired = activeSkills(requiredSkills);
+  const activePreferred = activeSkills(preferredSkills);
+
   const requiredKeys = new Set(
-    requiredSkills.map((skill) => skillKey(skill.name))
+    activeRequired.map((skill) => skillSlugKey(skill.slug))
   );
 
   const preferredKeys = new Set(
-    preferredSkills.map((skill) => skillKey(skill.name))
+    activePreferred.map((skill) => skillSlugKey(skill.slug))
   );
 
   const requiredRatio =
     requiredKeys.size === 0
       ? 0
-      : matchedSkillCount(profileSkills, requiredSkills) / requiredKeys.size;
+      : matchedSkillCount(matchedKeys, activeRequired) / requiredKeys.size;
 
   const preferredRatio =
     preferredKeys.size === 0
       ? 0
-      : matchedSkillCount(profileSkills, preferredSkills) / preferredKeys.size;
+      : matchedSkillCount(matchedKeys, activePreferred) / preferredKeys.size;
 
   if (requiredKeys.size > 0 && preferredKeys.size > 0) {
     return requiredRatio * 0.7 + preferredRatio * 0.3;
@@ -606,7 +767,7 @@ export const matchPosting = (
   posting: PostingMatchFields,
   weights: DiscoveryMatchWeights = discoveryMatchWeights
 ) => {
-  const reasons: string[] = [];
+  const reasons: MatchReason[] = [];
   const programReason = programMatchReason(profile, posting);
 
   if (programReason !== null) {
@@ -615,15 +776,44 @@ export const matchPosting = (
 
   const postingSkills = [...posting.requiredSkills, ...posting.preferredSkills];
 
+  const programSkills =
+    profile.program === null ? [] : programJobSkills(profile.program.slug);
+
+  const listedSkillKeys = activeSkillKeys(profile.skills);
+
+  const matchedSkillSlugs = new Set([
+    ...listedSkillKeys,
+    ...programSkills.map((skill) => skillSlugKey(skill)),
+  ]);
+
   const matchedSkills = matchedSkillNames(profile.skills, postingSkills);
-  const otherSkills = otherSkillNames(profile.skills, postingSkills);
+
+  const programMatchedSkills = programMatchedSkillNames(
+    profile.skills,
+    postingSkills,
+    programSkills
+  );
+
+  const otherSkills = otherSkillNames(
+    profile.skills,
+    postingSkills,
+    programSkills
+  );
 
   if (matchedSkills.length > 0) {
-    reasons.push(`Matches your skills: ${matchedSkills.join(", ")}`);
+    reasons.push({ code: "matched_skills", skills: matchedSkills });
+  }
+
+  if (programMatchedSkills.length > 0 && profile.program !== null) {
+    reasons.push({
+      code: "program_job_skills",
+      program: profile.program.abbreviation,
+      skills: programMatchedSkills,
+    });
   }
 
   if (otherSkills.length > 0) {
-    reasons.push(`Other skills mentioned: ${otherSkills.join(", ")}`);
+    reasons.push({ code: "other_skills", skills: otherSkills });
   }
 
   const preferredLocation = profile.preferredLocations.find((preference) =>
@@ -637,8 +827,30 @@ export const matchPosting = (
   );
 
   if (preferredLocation !== undefined) {
-    reasons.push(`In your preferred location: ${preferredLocation}`);
+    reasons.push({
+      code: "preferred_location",
+      location: preferredLocation,
+    });
   }
+
+  const prioritySkills = new Set(
+    profile.program === null
+      ? generalJobSkills
+      : programJobSkills(profile.program.slug)
+  );
+
+  const missingSkills = {
+    preferred: missingSkillRefs(
+      posting.preferredSkills,
+      listedSkillKeys,
+      prioritySkills
+    ),
+    required: missingSkillRefs(
+      posting.requiredSkills,
+      listedSkillKeys,
+      prioritySkills
+    ),
+  };
 
   const profileProgram = profile.program;
 
@@ -651,7 +863,7 @@ export const matchPosting = (
     weights.program * (programMatches ? 1 : 0) +
     weights.skills *
       skillMatchScore(
-        profile.skills,
+        matchedSkillSlugs,
         posting.requiredSkills,
         posting.preferredSkills
       ) +
@@ -659,6 +871,7 @@ export const matchPosting = (
 
   return {
     matchedSkills,
+    missingSkills,
     otherSkills,
     reasons,
     score,
@@ -787,7 +1000,8 @@ export const profileIsSufficient = (profile: DiscoveryProfile) =>
 
 export const toDiscoveredPosting = (
   record: DiscoveryPostingRecord,
-  profile: DiscoveryProfile
+  profile: DiscoveryProfile,
+  weights: DiscoveryMatchWeights = discoveryMatchWeights
 ) => {
   const allowanceContext = [
     record.description,
@@ -803,7 +1017,7 @@ export const toDiscoveredPosting = (
     allowanceContext,
     documents: discoveryDocuments,
     eligibility: eligibilityFor(profile, record),
-    matching: matchPosting(profile, record),
+    matching: matchPosting(profile, record, weights),
     saved: profile.bookmarkedPostingSlugs.includes(record.slug),
     scheduleCategory: scheduleCategoryOf(record.schedule),
   } satisfies DiscoveredPosting;

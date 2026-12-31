@@ -34,6 +34,11 @@ import {
   sortDiscoveredPostings,
   toDiscoveredPosting,
 } from "@core/modules/internships/domain/discovery";
+import {
+  discoverySearchQueryIsEmpty,
+  normalizeDiscoverySearchQuery,
+} from "@core/modules/internships/domain/discovery-search";
+import type { DiscoverySearchMetadata } from "@core/modules/internships/domain/discovery-search";
 import type { Actor } from "@core/shared/actor";
 import { DateTime, Effect, Option, Schema } from "effect";
 
@@ -114,10 +119,11 @@ const loadDiscoveryState = Effect.fn("internships.loadDiscoveryState")(
     });
 
     const records = yield* repository.listDiscoveryPostings({ now: input.now });
+    const weights = yield* repository.readDiscoveryMatchWeights;
     const todayKey = philippineDateKey(input.now);
 
     const visible = records
-      .map((record) => toDiscoveredPosting(record, profile))
+      .map((record) => toDiscoveredPosting(record, profile, weights))
       .filter((item) => postingIsVisible(item, todayKey));
 
     return { profile, todayKey, visible };
@@ -192,10 +198,41 @@ export const discoverPostings = Effect.fn("internships.discoverPostings")(
       requestedTab === "companies" ? "all" : requestedTab;
 
     const criteria = criteriaFromQuery(input.query, activeTab);
+    const searchQuery = normalizeDiscoverySearchQuery(criteria.q);
+    const searchEnabled = !discoverySearchQueryIsEmpty(searchQuery);
+
+    const searchOutcome = searchEnabled
+      ? yield* repository.searchDiscoveryPostingIds({ query: searchQuery })
+      : null;
+
+    const searchUsed =
+      searchOutcome !== null && searchOutcome.kind === "matched";
+
+    const candidateIds = searchUsed ? new Set(searchOutcome.postingIds) : null;
+
+    const candidateItems =
+      candidateIds === null
+        ? state.visible
+        : state.visible.filter((item) => candidateIds.has(item.id));
+
+    const filterCriteria =
+      candidateIds === null ? criteria : { ...criteria, q: "" };
+
+    let searchMode: DiscoverySearchMetadata["mode"] = "empty";
+
+    if (searchEnabled) {
+      searchMode = searchUsed ? "postgres" : "fallback";
+    }
+
+    const searchMetadata = {
+      candidateCount: searchUsed ? searchOutcome.postingIds.length : null,
+      durationMs: searchOutcome?.durationMs ?? 0,
+      mode: searchMode,
+    } satisfies DiscoverySearchMetadata;
 
     const filtered = filterDiscoveredPostings(
-      state.visible,
-      criteria,
+      candidateItems,
+      filterCriteria,
       state.todayKey
     );
 
@@ -240,6 +277,7 @@ export const discoverPostings = Effect.fn("internships.discoverPostings")(
       pageSize: discoveryPageSize,
       profileSufficient,
       resultCount,
+      search: searchMetadata,
     } satisfies DiscoveryResult;
   }
 );

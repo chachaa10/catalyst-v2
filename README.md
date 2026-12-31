@@ -57,7 +57,7 @@ APP_ENV=production bun run deploy:prod
 
 Set `BETTER_AUTH_URL` to the deployed HTTPS origin. Production SMTP points to Gmail at `smtp.gmail.com:587`. Set `SMTP_USER` to the Gmail address and `SMTP_PASSWORD` to a Gmail App Password. The R2 binding is local during `bun run dev`. `bun run --cwd apps/web preview` runs the built Worker locally with `varlock-wrangler dev`. Run `bun run cf:typegen` after changing [wrangler.jsonc](apps/web/wrangler.jsonc) or the web env schema.
 
-Pushes to `main` deploy production through the [Check workflow](.github/workflows/check.yml) after static checks, the Worker size guard, unit and integration tests, role browser shards and credential browser journeys pass. The deploy job builds without the shared task cache, applies pending production migrations and deploys with `varlock-wrangler deploy`.
+Pushes to `main` deploy production through the [Check workflow](.github/workflows/check.yml) after static checks, the Worker size guard, unit and integration tests, role browser shards and credential browser journeys pass. The deploy job builds without the shared task cache, applies pending production migrations and deploys with `varlock-wrangler deploy`. Keep Cloudflare Workers Builds disconnected from this repository, including its saved GitHub repository connection. Pull requests and feature branches run CI only. Production deployment belongs to the main-branch deploy job only.
 
 Add these GitHub Actions secrets before the first automatic deploy:
 
@@ -67,7 +67,9 @@ Add these GitHub Actions secrets before the first automatic deploy:
 
 The automatic migration step does not create a Neon snapshot. Take a snapshot before you push a commit that includes a migration, per [ADR 0001](docs/adr/0001-incremental-schema-sync.md).
 
-Run `bun run check:worker-size` before deployment. See the [Cloudflare Free plan runbook](docs/agents/cloudflare-free-tier.md) for limits, dashboard guardrails and usage checks. Use pooled `DATABASE_URL` for app traffic and direct `DATABASE_URL_UNPOOLED` for migrations. The [production migration script](scripts/migrate-prod.ts) and [database guard](scripts/prod-database.ts) define accepted targets. **The production seed empties tables.** Do not use it for deployment, migration or setup. Verify env injection and connectivity separately on any preview deployment.
+Run `bun run check:worker-size` before deployment. See the [Cloudflare Free plan runbook](docs/agents/cloudflare-free-tier.md) for limits, dashboard guardrails and usage checks. Use pooled `DATABASE_URL` for app traffic and direct `DATABASE_URL_UNPOOLED` for migrations. The [production migration script](scripts/migrate-prod.ts) and [database guard](scripts/prod-database.ts) define accepted targets.
+
+The production seed is a separate minimum bootstrap, not the development seed. Run `bun run db:seed:prod` after migrations with the Admin variables from the [identity cutover guide](docs/plans/legacy-identity-inventory.md). It upserts the institution, 13 programs, requirements, skills, feature flags and system settings, and links the Admin to the institution. It skips policies, terms, sections, the development Adviser, scenario records, demo data and development credentials. It does not clear existing records. Verify env injection and connectivity separately on any preview deployment.
 
 ## Documentation
 

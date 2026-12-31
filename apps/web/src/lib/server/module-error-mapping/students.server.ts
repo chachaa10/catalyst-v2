@@ -415,6 +415,7 @@ const internshipDatabaseCopy: Record<InternshipDatabaseReason, string> = {
   could_not_read_the_company: "Could not read the company.",
   could_not_read_the_internship_postings:
     "Could not read the internship postings.",
+  could_not_read_the_matching_settings: "Could not read the matching settings.",
   could_not_read_the_posting: "Could not read the posting.",
   could_not_read_the_postings: "Could not read the postings.",
   could_not_read_the_programs: "Could not read the programs.",

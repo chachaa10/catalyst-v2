@@ -8,7 +8,10 @@ import type {
   EligibilityProblem,
   EligibilityProblemCode,
   EligibilityProblemFacts,
+  MatchReason,
+  MatchReasonCode,
   PostingEligibility,
+  PostingMatching,
 } from "@catalyst-v2/core/internships";
 
 export const consentText =
@@ -341,8 +344,59 @@ export type PostingEligibilityView = Omit<PostingEligibility, "problems"> & {
   readonly problems: readonly EligibilityProblemView[];
 };
 
-export type DiscoveredPostingView = Omit<DiscoveredPosting, "eligibility"> & {
+export interface MatchReasonView {
+  readonly code: MatchReasonCode;
+  readonly text: string;
+}
+
+export const matchReasonTextFor = (reason: MatchReason) => {
+  switch (reason.code) {
+    case "all_programs": {
+      return "Open to all programs";
+    }
+
+    case "program_match": {
+      return `For your ${reason.program} program`;
+    }
+
+    case "matched_skills": {
+      return `Matches your skills: ${reason.skills.join(", ")}`;
+    }
+
+    case "program_job_skills": {
+      return `Program job skills for ${reason.program}: ${reason.skills.join(", ")}`;
+    }
+
+    case "other_skills": {
+      return `Other skills mentioned: ${reason.skills.join(", ")}`;
+    }
+
+    case "preferred_location": {
+      return `In your preferred location: ${reason.location}`;
+    }
+
+    default: {
+      return "Match reason unavailable";
+    }
+  }
+};
+
+export const matchReasonViewFor = (reason: MatchReason) =>
+  ({
+    code: reason.code,
+    text: matchReasonTextFor(reason),
+  }) satisfies MatchReasonView;
+
+export type PostingMatchingView = Omit<PostingMatching, "reasons"> & {
+  readonly reasons: readonly MatchReasonView[];
+};
+
+export type DiscoveredPostingView = Omit<
+  DiscoveredPosting,
+  "eligibility" | "matching"
+> & {
   readonly eligibility: PostingEligibilityView;
+  readonly matching: PostingMatchingView;
 };
 
 export const discoveredPostingWithCopy = (posting: DiscoveredPosting) =>
@@ -351,5 +405,9 @@ export const discoveredPostingWithCopy = (posting: DiscoveredPosting) =>
     eligibility: {
       ...posting.eligibility,
       problems: posting.eligibility.problems.map(eligibilityProblemViewFor),
+    },
+    matching: {
+      ...posting.matching,
+      reasons: posting.matching.reasons.map(matchReasonViewFor),
     },
   }) satisfies DiscoveredPostingView;

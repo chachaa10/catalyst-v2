@@ -138,7 +138,7 @@ const PROGRAMS: readonly ProgramSeed[] = [
   },
 ];
 
-export const seedAcademics = async (prisma: Database) => {
+export const seedInstitutionAndPrograms = async (prisma: Database) => {
   const institution = await prisma.orm.public.Institution.upsert({
     create: { slug: INSTITUTION.slug, name: INSTITUTION.name },
     update: { archivedAt: null, name: INSTITUTION.name },
@@ -166,6 +166,12 @@ export const seedAcademics = async (prisma: Database) => {
       });
     })
   );
+
+  return { institution, programs };
+};
+
+export const seedAcademics = async (prisma: Database) => {
+  const { institution, programs } = await seedInstitutionAndPrograms(prisma);
 
   const term = await prisma.orm.public.AcademicTerm.upsert({
     create: {

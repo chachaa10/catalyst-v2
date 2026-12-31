@@ -10,6 +10,7 @@ export type InternshipDatabaseReason =
   | "could_not_read_the_companies"
   | "could_not_read_the_company"
   | "could_not_read_the_internship_postings"
+  | "could_not_read_the_matching_settings"
   | "could_not_read_the_posting"
   | "could_not_read_the_postings"
   | "could_not_read_the_programs"
