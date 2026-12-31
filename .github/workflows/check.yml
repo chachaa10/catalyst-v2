@@ -364,6 +364,8 @@ jobs:
       NEON_AI_GATEWAY_TOKEN: ${{ secrets.NEON_AI_GATEWAY_TOKEN }}
       NEON_REALTIME_URL: ${{ secrets.NEON_REALTIME_URL }}
       NEON_REALTIME_SECRET: ${{ secrets.NEON_REALTIME_SECRET }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@v5
