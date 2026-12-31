@@ -5,7 +5,8 @@
   },
   "include": [
     "prisma/seed.ts",
-    "prisma/seed/**/*.ts",
+    "prisma/seed-prod.ts",
+    "prisma/seed-parts/**/*.ts",
     "prisma/generated8/**/*.ts",
     "scripts/**/*.ts",
     "src/**/*.ts"
