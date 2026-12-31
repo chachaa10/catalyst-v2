@@ -193,7 +193,8 @@ const getTransport = () => {
     greetingTimeout: 10_000,
     host: ENV.SMTP_HOST ?? "smtp.gmail.com",
     port,
-    requireTLS: !secure,
+    requireTLS:
+      !secure && ENV.APP_ENV !== "development" && ENV.APP_ENV !== "test",
     secure,
     socketTimeout: 20_000,
     tls: { minVersion: "TLSv1.2" },

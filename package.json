@@ -26,7 +26,7 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "vp run --filter web dev",
+    "dev": "bun run docker:up && vp run --filter web dev",
     "build": "vp run ci:build",
     "build:workspace": "bun run db:generate:workspace && bun --cwd apps/web build",
     "build:prod": "bun run db:generate && bun --cwd apps/web build",
@@ -38,7 +38,7 @@
     "db:studio": "vp run --filter @catalyst-v2/db db:studio",
     "db:generate": "vp run ci:db-generate",
     "db:generate:workspace": "bun --cwd packages/db db:generate",
-    "db:up": "docker compose up -d --wait",
+    "docker:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "db:migrate": "bun run --cwd packages/db db:migrate",
     "db:seed": "bun run --cwd packages/db db:seed",

@@ -21,5 +21,16 @@ services:
       retries: 10
       start_period: 10s
 
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: catalyst-v2-mailpit
+    restart: unless-stopped
+    command:
+      - --smtp-auth-accept-any=true
+      - --smtp-auth-allow-insecure=true
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
 volumes:
   postgres-data:
