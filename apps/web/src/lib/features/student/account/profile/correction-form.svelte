@@ -14,6 +14,7 @@
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { settle } from "#lib/settle.ts";
 
 	import { displayValue } from "./helpers.ts";
@@ -104,129 +105,158 @@
 				Fields are prefilled with your current record. Only changed fields are sent.
 			</Field.FieldDescription>
 			<Field.FieldGroup class="grid gap-4 sm:grid-cols-2">
-				<Field.Field data-invalid={fieldErrors["givenName"] !== undefined}>
-					<Field.FieldLabel for="correction-given-name">Given name</Field.FieldLabel>
-					<Input
-						id="correction-given-name"
-						name="givenName"
-						bind:value={givenName}
-						autocomplete="given-name"
-						aria-invalid={fieldErrors["givenName"] !== undefined}
-					/>
-					{#if fieldErrors["givenName"]}
-						<Field.FieldError>{fieldErrors["givenName"]}</Field.FieldError>
-					{/if}
-				</Field.Field>
-				<Field.Field data-invalid={fieldErrors["middleName"] !== undefined}>
-					<Field.FieldLabel for="correction-middle-name">Middle name (optional)</Field.FieldLabel>
-					<Input
-						id="correction-middle-name"
-						name="middleName"
-						bind:value={middleName}
-						autocomplete="additional-name"
-						aria-invalid={fieldErrors["middleName"] !== undefined}
-					/>
-					{#if fieldErrors["middleName"]}
-						<Field.FieldError>{fieldErrors["middleName"]}</Field.FieldError>
-					{/if}
-				</Field.Field>
-				<Field.Field data-invalid={fieldErrors["surname"] !== undefined}>
-					<Field.FieldLabel for="correction-surname">Surname</Field.FieldLabel>
-					<Input
-						id="correction-surname"
-						name="surname"
-						bind:value={surname}
-						autocomplete="family-name"
-						aria-invalid={fieldErrors["surname"] !== undefined}
-					/>
-					{#if fieldErrors["surname"]}
-						<Field.FieldError>{fieldErrors["surname"]}</Field.FieldError>
-					{/if}
-				</Field.Field>
-				<Field.Field data-invalid={fieldErrors["extensionName"] !== undefined}>
-					<Field.FieldLabel for="correction-extension">Extension name (optional)</Field.FieldLabel>
-					<Input
-						id="correction-extension"
-						name="extensionName"
-						bind:value={extensionName}
-						aria-invalid={fieldErrors["extensionName"] !== undefined}
-					/>
-					{#if fieldErrors["extensionName"]}
-						<Field.FieldError>{fieldErrors["extensionName"]}</Field.FieldError>
-					{/if}
-				</Field.Field>
-				<Field.Field data-invalid={fieldErrors["studentId"] !== undefined}>
-					<Field.FieldLabel for="correction-student-id">Student ID</Field.FieldLabel>
-					<Input
-						id="correction-student-id"
-						name="studentId"
-						bind:value={studentId}
-						inputmode="numeric"
-						aria-invalid={fieldErrors["studentId"] !== undefined}
-					/>
-					{#if fieldErrors["studentId"]}
-						<Field.FieldError>{fieldErrors["studentId"]}</Field.FieldError>
-					{/if}
-				</Field.Field>
-				<Field.Field data-invalid={fieldErrors["birthday"] !== undefined}>
-					<Field.FieldLabel for="correction-birthday">Birthday (optional)</Field.FieldLabel>
-					<Input
-						id="correction-birthday"
-						name="birthday"
-						type="date"
-						bind:value={birthday}
-						aria-invalid={fieldErrors["birthday"] !== undefined}
-					/>
-					{#if fieldErrors["birthday"]}
-						<Field.FieldError>{fieldErrors["birthday"]}</Field.FieldError>
-					{/if}
-				</Field.Field>
-				<Field.Field data-invalid={fieldErrors["gender"] !== undefined}>
-					<Field.FieldLabel for="correction-gender">Gender (optional)</Field.FieldLabel>
-					<Input
-						id="correction-gender"
-						name="gender"
-						bind:value={gender}
-						aria-invalid={fieldErrors["gender"] !== undefined}
-					/>
-					{#if fieldErrors["gender"]}
-						<Field.FieldError>{fieldErrors["gender"]}</Field.FieldError>
-					{/if}
-				</Field.Field>
-				<Field.Field data-invalid={fieldErrors["email"] !== undefined}>
-					<Field.FieldLabel for="correction-email">Account email</Field.FieldLabel>
-					<Input
-						id="correction-email"
-						name="email"
-						type="email"
-						bind:value={email}
-						autocomplete="email"
-						aria-invalid={fieldErrors["email"] !== undefined}
-					/>
-					{#if fieldErrors["email"]}
-						<Field.FieldError>{fieldErrors["email"]}</Field.FieldError>
-					{/if}
-				</Field.Field>
+				<FormField
+					error={fieldErrors["givenName"]}
+					id="correction-given-name"
+					label="Given name"
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="givenName"
+							bind:value={givenName}
+							autocomplete="given-name"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField
+					error={fieldErrors["middleName"]}
+					id="correction-middle-name"
+					label="Middle name"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="middleName"
+							bind:value={middleName}
+							autocomplete="additional-name"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField
+					error={fieldErrors["surname"]}
+					id="correction-surname"
+					label="Surname"
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="surname"
+							bind:value={surname}
+							autocomplete="family-name"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField
+					error={fieldErrors["extensionName"]}
+					id="correction-extension"
+					label="Extension name"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="extensionName"
+							bind:value={extensionName}
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField
+					error={fieldErrors["studentId"]}
+					id="correction-student-id"
+					label="Student ID"
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="studentId"
+							bind:value={studentId}
+							inputmode="numeric"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField
+					error={fieldErrors["birthday"]}
+					id="correction-birthday"
+					label="Birthday"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="birthday"
+							type="date"
+							bind:value={birthday}
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField
+					error={fieldErrors["gender"]}
+					id="correction-gender"
+					label="Gender"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="gender"
+							bind:value={gender}
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField
+					error={fieldErrors["email"]}
+					id="correction-email"
+					label="Account email"
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="email"
+							type="email"
+							bind:value={email}
+							autocomplete="email"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 			</Field.FieldGroup>
 		</Field.FieldSet>
 
-		<Field.Field data-invalid={fieldErrors["reason"] !== undefined}>
-			<Field.FieldLabel for="correction-reason">Reason for the correction</Field.FieldLabel>
-			<Textarea
-				id="correction-reason"
-				name="reason"
-				rows={3}
-				bind:value={reason}
-				placeholder="Explain what is wrong and what the correct value should be."
-				aria-invalid={fieldErrors["reason"] !== undefined}
-			/>
-			<Field.FieldDescription>
-				Use at least 10 characters. The reason is shown to Admin with the changed fields.
-			</Field.FieldDescription>
-			{#if fieldErrors["reason"]}
-				<Field.FieldError>{fieldErrors["reason"]}</Field.FieldError>
-			{/if}
-		</Field.Field>
+		<FormField
+			error={fieldErrors["reason"]}
+			hint="Use at least 10 characters. The reason is shown to Admin with the changed fields."
+			id="correction-reason"
+			label="Reason for the correction"
+		>
+			{#snippet children({ ariaInvalid, describedBy, id })}
+				<Textarea
+					{id}
+					name="reason"
+					rows={3}
+					bind:value={reason}
+					placeholder="Explain what is wrong and what the correct value should be."
+					aria-invalid={ariaInvalid}
+					aria-describedby={describedBy}
+				/>
+			{/snippet}
+		</FormField>
 
 		<div>
 			<Button type="submit" class="min-h-11" disabled={busy} aria-busy={busy}>
