@@ -3,9 +3,8 @@ import {
   formatStudentDateTime,
   formatStudentMinutes,
 } from "#lib/features/student/format.ts";
-
-import { formatManilaTime } from "./display.ts";
-import type { OjtRecordsDetailView } from "./types.ts";
+import { formatManilaTime } from "#lib/features/student/records/display.ts";
+import type { OjtRecordsDetailView } from "#lib/features/student/records/types.ts";
 
 const csvCell = (value: string | number | null | undefined) => {
   if (value === null || value === undefined) {

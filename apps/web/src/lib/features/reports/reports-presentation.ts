@@ -12,8 +12,15 @@ import CircleCheckIcon from "@hugeicons/core-free-icons/CircleCheckIcon";
 import Flag01Icon from "@hugeicons/core-free-icons/Flag01Icon";
 import type { IconSvgElement } from "@hugeicons/svelte";
 
-import { formatCount, formatDate, formatDateTime } from "./format.ts";
-import type { BaseTableColumn, FilterOption } from "./presentation-types.ts";
+import {
+  formatCount,
+  formatDate,
+  formatDateTime,
+} from "#lib/features/admin/format.ts";
+import type {
+  BaseTableColumn,
+  FilterOption,
+} from "#lib/features/admin/presentation-types.ts";
 
 export type ReportTableColumn<Row> = BaseTableColumn<Row>;
 

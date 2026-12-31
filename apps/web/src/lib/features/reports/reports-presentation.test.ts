@@ -27,11 +27,11 @@ import {
   ojtSummaryCards,
   ojtTermCell,
   ojtTermColumns,
-} from "@/lib/features/admin/reports-presentation";
+} from "@/lib/features/reports/reports-presentation";
 import type {
   ReportListInput,
   ReportDetailInput,
-} from "@/lib/features/admin/reports-presentation";
+} from "@/lib/features/reports/reports-presentation";
 
 const programRowOf: (overrides?: Partial<OjtProgramRow>) => OjtProgramRow = (
   overrides = {}
