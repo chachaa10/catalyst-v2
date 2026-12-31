@@ -1,7 +1,0 @@
-{
-  "name": "pi-extensions",
-  "private": true,
-  "dependencies": {
-    "@sveltejs/pi": "^0.1.0"
-  }
-}
