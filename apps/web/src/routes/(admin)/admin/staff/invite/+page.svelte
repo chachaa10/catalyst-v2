@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
@@ -75,35 +75,72 @@
 		<h2 id="invite-details-title" class="text-base font-semibold">Invitation details</h2>
 
 		<form novalidate method="POST" class="mt-5 grid gap-4 sm:grid-cols-2" use:enhance={() => { busy = true; return async ({ update }) => { const outcome = await settle(() => update()); busy = false; if (!outcome.ok) { throw outcome.error; } }; }}>
-			<Field class="sm:col-span-2">
-				<FieldLabel for="name">Name</FieldLabel>
-				<Input id="name" name="name" required autocomplete="off" placeholder="Full name" />
-			</Field>
+			<FormField class="sm:col-span-2" id="name" label="Name">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="name"
+						required
+						autocomplete="off"
+						placeholder="Full name"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
 
-			<Field>
-				<FieldLabel for="email">Email</FieldLabel>
-				<Input id="email" name="email" type="email" required autocomplete="off" placeholder="name@example.com" />
-			</Field>
+			<FormField id="email" label="Email">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="email"
+						type="email"
+						required
+						autocomplete="off"
+						placeholder="name@example.com"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
 
-			<Field>
-				<FieldLabel for="role">Role</FieldLabel>
-				<Select.Root type="single" name="role" items={data.roles} required bind:value={selectedRole}>
-					<Select.Trigger id="role" aria-label="Role">
-						<Select.Value placeholder="Choose a role" />
-					</Select.Trigger>
-					<Select.Content>
-						{#each data.roles as role (role.value)}
-							<Select.Item value={role.value}>{role.label}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</Field>
+			<FormField id="role" label="Role">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Select.Root type="single" name="role" items={data.roles} required bind:value={selectedRole}>
+						<Select.Trigger
+							{id}
+							aria-label="Role"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						>
+							<Select.Value placeholder="Choose a role" />
+						</Select.Trigger>
+						<Select.Content>
+							{#each data.roles as role (role.value)}
+								<Select.Item value={role.value}>{role.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				{/snippet}
+			</FormField>
 
-			<Field class="sm:col-span-2">
-				<FieldLabel for="releaseAt">Release after, Philippine time (optional)</FieldLabel>
-				<Input id="releaseAt" name="releaseAt" type="datetime-local" />
-				<p class="text-sm text-muted-foreground">Leave blank to send now. Run daily jobs after the selected time to release queued mail.</p>
-			</Field>
+			<FormField
+				class="sm:col-span-2"
+				hint="Leave blank to send now. Run daily jobs after the selected time to release queued mail."
+				id="releaseAt"
+				label="Release after, Philippine time"
+				optional
+			>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="releaseAt"
+						type="datetime-local"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
 			<div class="border-t border-border pt-4 sm:col-span-2">
 				<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
 					<HugeiconsIcon icon={MailPlusIcon} data-icon="inline-start" aria-hidden="true" />
@@ -129,14 +166,29 @@
 		{/if}
 		<form method="POST" class="mt-5 grid gap-4 sm:grid-cols-2" use:enhance={() => { replacing = true; return async ({ update }) => { const outcome = await settle(() => update()); replacing = false; if (!outcome.ok) { throw outcome.error; } }; }}>
 			<input type="hidden" name="operation" value="reissue" />
-			<Field>
-				<FieldLabel for="originalEmail">Current invitation email</FieldLabel>
-				<Input id="originalEmail" name="originalEmail" type="email" required />
-			</Field>
-			<Field>
-				<FieldLabel for="correctedEmail">Corrected email (optional)</FieldLabel>
-				<Input id="correctedEmail" name="correctedEmail" type="email" />
-			</Field>
+			<FormField id="originalEmail" label="Current invitation email">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="originalEmail"
+						type="email"
+						required
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
+			<FormField id="correctedEmail" label="Corrected email" optional>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="correctedEmail"
+						type="email"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
 			<Button type="submit" variant="outline" class="min-h-11 sm:w-fit" disabled={replacing} aria-busy={replacing}>
 				{replacing ? "Replacing invitation…" : "Replace invitation"}
 			</Button>
