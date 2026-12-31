@@ -70,13 +70,14 @@
     "hooks:install": "bun scripts/install-git-hooks.ts",
     "prepare:worktree": "bun scripts/prepare-worktree.ts",
     "prepare": "bun scripts/install-git-hooks.ts && effect-tsgo patch --typescript --oxlint",
-    "test:unit": "vp test",
-    "test": "bun run test:unit -- --run && bun run test:e2e",
+    "test:unit": "vp test --run",
+    "test": "bun run test:unit && bun run test:e2e",
     "test:e2e": "playwright install && playwright test",
     "test:e2e:local": "E2E_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres playwright test",
     "test:e2e:review": "E2E_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres playwright test admin-import-security.e2e.spec.ts admin-retired-routes.e2e.spec.ts admin-operations.e2e.spec.ts mfa.e2e.spec.ts sections.e2e.spec.ts terms.e2e.spec.ts session-revocation.e2e.spec.ts --grep 'Admin cannot open retired|company status filter|mandatory multi-factor authentication|section letter|assigns its OJT section course|terms\\.e2e\\.spec\\.ts|revoked student session' --workers=2 --retries=0",
     "check:colors": "bun run --cwd apps/web check:colors",
-    "check:architecture": "vp test --run --project unit packages/core/test/architecture.test.ts apps/web/test/frontend-architecture.test.ts"
+    "check:architecture": "vp test --run --project unit packages/core/test/architecture.test.ts apps/web/test/frontend-architecture.test.ts",
+    "test:unit:watch": "vp test"
   },
   "dependencies": {
     "@earendil-works/chord": "1.10.0",
