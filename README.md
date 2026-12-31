@@ -25,7 +25,7 @@ bun run db:seed
 bun run dev
 ```
 
-Keep the web and database package settings pointed at the same local database. See [Compose](docker-compose.yml), the [web env schema](apps/web/.env.schema) and the [database env schema](packages/db/.env.schema). Use `NEON_BRANCH=development` when you load dev fixtures. Read the URL from the server output or `apps/web/.evlog/logs/dev.log`. `bun run dev` starts Postgres, Mailpit and the full web stack, then writes that log. Mailpit shows captured email at `http://localhost:8025`. See the [local sign-in guide](docs/agents/dev-login.md) for the seed accounts.
+Keep the web and database package settings pointed at the same local database. See [Compose](docker-compose.yml), the [web env schema](apps/web/.env.schema) and the [database env schema](packages/db/.env.schema). Use `NEON_BRANCH=development` when you load dev fixtures. Read the URL from the server output or `apps/web/.evlog/logs/dev.log`. `bun run dev` starts Postgres, Mailpit and the full web stack, then writes that log. Development SMTP points to Mailpit on `localhost:1025` and captures every email at `http://localhost:8025`. See the [local sign-in guide](docs/agents/dev-login.md) for the seed accounts.
 
 On a local migrated `neondb` database, `bun run db:seed` also loads the demo volume with 10,000 synthetic rows. Demo file rows hold metadata only. A repeat run skips the demo volume when the expected marker and counts are present. A partial marker check fails the seed without repairing the data. `bun run db:down` stops the local database without removing its data volume. Pass `--volumes` only to delete local data.
 
@@ -55,7 +55,7 @@ Varlock resolves and uploads vars and secrets through `varlock-wrangler deploy`.
 APP_ENV=production bun run deploy:prod
 ```
 
-Set `BETTER_AUTH_URL` to the deployed HTTPS origin. The R2 binding is local during `bun run dev`. `bun run --cwd apps/web preview` runs the built Worker locally with `varlock-wrangler dev`. Run `bun run cf:typegen` after changing [wrangler.jsonc](apps/web/wrangler.jsonc) or the web env schema.
+Set `BETTER_AUTH_URL` to the deployed HTTPS origin. Production SMTP points to Gmail at `smtp.gmail.com:587`. Set `SMTP_USER` to the Gmail address and `SMTP_PASSWORD` to a Gmail App Password. The R2 binding is local during `bun run dev`. `bun run --cwd apps/web preview` runs the built Worker locally with `varlock-wrangler dev`. Run `bun run cf:typegen` after changing [wrangler.jsonc](apps/web/wrangler.jsonc) or the web env schema.
 
 Pushes to `main` deploy production through the [Check workflow](.github/workflows/check.yml) after static checks, the Worker size guard, unit and integration tests, role browser shards and credential browser journeys pass. The deploy job builds without the shared task cache, applies pending production migrations and deploys with `varlock-wrangler deploy`.
 
@@ -63,7 +63,7 @@ Add these GitHub Actions secrets before the first automatic deploy:
 
 - `CLOUDFLARE_API_TOKEN` with Account Settings Read, Workers Scripts Write and Workers R2 Storage Write.
 - `CLOUDFLARE_ACCOUNT_ID`.
-- `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEON_BRANCH`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_FUNCTION_HOST_SUFFIX`, `NEON_BRANCH_ID`, `NEON_AI_GATEWAY_BASE_URL`, `NEON_AI_GATEWAY_TOKEN`, `NEON_REALTIME_URL` and `NEON_REALTIME_SECRET`.
+- `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEON_BRANCH`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_FUNCTION_HOST_SUFFIX`, `NEON_BRANCH_ID`, `NEON_AI_GATEWAY_BASE_URL`, `NEON_AI_GATEWAY_TOKEN`, `NEON_REALTIME_URL`, `NEON_REALTIME_SECRET`, `SMTP_USER` and `SMTP_PASSWORD`.
 
 The automatic migration step does not create a Neon snapshot. Take a snapshot before you push a commit that includes a migration, per [ADR 0001](docs/adr/0001-incremental-schema-sync.md).
 
