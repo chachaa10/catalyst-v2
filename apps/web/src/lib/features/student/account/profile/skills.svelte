@@ -152,7 +152,7 @@
 
 				<div class="flex flex-col gap-4 border-t border-border pt-4">
 					<div>
-						<h3 class="text-sm font-semibold">Selected skills</h3>
+						<h2 class="text-sm font-semibold">Selected skills</h2>
 						<p class="mt-1 text-sm text-muted-foreground">
 							{selectedSkills.length}
 							{selectedSkills.length === 1 ? "skill" : "skills"} selected. Review this list
@@ -193,7 +193,7 @@
 
 				<div class="flex flex-col gap-3 border-t border-border pt-4">
 					<div>
-						<h3 class="text-sm font-semibold">Search the skills catalog</h3>
+						<h2 class="text-sm font-semibold">Search the skills catalog</h2>
 						<p class="mt-1 text-sm text-muted-foreground">
 							Suggestions come from active catalog skills that are not selected yet and match
 							your search text. Check a suggestion to move it into selected skills.

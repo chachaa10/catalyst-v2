@@ -477,6 +477,7 @@ import type { DiscoveredPostingView } from '#lib/features/student/recruitment/sh
 	{:else}
 		<div class="grid gap-4 lg:h-[calc(100dvh-22rem)] lg:min-h-[26rem] lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
 			<section aria-label="Internship results" class="flex min-h-0 min-w-0 flex-col gap-3">
+				<h2 class="sr-only">Internship results</h2>
 				<div class="flex flex-wrap items-center justify-between gap-2 px-0.5">
 					<p class="text-xs font-medium text-muted-foreground">{resultSummary}</p>
 					{#if activeTab === "recommended" && defaultTab === "recommended"}

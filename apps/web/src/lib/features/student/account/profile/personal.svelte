@@ -385,7 +385,7 @@
 			</dl>
 
 			<div class="border-t border-border pt-4">
-				<h3 class="text-sm font-semibold">Request a correction</h3>
+				<h2 class="text-sm font-semibold">Request a correction</h2>
 				<p class="mt-1 text-sm text-muted-foreground">
 					Students can only submit a request. Only Admin decides protected changes.
 				</p>
@@ -399,7 +399,7 @@
 			</div>
 
 			<div class="border-t border-border pt-4">
-				<h3 class="text-sm font-semibold">Correction requests</h3>
+				<h2 class="text-sm font-semibold">Correction requests</h2>
 				<p class="mt-1 mb-3 text-sm text-muted-foreground">
 					Your submitted requests and Admin decisions.
 				</p>

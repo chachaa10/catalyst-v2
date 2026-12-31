@@ -215,9 +215,9 @@
 		</Card.Header>
 		<Card.Content class="flex flex-col gap-5">
 			<section class="flex flex-col gap-3" aria-labelledby="prerequisites-title">
-				<h3 id="prerequisites-title" class="text-sm font-semibold">
+				<h2 id="prerequisites-title" class="text-sm font-semibold">
 					Prerequisites
-				</h3>
+				</h2>
 				{#if missing.length > 0}
 					<div
 						class="flex items-start gap-2.5 rounded-lg border border-state-danger-ink/40 bg-state-danger-soft px-3 py-2.5 text-sm text-state-danger-ink"
@@ -267,9 +267,9 @@
 
 			<div class="border-t border-border pt-4">
 				<section class="flex flex-col gap-3" aria-labelledby="optional-title">
-					<h3 id="optional-title" class="text-sm font-semibold">
+					<h2 id="optional-title" class="text-sm font-semibold">
 						Optional improvements
-					</h3>
+					</h2>
 					<ul class="grid gap-2 sm:grid-cols-2">
 						{#each profile.readiness.optionalItems as item (item.key)}
 							<li

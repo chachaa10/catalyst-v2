@@ -111,10 +111,10 @@
   --secondary: oklch(0.967 0.001 286.375);
   --secondary-foreground: oklch(0.21 0.006 285.885);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.5 0 0);
   --accent: oklch(0.488 0.243 264.376);
   --accent-foreground: oklch(0.97 0.014 254.604);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.48 0.2 27.325);
   --scrim: oklch(0 0 0 / 0.4);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
@@ -227,6 +227,7 @@
   --popover-foreground: oklch(0.985 0 0);
   --primary: oklch(0.424 0.199 265.638);
   --primary-foreground: oklch(0.97 0.014 254.604);
+  --primary-ink: oklch(0.78 0.12 264.376);
   --secondary: oklch(0.274 0.006 286.033);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
@@ -1087,4 +1088,8 @@ body:has(.admin-shell) {
       )
   ) {
   cursor: pointer;
+}
+
+.dark .text-primary {
+  color: var(--primary-ink);
 }

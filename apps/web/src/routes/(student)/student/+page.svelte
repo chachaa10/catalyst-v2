@@ -427,7 +427,7 @@
 					<ol class="grid gap-2 sm:grid-cols-3">
 						{#each journeySteps as step, index (step.label)}
 							<li
-								class="flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm {step.state ===
+								class="flex min-w-0 items-center gap-3 rounded-xl border px-3 py-2.5 text-sm {step.state ===
 								'done'
 									? 'border-state-success-ink/30 bg-state-success-soft text-state-success-ink'
 									: step.state === 'current'
@@ -445,7 +445,7 @@
 								>
 									{index + 1}
 								</span>
-								<span>
+								<span class="min-w-0 wrap-anywhere">
 									{step.label}
 									<span class="sr-only">
 										— {step.state === "done"

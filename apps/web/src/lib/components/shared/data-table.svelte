@@ -730,7 +730,7 @@
 
 <div
 	bind:this={rootEl}
-	class="data-table grid gap-2"
+	class="data-table grid min-w-0 grid-cols-1 gap-2"
 	data-slot="data-table"
 	data-flexible-table={slug}
 >
@@ -837,7 +837,7 @@
 		</div>
 	{/if}
 
-	<div class="overflow-hidden rounded-md border max-md:overflow-visible max-md:rounded-none max-md:border-0">
+	<div class="min-w-0 overflow-hidden rounded-md border max-md:overflow-visible max-md:rounded-none max-md:border-0">
 		<Table.Root aria-label={tableLabel} role="table">
 			<Table.Caption class="sr-only">{tableLabel}</Table.Caption>
 			<Table.Header role="rowgroup">
@@ -1210,11 +1210,14 @@
 
 		.data-table :global([data-slot="table-body"]) {
 			display: grid;
+			grid-template-columns: minmax(0, 1fr);
 			gap: 0.5rem;
 		}
 
 		.data-table :global([data-slot="table-body"] [data-slot="table-row"]) {
 			display: grid;
+			grid-template-columns: minmax(0, 1fr);
+			min-width: 0;
 			gap: 0.25rem;
 			border: 1px solid var(--border);
 			border-radius: 0.5rem;
@@ -1224,6 +1227,7 @@
 
 		.data-table :global([data-slot="table-body"] [data-slot="table-cell"]) {
 			display: flex;
+			min-width: 0;
 			align-items: flex-start;
 			justify-content: space-between;
 			gap: 0.75rem;
@@ -1231,6 +1235,7 @@
 			padding: 0.125rem 0;
 			white-space: normal;
 			text-align: left;
+			overflow-wrap: anywhere;
 		}
 
 		.data-table :global([data-slot="table-body"] [data-slot="table-cell"]::before) {

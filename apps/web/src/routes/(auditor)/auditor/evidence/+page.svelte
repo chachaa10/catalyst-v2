@@ -96,9 +96,9 @@
 				class="grid min-w-0 gap-4 rounded-lg border p-4"
 			>
 				<div class="grid gap-1">
-					<h3 id="review-heading" class="text-lg font-semibold">
+					<h2 id="review-heading" class="text-lg font-semibold">
 						Review renewal · {review.reference}
-					</h3>
+					</h2>
 					<p class="text-sm text-muted-foreground">
 						{review.companyName} · {review.rule.name} version
 						{review.submission.ruleVersion} · Submitted {review.submitted}
@@ -112,7 +112,7 @@
 
 				{#if review.history.length > 0}
 					<div class="grid gap-1 text-sm">
-						<h4 class="font-semibold">Correction history</h4>
+						<h3 class="font-semibold">Correction history</h3>
 						{#each review.history as entry (entry.revision)}
 							<p>
 								Revision {entry.revision} returned: {entry.feedback}
@@ -242,9 +242,9 @@
 		{/if}
 
 		<section aria-labelledby="publish-heading" class="grid min-w-0 gap-4">
-			<h3 id="publish-heading" class="text-lg font-semibold">
+			<h2 id="publish-heading" class="text-lg font-semibold">
 				Publish a checklist version
-			</h3>
+			</h2>
 			<form
 				method="POST"
 				action="?/define"
@@ -358,9 +358,9 @@
 		</section>
 
 		<section aria-labelledby="request-heading" class="grid min-w-0 gap-4">
-			<h3 id="request-heading" class="text-lg font-semibold">
+			<h2 id="request-heading" class="text-lg font-semibold">
 				Send a separate compliance request
-			</h3>
+			</h2>
 			{#if desk.companies.length === 0 || desk.ruleOptions.length === 0}
 				<p class="text-sm text-muted-foreground">
 					Verified companies and a published checklist version are needed before

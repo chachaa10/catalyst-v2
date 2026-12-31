@@ -186,7 +186,7 @@
 <div class="flex flex-col gap-6">
 	<Card>
 		<CardHeader>
-			<h3 class="text-base font-semibold">Filter applications</h3>
+			<h2 class="text-base font-semibold">Filter applications</h2>
 		</CardHeader>
 		<CardContent>
 			<form method="GET" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -346,7 +346,7 @@
 			<CardHeader>
 				<div class="flex flex-wrap items-center justify-between gap-2">
 					<div>
-						<h3 class="text-base font-semibold">{data.selectedPosting.title}</h3>
+						<h2 class="text-base font-semibold">{data.selectedPosting.title}</h2>
 						<p class="text-sm text-muted-foreground">
 							{data.selectedPosting.companyName} · {data.items.length} attempt{data.items.length === 1 ? "" : "s"}
 						</p>
