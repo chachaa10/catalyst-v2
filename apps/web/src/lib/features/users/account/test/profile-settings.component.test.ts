@@ -10,7 +10,7 @@ vi.mock(import("@hugeicons/svelte"), () => ({
 }));
 
 const { default: ProfileSettings } =
-  await import("@/lib/features/account/profile-settings.svelte");
+  await import("@/lib/features/users/account/profile-settings.svelte");
 
 describe("profile settings", () => {
   afterEach(cleanup);

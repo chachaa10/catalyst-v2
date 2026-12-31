@@ -11,7 +11,7 @@ import type {
 } from "@catalyst-v2/core/students";
 import { fail } from "@sveltejs/kit";
 
-import type { StudentImportRow } from "#lib/features/admin/student-import-presentation.ts";
+import type { StudentImportRow } from "#lib/features/users/student-import-presentation.ts";
 import { failWith, readOf, textOf } from "#lib/server/admin-load.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";

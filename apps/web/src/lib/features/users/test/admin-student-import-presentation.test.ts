@@ -7,8 +7,8 @@ import {
   importColumns,
   importRowKey,
   studentImportView,
-} from "@/lib/features/admin/student-import-presentation";
-import type { StudentImportRow } from "@/lib/features/admin/student-import-presentation";
+} from "@/lib/features/users/student-import-presentation";
+import type { StudentImportRow } from "@/lib/features/users/student-import-presentation";
 
 const createdRow: StudentImportRow = {
   classification: "new",

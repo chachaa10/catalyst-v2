@@ -4,7 +4,7 @@ import type { ComponentInternals } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type PageHeaderComponent from "#lib/features/admin/components/admin-page-header.svelte";
-import type { RosterCheckRow } from "#lib/features/admin/roster-checks.ts";
+import type { RosterCheckRow } from "#lib/features/users/roster-checks.ts";
 
 interface SnippetArg {
   props: { onclick: () => void };

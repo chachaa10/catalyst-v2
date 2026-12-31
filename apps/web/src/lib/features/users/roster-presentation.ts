@@ -1,5 +1,5 @@
-import { formatStatus, matchCount } from "./format.ts";
-import type { TableColumn } from "./presentation-types.ts";
+import { formatStatus, matchCount } from "#lib/features/admin/format.ts";
+import type { TableColumn } from "#lib/features/admin/presentation-types.ts";
 
 export interface StudentRow {
   accountState: string;

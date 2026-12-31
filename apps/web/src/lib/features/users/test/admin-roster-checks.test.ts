@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { rosterChecks } from "@/lib/features/admin/roster-checks";
-import type { RosterCheckRow } from "@/lib/features/admin/roster-checks";
+import { rosterChecks } from "@/lib/features/users/roster-checks";
+import type { RosterCheckRow } from "@/lib/features/users/roster-checks";
 
 const rowOf = (
   status: RosterCheckRow["status"],

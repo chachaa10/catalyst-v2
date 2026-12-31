@@ -1,8 +1,8 @@
 import { fail } from "@sveltejs/kit";
 import type { RequestEvent } from "@sveltejs/kit";
 
-import { saveDisplayNameFromForm } from "#lib/features/account/settings.server.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
+import { saveDisplayNameFromForm } from "#lib/features/users/account/settings.server.ts";
 
 export type ProfileRouteRole = "adviser" | "auditor" | "company_representative";
 

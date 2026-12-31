@@ -1,6 +1,6 @@
 import { fail, redirect } from "@sveltejs/kit";
 
-import { saveDisplayNameFromForm } from "#lib/features/account/settings.server.ts";
+import { saveDisplayNameFromForm } from "#lib/features/users/account/settings.server.ts";
 import { setStudentFlash } from "#lib/server/flash.server.ts";
 import {
   removePhotoFromForm,

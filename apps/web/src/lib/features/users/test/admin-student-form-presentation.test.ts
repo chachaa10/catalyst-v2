@@ -6,11 +6,11 @@ import {
   studentFormOptions,
   studentFormValues,
   studentNewView,
-} from "@/lib/features/admin/student-form-presentation";
+} from "@/lib/features/users/student-form-presentation";
 import type {
   StudentFormRead,
   StudentOptionsRead,
-} from "@/lib/features/admin/student-form-presentation";
+} from "@/lib/features/users/student-form-presentation";
 
 const optionsReadOf: (
   overrides?: Partial<StudentOptionsRead>

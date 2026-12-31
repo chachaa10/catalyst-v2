@@ -24,8 +24,8 @@
 		studentRosterCell,
 		studentRowKey,
 		studentSelectable,
-	} from "#lib/features/admin/roster-presentation.ts";
-	import type { StudentRow } from "#lib/features/admin/roster-presentation.ts";
+	} from "#lib/features/users/roster-presentation.ts";
+	import type { StudentRow } from "#lib/features/users/roster-presentation.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import type { ActionData, PageData } from "./$types";

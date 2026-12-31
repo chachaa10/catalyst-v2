@@ -1,7 +1,7 @@
 <script lang="ts">
 	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import CompanyProfileSettings from "#lib/features/companies/company-profile-settings.svelte";
-	import ProfileSettings from "#lib/features/account/profile-settings.svelte";
+	import ProfileSettings from "#lib/features/users/account/profile-settings.svelte";
 	import { accountPathsFor } from "#lib/navigation/work-nav.ts";
 
 	import type { ActionData, PageData } from "./$types";

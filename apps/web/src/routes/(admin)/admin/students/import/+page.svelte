@@ -17,11 +17,11 @@
 	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
 	import DataTable from "#lib/components/shared/data-table.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
-	import type { StudentImportRow } from "#lib/features/admin/student-import-presentation.ts";
+	import type { StudentImportRow } from "#lib/features/users/student-import-presentation.ts";
 	import {
 		importRowKey,
 		studentImportView,
-	} from "#lib/features/admin/student-import-presentation.ts";
+	} from "#lib/features/users/student-import-presentation.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import type { ActionData, PageData } from "./$types";

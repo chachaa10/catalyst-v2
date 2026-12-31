@@ -7,11 +7,11 @@ import type { UpdateCompanyProfileInput } from "@catalyst-v2/core/organizations"
 import { fail } from "@sveltejs/kit";
 import { Schema } from "effect";
 
+import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import {
   loadRoleProfile,
   roleProfileActions,
-} from "#lib/features/account/role-profile-route.server.ts";
-import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
+} from "#lib/features/users/account/role-profile-route.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";

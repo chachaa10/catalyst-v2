@@ -10,11 +10,11 @@ import {
   studentRosterCell,
   studentRowKey,
   studentSelectable,
-} from "@/lib/features/admin/roster-presentation";
+} from "@/lib/features/users/roster-presentation";
 import type {
   RosterListInput,
   StudentRow,
-} from "@/lib/features/admin/roster-presentation";
+} from "@/lib/features/users/roster-presentation";
 
 const studentOf: (overrides?: Partial<StudentRow>) => StudentRow = (
   overrides = {}

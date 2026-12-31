@@ -1,7 +1,8 @@
 import type { ImportRowClassification } from "@catalyst-v2/core/students";
 
-import { formatStatus } from "./format.ts";
-import type { TableColumn } from "./presentation-types.ts";
+import { formatStatus } from "#lib/features/admin/format.ts";
+import type { TableColumn } from "#lib/features/admin/presentation-types.ts";
+
 import { rosterChecks } from "./roster-checks.ts";
 import type { RosterCheckRow } from "./roster-checks.ts";
 

@@ -58,7 +58,7 @@ const nameFrom = (formData: FormData) => {
   return value instanceof File || value === null ? "" : value;
 };
 
-vi.doMock(import("#lib/features/account/settings.server.ts"), () => ({
+vi.doMock(import("#lib/features/users/account/settings.server.ts"), () => ({
   saveDisplayNameFromForm: async (input: SaveCall) => {
     harness.saveCalls.push(input);
 

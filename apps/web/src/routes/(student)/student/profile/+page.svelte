@@ -2,7 +2,7 @@
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { resolve } from "$app/paths";
 	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
-	import ProfileSettings from "#lib/features/account/profile-settings.svelte";
+	import ProfileSettings from "#lib/features/users/account/profile-settings.svelte";
 	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import Overview from "#lib/features/student/account/profile/overview.svelte";
 	import Personal from "#lib/features/student/account/profile/personal.svelte";
