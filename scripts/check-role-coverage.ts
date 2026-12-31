@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
@@ -14,17 +14,31 @@ const assert = (condition: boolean, message: string) =>
   condition ? Effect.void : Effect.fail(new CoverageFailure({ message }));
 
 const listTests = (env: Record<string, string>) =>
-  Effect.try({
+  Effect.tryPromise({
     catch: (cause) =>
       new CoverageFailure({
         message: `Could not list Playwright tests: ${String(cause)}`,
       }),
     try: () =>
-      execFileSync("bunx", ["playwright", "test", "--list"], {
-        cwd: root,
-        encoding: "utf-8",
-        env: { ...process.env, ...env },
-        stdio: ["ignore", "pipe", "pipe"],
+      new Promise<string>((resolve, reject) => {
+        execFile(
+          "bunx",
+          ["playwright", "test", "--list"],
+          {
+            cwd: root,
+            encoding: "utf-8",
+            env: { ...process.env, ...env },
+          },
+          (error, stdout) => {
+            if (error !== null) {
+              reject(error);
+
+              return;
+            }
+
+            resolve(stdout);
+          }
+        );
       }),
   });
 
@@ -138,12 +152,17 @@ const rolePatterns: readonly (readonly [string, RegExp])[] = [
 ];
 
 const program = Effect.gen(function* program() {
-  const full = parseList(yield* listTests({}));
-  const app = parseList(yield* listTests({ E2E_CREDENTIAL_TESTS: "off" }));
-
-  const credentials = parseList(
-    yield* listTests({ E2E_CREDENTIAL_TESTS: "only" })
+  const [fullOutput, appOutput, credentialsOutput] = yield* Effect.all(
+    [
+      listTests({}),
+      listTests({ E2E_CREDENTIAL_TESTS: "off" }),
+      listTests({ E2E_CREDENTIAL_TESTS: "only" }),
+    ],
+    { concurrency: 3 }
   );
+  const full = parseList(fullOutput);
+  const app = parseList(appOutput);
+  const credentials = parseList(credentialsOutput);
 
   yield* assert(
     app.tests.length + credentials.tests.length === full.total,

@@ -16,7 +16,7 @@
     "prepare": "svelte-kit sync || echo ''",
     "typecheck": "svelte-kit sync && bun check --no-script && svelte-check --tsgo --tsconfig ./tsconfig.json --diagnostic-sources 'svelte,js,css' --fail-on-warnings",
     "check": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --diagnostic-sources 'svelte,js,css' --fail-on-warnings",
-    "check:svelte": "eslint 'src/**/*.svelte' 'src/**/*.svelte.ts'",
+    "check:svelte": "eslint --cache --cache-location ../../node_modules/.cache/eslint 'src/**/*.svelte' 'src/**/*.svelte.ts'",
     "check:svelte-tags": "bun scripts/check-svelte-tags.ts",
     "check:ui-barrels": "bun scripts/check-ui-barrels.ts",
     "check:watch": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --diagnostic-sources 'svelte,js,css' --fail-on-warnings --watch",
