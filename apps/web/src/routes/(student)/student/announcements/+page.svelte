@@ -6,13 +6,13 @@
 	import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
-	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import AnnouncementRow from "#lib/features/student/announcements/announcement-row.svelte";
 	import { announcementListHref } from "#lib/features/student/announcements/filters.ts";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { cn } from "#lib/utils.js";
 
 	import type { PageData,ActionData } from "./$types";
@@ -143,18 +143,19 @@
 				{#if filters.view !== "active"}
 					<input type="hidden" name="view" value={filters.view} />
 				{/if}
-				<Field.Field class="sm:max-w-md">
-					<Field.FieldLabel for="announcement-search">
-						Search announcements (optional)
-					</Field.FieldLabel>
-					<Input
-						id="announcement-search"
-						name="q"
-						value={filters.q}
-						placeholder="Search by title or message"
-						class="min-h-11"
-					/>
-				</Field.Field>
+				<FormField class="sm:max-w-md" id="announcement-search" label="Search announcements" optional>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="q"
+							value={filters.q}
+							placeholder="Search by title or message"
+							class="min-h-11"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 				<div class="flex flex-wrap items-center gap-2">
 					<Button type="submit" class="min-h-11">
 						<HugeiconsIcon

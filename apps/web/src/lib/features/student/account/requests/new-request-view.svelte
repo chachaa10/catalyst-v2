@@ -10,7 +10,7 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import type { NewRequestOptions } from "@catalyst-v2/core/requests";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import { cn } from "#lib/utils.js";

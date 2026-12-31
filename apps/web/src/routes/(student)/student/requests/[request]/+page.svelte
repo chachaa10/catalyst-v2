@@ -1,9 +1,9 @@
 <script lang="ts">
 	import type { RequestDetail } from "@catalyst-v2/core/requests";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { requestFiltersHref } from "#lib/features/student/account/requests/helpers.ts";
 	import RequestDetailView from "#lib/features/student/account/requests/request-detail.svelte";
 	import WithdrawDialog from "#lib/features/student/account/requests/withdraw-dialog.svelte";

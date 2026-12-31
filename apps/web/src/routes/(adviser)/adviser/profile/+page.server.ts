@@ -1,7 +1,7 @@
 import {
   loadRoleProfile,
   roleProfileActions,
-} from "#lib/features/account/role-profile-route.server.ts";
+} from "#lib/features/users/account/role-profile-route.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 

@@ -3,8 +3,8 @@
 	import { enhance } from "$app/forms";
 	import type { SubmitFunction } from "$app/forms";
 
-	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
-	import { authorityFieldLabel } from "#lib/features/role-home/authority-presentation.ts";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
+	import { authorityFieldLabel } from "#lib/features/companies/authority-presentation.ts";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
@@ -40,9 +40,9 @@
 	<title>Review company request · Catalyst</title>
 </svelte:head>
 
-<RoleHomeShell account={data.account} icon={ShieldCheckIcon}>
+<div class="flex flex-col gap-6">
+	<PageHeader title="Review company request" icon={ShieldCheckIcon} />
 	<section class="grid min-w-0 gap-4 wrap-anywhere">
-		<h2 class="text-xl font-semibold">Review company request</h2>
 		{#if actionError}
 			<p role="alert" class="text-sm text-state-danger-ink">{actionError}</p>
 		{/if}
@@ -151,4 +151,4 @@
 			</p>
 		{/if}
 	</section>
-</RoleHomeShell>
+</div>

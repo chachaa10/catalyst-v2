@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { resolve } from "$app/paths";
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import { formatStudentDateTime } from "#lib/features/student/format.ts";
 	import { cn } from "#lib/utils.js";

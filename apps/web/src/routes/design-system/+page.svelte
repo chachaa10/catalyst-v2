@@ -1,8 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 
-	import { Toaster } from "#lib/components/ui/sonner/index.js";
-
 	import { DesignSystemCatalogModel } from "@/lib/features/design-system/model.svelte.js";
 	import Foundations from "#lib/features/design-system/components/foundations.svelte";
 	import Forms from "#lib/features/design-system/components/forms.svelte";
@@ -24,8 +22,6 @@
 		{@render body()}
 	</div>
 {/snippet}
-
-<Toaster />
 
 <div class="mx-auto w-full max-w-6xl px-4 pb-24 pt-2">
 	<main class="space-y-16 pt-8">

@@ -1,0 +1,23 @@
+export type StatusTone =
+  | "success"
+  | "warning"
+  | "danger"
+  | "active"
+  | "neutral"
+  | "attention";
+
+export type BannerTone = "info" | "success" | "warning" | "error";
+
+export interface FilterChip {
+  id: string;
+  label: string;
+}
+
+export type ChainStepState = "done" | "current" | "pending";
+
+export interface ChainStep {
+  title: string;
+  description?: string;
+  state: ChainStepState;
+  meta?: string;
+}

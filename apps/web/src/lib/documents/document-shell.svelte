@@ -5,11 +5,10 @@
 	import PrinterIcon from "@hugeicons/core-free-icons/PrinterIcon";
 	import Sun01Icon from "@hugeicons/core-free-icons/Sun01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import { ModeWatcher, mode, toggleMode } from "mode-watcher";
+	import { mode, toggleMode } from "mode-watcher";
 	import type { Snippet } from "svelte";
 
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Toaster } from "#lib/components/ui/sonner/index.js";
 	import { cn } from "#lib/utils.js";
 
 	interface Props {
@@ -28,9 +27,6 @@
 		);
 </script>
 
-<ModeWatcher />
-<Toaster position="bottom-right" richColors closeButton />
-
 <div class="doc-shell flex min-h-svh flex-col bg-background text-foreground">
 	<a
 		href="#document-content"
@@ -41,7 +37,7 @@
 
 	<header class="sticky top-0 z-40 border-b border-border/80 bg-background/85 backdrop-blur-md print:hidden">
 		<div
-			class="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8"
+			class="mx-auto flex min-h-16 w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8"
 		>
 			<a
 				href={resolve(toAppPath("/login"))}
@@ -64,7 +60,7 @@
 				</span>
 			</a>
 
-			<div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
+			<div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
 				<nav
 					aria-label="Legal documents"
 					class="flex items-center gap-0.5 rounded-lg border border-border/80 bg-muted/60 p-1"

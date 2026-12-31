@@ -12,7 +12,7 @@ import {
 } from "@catalyst-v2/core/academics";
 import { fail, redirect } from "@sveltejs/kit";
 
-import { cohortLockLabel } from "#lib/admin/terms-presentation.ts";
+import { cohortLockLabel } from "#lib/features/admin/terms-presentation.ts";
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import { failWith, textOf } from "#lib/server/admin-load.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";

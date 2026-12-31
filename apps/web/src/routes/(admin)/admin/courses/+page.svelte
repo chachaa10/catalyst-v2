@@ -2,19 +2,15 @@
 	import { enhance } from "$app/forms";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
-	import {
-		Field,
-		FieldDescription,
-		FieldLabel,
-	} from "#lib/components/ui/field/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { tick } from "svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import DataTable from "#lib/components/shared/data-table.svelte";
 	import {
 		courseCell,
 		courseColumns,
@@ -22,7 +18,7 @@
 		courseEditorView,
 		courseSettingsOutcome,
 		courseSettingsSubmitLabel,
-	} from "#lib/admin/courses-presentation.ts";
+	} from "#lib/features/admin/courses-presentation.ts";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -95,7 +91,7 @@
 				description="Courses will appear here after they are added."
 			/>
 		{:else}
-			<FlexibleTable
+			<DataTable
 				rows={data.courses.value}
 				columns={courseColumns}
 				rowKey={(course: CourseRow) => course.id}
@@ -180,38 +176,50 @@
 				>
 					<input type="hidden" name="id" value={editor.id} />
 					<div class="grid gap-4 sm:grid-cols-2">
-						<Field>
-							<FieldLabel for={editor.requiredHoursId}>Required hours</FieldLabel>
-							<Input
-								id={editor.requiredHoursId}
-								name="hours"
-								type="number"
-								inputmode="numeric"
-								min="1"
-								max="1000"
-								step="1"
-								required
-								value={editor.requiredHoursValue}
-								class="h-11 tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-							/>
-							<FieldDescription>Total OJT hours a student must complete.</FieldDescription>
-						</Field>
-						<Field>
-							<FieldLabel for={editor.ojtStartYearId}>OJT start year</FieldLabel>
-							<Input
-								id={editor.ojtStartYearId}
-								name="ojtStartYear"
-								type="number"
-								inputmode="numeric"
-								min="3"
-								max="4"
-								step="1"
-								required
-								value={editor.ojtStartYearValue}
-								class="h-11 tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-							/>
-							<FieldDescription>First year level that takes OJT.</FieldDescription>
-						</Field>
+						<FormField
+							hint="Total OJT hours a student must complete."
+							id={editor.requiredHoursId}
+							label="Required hours"
+						>
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Input
+									{id}
+									name="hours"
+									type="number"
+									inputmode="numeric"
+									min="1"
+									max="1000"
+									step="1"
+									required
+									value={editor.requiredHoursValue}
+									class="h-11 tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								/>
+							{/snippet}
+						</FormField>
+						<FormField
+							hint="First year level that takes OJT."
+							id={editor.ojtStartYearId}
+							label="OJT start year"
+						>
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Input
+									{id}
+									name="ojtStartYear"
+									type="number"
+									inputmode="numeric"
+									min="3"
+									max="4"
+									step="1"
+									required
+									value={editor.ojtStartYearValue}
+									class="h-11 tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								/>
+							{/snippet}
+						</FormField>
 					</div>
 					<div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
 						<Dialog.Close>

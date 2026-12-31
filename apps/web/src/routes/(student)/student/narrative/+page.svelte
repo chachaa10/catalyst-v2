@@ -6,7 +6,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import SupportingDocuments from "#lib/features/student/narrative/supporting-documents.svelte";
 	import { formatStudentMinutes } from "#lib/features/student/format.ts";
 	import type { PageProps } from "./$types";

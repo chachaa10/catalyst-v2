@@ -1,7 +1,7 @@
 <script lang="ts">
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import PostingDetail from "#lib/features/student/recruitment/discovery/posting-detail.svelte";
-	import { buildCompanyHref } from "#lib/features/student/recruitment/discovery/view.ts";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PostingDetail from "#lib/features/jobs/posting-detail.svelte";
+	import { buildCompanyHref } from "#lib/features/jobs/view.ts";
 
 	import type { PageData } from "./$types";
 

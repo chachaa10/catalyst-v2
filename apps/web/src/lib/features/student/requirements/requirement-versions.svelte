@@ -3,7 +3,7 @@
 	import EyeIcon from "@hugeicons/core-free-icons/EyeIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Separator } from "#lib/components/ui/separator/index.js";
 	import {

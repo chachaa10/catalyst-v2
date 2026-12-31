@@ -2,6 +2,7 @@
 	import { enhance } from "$app/forms";
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { resolve } from "$app/paths";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
@@ -13,7 +14,7 @@
 <svelte:head><title>Student questions</title></svelte:head>
 <div class="mx-auto flex max-w-3xl flex-col gap-5">
 	<Button href={resolve(toAppPath("/adviser"))} variant="link" class="self-start px-0">Adviser home</Button>
-	<h1 class="text-2xl font-semibold">Student questions</h1>
+	<PageHeader title="Student questions" />
 	{#if data.thread}
 		<Button href={resolve(toAppPath("/adviser/questions"))} variant="outline" class="self-start">All questions</Button>
 		<h2 class="text-lg font-semibold">{data.thread.title}</h2>

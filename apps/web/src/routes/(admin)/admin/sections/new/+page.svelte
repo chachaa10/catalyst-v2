@@ -2,6 +2,7 @@
 	import { enhance } from "$app/forms";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { settle } from "#lib/settle.ts";
 	import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
@@ -10,7 +11,7 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { untrack } from "svelte";
 
-	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
 	import {
 		initialSectionCreateValues,
 		sectionCreateModel,
@@ -18,7 +19,7 @@
 		sectionLetterOptions,
 		sectionLetterState,
 		sectionNextLetter,
-	} from "#lib/admin/sections-presentation.ts";
+	} from "#lib/features/admin/sections-presentation.ts";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -112,33 +113,45 @@
 			}}
 			class="mt-5 grid gap-4 sm:grid-cols-2"
 		>
-			<Field class="sm:col-span-2">
-				<FieldLabel for="programCode">Program</FieldLabel>
-				<Select.Root type="single" name="programCode" required bind:value={selectedProgramCode} items={data.programs}>
-					<Select.Trigger id="programCode" aria-label="Program">
-						<Select.Value />
-					</Select.Trigger>
-					<Select.Content>
-						{#each data.programs as option (option.value)}
-							<Select.Item value={option.value}>{option.label}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</Field>
+			<FormField class="sm:col-span-2" id="programCode" label="Program">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Select.Root type="single" name="programCode" required bind:value={selectedProgramCode} items={data.programs}>
+						<Select.Trigger
+							{id}
+							aria-label="Program"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						>
+							<Select.Value />
+						</Select.Trigger>
+						<Select.Content>
+							{#each data.programs as option (option.value)}
+								<Select.Item value={option.value}>{option.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				{/snippet}
+			</FormField>
 
-			<Field class="min-w-0">
-				<FieldLabel for="termCode">Term</FieldLabel>
-				<Select.Root type="single" name="termCode" required bind:value={selectedTermCode} items={data.terms}>
-					<Select.Trigger id="termCode" aria-label="Term">
-						<Select.Value />
-					</Select.Trigger>
-					<Select.Content>
-						{#each data.terms as option (option.value)}
-							<Select.Item value={option.value}>{option.label}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</Field>
+			<FormField class="min-w-0" id="termCode" label="Term">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Select.Root type="single" name="termCode" required bind:value={selectedTermCode} items={data.terms}>
+						<Select.Trigger
+							{id}
+							aria-label="Term"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						>
+							<Select.Value />
+						</Select.Trigger>
+						<Select.Content>
+							{#each data.terms as option (option.value)}
+								<Select.Item value={option.value}>{option.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				{/snippet}
+			</FormField>
 
 			<Field>
 				<FieldLabel for="sectionLetter">Section letter</FieldLabel>

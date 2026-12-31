@@ -6,10 +6,10 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { untrack } from "svelte";
 
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
-	import * as Field from "#lib/components/ui/field/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import { announcementAuthorRoleLabel } from "#lib/features/student/announcements/display.ts";
@@ -163,29 +163,26 @@
 					</Alert.Description>
 				</Alert.Root>
 
-				<Field.FieldGroup class="gap-4">
-					<Field.Field data-invalid={bodyError !== undefined}>
-						<Field.FieldLabel for={`${id}-body`}>Your question</Field.FieldLabel>
+				<FormField
+					error={bodyError}
+					hint="Required. Plain text up to 4,000 characters. New lines are kept. Sent messages cannot be edited or deleted."
+					id={`${id}-body`}
+					label="Your question"
+				>
+					{#snippet children({ ariaInvalid, describedBy, id: fieldId })}
 						<Textarea
-							id={`${id}-body`}
+							id={fieldId}
 							name="body"
 							bind:value={body}
 							rows={6}
 							maxlength={4000}
 							class="min-h-32 text-sm leading-6"
 							placeholder="Write your question about this announcement."
-							aria-invalid={bodyError !== undefined}
-							aria-describedby={`${id}-body-help`}
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
 						/>
-						<Field.FieldDescription id={`${id}-body-help`}>
-							Required. Plain text up to 4,000 characters. New lines are kept.
-							Sent messages cannot be edited or deleted.
-						</Field.FieldDescription>
-						{#if bodyError}
-							<Field.FieldError>{bodyError}</Field.FieldError>
-						{/if}
-					</Field.Field>
-				</Field.FieldGroup>
+					{/snippet}
+				</FormField>
 
 				<input type="hidden" name="announcementSlug" value={context.subjectSlug} />
 				<input type="hidden" name="nonce" value={nonce} />

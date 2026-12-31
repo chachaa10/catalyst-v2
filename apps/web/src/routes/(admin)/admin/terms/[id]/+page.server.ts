@@ -14,7 +14,7 @@ import type { TermDetail, TermSemester } from "@catalyst-v2/core/academics";
 import { fail, redirect } from "@sveltejs/kit";
 import { Effect, Schema } from "effect";
 
-import { formatDate, formatStatus } from "#lib/admin/format.ts";
+import { formatDate, formatStatus } from "#lib/features/admin/format.ts";
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";

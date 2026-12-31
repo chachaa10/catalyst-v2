@@ -6,7 +6,7 @@
 	import Calendar03Icon from "@hugeicons/core-free-icons/Calendar03Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import * as Table from "#lib/components/ui/table/index.js";

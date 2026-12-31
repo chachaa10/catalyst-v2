@@ -8,7 +8,7 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import type { ConcernDetail } from "@catalyst-v2/core/requests";
 
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";

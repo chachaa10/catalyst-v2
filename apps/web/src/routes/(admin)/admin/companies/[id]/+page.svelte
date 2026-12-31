@@ -4,11 +4,11 @@
 	import Building02Icon from "@hugeicons/core-free-icons/Building02Icon";
 	import HistoryIcon from "@hugeicons/core-free-icons/HistoryIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
-	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
-	import { formatCount, formatDateTime, formatStatus } from "#lib/admin/format.ts";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
+	import DataTable from "#lib/components/shared/data-table.svelte";
+	import { formatCount, formatDateTime, formatStatus } from "#lib/features/admin/format.ts";
 
 	import type { PageData } from "./$types";
 
@@ -183,7 +183,7 @@
 							{/if}
 						{/snippet}
 
-						<FlexibleTable
+						<DataTable
 							rows={data.audit.value}
 							{columns}
 							rowKey={(row: AuditRow) => row.id}

@@ -9,6 +9,7 @@
 	import SaveIcon from "@hugeicons/core-free-icons/SaveIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
@@ -285,30 +286,25 @@
 			};
 		}}
 	>
-		<Field.Field data-invalid={privateDetailsError !== undefined}>
-			<Field.FieldLabel for="ledger-private-details">
-				Private details (optional)
-			</Field.FieldLabel>
-			<Textarea
-				id="ledger-private-details"
-				name="privateDetails"
-				rows={4}
-				maxlength={2000}
-				bind:value={privateDetails}
-				aria-invalid={privateDetailsError !== undefined}
-				aria-describedby={privateDetailsError !== undefined
-					? "ledger-private-details-help ledger-private-details-error"
-					: "ledger-private-details-help"}
-			/>
-			<Field.FieldDescription id="ledger-private-details-help">
-				Optional private notes. Up to 2000 characters.
-			</Field.FieldDescription>
-			{#if privateDetailsError}
-				<Field.FieldError id="ledger-private-details-error">
-					{privateDetailsError}
-				</Field.FieldError>
-			{/if}
-		</Field.Field>
+		<FormField
+			error={privateDetailsError}
+			hint="Optional private notes. Up to 2000 characters."
+			id="ledger-private-details"
+			label="Private details"
+			optional
+		>
+			{#snippet children({ ariaInvalid, describedBy, id })}
+				<Textarea
+					{id}
+					name="privateDetails"
+					rows={4}
+					maxlength={2000}
+					bind:value={privateDetails}
+					aria-invalid={ariaInvalid}
+					aria-describedby={describedBy}
+				/>
+			{/snippet}
+		</FormField>
 
 		<div class="flex flex-col gap-3">
 			<div class="flex flex-wrap items-center justify-between gap-2">

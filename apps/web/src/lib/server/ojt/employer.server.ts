@@ -28,7 +28,7 @@ import type {
   CompanyEvidenceRow,
   CompanyStatus,
   CompanyView,
-} from "#lib/ojt/views.js";
+} from "#lib/features/ojt/views.js";
 
 import { runOjt } from "./result.server.js";
 import type { ActorInput, OjtResult, UploadedFile } from "./result.server.js";

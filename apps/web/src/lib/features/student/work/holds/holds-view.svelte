@@ -3,8 +3,8 @@
 	import TriangleAlertIcon from "@hugeicons/core-free-icons/TriangleAlertIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import {
 		formatStudentDate,

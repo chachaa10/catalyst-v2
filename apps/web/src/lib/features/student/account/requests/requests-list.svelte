@@ -7,8 +7,9 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import type { RequestListRead } from "@catalyst-v2/core/requests";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import FormField from "#lib/components/shared/form-field.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
@@ -63,21 +64,24 @@ import type { RequestFilters } from './helpers.ts';
 			<input type="hidden" name="status" value={filters.status} />
 		{/if}
 		<Field.FieldGroup class="gap-3 sm:grid-cols-[minmax(0,280px)_auto] sm:items-end">
-			<Field.Field>
-				<Field.FieldLabel for={`${id}-kind`}>Request type (optional)</Field.FieldLabel>
-				<NativeSelect.Root
-					id={`${id}-kind`}
-					name="type"
-					bind:value={kind}
-					class="w-full min-h-11"
-				>
-					{#each requestKindFilterOptions as option (option.value)}
-						<NativeSelect.Option value={option.value}>
-							{option.label}
-						</NativeSelect.Option>
-					{/each}
-				</NativeSelect.Root>
-			</Field.Field>
+			<FormField id={`${id}-kind`} label="Request type" optional>
+				{#snippet children({ ariaInvalid, describedBy, id: fieldId })}
+					<NativeSelect.Root
+						id={fieldId}
+						name="type"
+						bind:value={kind}
+						class="w-full min-h-11"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					>
+						{#each requestKindFilterOptions as option (option.value)}
+							<NativeSelect.Option value={option.value}>
+								{option.label}
+							</NativeSelect.Option>
+						{/each}
+					</NativeSelect.Root>
+				{/snippet}
+			</FormField>
 			<div class="flex flex-wrap items-center gap-2">
 				<Button type="submit" variant="outline" class="min-h-11">
 					<HugeiconsIcon

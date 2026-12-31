@@ -35,7 +35,7 @@ const projects = (() => {
 export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: false,
-  retries: 1,
+  retries: 0,
   globalSetup: "./apps/web/test/e2e/global-setup.ts",
 
   timeout: 60_000,
@@ -57,7 +57,7 @@ export default defineConfig({
 
     port: e2ePort,
     reuseExistingServer: false,
-    timeout: 300_000,
+    timeout: 120_000,
   },
   workers: 1,
 });

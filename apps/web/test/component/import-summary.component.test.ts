@@ -3,8 +3,8 @@ import { SvelteComponent } from "svelte";
 import type { ComponentInternals } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import type PageHeaderComponent from "#lib/admin/components/page-header.svelte";
-import type { RosterCheckRow } from "#lib/admin/roster-checks.ts";
+import type PageHeaderComponent from "#lib/features/admin/components/admin-page-header.svelte";
+import type { RosterCheckRow } from "#lib/features/users/roster-checks.ts";
 
 interface SnippetArg {
   props: { onclick: () => void };
@@ -13,9 +13,9 @@ interface SnippetArg {
 type Snippet = (anchor: Node, arg?: () => SnippetArg) => void;
 
 interface PageHeaderProps {
-  children?: Snippet;
-  description?: string;
-  title?: string;
+  children?: Snippet | undefined;
+  description?: string | undefined;
+  title?: string | undefined;
 }
 
 const TableStub = (anchor: Comment) => {
@@ -24,8 +24,8 @@ const TableStub = (anchor: Comment) => {
   anchor.before(stub);
 };
 
-const flexibleTablePath = vi.hoisted(
-  () => "#lib/components/app/flexible-table.svelte" as const
+const dataTablePath = vi.hoisted(
+  () => "#lib/components/shared/data-table.svelte" as const
 );
 
 const selectPath = vi.hoisted(
@@ -75,11 +75,14 @@ const pageHeaderStub: typeof PageHeaderComponent = Object.assign(
   SvelteComponent
 );
 
-vi.mock(import("#lib/admin/components/page-header.svelte"), () => ({
-  default: pageHeaderStub,
-}));
+vi.mock(
+  import("#lib/features/admin/components/admin-page-header.svelte"),
+  () => ({
+    default: pageHeaderStub,
+  })
+);
 
-vi.mock(import(flexibleTablePath), () => ({
+vi.mock(import(dataTablePath), () => ({
   default: TableStub,
 }));
 

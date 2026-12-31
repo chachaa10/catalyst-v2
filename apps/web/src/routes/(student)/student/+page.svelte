@@ -11,7 +11,8 @@
 	import Notebook01Icon from "@hugeicons/core-free-icons/Notebook01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import {
 		Card,
@@ -149,10 +150,12 @@
 			<span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>
 			{stageLabel}
 		</p>
-		<h1 class="mt-1 text-[26px] leading-8 font-semibold tracking-tight">
-			{data.greeting}, {firstName}
-		</h1>
-		<p class="mt-1 max-w-2xl text-sm text-muted-foreground">{stageHint}</p>
+		<div class="mt-1">
+			<PageHeader
+				description={stageHint}
+				title={`${data.greeting}, ${firstName}`}
+			/>
+		</div>
 	</section>
 
 	{#if data.placement.kind === "error"}
@@ -424,7 +427,7 @@
 					<ol class="grid gap-2 sm:grid-cols-3">
 						{#each journeySteps as step, index (step.label)}
 							<li
-								class="flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm {step.state ===
+								class="flex min-w-0 items-center gap-3 rounded-xl border px-3 py-2.5 text-sm {step.state ===
 								'done'
 									? 'border-state-success-ink/30 bg-state-success-soft text-state-success-ink'
 									: step.state === 'current'
@@ -442,7 +445,7 @@
 								>
 									{index + 1}
 								</span>
-								<span>
+								<span class="min-w-0 wrap-anywhere">
 									{step.label}
 									<span class="sr-only">
 										— {step.state === "done"

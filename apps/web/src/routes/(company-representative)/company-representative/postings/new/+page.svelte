@@ -1,19 +1,18 @@
 <script lang="ts">
   import { enhance } from "$app/forms";
   import { resolve } from "$app/paths";
-  import Building02Icon from "@hugeicons/core-free-icons/Building02Icon";
 
+  import PageHeader from "#lib/components/shared/page-header.svelte";
   import { Alert, AlertDescription, AlertTitle } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Card, CardContent } from "#lib/components/ui/card/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
-  import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
   import { settle } from "#lib/settle.ts";
 
   import type { PageProps } from "./$types";
 
-  let { data, form }: PageProps = $props();
+  let { form }: PageProps = $props();
   let pending = $state(false);
   let connectionError = $state("");
 </script>
@@ -22,9 +21,8 @@
   <title>New internship posting · Catalyst</title>
 </svelte:head>
 
-<RoleHomeShell account={data.account} icon={Building02Icon}>
-  <div class="grid gap-4">
-    <h1 class="text-2xl font-semibold">New internship posting</h1>
+<div class="flex flex-col gap-6">
+  <PageHeader title="New internship posting" />
 
     {#if form?.error || connectionError}
       <Alert variant="destructive">
@@ -62,5 +60,4 @@
         </form>
       </CardContent>
     </Card>
-  </div>
-</RoleHomeShell>
+</div>

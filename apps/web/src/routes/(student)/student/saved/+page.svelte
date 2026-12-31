@@ -1,5 +1,5 @@
 <script lang="ts">
-	import SavedPage from "#lib/features/student/recruitment/discovery/saved-page.svelte";
+	import SavedPage from "#lib/features/jobs/saved-page.svelte";
 
 	import type { PageData } from "./$types";
 

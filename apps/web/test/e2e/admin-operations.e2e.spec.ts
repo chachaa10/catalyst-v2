@@ -165,7 +165,7 @@ test.describe("admin operations", () => {
       .getByRole("button", { name: "Deactivate", exact: true })
       .click();
 
-    const deactivateDialog = page.getByRole("dialog");
+    const deactivateDialog = page.getByRole("alertdialog");
 
     await expect(deactivateDialog).toBeVisible();
     await expect(
@@ -196,7 +196,7 @@ test.describe("admin operations", () => {
       .getByRole("button", { name: "Reactivate", exact: true })
       .click();
 
-    const reactivateDialog = page.getByRole("dialog");
+    const reactivateDialog = page.getByRole("alertdialog");
 
     await expect(reactivateDialog).toBeVisible();
     await expect(

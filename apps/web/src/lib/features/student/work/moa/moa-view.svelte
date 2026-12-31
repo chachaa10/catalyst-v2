@@ -9,7 +9,8 @@
 	import Upload01Icon from "@hugeicons/core-free-icons/Upload01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FormField from "#lib/components/shared/form-field.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
@@ -236,82 +237,77 @@
 					}}
 				>
 					<Field.FieldGroup class="gap-4">
-						<Field.Field data-invalid={Boolean(kindError)}>
-							<Field.FieldLabel for="moa-kind">Proposal type</Field.FieldLabel>
-							<Select.Root
-								type="single"
-								name="kind"
-								required
-								items={[...kindOptions]}
-								bind:value={kind}
-							>
-								<Select.Trigger
-									id="moa-kind"
-									class="min-h-11 w-full"
-									aria-invalid={Boolean(kindError)}
+						<FormField error={kindError} id="moa-kind" label="Proposal type">
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Select.Root
+									type="single"
+									name="kind"
+									required
+									items={[...kindOptions]}
+									bind:value={kind}
 								>
-									<Select.Value placeholder="Choose a proposal type" />
-								</Select.Trigger>
-								<Select.Content>
-									<Select.Group>
-										{#each kindOptions as option (option.value)}
-											<Select.Item value={option.value} label={option.label}>
-												{option.label}
-											</Select.Item>
-										{/each}
-									</Select.Group>
-								</Select.Content>
-							</Select.Root>
-							{#if kindError}
-								<Field.FieldError>{kindError}</Field.FieldError>
-							{/if}
-						</Field.Field>
+									<Select.Trigger
+										id={id}
+										class="min-h-11 w-full"
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+									>
+										<Select.Value placeholder="Choose a proposal type" />
+									</Select.Trigger>
+									<Select.Content>
+										<Select.Group>
+											{#each kindOptions as option (option.value)}
+												<Select.Item value={option.value} label={option.label}>
+													{option.label}
+												</Select.Item>
+											{/each}
+										</Select.Group>
+									</Select.Content>
+								</Select.Root>
+							{/snippet}
+						</FormField>
 
-						<Field.Field data-invalid={Boolean(agreementReferenceError)}>
-							<Field.FieldLabel for="moa-agreement-reference">
-								Agreement reference (optional)
-							</Field.FieldLabel>
-							<Input
-								id="moa-agreement-reference"
-								name="agreementReference"
-								type="text"
-								maxlength={160}
-								bind:value={agreementReference}
-								class="min-h-11"
-								aria-invalid={Boolean(agreementReferenceError)}
-								aria-describedby="moa-agreement-reference-help"
-							/>
-							<Field.FieldDescription id="moa-agreement-reference-help">
-								Optional reference from your chosen MOA or company agreement.
-							</Field.FieldDescription>
-							{#if agreementReferenceError}
-								<Field.FieldError>{agreementReferenceError}</Field.FieldError>
-							{/if}
-						</Field.Field>
+						<FormField
+							error={agreementReferenceError}
+							hint="Optional reference from your chosen MOA or company agreement."
+							id="moa-agreement-reference"
+							label="Agreement reference"
+							optional
+						>
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Input
+									{id}
+									name="agreementReference"
+									type="text"
+									maxlength={160}
+									bind:value={agreementReference}
+									class="min-h-11"
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								/>
+							{/snippet}
+						</FormField>
 
-						<Field.Field data-invalid={Boolean(termsError)}>
-							<Field.FieldLabel for="moa-terms">
-								Proposed terms or changes
-							</Field.FieldLabel>
-							<Textarea
-								id="moa-terms"
-								name="terms"
-								rows={6}
-								maxlength={4000}
-								required
-								bind:value={terms}
-								class="min-h-11"
-								aria-invalid={Boolean(termsError)}
-								aria-describedby="moa-terms-help"
-							/>
-							<Field.FieldDescription id="moa-terms-help">
-								Describe the edits to the school MOA or the company-authored terms. Your
-								adviser reviews this text with any attached file.
-							</Field.FieldDescription>
-							{#if termsError}
-								<Field.FieldError>{termsError}</Field.FieldError>
-							{/if}
-						</Field.Field>
+						<FormField
+							error={termsError}
+							hint="Describe the edits to the school MOA or the company-authored terms. Your adviser reviews this text with any attached file."
+							id="moa-terms"
+							label="Proposed terms or changes"
+						>
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Textarea
+									{id}
+									name="terms"
+									rows={6}
+									maxlength={4000}
+									required
+									bind:value={terms}
+									class="min-h-11"
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								/>
+							{/snippet}
+						</FormField>
 
 						<Field.Field data-invalid={Boolean(agreementFileError)}>
 							<Field.FieldLabel for="moa-agreement-file">

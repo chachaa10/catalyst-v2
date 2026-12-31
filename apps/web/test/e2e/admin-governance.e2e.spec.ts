@@ -344,7 +344,7 @@ test.describe("admin governance", () => {
       .getByRole("button", { name: "Restore term", exact: true })
       .click();
 
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByRole("alertdialog");
 
     await expect(dialog).toBeVisible();
     await expect(

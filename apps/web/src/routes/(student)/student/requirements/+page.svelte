@@ -4,8 +4,8 @@
 	import LayoutTemplateIcon from "@hugeicons/core-free-icons/LayoutTemplateIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Separator } from "#lib/components/ui/separator/index.js";
 	import InitialFolderPanel from "#lib/features/student/requirements/initial-folder-panel.svelte";
@@ -15,7 +15,7 @@
 		requirementStageHelp,
 	} from "#lib/features/student/requirements/display.ts";
 	import type { RequirementListActionData } from "#lib/features/student/requirements/types.ts";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import {
 		formatStudentMinutes,
 		studentStatusLabel,

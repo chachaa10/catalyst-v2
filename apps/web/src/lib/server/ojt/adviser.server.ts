@@ -36,8 +36,8 @@ import type {
   WarWeekView,
 } from "@catalyst-v2/core/placements";
 
-import { toManilaDateInput } from "#lib/ojt/manila.js";
-import type { NarrativeStatus } from "#lib/ojt/views.js";
+import { toManilaDateInput } from "#lib/features/ojt/manila.js";
+import type { NarrativeStatus } from "#lib/features/ojt/views.js";
 
 import { runOjt } from "./result.server.js";
 import type { ActorInput, OjtResult, UploadedFile } from "./result.server.js";

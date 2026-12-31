@@ -5,8 +5,9 @@
 	import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import {
 		Card,
@@ -16,7 +17,6 @@
 	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
-	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
 
 	import type { PageData } from "./$types";
 
@@ -68,17 +68,14 @@
 	<title>Company directory · Catalyst</title>
 </svelte:head>
 
-<RoleHomeShell account={data.account} icon={ShieldCheckIcon}>
-	<div class="flex flex-col gap-4">
-		<div class="flex flex-wrap items-center justify-between gap-3">
-			<div>
-				<h1 class="text-2xl leading-8 font-semibold">Company directory</h1>
-				<p class="text-sm text-muted-foreground">
-					Review company eligibility states, last recruitment activity, and archive or restore companies.
-				</p>
-			</div>
-			<Button href={resolve("auditor")} variant="outline">Back to home</Button>
-		</div>
+<div class="flex flex-col gap-4">
+	<PageHeader
+		title="Company directory"
+		description="Review company eligibility states, last recruitment activity, and archive or restore companies."
+		icon={ShieldCheckIcon}
+	>
+		<Button href={resolve("auditor")} variant="outline">Back to home</Button>
+	</PageHeader>
 
 		<form class="flex flex-wrap items-end gap-3" method="GET">
 			<Field class="min-w-64 flex-1">
@@ -185,4 +182,3 @@
 			</div>
 		{/if}
 	</div>
-</RoleHomeShell>

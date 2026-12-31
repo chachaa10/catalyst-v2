@@ -1,5 +1,5 @@
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
-import { loadRepresentativePlacements } from "#lib/server/adviser/work-records.server.ts";
+import { loadRepresentativePlacements } from "#lib/server/representative/placements.server.ts";
 
 import type { PageServerLoad } from "./$types";
 

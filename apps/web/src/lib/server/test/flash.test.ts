@@ -1,7 +1,13 @@
 import type { Cookies } from "@sveltejs/kit";
 import { describe, expect, it } from "vite-plus/test";
 
-import { takeFlash } from "@/lib/server/flash.server";
+import {
+  setAdviserFlash,
+  setAuditorFlash,
+  takeAdviserFlash,
+  takeAuditorFlash,
+  takeFlash,
+} from "@/lib/server/flash.server";
 
 interface DeletedCookie {
   readonly name: string;
@@ -74,5 +80,66 @@ describe(takeFlash, () => {
       text: raw,
       tone: "success",
     });
+  });
+
+  it("reads and clears the adviser flash at the adviser path", () => {
+    const raw = encodeURIComponent(
+      JSON.stringify({ text: "Saved.", tone: "success" })
+    );
+
+    expect(takeAdviserFlash(cookiesWith(raw).cookies)).toStrictEqual({
+      text: "Saved.",
+      tone: "success",
+    });
+  });
+
+  it("reads and clears the auditor flash at the auditor path", () => {
+    const raw = encodeURIComponent(
+      JSON.stringify({ text: "Decided.", tone: "success" })
+    );
+
+    expect(takeAuditorFlash(cookiesWith(raw).cookies)).toStrictEqual({
+      text: "Decided.",
+      tone: "success",
+    });
+  });
+});
+
+const recorder = () => {
+  const set: { name: string; options?: unknown; value: string }[] = [];
+
+  const cookies: Cookies = {
+    delete: () => {},
+    get: () => {},
+    getAll: () => [],
+    parse: () => ({ name: "", value: undefined }),
+    serialize: (name, value) => `${name}=${value}`,
+    set: (name, value, options) => {
+      set.push({ name, options, value });
+    },
+  };
+
+  return { cookies, set };
+};
+
+describe("role flash writers", () => {
+  it("writes adviser flash with the adviser cookie path", () => {
+    const jar = recorder();
+
+    setAdviserFlash(jar.cookies, "Saved.", { title: "Profile updated" });
+
+    expect(jar.set).toHaveLength(1);
+    expect(jar.set[0]?.name).toBe("adviser_flash");
+    expect(jar.set[0]?.options).toMatchObject({ path: "/adviser" });
+  });
+
+  it("writes auditor flash with the auditor cookie path", () => {
+    const jar = recorder();
+
+    setAuditorFlash(jar.cookies, "Decided.", { title: "Evidence approved" });
+
+    expect(jar.set).toHaveLength(1);
+    expect(jar.set[0]?.name).toBe("auditor_flash");
+    expect(jar.set[0]?.options).toMatchObject({ path: "/auditor" });
   });
 });

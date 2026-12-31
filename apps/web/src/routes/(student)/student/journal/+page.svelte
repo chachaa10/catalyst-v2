@@ -2,9 +2,9 @@
 	import NotebookPenIcon from "@hugeicons/core-free-icons/NotebookPenIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import JournalEditor from "#lib/features/student/work/journal/journal-editor.svelte";
 	import JournalSidebar from "#lib/features/student/work/journal/journal-sidebar.svelte";
 	import { journalHref } from "#lib/features/student/work/journal/helpers.ts";

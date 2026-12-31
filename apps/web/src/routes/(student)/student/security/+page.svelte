@@ -1,8 +1,8 @@
 <script lang="ts">
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import AccountSecurity from "#lib/features/student/account/security/account-security.svelte";
 	import type { SecurityActionData } from "#lib/features/student/account/security/types.ts";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 
 	import type { ActionData, PageData } from "./$types";
 

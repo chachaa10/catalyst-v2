@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
@@ -147,26 +148,26 @@
 				{/if}
 			</Field.Field>
 
-			<Field.Field data-invalid={Boolean(notesError)}>
-				<Field.FieldLabel for="requirement-notes">
-					Submission notes (optional)
-				</Field.FieldLabel>
-				<Textarea
-					id="requirement-notes"
-					name="notes"
-					rows={3}
-					maxlength={1000}
-					bind:value={notes}
-					aria-invalid={Boolean(notesError)}
-					placeholder="Add context for your adviser"
-				/>
-				<Field.FieldDescription>
-					Add context for your adviser. Up to 1000 characters.
-				</Field.FieldDescription>
-				{#if notesError}
-					<Field.FieldError>{notesError}</Field.FieldError>
-				{/if}
-			</Field.Field>
+			<FormField
+				error={notesError ?? undefined}
+				hint="Add context for your adviser. Up to 1000 characters."
+				id="requirement-notes"
+				label="Submission notes"
+				optional
+			>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Textarea
+						{id}
+						name="notes"
+						rows={3}
+						maxlength={1000}
+						bind:value={notes}
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+						placeholder="Add context for your adviser"
+					/>
+				{/snippet}
+			</FormField>
 		</Field.FieldGroup>
 
 		<div>

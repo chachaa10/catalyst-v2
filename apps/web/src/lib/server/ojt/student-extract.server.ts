@@ -6,9 +6,9 @@ import {
   folderFileProblem,
   folderSlotKinds,
   folderSlotMarkers,
-} from "#lib/ojt/clearance.js";
-import type { FolderSlotKey } from "#lib/ojt/clearance.js";
-import type { WarWeekDetail } from "#lib/ojt/views.js";
+} from "#lib/features/ojt/clearance.js";
+import type { FolderSlotKey } from "#lib/features/ojt/clearance.js";
+import type { WarWeekDetail } from "#lib/features/ojt/views.js";
 
 import {
   getOwnApplication,

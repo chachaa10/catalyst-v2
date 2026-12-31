@@ -2,14 +2,9 @@ import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 
 import { or } from "../orm-client";
-import {
-  APPLICATION_E2E_POSTING_SLUG,
-  seedApplicationE2eFixture,
-} from "./application-submission.fixture";
+import { seedApplicationE2eFixture } from "./application-submission.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import { createSignedSessionCookie } from "./session.fixture";
-
-const applicationSlug = "e2e-offer-application";
 
 for (const source of ["external", "internal"]) {
   test(`representative approves an offer extension and the student confirms the ${source} placement`, async ({
@@ -18,21 +13,22 @@ for (const source of ["external", "internal"]) {
     test.setTimeout(180_000);
 
     const url = guardE2eDatabase(e2eDatabaseUrl());
-    await seedApplicationE2eFixture(url);
+    const seeded = await seedApplicationE2eFixture(url);
     const db = createPrismaClient({ DATABASE_URL: url });
+    const applicationSlug = `e2e-offer-application-${seeded.runKey}`;
+    const proofSlug = `e2e-review-proof-${seeded.runKey}`;
+    const externalRequestSlug = `e2e-external-review-${seeded.runKey}`;
 
     try {
       const posting = await db.orm.public.Posting.where({
-        slug: APPLICATION_E2E_POSTING_SLUG,
+        slug: seeded.postingSlug,
       }).firstOrThrow();
 
       const student = await db.orm.public.User.where({
-        slug: "e2e-role-student",
+        slug: seeded.student.slug,
       }).firstOrThrow();
 
-      const representative = await db.orm.public.User.where({
-        slug: "e2e-application-representative",
-      }).firstOrThrow();
+      const { representative } = seeded;
 
       const enrollment = await db.orm.public.Enrollment.where({
         studentId: student.id,
@@ -157,7 +153,7 @@ for (const source of ["external", "internal"]) {
       }).firstOrThrow();
 
       const proof = await db.orm.public.File.create({
-        slug: "e2e-review-proof",
+        slug: proofSlug,
         storageKey: "e2e/review-proof.pdf",
         mimeType: "application/pdf",
         originalFilename: "proof.pdf",
@@ -169,7 +165,7 @@ for (const source of ["external", "internal"]) {
       const request = await db.orm.public.ExternalPlacementRequest.create({
         studentId: student.id,
         enrollmentId: enrollment.id,
-        slug: "e2e-external-review",
+        slug: externalRequestSlug,
         companyId: posting.companyId,
         companyReviewStatus: "not_required",
         submittedAt: new Date(),
@@ -205,7 +201,7 @@ for (const source of ["external", "internal"]) {
         await page
           .getByRole("button", { name: "Accept offer", exact: true })
           .click();
-        const dialog = page.getByRole("dialog");
+        const dialog = page.getByRole("alertdialog");
         await expect(dialog.getByText(/External designer/u)).toBeVisible();
         await dialog
           .getByText(/I understand that accepting this offer/u)
@@ -247,14 +243,14 @@ for (const source of ["external", "internal"]) {
     } finally {
       await db.orm.public.Placement.where((x) =>
         or(
-          x.externalRequest.some((r) => r.slug.eq("e2e-external-review")),
+          x.externalRequest.some((r) => r.slug.eq(externalRequestSlug)),
           x.application.some((r) => r.slug.eq(applicationSlug))
         )
       ).deleteAll();
       await db.orm.public.ExternalPlacementRequest.where({
-        slug: "e2e-external-review",
+        slug: externalRequestSlug,
       }).deleteAll();
-      await db.orm.public.File.where({ slug: "e2e-review-proof" }).deleteAll();
+      await db.orm.public.File.where({ slug: proofSlug }).deleteAll();
       await db.orm.public.Offer.where((x) =>
         x.application.some((r) => r.slug.eq(applicationSlug))
       ).deleteAll();

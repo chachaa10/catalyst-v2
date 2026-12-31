@@ -12,7 +12,7 @@ import {
 } from "@catalyst-v2/core/internships";
 import { Option, Schema } from "effect";
 
-import { buildPostingsHref } from "#lib/features/student/recruitment/discovery/view.ts";
+import { buildPostingsHref } from "#lib/features/jobs/view.ts";
 
 const sorts: readonly DiscoverySort[] = ["match", "newest", "closing", "slots"];
 

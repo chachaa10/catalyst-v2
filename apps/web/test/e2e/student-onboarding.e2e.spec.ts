@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
+
 import { createPrismaClient, deriveDisplayName } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 
+import type { AuthRoleUser } from "./auth-roles.fixture";
 import { seedAuthRolesFixture } from "./auth-roles.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import { createSignedSessionCookie } from "./session.fixture";
@@ -21,6 +24,7 @@ test.afterAll(async () => {
     .first();
 
   if (stale !== null) {
+    await db.orm.public.AuditLog.where({ actorId: stale.id }).deleteAll();
     await db.orm.public.PolicyAcceptance.where({
       userId: stale.id,
     }).deleteAll();
@@ -42,8 +46,21 @@ test("student deep links require missing identity details after policy acceptanc
   page,
 }) => {
   const url = guardE2eDatabase(e2eDatabaseUrl());
-  const { users } = await seedAuthRolesFixture(url);
-  const student = users.find((user) => user.role === "student");
+  const runKey = randomUUID().slice(0, 8);
+
+  const studentAccount: AuthRoleUser = {
+    email: `onboarding.student.${runKey}@catalyst.seed`,
+    givenName: "Onboarding",
+    home: "/student",
+    name: "Onboarding Student",
+    password: "RoleStudent1234!",
+    role: "student",
+    slug: `e2e-onboarding-student-${runKey}`,
+    surname: "Student",
+  };
+
+  const { users } = await seedAuthRolesFixture(url, [studentAccount]);
+  const student = users.find((user) => user.slug === studentAccount.slug);
 
   if (student === undefined) {
     throw new Error("Missing student fixture");
@@ -56,8 +73,13 @@ test("student deep links require missing identity details after policy acceptanc
     gender: null,
     phoneNumber: null,
   });
+
+  const studentId = `6${String(
+    Number.parseInt(runKey.slice(0, 7), 16) % 10_000_000
+  ).padStart(7, "0")}`;
+
   await db.orm.public.StudentProfile.upsert({
-    create: { studentId: "20261223", userId: student.id },
+    create: { studentId, userId: student.id },
     update: {},
     conflictOn: ["userId"],
   });

@@ -12,7 +12,7 @@
 	import Sun01Icon from "@hugeicons/core-free-icons/Sun01Icon";
 	import SwatchIcon from "@hugeicons/core-free-icons/SwatchIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import { ModeWatcher, mode, toggleMode } from "mode-watcher";
+	import { mode, toggleMode } from "mode-watcher";
 	import type { Snippet } from "svelte";
 
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -40,7 +40,6 @@
 	];
 </script>
 
-<ModeWatcher />
 <Sidebar.Provider>
 	<Sidebar.Root collapsible="icon">
 		<Sidebar.Header>

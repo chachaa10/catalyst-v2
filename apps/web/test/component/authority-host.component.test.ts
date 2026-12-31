@@ -63,7 +63,7 @@ vi.mock(import("$app/forms"), () => ({
 }));
 
 const { default: AuthorityHost } =
-  await import("../../src/lib/features/role-home/components/authority-host.svelte");
+  await import("../../src/lib/features/companies/components/authority-host.svelte");
 
 const host = {
   address: "Manila",

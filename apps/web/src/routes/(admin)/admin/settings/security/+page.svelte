@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldError, FieldLabel } from "#lib/components/ui/field/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import EyeIcon from "@hugeicons/core-free-icons/EyeIcon";
@@ -12,10 +12,10 @@
 	import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
 	import UserRoundIcon from "@hugeicons/core-free-icons/UserRoundIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
-	import { formatStatus } from "#lib/admin/format.ts";
-	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
+	import { formatStatus } from "#lib/features/admin/format.ts";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
 	import { deviceLabel } from "#lib/features/student/account/security/helpers.ts";
 	import { formatStudentDateTime } from "#lib/features/student/format.ts";
 	import { settle } from "#lib/settle.ts";
@@ -131,7 +131,7 @@
 				</p>
 			</div>
 			{#if otherSessions.length > 0}
-				<ConfirmAction
+				<ConfirmDialog
 					action="?/revokeOtherSessions"
 					label="Sign out other sessions"
 					title="Sign out other sessions?"
@@ -168,7 +168,7 @@
 									</dl>
 								</div>
 								{#if !session.isCurrent}
-									<ConfirmAction
+									<ConfirmDialog
 										action="?/revokeSession"
 										label="Sign out"
 										title="Sign out this session?"
@@ -198,107 +198,115 @@
 		</div>
 
 		<form novalidate method="POST" action="?/save" class="mt-5 flex flex-col gap-4" use:enhance={() => { busy = true; return async ({ formElement, result, update }) => { const outcome = await settle(() => update()); busy = false; if (!outcome.ok) { throw outcome.error; } if (result.type === "success" || result.type === "redirect") { formElement.reset(); } }; }}>
-			<Field>
-				<FieldLabel for="currentPassword">Current password</FieldLabel>
-				<div class="relative">
-					<Input
-						id="currentPassword"
-						name="currentPassword"
-						type={showCurrentPassword ? "text" : "password"}
-						required
-						autocomplete="current-password"
-						placeholder="Current password"
-						class="pr-24"
-					/>
-					<Button
-						type="button"
-						variant="ghost"
-						size="sm"
-						class="absolute top-1/2 right-1 min-h-9 -translate-y-1/2"
-						aria-label={showCurrentPassword ? "Hide current password" : "Show current password"}
-						onclick={() => (showCurrentPassword = !showCurrentPassword)}
-					>
-						{#if showCurrentPassword}
-							<HugeiconsIcon icon={EyeOffIcon} data-icon="inline-start" aria-hidden="true" />
-							Hide
-						{:else}
-							<HugeiconsIcon icon={EyeIcon} data-icon="inline-start" aria-hidden="true" />
-							Show
-						{/if}
-					</Button>
-				</div>
-				{#if passwordErrors["currentPassword"]}
-					<FieldError>{passwordErrors["currentPassword"]}</FieldError>
-				{/if}
-			</Field>
+			<FormField
+				error={passwordErrors["currentPassword"]}
+				id="currentPassword"
+				label="Current password"
+			>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<div class="relative">
+						<Input
+							{id}
+							name="currentPassword"
+							type={showCurrentPassword ? "text" : "password"}
+							required
+							autocomplete="current-password"
+							placeholder="Current password"
+							class="pr-24"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							class="absolute top-1/2 right-1 min-h-9 -translate-y-1/2"
+							aria-label={showCurrentPassword ? "Hide current password" : "Show current password"}
+							onclick={() => (showCurrentPassword = !showCurrentPassword)}
+						>
+							{#if showCurrentPassword}
+								<HugeiconsIcon icon={EyeOffIcon} data-icon="inline-start" aria-hidden="true" />
+								Hide
+							{:else}
+								<HugeiconsIcon icon={EyeIcon} data-icon="inline-start" aria-hidden="true" />
+								Show
+							{/if}
+						</Button>
+					</div>
+				{/snippet}
+			</FormField>
 
-			<Field>
-				<FieldLabel for="newPassword">New password</FieldLabel>
-				<div class="relative">
-					<Input
-						id="newPassword"
-						name="newPassword"
-						type={showNewPassword ? "text" : "password"}
-						required
-						autocomplete="new-password"
-						placeholder="New password"
-						class="pr-24"
-					/>
-					<Button
-						type="button"
-						variant="ghost"
-						size="sm"
-						class="absolute top-1/2 right-1 min-h-9 -translate-y-1/2"
-						aria-label={showNewPassword ? "Hide new password" : "Show new password"}
-						onclick={() => (showNewPassword = !showNewPassword)}
-					>
-						{#if showNewPassword}
-							<HugeiconsIcon icon={EyeOffIcon} data-icon="inline-start" aria-hidden="true" />
-							Hide
-						{:else}
-							<HugeiconsIcon icon={EyeIcon} data-icon="inline-start" aria-hidden="true" />
-							Show
-						{/if}
-					</Button>
-				</div>
-				{#if passwordErrors["newPassword"]}
-					<FieldError>{passwordErrors["newPassword"]}</FieldError>
-				{/if}
-			</Field>
+			<FormField error={passwordErrors["newPassword"]} id="newPassword" label="New password">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<div class="relative">
+						<Input
+							{id}
+							name="newPassword"
+							type={showNewPassword ? "text" : "password"}
+							required
+							autocomplete="new-password"
+							placeholder="New password"
+							class="pr-24"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							class="absolute top-1/2 right-1 min-h-9 -translate-y-1/2"
+							aria-label={showNewPassword ? "Hide new password" : "Show new password"}
+							onclick={() => (showNewPassword = !showNewPassword)}
+						>
+							{#if showNewPassword}
+								<HugeiconsIcon icon={EyeOffIcon} data-icon="inline-start" aria-hidden="true" />
+								Hide
+							{:else}
+								<HugeiconsIcon icon={EyeIcon} data-icon="inline-start" aria-hidden="true" />
+								Show
+							{/if}
+						</Button>
+					</div>
+				{/snippet}
+			</FormField>
 
-			<Field>
-				<FieldLabel for="confirmPassword">Confirm new password</FieldLabel>
-				<div class="relative">
-					<Input
-						id="confirmPassword"
-						name="confirmPassword"
-						type={showConfirmPassword ? "text" : "password"}
-						required
-						autocomplete="new-password"
-						placeholder="Confirm new password"
-						class="pr-24"
-					/>
-					<Button
-						type="button"
-						variant="ghost"
-						size="sm"
-						class="absolute top-1/2 right-1 min-h-9 -translate-y-1/2"
-						aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
-						onclick={() => (showConfirmPassword = !showConfirmPassword)}
-					>
-						{#if showConfirmPassword}
-							<HugeiconsIcon icon={EyeOffIcon} data-icon="inline-start" aria-hidden="true" />
-							Hide
-						{:else}
-							<HugeiconsIcon icon={EyeIcon} data-icon="inline-start" aria-hidden="true" />
-							Show
-						{/if}
-					</Button>
-				</div>
-				{#if passwordErrors["confirmPassword"]}
-					<FieldError>{passwordErrors["confirmPassword"]}</FieldError>
-				{/if}
-			</Field>
+			<FormField
+				error={passwordErrors["confirmPassword"]}
+				id="confirmPassword"
+				label="Confirm new password"
+			>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<div class="relative">
+						<Input
+							{id}
+							name="confirmPassword"
+							type={showConfirmPassword ? "text" : "password"}
+							required
+							autocomplete="new-password"
+							placeholder="Confirm new password"
+							class="pr-24"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							class="absolute top-1/2 right-1 min-h-9 -translate-y-1/2"
+							aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+							onclick={() => (showConfirmPassword = !showConfirmPassword)}
+						>
+							{#if showConfirmPassword}
+								<HugeiconsIcon icon={EyeOffIcon} data-icon="inline-start" aria-hidden="true" />
+								Hide
+							{:else}
+								<HugeiconsIcon icon={EyeIcon} data-icon="inline-start" aria-hidden="true" />
+								Show
+							{/if}
+						</Button>
+					</div>
+				{/snippet}
+			</FormField>
 
 			<div class="border-t border-border pt-4">
 				<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
@@ -354,35 +362,43 @@
 				};
 			}}
 		>
-			<Field>
-				<FieldLabel for="recoveryCurrentPassword">Account password</FieldLabel>
-				<Input
-					id="recoveryCurrentPassword"
-					name="currentPassword"
-					type="password"
-					required
-					autocomplete="current-password"
-					placeholder="Current password"
-				/>
-				{#if recoveryCodeErrors["currentPassword"]}
-					<FieldError>{recoveryCodeErrors["currentPassword"]}</FieldError>
-				{/if}
-			</Field>
-			<Field>
-				<FieldLabel for="recoveryTotpCode">Authenticator code</FieldLabel>
-				<Input
-					id="recoveryTotpCode"
-					name="totpCode"
-					inputmode="numeric"
-					autocomplete="one-time-code"
-					maxlength={6}
-					required
-					placeholder="6-digit code"
-				/>
-				{#if recoveryCodeErrors["totpCode"]}
-					<FieldError>{recoveryCodeErrors["totpCode"]}</FieldError>
-				{/if}
-			</Field>
+			<FormField
+				error={recoveryCodeErrors["currentPassword"]}
+				id="recoveryCurrentPassword"
+				label="Account password"
+			>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="currentPassword"
+						type="password"
+						required
+						autocomplete="current-password"
+						placeholder="Current password"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
+			<FormField
+				error={recoveryCodeErrors["totpCode"]}
+				id="recoveryTotpCode"
+				label="Authenticator code"
+			>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="totpCode"
+						inputmode="numeric"
+						autocomplete="one-time-code"
+						maxlength={6}
+						required
+						placeholder="6-digit code"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
 			<p class="text-sm text-muted-foreground">
 				Viewing recovery codes needs your password and a current authenticator code. Replacing codes makes all previous codes stop working.
 			</p>
@@ -416,9 +432,47 @@
 {#if form?.recovered}<p role="status" class="mt-3 text-sm">We sent recovery instructions to {form.recovered}.</p>{/if}
 <form class="mt-5 flex flex-col gap-4" method="POST" action="?/save" use:enhance={()=>{recovering=true; return async({update})=>{const outcome=await settle(()=>update());recovering=false;if(!outcome.ok){throw outcome.error;}}}}>
 <input type="hidden" name="intent" value="recovery" />
-<Field><FieldLabel for="recoveryEmail">Account email</FieldLabel><Input id="recoveryEmail" name="recoveryEmail" type="email" required autocomplete="off" />{#if assistedRecoveryErrors["recoveryEmail"]}<FieldError>{assistedRecoveryErrors["recoveryEmail"]}</FieldError>{/if}</Field>
-<Field><FieldLabel for="adminPassword">Your current Admin password</FieldLabel><Input id="adminPassword" name="adminPassword" type="password" required autocomplete="current-password"/>{#if assistedRecoveryErrors["adminPassword"]}<FieldError>{assistedRecoveryErrors["adminPassword"]}</FieldError>{/if}</Field>
-<Field><FieldLabel for="recoveryAdminTotp">Your authenticator code</FieldLabel><Input id="recoveryAdminTotp" name="totpCode" inputmode="numeric" autocomplete="one-time-code" maxlength={6} required placeholder="6-digit code"/>{#if assistedRecoveryErrors["totpCode"]}<FieldError>{assistedRecoveryErrors["totpCode"]}</FieldError>{/if}</Field>
+<FormField error={assistedRecoveryErrors["recoveryEmail"]} id="recoveryEmail" label="Account email">
+	{#snippet children({ ariaInvalid, describedBy, id })}
+		<Input
+			{id}
+			name="recoveryEmail"
+			type="email"
+			required
+			autocomplete="off"
+			aria-invalid={ariaInvalid}
+			aria-describedby={describedBy}
+		/>
+	{/snippet}
+</FormField>
+<FormField error={assistedRecoveryErrors["adminPassword"]} id="adminPassword" label="Your current Admin password">
+	{#snippet children({ ariaInvalid, describedBy, id })}
+		<Input
+			{id}
+			name="adminPassword"
+			type="password"
+			required
+			autocomplete="current-password"
+			aria-invalid={ariaInvalid}
+			aria-describedby={describedBy}
+		/>
+	{/snippet}
+</FormField>
+<FormField error={assistedRecoveryErrors["totpCode"]} id="recoveryAdminTotp" label="Your authenticator code">
+	{#snippet children({ ariaInvalid, describedBy, id })}
+		<Input
+			{id}
+			name="totpCode"
+			inputmode="numeric"
+			autocomplete="one-time-code"
+			maxlength={6}
+			required
+			placeholder="6-digit code"
+			aria-invalid={ariaInvalid}
+			aria-describedby={describedBy}
+		/>
+	{/snippet}
+</FormField>
 <Button class="min-h-11 sm:self-start" type="submit" disabled={recovering} aria-busy={recovering}>{recovering?"Sending recovery email…":"Send recovery email"}</Button>
 </form>
 </section>

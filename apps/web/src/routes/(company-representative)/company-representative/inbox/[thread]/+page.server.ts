@@ -6,11 +6,11 @@ import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import {
   rawTextOf,
   trimmedTextOf,
-} from "#lib/server/student/communication/form.server.ts";
+} from "#lib/server/communication/form.server.ts";
 import {
   readThreadPage,
   sendMessageFromForm,
-} from "#lib/server/student/communication/inbox.server.ts";
+} from "#lib/server/communication/inbox.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 

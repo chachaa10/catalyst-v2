@@ -3,6 +3,18 @@ import path from "node:path";
 
 import { definePlugin, defineRule } from "vite-plus/lint/plugins";
 
+import {
+  frontendForbiddenLayerPrefixes,
+  frontendLayerPrefixes,
+  frontendLegacyExactFiles,
+  frontendLegacyPrefix,
+  frontendRoleLayouts,
+  frontendRoleServerDirectories,
+  frontendServerLayerPrefix,
+  frontendShellTypesPath,
+  frontendWebLibPrefix,
+} from "./frontend-architecture-config.js";
+
 const normalize = (value) => value.replaceAll("\\", "/");
 
 const isString = (value) =>
@@ -954,6 +966,436 @@ const exhaustiveErrorMapping = defineRule({
   },
 });
 
+const webPathOf = (filename) => {
+  const normalized = normalize(filename);
+
+  if (normalized.startsWith("apps/web/src/")) {
+    return normalized;
+  }
+
+  const marker = "/apps/web/src/";
+  const index = normalized.lastIndexOf(marker);
+
+  return index === -1
+    ? normalized
+    : `apps/web/src/${normalized.slice(index + marker.length)}`;
+};
+
+const resolveWebSource = (filename, source) => {
+  const normalized = normalize(source);
+
+  if (normalized.startsWith("#lib/")) {
+    return `${frontendWebLibPrefix}${normalized.slice("#lib/".length)}`;
+  }
+
+  if (normalized.startsWith("@lib/")) {
+    return `${frontendWebLibPrefix}${normalized.slice("@lib/".length)}`;
+  }
+
+  if (normalized.startsWith("$lib/")) {
+    return `${frontendWebLibPrefix}${normalized.slice("$lib/".length)}`;
+  }
+
+  if (normalized.startsWith("@/")) {
+    return `apps/web/src/${normalized.slice("@/".length)}`;
+  }
+
+  if (normalized.startsWith(".")) {
+    const resolved = path.posix.normalize(
+      path.posix.join(path.posix.dirname(normalize(filename)), normalized)
+    );
+
+    return webPathOf(resolved);
+  }
+
+  return null;
+};
+
+const withoutWebExtension = (value) =>
+  value.replace(/\.(?:[cm]?[jt]sx?|svelte)$/u, "");
+
+const nodeSource = (node) => {
+  const value = node.source?.value;
+
+  return isString(value) ? value : null;
+};
+
+const isTypeOnlyNode = (node) => {
+  if (node.importKind === "type" || node.exportKind === "type") {
+    return true;
+  }
+
+  const specifiers = node.specifiers ?? [];
+
+  return (
+    specifiers.length > 0 &&
+    specifiers.every(
+      (specifier) =>
+        specifier.importKind === "type" || specifier.exportKind === "type"
+    )
+  );
+};
+
+const frontendLayerOf = (webPath) => {
+  if (webPath.startsWith(frontendLayerPrefixes.shared)) {
+    return "shared";
+  }
+
+  if (webPath.startsWith(frontendLayerPrefixes.shell)) {
+    return "shell";
+  }
+
+  if (webPath.startsWith(frontendLayerPrefixes.navigation)) {
+    return "navigation";
+  }
+
+  return null;
+};
+
+const isFrontendForbiddenLayerTarget = (resolved) =>
+  frontendForbiddenLayerPrefixes.some((prefix) => resolved.startsWith(prefix));
+
+const isShellRuntimeImport = (layer, typeOnly, resolved) => {
+  if (layer !== "shared" && layer !== "navigation") {
+    return false;
+  }
+
+  if (!resolved.startsWith(frontendLayerPrefixes.shell)) {
+    return false;
+  }
+
+  return !(
+    typeOnly && withoutWebExtension(resolved) === frontendShellTypesPath
+  );
+};
+
+const frontendLayerImports = defineRule({
+  create(context) {
+    const filename = context.physicalFilename;
+    const webPath = webPathOf(filename);
+    const layer = frontendLayerOf(webPath);
+
+    if (layer === null) {
+      return {};
+    }
+
+    const check = (node) => {
+      const source = nodeSource(node);
+
+      if (!isString(source)) {
+        return;
+      }
+
+      const resolved = resolveWebSource(filename, source);
+
+      if (resolved === null) {
+        return;
+      }
+
+      const forbidden = isFrontendForbiddenLayerTarget(resolved);
+
+      const shellRuntime = isShellRuntimeImport(
+        layer,
+        isTypeOnlyNode(node),
+        resolved
+      );
+
+      if (forbidden || shellRuntime) {
+        context.report({ messageId: "layer", node });
+      }
+    };
+
+    return {
+      ExportAllDeclaration: check,
+      ExportNamedDeclaration: check,
+      ImportDeclaration: check,
+      ImportExpression: check,
+    };
+  },
+  meta: {
+    docs: {
+      description:
+        "Keep frontend shell, shared UI and navigation free of feature, admin, server and shell runtime imports.",
+    },
+    messages: {
+      layer:
+        "Keep shell, shared UI and navigation free of feature, admin, server and shell runtime imports.",
+    },
+    schema: [],
+    type: "problem",
+  },
+});
+
+const frontendLegacyExactStems = new Set(
+  frontendLegacyExactFiles.map((file) => withoutWebExtension(file))
+);
+
+const isFrontendLegacyTarget = (resolved) => {
+  const normalized = withoutWebExtension(resolved);
+
+  if (
+    normalized === frontendLegacyPrefix ||
+    normalized.startsWith(`${frontendLegacyPrefix}/`)
+  ) {
+    return true;
+  }
+
+  return frontendLegacyExactStems.has(normalized);
+};
+
+const noLegacyFrontendImports = defineRule({
+  create(context) {
+    const filename = context.physicalFilename;
+
+    const check = (node) => {
+      const source = nodeSource(node);
+
+      if (!isString(source)) {
+        return;
+      }
+
+      const resolved = resolveWebSource(filename, source);
+
+      if (resolved !== null && isFrontendLegacyTarget(resolved)) {
+        context.report({ messageId: "legacy", node });
+      }
+    };
+
+    return {
+      ExportAllDeclaration: check,
+      ExportNamedDeclaration: check,
+      ImportDeclaration: check,
+      ImportExpression: check,
+    };
+  },
+  meta: {
+    docs: {
+      description: "Reject imports of deleted legacy frontend paths.",
+    },
+    messages: {
+      legacy:
+        "Use the shared frontend layer path instead of a deleted legacy path.",
+    },
+    schema: [],
+    type: "problem",
+  },
+});
+
+const frontendRoleLayoutFor = (group) => {
+  switch (group) {
+    case "admin": {
+      return frontendRoleLayouts.admin;
+    }
+
+    case "adviser": {
+      return frontendRoleLayouts.adviser;
+    }
+
+    case "auditor": {
+      return frontendRoleLayouts.auditor;
+    }
+
+    case "company-representative": {
+      return frontendRoleLayouts["company-representative"];
+    }
+
+    case "student": {
+      return frontendRoleLayouts.student;
+    }
+
+    default: {
+      return null;
+    }
+  }
+};
+
+const frontendRoleGroupOf = (webPath) => {
+  const match =
+    /^apps\/web\/src\/routes\/\((?<group>[^)]+)\)\/(?<rest>.+)$/u.exec(webPath);
+
+  const group = match?.groups?.group;
+
+  const rest = match?.groups?.rest;
+
+  if (!isString(group) || !isString(rest)) {
+    return null;
+  }
+
+  return { group, rest };
+};
+
+const relativeSourcePrefixes = ["./", "../"];
+
+const isRelativeSource = (source) =>
+  relativeSourcePrefixes.some((prefix) => source.startsWith(prefix));
+
+const isAllowedRoleLayoutTypeSource = (source, stem) => {
+  if (source === "svelte") {
+    return true;
+  }
+
+  if (isRelativeSource(source)) {
+    return true;
+  }
+
+  return stem === frontendShellTypesPath;
+};
+
+const roleLayoutShellOnly = defineRule({
+  create(context) {
+    const filename = context.physicalFilename;
+    const webPath = webPathOf(filename);
+
+    if (path.posix.basename(webPath) !== "+layout.svelte") {
+      return {};
+    }
+
+    const location = frontendRoleGroupOf(webPath);
+
+    if (location === null) {
+      return {};
+    }
+
+    const layout = frontendRoleLayoutFor(location.group);
+
+    if (layout === null) {
+      return {};
+    }
+
+    const expectedShell = withoutWebExtension(
+      `${frontendLayerPrefixes.shell}${layout.shell}`
+    );
+
+    let importedShell = false;
+
+    const check = (node) => {
+      const source = nodeSource(node);
+
+      if (!isString(source)) {
+        return;
+      }
+
+      const resolved = resolveWebSource(filename, source);
+
+      const stem = resolved === null ? null : withoutWebExtension(resolved);
+
+      const typeOnly = isTypeOnlyNode(node);
+
+      if (stem === expectedShell) {
+        if (!typeOnly) {
+          importedShell = true;
+        }
+
+        return;
+      }
+
+      if (typeOnly && isAllowedRoleLayoutTypeSource(source, stem)) {
+        return;
+      }
+
+      context.report({ messageId: "layout", node });
+    };
+
+    return {
+      ExportAllDeclaration: check,
+      ExportNamedDeclaration: check,
+      ImportDeclaration: check,
+      ImportExpression: check,
+      "Program:exit"(node) {
+        if (!importedShell) {
+          context.report({
+            data: { shell: layout.shell },
+            messageId: "missingShell",
+            node,
+          });
+        }
+      },
+    };
+  },
+  meta: {
+    docs: {
+      description:
+        "Require role layout components to wrap their role shell and nothing else.",
+    },
+    messages: {
+      layout: "Role layout must only import its role shell and local types.",
+      missingShell: "Role layout must import the {{shell}} shell.",
+    },
+    schema: [],
+    type: "problem",
+  },
+});
+
+const frontendRoleServerDirectorySet = new Set(frontendRoleServerDirectories);
+
+const roleLayoutCrossRoleServer = defineRule({
+  create(context) {
+    const filename = context.physicalFilename;
+    const webPath = webPathOf(filename);
+    const location = frontendRoleGroupOf(webPath);
+
+    if (location === null) {
+      return {};
+    }
+
+    const layout = frontendRoleLayoutFor(location.group);
+
+    if (layout === null) {
+      return {};
+    }
+
+    const check = (node) => {
+      const source = nodeSource(node);
+
+      if (!isString(source)) {
+        return;
+      }
+
+      const resolved = resolveWebSource(filename, source);
+
+      if (resolved === null) {
+        return;
+      }
+
+      if (!resolved.startsWith(frontendServerLayerPrefix)) {
+        return;
+      }
+
+      const [serverRole] = resolved
+        .slice(frontendServerLayerPrefix.length)
+        .split("/");
+
+      if (
+        !isString(serverRole) ||
+        !frontendRoleServerDirectorySet.has(serverRole) ||
+        serverRole === layout.serverRole
+      ) {
+        return;
+      }
+
+      context.report({ messageId: "crossRole", node });
+    };
+
+    return {
+      ExportAllDeclaration: check,
+      ExportNamedDeclaration: check,
+      ImportDeclaration: check,
+      ImportExpression: check,
+    };
+  },
+  meta: {
+    docs: {
+      description:
+        "Reject role route files importing another role's server bridge.",
+    },
+    messages: {
+      crossRole: "Role route files must not import another role server bridge.",
+    },
+    schema: [],
+    type: "problem",
+  },
+});
+
 const prisma7ImportPrefixes = [
   "@prisma/client",
   "@prisma/adapter-pg",
@@ -1044,9 +1486,13 @@ export default definePlugin({
     "application-no-database-access": applicationNoDatabaseAccess,
     "application-no-persistence": applicationNoPersistence,
     "exhaustive-error-mapping": exhaustiveErrorMapping,
+    "frontend-layer-imports": frontendLayerImports,
+    "no-legacy-frontend-imports": noLegacyFrontendImports,
     "no-prisma-7": noPrisma7,
     "persistence-no-raw-writes": persistenceNoRawWrites,
     "persistence-public-imports": persistencePublicImports,
+    "role-layout-cross-role-server": roleLayoutCrossRoleServer,
+    "role-layout-shell-only": roleLayoutShellOnly,
     "transaction-service-only": transactionServiceOnly,
   },
 });

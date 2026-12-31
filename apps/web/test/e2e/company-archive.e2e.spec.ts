@@ -225,7 +225,7 @@ test("Auditor archives and restores a company from the company directory", async
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Archive company" }).click();
-    const archiveDialog = page.getByRole("dialog");
+    const archiveDialog = page.getByRole("alertdialog");
     await archiveDialog.getByLabel("Archive reason").fill("Retired host");
     await archiveDialog
       .getByRole("button", { name: "Archive company" })
@@ -241,7 +241,7 @@ test("Auditor archives and restores a company from the company directory", async
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Restore company" }).click();
-    const restoreDialog = page.getByRole("dialog");
+    const restoreDialog = page.getByRole("alertdialog");
     await restoreDialog
       .getByLabel("Restoration reason")
       .fill("Operations resume");

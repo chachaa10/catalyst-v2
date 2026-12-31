@@ -205,6 +205,10 @@ export default defineConfig({
       {
         files: ["apps/web/src/**/*.svelte", "apps/web/src/**/*.ts"],
         rules: {
+          "catalyst-architecture/frontend-layer-imports": "error",
+          "catalyst-architecture/no-legacy-frontend-imports": "error",
+          "catalyst-architecture/role-layout-cross-role-server": "error",
+          "catalyst-architecture/role-layout-shell-only": "error",
           "catalyst-colors/no-hardcoded-colors": "error",
         },
       },

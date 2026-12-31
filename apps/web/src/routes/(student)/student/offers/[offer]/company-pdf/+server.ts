@@ -1,10 +1,10 @@
 import { getOfferCompanyPdf } from "@catalyst-v2/core/applications";
 
-import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import {
   privateDocumentError,
   privateFileDownload,
-} from "#lib/server/student/recruitment/shared/download.server.ts";
+} from "#lib/server/download.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { requireStudent } from "#lib/server/student/session.server.ts";
 
 import type { RequestHandler } from "./$types";

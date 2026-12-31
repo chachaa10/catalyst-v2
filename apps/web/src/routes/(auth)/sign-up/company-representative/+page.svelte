@@ -4,6 +4,7 @@
 	import { resolve } from "$app/paths";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import {
 		Field,
 		FieldContent,
@@ -106,115 +107,97 @@
 			<FieldLegend class="sr-only">Company details</FieldLegend>
 
 			<div class="auth-pairs grid grid-cols-1 gap-3 min-[541px]:grid-cols-2">
-				<Field data-invalid={errors?.["companyName"] ? true : undefined}>
-					<FieldLabel for="companyName">Company name</FieldLabel>
-					<Input
-						id="companyName"
-						name="companyName"
-						type="text"
-						autocomplete="organization"
-						required
-						bind:value={companyName}
-						placeholder="Acme Corporation"
-						aria-invalid={errors?.["companyName"] ? true : undefined}
-						aria-describedby={errors?.["companyName"]
-							? "companyName-error"
-							: undefined}
-						class="h-10 text-base md:text-base"
-					/>
-					{#if errors?.["companyName"]}
-						<FieldError id="companyName-error">
-							{errors["companyName"]}
-						</FieldError>
-					{/if}
-				</Field>
+				<FormField error={errors?.["companyName"]} id="companyName" label="Company name">
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="companyName"
+							type="text"
+							autocomplete="organization"
+							required
+							bind:value={companyName}
+							placeholder="Acme Corporation"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+							class="h-10 text-base md:text-base"
+						/>
+					{/snippet}
+				</FormField>
 
-				<Field data-invalid={errors?.["industry"] ? true : undefined}>
-					<FieldLabel for="industry">Industry</FieldLabel>
-					<Input
-						id="industry"
-						name="industry"
-						type="text"
-						autocomplete="off"
-						required
-						bind:value={industry}
-						placeholder="Information technology"
-						aria-invalid={errors?.["industry"] ? true : undefined}
-						aria-describedby={errors?.["industry"] ? "industry-error" : undefined}
-						class="h-10 text-base md:text-base"
-					/>
-					{#if errors?.["industry"]}
-						<FieldError id="industry-error">{errors["industry"]}</FieldError>
-					{/if}
-				</Field>
+				<FormField error={errors?.["industry"]} id="industry" label="Industry">
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="industry"
+							type="text"
+							autocomplete="off"
+							required
+							bind:value={industry}
+							placeholder="Information technology"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+							class="h-10 text-base md:text-base"
+						/>
+					{/snippet}
+				</FormField>
 			</div>
 
-			<Field data-invalid={errors?.["address"] ? true : undefined}>
-				<FieldLabel for="address">Office address</FieldLabel>
-				<Input
-					id="address"
-					name="address"
-					type="text"
-					autocomplete="street-address"
-					required
-					bind:value={address}
-					placeholder="Street, city, province"
-					aria-invalid={errors?.["address"] ? true : undefined}
-					aria-describedby={errors?.["address"] ? "address-error" : undefined}
-					class="h-10 text-base md:text-base"
-				/>
-				{#if errors?.["address"]}
-					<FieldError id="address-error">{errors["address"]}</FieldError>
-				{/if}
-			</Field>
+			<FormField error={errors?.["address"]} id="address" label="Office address">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="address"
+						type="text"
+						autocomplete="street-address"
+						required
+						bind:value={address}
+						placeholder="Street, city, province"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+						class="h-10 text-base md:text-base"
+					/>
+				{/snippet}
+			</FormField>
 		</FieldSet>
 
 		<FieldSet>
 			<FieldLegend class="sr-only">Your account</FieldLegend>
 
 			<div class="auth-pairs grid grid-cols-1 gap-3 min-[541px]:grid-cols-2">
-				<Field data-invalid={errors?.["contactName"] ? true : undefined}>
-					<FieldLabel for="contactName">Contact person</FieldLabel>
-					<Input
-						id="contactName"
-						name="contactName"
-						type="text"
-						autocomplete="name"
-						required
-						bind:value={contactName}
-						placeholder="Maria Santos"
-						aria-invalid={errors?.["contactName"] ? true : undefined}
-						aria-describedby={errors?.["contactName"]
-							? "contactName-error"
-							: undefined}
-						class="h-10 text-base md:text-base"
-					/>
-					{#if errors?.["contactName"]}
-						<FieldError id="contactName-error">
-							{errors["contactName"]}
-						</FieldError>
-					{/if}
-				</Field>
+				<FormField error={errors?.["contactName"]} id="contactName" label="Contact person">
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="contactName"
+							type="text"
+							autocomplete="name"
+							required
+							bind:value={contactName}
+							placeholder="Maria Santos"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+							class="h-10 text-base md:text-base"
+						/>
+					{/snippet}
+				</FormField>
 
-				<Field data-invalid={errors?.["email"] ? true : undefined}>
-					<FieldLabel for="email">Work email</FieldLabel>
-					<Input
-						id="email"
-						name="email"
-						type="email"
-						autocomplete="email"
-						spellcheck={false}
-						required
-						bind:value={email}
-						placeholder="you@company.com"
-						aria-invalid={errors?.["email"] ? true : undefined}
-						aria-describedby={errors?.["email"] ? "email-error" : undefined}
-						class="h-10 text-base md:text-base"
-					/>
-					{#if errors?.["email"]}
-						<FieldError id="email-error">{errors["email"]}</FieldError>
-					{/if}
-				</Field>
+				<FormField error={errors?.["email"]} id="email" label="Work email">
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="email"
+							type="email"
+							autocomplete="email"
+							spellcheck={false}
+							required
+							bind:value={email}
+							placeholder="you@company.com"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+							class="h-10 text-base md:text-base"
+						/>
+					{/snippet}
+				</FormField>
 			</div>
 
 			<PasswordField

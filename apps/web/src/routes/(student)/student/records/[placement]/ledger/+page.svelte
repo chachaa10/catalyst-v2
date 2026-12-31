@@ -3,9 +3,9 @@
 	import PrinterIcon from "@hugeicons/core-free-icons/PrinterIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import LedgerView from "#lib/features/student/work/ledger/ledger-view.svelte";
 
 	import type { ActionData, PageData } from "./$types";

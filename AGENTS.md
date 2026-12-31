@@ -12,7 +12,7 @@
 
 The app is a modular monolith with vertical slices. Each module has domain, application, persistence and contract layers. Presentation lives in `apps/web`. The database layer lives in `packages/db`. Modules expose only their `*.public.ts` facade. Read [ADR 0002](docs/adr/0002-six-layer-slices.md) before changing a module boundary.
 
-ArchUnitTS tests in `packages/core/test/architecture.test.ts` enforce package, slice and web transport boundaries. They run in the test suite and with `bun run check:architecture`. Fix the code when a rule fails. Change a rule only when the task includes that decision.
+ArchUnitTS tests in `packages/core/test/architecture.test.ts` enforce package, slice and web transport boundaries. `apps/web/test/frontend-architecture.test.ts` enforces frontend shell, shared UI, navigation and role layout boundaries. Both run in the test suite and with `bun run check:architecture`. Fix the code when a rule fails. Change a rule only when the task includes that decision.
 
 ## Effect first
 
@@ -51,7 +51,7 @@ Use bun for every command. Run `bun run prepare:worktree` in a fresh worktree be
 
 - `bun run dev` - start the local database and app.
 - `bun run check` - run `check:fast`, `typecheck` and `check:architecture`.
-- `bun run check:fast` - format and auto-fix lint via `effect-tsgo vp check --fix`, then run Svelte, native element, ui-barrel, color and role coverage checks.
+- `bun run check:fast` - format and auto-fix lint via `effect-tsgo vp check --fix`, then run Svelte, native element, ui-barrel, color, frontend architecture and role coverage checks.
 - `bun run test:unit -- --run --project unit` / `--project component` - unit and jsdom suites.
 - `bunx vp test --project integration` - integration tests without module mocks, isolation off, per-worker databases.
 - `bunx vp test --project integration-mocked` - mocked integration tests with isolation on. Keep `mockedIntegrationTests` in `vitest.config.ts` in sync with tests that call `vi.mock`, `vi.hoisted`, `vi.doMock` or `vi.spyOn`.
@@ -59,7 +59,7 @@ Use bun for every command. Run `bun run prepare:worktree` in a fresh worktree be
 - `bun run test:e2e:review` - two-worker cross-feature e2e group with no retries.
 - `bun run check:worker-size` / `check:worker-size:prod` - build the Worker and enforce Cloudflare limits, with or without the Vite Task cache.
 - `bun run db:generate` / `db:migrate` / `db:seed` / `auth:generate` - Prisma and Better Auth migrations, seed and generators.
-- `bun run check:architecture`, `check:role-coverage`, `check:svelte-tags`, `typecheck` - targeted checks.
+- `bun run check:architecture`, `check:frontend-architecture`, `check:role-coverage`, `check:svelte-tags`, `typecheck` - targeted checks.
 
 Lint and format config lives in the `lint` and `fmt` blocks in root `vite.config.ts`. Keep `oxlint/plugins/**`. Keep the `@effect/tsgo` patch and do not change tsgo. Run `vp check` and `vp lint` through `effect-tsgo vp ...` so the patched Effect rules load.
 

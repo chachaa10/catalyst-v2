@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldError, FieldLabel } from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { tick, untrack } from "svelte";
 
@@ -96,25 +96,23 @@
 				};
 			}}
 		>
-			<Field data-invalid={errors?.["email"] ? true : undefined}>
-				<FieldLabel for="email">Email</FieldLabel>
-				<Input
-					id="email"
-					name="email"
-					type="email"
-					autocomplete="username"
-					spellcheck={false}
-					required
-					bind:value={emailValue}
-					placeholder="you@example.com"
-					aria-invalid={errors?.["email"] ? true : undefined}
-					aria-describedby={errors?.["email"] ? "email-error" : undefined}
-					class="h-10 text-base md:text-base"
-				/>
-				{#if errors?.["email"]}
-					<FieldError id="email-error">{errors["email"]}</FieldError>
-				{/if}
-			</Field>
+			<FormField error={errors?.["email"]} id="email" label="Email">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="email"
+						type="email"
+						autocomplete="username"
+						spellcheck={false}
+						required
+						bind:value={emailValue}
+						placeholder="you@example.com"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+						class="h-10 text-base md:text-base"
+					/>
+				{/snippet}
+			</FormField>
 
 			<Button
 				type="submit"

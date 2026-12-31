@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { resolve } from "$app/paths";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { formatStudentDate, formatStudentMinutes } from "#lib/features/student/format.ts";
 
 	import { formatFileSize, ojtWeeklyReportTone } from "./display.ts";

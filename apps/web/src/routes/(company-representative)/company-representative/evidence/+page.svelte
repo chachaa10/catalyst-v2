@@ -1,15 +1,16 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
-	import Building02Icon from "@hugeicons/core-free-icons/Building02Icon";
 
+	import PageHeader from "#lib/components/shared/page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
+	import { toneForStatus } from "#lib/components/shared/status-tone.ts";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
 	import {
 		acceptForFormats,
 		evidenceStatusLabel,
-	} from "#lib/features/company/evidence/presentation.ts";
-	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
+	} from "#lib/features/companies/evidence/presentation.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import type { PageProps } from "./$types";
@@ -25,15 +26,11 @@
 	<title>Evidence renewals · Catalyst</title>
 </svelte:head>
 
-<RoleHomeShell account={data.account} icon={Building02Icon}>
-	<section class="grid min-w-0 gap-6 wrap-anywhere">
-		<div class="grid gap-1">
-			<h2 class="text-xl font-semibold">Evidence renewals</h2>
-			<p class="text-sm text-muted-foreground">
-				Submit evidence that meets the published checklist. The Company Auditor
-				reviews each submission in the verification queue.
-			</p>
-		</div>
+<div class="flex flex-col gap-6 wrap-anywhere">
+	<PageHeader
+		title="Evidence renewals"
+		description="Submit evidence that meets the published checklist. The Company Auditor reviews each submission in the verification queue."
+	/>
 
 		{#if actionError}
 			<p role="alert" class="text-sm text-state-danger-ink">{actionError}</p>
@@ -57,9 +54,10 @@
 					<h3 class="text-base font-semibold">
 						{item.company} · {item.rule.name} version {item.rule.version}
 					</h3>
-					<span class="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
-						{evidenceStatusLabel(item.status)}
-					</span>
+					<StatusBadge
+						label={evidenceStatusLabel(item.status)}
+						tone={toneForStatus(item.status)}
+					/>
 				</div>
 				<p><strong>Instructions:</strong> {item.rule.instructions}</p>
 				<p>
@@ -169,5 +167,4 @@
 				needed.
 			</p>
 		{/each}
-	</section>
-</RoleHomeShell>
+</div>

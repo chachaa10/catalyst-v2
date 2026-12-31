@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
@@ -12,15 +13,15 @@
 </script>
 
 <svelte:head><title>Completion review · Adviser · Catalyst</title></svelte:head>
-<div class="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6">
-	<Button
-		class="self-start"
-		variant="outline"
-		href={`/adviser/placements/${encodeURIComponent(data.placement)}`}
-	>
-		Back to placement
-	</Button>
-	<h1 class="text-2xl font-semibold">Completion review · {review.student}</h1>
+<div class="flex flex-col gap-5">
+	<PageHeader title="Completion review · {review.student}">
+		<Button
+			variant="outline"
+			href={`/adviser/placements/${encodeURIComponent(data.placement)}`}
+		>
+			Back to placement
+		</Button>
+	</PageHeader>
 	{#if form?.error}<p role="alert" class="text-destructive">{form.error}</p>{/if}
 	{#if form?.message}<p role="status">{form.message}</p>{/if}
 	<section class="space-y-3 rounded-xl border bg-card p-5 text-sm">

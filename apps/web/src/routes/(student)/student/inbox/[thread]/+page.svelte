@@ -2,9 +2,9 @@
 	import RefreshIcon from "@hugeicons/core-free-icons/RefreshIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import InboxThreadList from "#lib/features/student/communication/inbox-thread-list.svelte";
 	import InboxThreadView from "#lib/features/student/communication/inbox-thread-view.svelte";
 	import {

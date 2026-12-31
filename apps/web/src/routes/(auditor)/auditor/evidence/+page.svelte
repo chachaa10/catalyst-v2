@@ -5,6 +5,8 @@
 	import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
 	import { toast } from "svelte-sonner";
 
+	import PageHeader from "#lib/components/shared/page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -20,8 +22,7 @@
 		evidencePreviewHref,
 		evidenceStatusLabel,
 		ruleOptionsFrom,
-	} from "#lib/features/company/evidence/presentation.ts";
-	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
+	} from "#lib/features/companies/evidence/presentation.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import type { PageProps } from "./$types";
@@ -68,16 +69,13 @@
 	<title>Evidence renewals · Catalyst</title>
 </svelte:head>
 
-<RoleHomeShell account={data.account} icon={ShieldCheckIcon}>
+<div class="flex flex-col gap-6">
+	<PageHeader
+		title="Evidence renewals"
+		description="Publish versioned checklist definitions with a recorded justification, send separate compliance requests to existing companies and decide renewals through the shared queue."
+		icon={ShieldCheckIcon}
+	/>
 	<section class="grid min-w-0 gap-6 wrap-anywhere">
-		<div class="grid gap-1">
-			<h2 class="text-xl font-semibold">Evidence renewals</h2>
-			<p class="text-sm text-muted-foreground">
-				Publish versioned checklist definitions with a recorded justification,
-				send separate compliance requests to existing companies and decide
-				renewals through the shared queue.
-			</p>
-		</div>
 
 		{#if form?.error}
 			<p role="alert" class="text-sm text-state-danger-ink">{form.error}</p>
@@ -98,9 +96,9 @@
 				class="grid min-w-0 gap-4 rounded-lg border p-4"
 			>
 				<div class="grid gap-1">
-					<h3 id="review-heading" class="text-lg font-semibold">
+					<h2 id="review-heading" class="text-lg font-semibold">
 						Review renewal · {review.reference}
-					</h3>
+					</h2>
 					<p class="text-sm text-muted-foreground">
 						{review.companyName} · {review.rule.name} version
 						{review.submission.ruleVersion} · Submitted {review.submitted}
@@ -114,7 +112,7 @@
 
 				{#if review.history.length > 0}
 					<div class="grid gap-1 text-sm">
-						<h4 class="font-semibold">Correction history</h4>
+						<h3 class="font-semibold">Correction history</h3>
 						{#each review.history as entry (entry.revision)}
 							<p>
 								Revision {entry.revision} returned: {entry.feedback}
@@ -244,9 +242,9 @@
 		{/if}
 
 		<section aria-labelledby="publish-heading" class="grid min-w-0 gap-4">
-			<h3 id="publish-heading" class="text-lg font-semibold">
+			<h2 id="publish-heading" class="text-lg font-semibold">
 				Publish a checklist version
-			</h3>
+			</h2>
 			<form
 				method="POST"
 				action="?/define"
@@ -360,9 +358,9 @@
 		</section>
 
 		<section aria-labelledby="request-heading" class="grid min-w-0 gap-4">
-			<h3 id="request-heading" class="text-lg font-semibold">
+			<h2 id="request-heading" class="text-lg font-semibold">
 				Send a separate compliance request
-			</h3>
+			</h2>
 			{#if desk.companies.length === 0 || desk.ruleOptions.length === 0}
 				<p class="text-sm text-muted-foreground">
 					Verified companies and a published checklist version are needed before
@@ -425,9 +423,7 @@
 						<h3 class="text-base font-semibold">
 							{item.company} · {item.rule.name} version {item.rule.version}
 						</h3>
-						<span class="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
-							{evidenceStatusLabel(item.status)}
-						</span>
+						<StatusBadge label={evidenceStatusLabel(item.status)} />
 					</div>
 					<p>
 						Expiry: {item.expiry || "Not recorded"} · Renewal deadline:
@@ -499,4 +495,4 @@
 			{/each}
 		</section>
 	</section>
-</RoleHomeShell>
+</div>

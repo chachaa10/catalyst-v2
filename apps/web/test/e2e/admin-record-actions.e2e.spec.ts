@@ -46,7 +46,7 @@ const runConfirmAction = async (
 ) => {
   await page.getByRole("button", { name: triggerName, exact: true }).click();
 
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("alertdialog");
 
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText(dialogTitle, { exact: true })).toBeVisible();
@@ -143,7 +143,7 @@ test.describe("admin record actions", () => {
       .getByRole("button", { name: "Archive term", exact: true })
       .click();
 
-    const cancelDialog = page.getByRole("dialog");
+    const cancelDialog = page.getByRole("alertdialog");
 
     await expect(cancelDialog).toBeVisible();
     await expect(

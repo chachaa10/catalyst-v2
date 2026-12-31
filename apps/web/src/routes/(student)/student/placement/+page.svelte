@@ -2,13 +2,13 @@
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import PlacementHours from "#lib/features/student/placement/placement-hours.svelte";
 	import PlacementLinks from "#lib/features/student/placement/placement-links.svelte";
 	import PlacementStatus from "#lib/features/student/placement/placement-status.svelte";
 	import PlacementSummary from "#lib/features/student/placement/placement-summary.svelte";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 
 	import type { PageData } from "./$types";
 

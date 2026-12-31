@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldError, FieldLabel } from "#lib/components/ui/field/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { settle } from "#lib/settle.ts";
@@ -11,16 +11,16 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { untrack } from "svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import {
 		cohortHoursSummary,
 		termCopySubmitLabel,
 		termLockSubmitLabel,
 		termOverrideSubmitLabel,
 		termTransitionSubmitLabel,
-	} from "#lib/admin/terms-presentation.ts";
+	} from "#lib/features/admin/terms-presentation.ts";
 
 	import type { PageData } from "./$types";
 
@@ -137,26 +137,43 @@
 				}}
 				class="mt-5 grid gap-4 sm:grid-cols-2"
 			>
-				<Field>
-					<FieldLabel for="cohortProgram">Program</FieldLabel>
-					<Select.Root type="single" name="programId" items={programOptions}>
-						<Select.Trigger id="cohortProgram" aria-label="Program">
-							<Select.Value placeholder="Choose a program" />
-						</Select.Trigger>
-						<Select.Content>
-							{#each programOptions as option (option.value)}
-								<Select.Item value={option.value}>{option.label}</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-				</Field>
-				<Field>
-					<FieldLabel for="requiredHours">Required hours</FieldLabel>
-					<Input id="requiredHours" name="requiredHours" type="number" min="1" step="1" required />
-					{#if form?.fieldErrors?.['requiredHours']}
-						<FieldError>{form.fieldErrors['requiredHours']}</FieldError>
-					{/if}
-				</Field>
+				<FormField id="cohortProgram" label="Program">
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Select.Root type="single" name="programId" items={programOptions}>
+							<Select.Trigger
+								{id}
+								aria-label="Program"
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							>
+								<Select.Value placeholder="Choose a program" />
+							</Select.Trigger>
+							<Select.Content>
+								{#each programOptions as option (option.value)}
+									<Select.Item value={option.value}>{option.label}</Select.Item>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					{/snippet}
+				</FormField>
+				<FormField
+					error={form?.fieldErrors?.['requiredHours']}
+					id="requiredHours"
+					label="Required hours"
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="requiredHours"
+							type="number"
+							min="1"
+							step="1"
+							required
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 				<div class="sm:col-span-2">
 					<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={hoursBusy} aria-busy={hoursBusy}>
 						{hoursBusy ? "Saving required hours…" : "Save required hours"}
@@ -207,20 +224,38 @@
 				}}
 				class="mt-5 grid gap-4 sm:grid-cols-2"
 			>
-				<Field>
-					<FieldLabel for="autoActivateAt">Automatic activation (optional)</FieldLabel>
-					<Input id="autoActivateAt" name="autoActivateAt" type="datetime-local" />
-					{#if form?.fieldErrors?.['autoActivateAt']}
-						<FieldError>{form.fieldErrors['autoActivateAt']}</FieldError>
-					{/if}
-				</Field>
-				<Field>
-					<FieldLabel for="autoCloseAt">Automatic closure (optional)</FieldLabel>
-					<Input id="autoCloseAt" name="autoCloseAt" type="datetime-local" />
-					{#if form?.fieldErrors?.['autoCloseAt']}
-						<FieldError>{form.fieldErrors['autoCloseAt']}</FieldError>
-					{/if}
-				</Field>
+				<FormField
+					error={form?.fieldErrors?.['autoActivateAt']}
+					id="autoActivateAt"
+					label="Automatic activation"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="autoActivateAt"
+							type="datetime-local"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField
+					error={form?.fieldErrors?.['autoCloseAt']}
+					id="autoCloseAt"
+					label="Automatic closure"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="autoCloseAt"
+							type="datetime-local"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 				<div class="sm:col-span-2">
 					<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={scheduleBusy} aria-busy={scheduleBusy}>
 						{termTransitionSubmitLabel(scheduleBusy)}
@@ -243,22 +278,36 @@
 				}}
 				class="mt-5 grid gap-4 border-t border-border pt-4 sm:grid-cols-2"
 			>
-				<Field>
-					<FieldLabel for="overrideState">Manual override state</FieldLabel>
-					<Select.Root type="single" name="state" items={[{ label: "Active", value: "active" }, { label: "Closed", value: "closed" }]}>
-						<Select.Trigger id="overrideState" aria-label="Manual override state">
-							<Select.Value placeholder="Choose a state" />
-						</Select.Trigger>
-						<Select.Content>
-							<Select.Item value="active">Active</Select.Item>
-							<Select.Item value="closed">Closed</Select.Item>
-						</Select.Content>
-					</Select.Root>
-				</Field>
-				<Field>
-					<FieldLabel for="overrideNote">Note (optional)</FieldLabel>
-					<Input id="overrideNote" name="note" type="text" placeholder="Reason for the manual override" />
-				</Field>
+				<FormField id="overrideState" label="Manual override state">
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Select.Root type="single" name="state" items={[{ label: "Active", value: "active" }, { label: "Closed", value: "closed" }]}>
+							<Select.Trigger
+								{id}
+								aria-label="Manual override state"
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							>
+								<Select.Value placeholder="Choose a state" />
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Item value="active">Active</Select.Item>
+								<Select.Item value="closed">Closed</Select.Item>
+							</Select.Content>
+						</Select.Root>
+					{/snippet}
+				</FormField>
+				<FormField id="overrideNote" label="Note" optional>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="note"
+							type="text"
+							placeholder="Reason for the manual override"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 				<div class="sm:col-span-2">
 					<Button type="submit" variant="outline" class="min-h-11 w-full sm:w-auto" disabled={overrideBusy} aria-busy={overrideBusy}>
 						{termOverrideSubmitLabel(overrideBusy)}
@@ -279,19 +328,25 @@
 					Copies settings and section structures only. People, enrollments, assignments and internship history stay out of the copy.
 				</p>
 				<div class="mt-5 grid gap-4 sm:grid-cols-[1fr_auto]">
-					<Field>
-						<FieldLabel for="copyTarget">Target upcoming term</FieldLabel>
-						<Select.Root type="single" name="targetTermId" bind:value={copyTargetTermId} items={data.upcomingTerms}>
-							<Select.Trigger id="copyTarget" aria-label="Target upcoming term">
-								<Select.Value placeholder="Choose an upcoming term" />
-							</Select.Trigger>
-							<Select.Content>
-								{#each data.upcomingTerms as option (option.value)}
-									<Select.Item value={option.value}>{option.label}</Select.Item>
-								{/each}
-							</Select.Content>
-						</Select.Root>
-					</Field>
+					<FormField id="copyTarget" label="Target upcoming term">
+						{#snippet children({ ariaInvalid, describedBy, id })}
+							<Select.Root type="single" name="targetTermId" bind:value={copyTargetTermId} items={data.upcomingTerms}>
+								<Select.Trigger
+									{id}
+									aria-label="Target upcoming term"
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								>
+									<Select.Value placeholder="Choose an upcoming term" />
+								</Select.Trigger>
+								<Select.Content>
+									{#each data.upcomingTerms as option (option.value)}
+										<Select.Item value={option.value}>{option.label}</Select.Item>
+									{/each}
+								</Select.Content>
+							</Select.Root>
+						{/snippet}
+					</FormField>
 					<div class="flex flex-wrap items-end gap-2">
 						<form
 							method="POST"

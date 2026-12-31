@@ -18,10 +18,11 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { untrack } from "svelte";
 
-	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import FormField from "#lib/components/shared/form-field.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import {
 		initialTermDetailValues,
 		sanitizeTermFormValues,
@@ -33,7 +34,7 @@
 		termSemesterOptions,
 		termStateSubmitLabel,
 		termUpdateSubmitLabel,
-	} from "#lib/admin/terms-presentation.ts";
+	} from "#lib/features/admin/terms-presentation.ts";
 
 	import type { PageData } from "./$types";
 
@@ -170,13 +171,20 @@
 				}}
 				class="mt-5 grid gap-4 sm:grid-cols-2"
 			>
-				<Field>
-					<FieldLabel for="startsAt">Start date</FieldLabel>
-					<Input id="startsAt" name="startsAt" type="date" required bind:value={formValues.startsAt} class="tabular-nums" />
-					{#if model.startsAtError}
-						<FieldError>{model.startsAtError}</FieldError>
-					{/if}
-				</Field>
+				<FormField error={model.startsAtError} id="startsAt" label="Start date">
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="startsAt"
+							type="date"
+							required
+							bind:value={formValues.startsAt}
+							class="tabular-nums"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 
 				<Field>
 					<FieldLabel for="endsAt">End date</FieldLabel>
@@ -186,22 +194,25 @@
 					{/if}
 				</Field>
 
-				<Field>
-					<FieldLabel for="semester">Semester</FieldLabel>
-					<Select.Root type="single" name="semester" bind:value={formValues.semester} items={termSemesterOptions}>
-						<Select.Trigger id="semester" aria-label="Semester">
-							<Select.Value placeholder="Choose a semester" />
-						</Select.Trigger>
-						<Select.Content>
-							{#each termSemesterOptions as option (option.value)}
-								<Select.Item value={option.value}>{option.label}</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-					{#if model.semesterError}
-						<FieldError>{model.semesterError}</FieldError>
-					{/if}
-				</Field>
+				<FormField error={model.semesterError} id="semester" label="Semester">
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Select.Root type="single" name="semester" bind:value={formValues.semester} items={termSemesterOptions}>
+							<Select.Trigger
+								{id}
+								aria-label="Semester"
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							>
+								<Select.Value placeholder="Choose a semester" />
+							</Select.Trigger>
+							<Select.Content>
+								{#each termSemesterOptions as option (option.value)}
+									<Select.Item value={option.value}>{option.label}</Select.Item>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					{/snippet}
+				</FormField>
 
 				<Field class="sm:col-span-2">
 					<span class="text-sm font-medium">Generated term name</span>
@@ -249,27 +260,38 @@
 				}}
 				class="mt-5 flex flex-col gap-4"
 			>
-				<Field>
-					<FieldLabel for="state">State</FieldLabel>
-					<Select.Root type="single" name="state" bind:value={formValues.state} items={termEditStateOptions}>
-						<Select.Trigger id="state" aria-label="State">
-							<Select.Value placeholder="Choose a state" />
-						</Select.Trigger>
-						<Select.Content>
-							{#each termEditStateOptions as option (option.value)}
-								<Select.Item value={option.value}>{option.label}</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-					{#if model.stateError}
-						<FieldError>{model.stateError}</FieldError>
-					{/if}
-				</Field>
+				<FormField error={model.stateError} id="state" label="State">
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Select.Root type="single" name="state" bind:value={formValues.state} items={termEditStateOptions}>
+							<Select.Trigger
+								{id}
+								aria-label="State"
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							>
+								<Select.Value placeholder="Choose a state" />
+							</Select.Trigger>
+							<Select.Content>
+								{#each termEditStateOptions as option (option.value)}
+									<Select.Item value={option.value}>{option.label}</Select.Item>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					{/snippet}
+				</FormField>
 
-				<Field>
-					<FieldLabel for="note">Note (optional)</FieldLabel>
-					<Textarea id="note" name="note" rows={2} placeholder="Optional note for the audit log" />
-				</Field>
+				<FormField id="note" label="Note" optional>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Textarea
+							{id}
+							name="note"
+							rows={2}
+							placeholder="Optional note for the audit log"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 
 				<div class="border-t border-border pt-4">
 					<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={stateBusy} aria-busy={stateBusy}>
@@ -291,7 +313,7 @@
 				Archiving hides the term from active lists. You can restore it later.
 			</p>
 			<div class="mt-4">
-				<ConfirmAction {...confirmation} />
+				<ConfirmDialog {...confirmation} />
 			</div>
 		</section>
 	{:else}

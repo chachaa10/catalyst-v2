@@ -1,8 +1,8 @@
 import { error } from "@sveltejs/kit";
 
+import { openInboxAttachmentForActor } from "#lib/server/communication/inbox.server.ts";
 import { actorForRequest } from "#lib/server/ojt/actor.server.ts";
 import { privateDownload } from "#lib/server/ojt/private-download.server.ts";
-import { openInboxAttachmentForActor } from "#lib/server/student/communication/inbox.server.ts";
 
 import type { RequestHandler } from "./$types";
 

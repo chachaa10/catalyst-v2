@@ -11,6 +11,7 @@
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -109,26 +110,26 @@
 				<input type="hidden" name="skills" value={slug} />
 			{/each}
 
-			<Field.Field data-invalid={fieldErrors["preferredLocations"] !== undefined}>
-				<Field.FieldLabel for="onboarding-locations">
-					Preferred locations (optional)
-				</Field.FieldLabel>
-				<Textarea
-					id="onboarding-locations"
-					name="preferredLocations"
-					rows={2}
-					maxlength={300}
-					bind:value={preferredLocations}
-					placeholder="For example: Bocaue, Bulacan"
-					aria-invalid={fieldErrors["preferredLocations"] !== undefined}
-				/>
-				<Field.FieldDescription>
-					Separate cities or municipalities with commas. Up to 300 characters.
-				</Field.FieldDescription>
-				{#if fieldErrors["preferredLocations"]}
-					<Field.FieldError>{fieldErrors["preferredLocations"]}</Field.FieldError>
-				{/if}
-			</Field.Field>
+			<FormField
+				error={fieldErrors["preferredLocations"]}
+				hint="Separate cities or municipalities with commas. Up to 300 characters."
+				id="onboarding-locations"
+				label="Preferred locations"
+				optional
+			>
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Textarea
+						{id}
+						name="preferredLocations"
+						rows={2}
+						maxlength={300}
+						bind:value={preferredLocations}
+						placeholder="For example: Bocaue, Bulacan"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
 
 			<div class="flex flex-col gap-4 border-t border-border pt-4">
 				<div>
@@ -179,20 +180,23 @@
 						your search text. Check a suggestion to move it into selected skills.
 					</p>
 				</div>
-				<Field.Field>
-					<Field.FieldLabel for="onboarding-skill-search">
-						Search skills (optional)
-					</Field.FieldLabel>
-					<Input
-						id="onboarding-skill-search"
-						type="search"
-						bind:value={search}
-						placeholder="For example: data"
-					/>
-					<Field.FieldDescription>
-						This search filters the list on this page and is not saved.
-					</Field.FieldDescription>
-				</Field.Field>
+				<FormField
+					hint="This search filters the list on this page and is not saved."
+					id="onboarding-skill-search"
+					label="Search skills"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							type="search"
+							bind:value={search}
+							placeholder="For example: data"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 				{#if suggestions.length === 0}
 					<p class="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
 						{query.length === 0

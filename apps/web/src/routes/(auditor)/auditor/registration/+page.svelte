@@ -21,8 +21,8 @@ import {
   registrationPreviewHref,
   reviewDateFormatter,
   verificationStatusLabel,
-} from "#lib/features/company/verification/registration-review.ts";
-import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
+} from "#lib/features/companies/verification/registration-review.ts";
+import PageHeader from "#lib/components/shared/page-header.svelte";
 import { settle } from "#lib/settle.ts";
 
 import type { PageProps } from "./$types";
@@ -30,6 +30,15 @@ import type { PageProps } from "./$types";
 let { data, form }: PageProps = $props();
 const review = $derived(data.review);
 const comparison = $derived(review.duplicates);
+
+const heading = $derived(
+  `${review.proposal ? "Review external host" : "Review registration"} · Version ${review.revision}`
+);
+
+const description = $derived(
+  `${review.reference} · ${review.missing.length ? "Incomplete package" : "Complete package"}${review.proposal ? "" : ` · Declaration: ${review.fields["declaration"] ?? ""}`}`
+);
+
 let selected = $state("companyName");
 const file = $derived(previewItemFor(selected));
 let pending = $state("");
@@ -100,10 +109,9 @@ const noteHandler: (name: string) => SubmitFunction =
 
 <svelte:head><title>Review registration · Catalyst</title></svelte:head>
 
-<RoleHomeShell account={data.account} icon={ShieldCheckIcon}>
+<div class="flex flex-col gap-6">
+<PageHeader title={heading} description={description} icon={ShieldCheckIcon} />
 <section class="grid min-w-0 gap-5 wrap-anywhere">
-<h2 class="text-xl font-semibold">{review.proposal ? "Review external host" : "Review registration"} · Version {review.revision}</h2>
-<p>{review.reference} · {review.missing.length ? "Incomplete package" : "Complete package"}{#if !review.proposal} · Declaration: {review.fields["declaration"]}{/if}</p>
 {#if form && "error" in form && form.error}
 <p role="alert" class="text-sm text-state-danger-ink">{form.error}</p>
 {#if "fieldErrors" in form && form.fieldErrors}
@@ -288,4 +296,4 @@ Resolution: {candidate.reason}
 </form>
 </div>
 </section>
-</RoleHomeShell>
+</div>

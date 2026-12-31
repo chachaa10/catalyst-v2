@@ -5,7 +5,7 @@ import { Option, Schema } from "effect";
 import {
   renderOjtRecordsCsv,
   renderOjtRecordsHtml,
-} from "#lib/features/student/records/export.ts";
+} from "#lib/features/reports/export.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 

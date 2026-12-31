@@ -2,6 +2,7 @@
 	import { enhance } from "$app/forms";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Field, FieldError, FieldLabel } from "#lib/components/ui/field/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { settle } from "#lib/settle.ts";
@@ -10,7 +11,7 @@
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
 	import {
 		initialTermCreateValues,
 		sanitizeTermFormValues,
@@ -18,7 +19,7 @@
 		termCreateSubmitLabel,
 		termFormModel,
 		termSemesterOptions,
-	} from "#lib/admin/terms-presentation.ts";
+	} from "#lib/features/admin/terms-presentation.ts";
 
 	import type { PageData } from "./$types";
 
@@ -87,13 +88,20 @@
 			}}
 			class="mt-5 grid gap-4 sm:grid-cols-2"
 		>
-			<Field>
-				<FieldLabel for="startsAt">Start date</FieldLabel>
-				<Input id="startsAt" name="startsAt" type="date" required bind:value={formValues.startsAt} class="tabular-nums" />
-				{#if model.startsAtError}
-					<FieldError>{model.startsAtError}</FieldError>
-				{/if}
-			</Field>
+			<FormField error={model.startsAtError} id="startsAt" label="Start date">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="startsAt"
+						type="date"
+						required
+						bind:value={formValues.startsAt}
+						class="tabular-nums"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
 
 			<Field>
 				<FieldLabel for="endsAt">End date</FieldLabel>
@@ -103,22 +111,25 @@
 				{/if}
 			</Field>
 
-			<Field>
-				<FieldLabel for="semester">Semester</FieldLabel>
-				<Select.Root type="single" name="semester" required bind:value={formValues.semester} items={termSemesterOptions}>
-					<Select.Trigger id="semester" aria-label="Semester">
-						<Select.Value placeholder="Choose a semester" />
-					</Select.Trigger>
-					<Select.Content>
-						{#each termSemesterOptions as option (option.value)}
-							<Select.Item value={option.value}>{option.label}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-				{#if model.semesterError}
-					<FieldError>{model.semesterError}</FieldError>
-				{/if}
-			</Field>
+			<FormField error={model.semesterError} id="semester" label="Semester">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Select.Root type="single" name="semester" required bind:value={formValues.semester} items={termSemesterOptions}>
+						<Select.Trigger
+							{id}
+							aria-label="Semester"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						>
+							<Select.Value placeholder="Choose a semester" />
+						</Select.Trigger>
+						<Select.Content>
+							{#each termSemesterOptions as option (option.value)}
+								<Select.Item value={option.value}>{option.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				{/snippet}
+			</FormField>
 
 			<div class="space-y-1.5">
 				<p class="text-sm font-medium">Initial state: Planned</p>

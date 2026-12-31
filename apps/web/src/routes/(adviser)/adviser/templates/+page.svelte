@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import { untrack } from "svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
@@ -51,26 +53,21 @@
 	<title>School forms · OJT Adviser · Catalyst</title>
 </svelte:head>
 
-<div class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6">
-	<div class="flex flex-wrap items-start justify-between gap-3">
-		<div>
-			<h1 class="text-2xl font-semibold">School forms</h1>
-			<p class="mt-1 text-sm text-muted-foreground">
-				Publish the latest endorsement, MOA, acceptance, SCR, Ledger, WAR and PEF templates
-				for your section courses.
-			</p>
-		</div>
+<div class="flex flex-col gap-6">
+	<PageHeader
+		title="School forms"
+		description="Publish the latest endorsement, MOA, acceptance, SCR, Ledger, WAR and PEF templates for your section courses."
+	>
 		<Button href="/adviser" variant="outline">Back to home</Button>
-	</div>
+	</PageHeader>
 
 	{#if data.error}
-		<div
-			role="alert"
-			class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 p-4 text-sm"
-		>
-			<p>{data.error}</p>
-			<Button href="/adviser/templates" variant="outline" size="sm">Try again</Button>
-		</div>
+		<FeedbackState
+			kind="error"
+			title={data.error}
+			href="/adviser/templates"
+			actionLabel="Try again"
+		/>
 	{:else}
 		<Card.Root>
 			<Card.Header>

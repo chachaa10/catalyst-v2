@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
@@ -13,11 +13,11 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { untrack } from "svelte";
 
-	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
-	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
+	import DataTable from "#lib/components/shared/data-table.svelte";
 	import { settle } from "#lib/settle.ts";
 	import {
 		initialSectionCourseDetailValues,
@@ -27,7 +27,7 @@
 		sectionCourseDetailStudentColumns,
 		sectionCourseDetailSummary,
 		sectionCourseReassignSubmitLabel,
-	} from "#lib/admin/section-courses-presentation.ts";
+	} from "#lib/features/admin/section-courses-presentation.ts";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -127,24 +127,38 @@
 				}}
 				class="mt-5 flex flex-col gap-4"
 			>
-				<Field>
-					<FieldLabel for="adviserId">Adviser</FieldLabel>
-					<Select.Root type="single" name="adviserId" bind:value={selectedAdviserId} items={data.adviserOptions}>
-						<Select.Trigger id="adviserId" aria-label="Adviser">
-							<Select.Value />
-						</Select.Trigger>
-						<Select.Content>
-							{#each data.adviserOptions as option (option.value)}
-								<Select.Item value={option.value}>{option.label}</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-				</Field>
+				<FormField id="adviserId" label="Adviser">
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Select.Root type="single" name="adviserId" bind:value={selectedAdviserId} items={data.adviserOptions}>
+							<Select.Trigger
+								{id}
+								aria-label="Adviser"
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							>
+								<Select.Value />
+							</Select.Trigger>
+							<Select.Content>
+								{#each data.adviserOptions as option (option.value)}
+									<Select.Item value={option.value}>{option.label}</Select.Item>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					{/snippet}
+				</FormField>
 
-				<Field>
-					<FieldLabel for="reason">Reason</FieldLabel>
-					<Textarea id="reason" name="reason" rows={2} placeholder="Reason for the handoff" />
-				</Field>
+				<FormField id="reason" label="Reason">
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Textarea
+							{id}
+							name="reason"
+							rows={2}
+							placeholder="Reason for the handoff"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 
 				<div class="border-t border-border pt-4">
 					<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
@@ -166,7 +180,7 @@
 				<FeedbackState kind="empty" title="No students enrolled" description="No students are enrolled in this program and term." />
 			{:else}
 				<div class="mt-4">
-					<FlexibleTable
+					<DataTable
 						rows={course.students}
 						columns={sectionCourseDetailStudentColumns}
 						rowKey={(student: CourseStudentRow) => student.studentId || student.name}
@@ -197,7 +211,7 @@
 				Archiving hides the section course from active lists. You can restore it later.
 			</p>
 			<div class="mt-4">
-				<ConfirmAction {...confirmation} />
+				<ConfirmDialog {...confirmation} />
 			</div>
 		</section>
 	{:else}

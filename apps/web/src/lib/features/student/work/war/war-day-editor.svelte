@@ -8,10 +8,10 @@
 	import SaveIcon from "@hugeicons/core-free-icons/SaveIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
-	import * as Field from "#lib/components/ui/field/index.js";
 	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
@@ -201,29 +201,25 @@
 						{#each workedDays as day (day.date)}
 							{@const error = fieldErrorFor(day.date)}
 							{@const textareaId = `accomplishment-${day.date}`}
-							{@const helpId = `accomplishment-help-${day.date}`}
-							<Field.Field data-invalid={error !== undefined}>
-								<Field.FieldLabel for={textareaId}>
-									Accomplishments for {dayLabel(day.date)}
-								</Field.FieldLabel>
-								<Textarea
-									id={textareaId}
-									name={`accomplishment_${day.date}`}
-									bind:value={values[day.date]}
-									rows={4}
-									maxlength={2000}
-									placeholder="Describe the tasks you completed, outputs produced, and what you learned."
-									aria-invalid={error !== undefined}
-									aria-describedby={helpId}
-								/>
-								<Field.FieldDescription id={helpId}>
-									{formatStudentDate(day.date)} · {day.netMinutes} net min from time records
-									({day.statuses.map((status) => timeStatusLabel(status)).join(", ")}).
-								</Field.FieldDescription>
-								{#if error}
-									<Field.FieldError>{error}</Field.FieldError>
-								{/if}
-							</Field.Field>
+							<FormField
+								error={error}
+								hint={`${formatStudentDate(day.date)} · ${day.netMinutes} net min from time records (${day.statuses.map((status) => timeStatusLabel(status)).join(", ")}).`}
+								id={textareaId}
+								label={`Accomplishments for ${dayLabel(day.date)}`}
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<Textarea
+										{id}
+										name={`accomplishment_${day.date}`}
+										bind:value={values[day.date]}
+										rows={4}
+										maxlength={2000}
+										placeholder="Describe the tasks you completed, outputs produced, and what you learned."
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+									/>
+								{/snippet}
+							</FormField>
 						{/each}
 					</div>
 				{/if}
@@ -239,24 +235,28 @@
 					<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 						{#each week.days as day (day.date)}
 							{@const selectId = `day-status-${day.date}`}
-							<Field.Field>
-								<Field.FieldLabel for={selectId}>{dayLabel(day.date)} (optional)</Field.FieldLabel>
-								<NativeSelect.Root
-									id={selectId}
-									name={`status_${day.date}`}
-									aria-invalid={Boolean(form?.fieldErrors?.[`status_${day.date}`])}
-									bind:value={statusValues[day.date]}
-								>
-									{#each statusOptions as option (option.value)}
-										<NativeSelect.Option value={option.value}>
-											{option.label}
-										</NativeSelect.Option>
-									{/each}
-								</NativeSelect.Root>
-                {#if form?.fieldErrors?.[`status_${day.date}`]}
-                  <p class="text-sm text-destructive">{form.fieldErrors[`status_${day.date}`]}</p>
-                {/if}
-							</Field.Field>
+							<FormField
+								error={form?.fieldErrors?.[`status_${day.date}`]}
+								id={selectId}
+								label={dayLabel(day.date)}
+								optional
+							>
+								{#snippet children({ ariaInvalid, describedBy, id })}
+									<NativeSelect.Root
+										{id}
+										name={`status_${day.date}`}
+										aria-invalid={ariaInvalid}
+										aria-describedby={describedBy}
+										bind:value={statusValues[day.date]}
+									>
+										{#each statusOptions as option (option.value)}
+											<NativeSelect.Option value={option.value}>
+												{option.label}
+											</NativeSelect.Option>
+										{/each}
+									</NativeSelect.Root>
+								{/snippet}
+							</FormField>
 						{/each}
 					</div>
 				</fieldset>

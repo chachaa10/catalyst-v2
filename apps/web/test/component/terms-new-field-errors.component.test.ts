@@ -22,7 +22,7 @@ const harness: Harness = vi.hoisted(() => ({
 }));
 
 const pageHeaderPath = vi.hoisted(
-  () => "#lib/admin/components/page-header.svelte" as const
+  () => "#lib/features/admin/components/admin-page-header.svelte" as const
 );
 
 const selectPath = vi.hoisted(

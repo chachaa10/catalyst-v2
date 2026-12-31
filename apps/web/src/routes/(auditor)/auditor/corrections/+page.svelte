@@ -1,5 +1,5 @@
 <script lang="ts">
-import ReviewQueue from "#lib/admin/components/correction-review.svelte";
+import ReviewQueue from "#lib/features/admin/components/correction-review.svelte";
 import type {PageProps} from "./$types";
 
 

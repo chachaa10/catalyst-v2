@@ -2,8 +2,10 @@
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import WorkPages from "#lib/features/adviser/work-pages.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import * as Table from "#lib/components/ui/table/index.js";
@@ -37,16 +39,13 @@
 	<title>Placements and work records · OJT Adviser · Catalyst</title>
 </svelte:head>
 
-<div class="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6">
-	<div class="flex flex-wrap items-start justify-between gap-3">
-		<div>
-			<h1 class="text-2xl font-semibold">Students and work records</h1>
-			<p class="mt-1 text-sm text-muted-foreground">
-				Assigned placements, MOA coverage, formal holds, overtime and credit summaries.
-			</p>
-		</div>
+<div class="flex flex-col gap-6">
+	<PageHeader
+		title="Students and work records"
+		description="Assigned placements, MOA coverage, formal holds, overtime and credit summaries."
+	>
 		<Button href="/adviser/war">Open weekly report queue</Button>
-	</div>
+	</PageHeader>
 
 	<Card.Root>
 		<Card.Header><Card.Title>Assigned student reports</Card.Title></Card.Header>
@@ -75,13 +74,12 @@
 	</Card.Root>
 
 	{#if data.error}
-		<div
-			role="alert"
-			class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 p-4 text-sm"
-		>
-			<p>{data.error}</p>
-			<Button href="/adviser/placements" variant="outline" size="sm">Try again</Button>
-		</div>
+		<FeedbackState
+			kind="error"
+			title={data.error}
+			href="/adviser/placements"
+			actionLabel="Try again"
+		/>
 	{:else if data.rows.length === 0}
 		<Card.Root>
 			<Card.Content class="py-6 text-sm text-muted-foreground">

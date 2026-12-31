@@ -1,6 +1,6 @@
 <script lang="ts">
 	import NotificationPreferencesView from "#lib/features/student/account/notification-preferences/notification-preferences-view.svelte";
-	import PageHeader from "#lib/features/student/components/page-header.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 
 	import type { PageData } from "./$types";
 

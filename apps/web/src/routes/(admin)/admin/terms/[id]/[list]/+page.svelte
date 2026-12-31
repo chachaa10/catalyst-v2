@@ -1,7 +1,7 @@
 <script lang="ts">
-	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import * as Table from "#lib/components/ui/table/index.js";
 	import type { PageProps } from "./$types";
@@ -24,10 +24,17 @@
 	</PageHeader>
 
 	<form method="GET" class="flex max-w-lg items-end gap-2">
-		<Field>
-			<FieldLabel for="search">Search (optional)</FieldLabel>
-			<Input id="search" name="search" value={data.search} />
-		</Field>
+		<FormField id="search" label="Search" optional>
+			{#snippet children({ ariaInvalid, describedBy, id })}
+				<Input
+					{id}
+					name="search"
+					value={data.search}
+					aria-invalid={ariaInvalid}
+					aria-describedby={describedBy}
+				/>
+			{/snippet}
+		</FormField>
 		<Button type="submit">Search</Button>
 		<Button variant="ghost" href={data.path}>Clear</Button>
 	</form>

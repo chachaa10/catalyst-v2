@@ -3,8 +3,9 @@
 	import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
 	import { toast } from "svelte-sonner";
 
-	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import {
 		Alert,
 		AlertDescription,
@@ -16,7 +17,6 @@
 		CardContent,
 		CardHeader,
 	} from "#lib/components/ui/card/index.js";
-	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
 
 	import type { PageProps } from "./$types";
 
@@ -60,22 +60,19 @@
 	<title>{company.name} · Company directory · Catalyst</title>
 </svelte:head>
 
-<RoleHomeShell account={data.account} icon={ShieldCheckIcon}>
-	<div class="flex flex-col gap-4">
-		<div class="flex flex-wrap items-center justify-between gap-3">
-			<div>
-				<h1 class="text-2xl leading-8 font-semibold">{company.name}</h1>
-				<p class="text-sm text-muted-foreground">{company.industry}</p>
-			</div>
-			<div class="flex flex-wrap gap-2">
-				<Button href={resolve("auditor/companies")} variant="outline">
-					Company directory
-				</Button>
-				<Button href={resolve("auditor")} variant="outline">
-					Back to home
-				</Button>
-			</div>
-		</div>
+<div class="flex flex-col gap-4">
+	<PageHeader
+		title={company.name}
+		description={company.industry}
+		icon={ShieldCheckIcon}
+	>
+		<Button href={resolve("auditor/companies")} variant="outline">
+			Company directory
+		</Button>
+		<Button href={resolve("auditor")} variant="outline">
+			Back to home
+		</Button>
+	</PageHeader>
 
 		{#if form && "error" in form && form.error}
 			<Alert variant="destructive">
@@ -140,9 +137,7 @@
 								<span class="text-muted-foreground">No separate restrictions recorded.</span>
 							{:else}
 								{#each company.restrictions as restriction (restriction)}
-									<span class="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground">
-										{restriction}
-									</span>
+									<StatusBadge label={restriction} />
 								{/each}
 							{/if}
 						</dd>
@@ -186,7 +181,7 @@
 						</div>
 						{#if !archived}
 							<div>
-								<ConfirmAction
+								<ConfirmDialog
 									action="?/vacateRepresentative"
 									label="Vacate representative"
 									title="Vacate this representative?"
@@ -229,7 +224,7 @@
 						</p>
 					{/if}
 					<div>
-						<ConfirmAction
+						<ConfirmDialog
 							action="?/restore"
 							label="Restore company"
 							title={`Restore ${company.name}`}
@@ -263,7 +258,7 @@
 					<h2 class="text-lg leading-6 font-semibold">Archive company</h2>
 				</CardHeader>
 				<CardContent>
-					<ConfirmAction
+					<ConfirmDialog
 						action="?/archive"
 						label="Archive company"
 						title={`Archive ${company.name}`}
@@ -317,4 +312,3 @@
 			</CardContent>
 		</Card>
 	</div>
-</RoleHomeShell>

@@ -8,13 +8,13 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { untrack } from "svelte";
 
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import FilterBar from "#lib/admin/components/filter-bar.svelte";
-	import FilterSelect from "#lib/admin/components/filter-select.svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import Pager from "#lib/admin/components/pager.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
-	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import FilterBar from "#lib/components/shared/filter-bar.svelte";
+	import FilterSelect from "#lib/components/shared/filter-select.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import Pager from "#lib/components/shared/pager.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
+	import DataTable from "#lib/components/shared/data-table.svelte";
 	import {
 		sectionListCell,
 		sectionListColumns,
@@ -22,7 +22,7 @@
 		sectionListResultLabel,
 		sectionListView,
 		syncSectionListFilterValues,
-	} from "#lib/admin/sections-presentation.ts";
+	} from "#lib/features/admin/sections-presentation.ts";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -87,7 +87,7 @@
 		{#if data.page.rows.length === 0}
 			<FeedbackState kind="empty" title="No sections match" description="Try a different search, or create a new section." />
 		{:else}
-			<FlexibleTable
+			<DataTable
 				rows={data.page.rows}
 				columns={sectionListColumns}
 				rowKey={(section: SectionRow) => section.id}

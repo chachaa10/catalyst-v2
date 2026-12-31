@@ -1,4 +1,4 @@
-import { isValidIsoDate, weekStartOf } from "#lib/ojt/week.ts";
+import { isValidIsoDate, weekStartOf } from "#lib/features/ojt/week.ts";
 
 export const journalHref = (date: string | null, query: string) => {
   const params = new URLSearchParams();

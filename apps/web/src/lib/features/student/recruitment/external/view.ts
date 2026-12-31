@@ -1,4 +1,4 @@
-import type { StatusTone } from "#lib/components/app/types.ts";
+import type { StatusTone } from "#lib/components/shared/types.ts";
 import { formatStudentDateTime } from "#lib/features/student/format.ts";
 
 import type { ExternalRequestDetailView } from "./types.ts";

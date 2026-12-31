@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { resolve } from "$app/paths";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 
 	import { formatFileSize } from "./display.ts";
 	import type { OjtRecordsDetailView } from "./types.ts";

@@ -3,7 +3,7 @@
 	import { resolve } from "$app/paths";
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
@@ -13,11 +13,11 @@
 	import SaveIcon from "@hugeicons/core-free-icons/SaveIcon";
 	import UsersRoundIcon from "@hugeicons/core-free-icons/UsersRoundIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
-	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
-	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
+	import DataTable from "#lib/components/shared/data-table.svelte";
 	import { settle } from "#lib/settle.ts";
 	import {
 		sectionArchiveConfirmation,
@@ -28,7 +28,7 @@
 		sectionDetailStudentColumns,
 		sectionDetailSummary,
 		sectionUpdateSubmitLabel,
-	} from "#lib/admin/sections-presentation.ts";
+	} from "#lib/features/admin/sections-presentation.ts";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -118,10 +118,19 @@
 				}}
 				class="mt-5 flex max-w-xl flex-col gap-4"
 			>
-				<Field>
-					<FieldLabel for="code">Section code</FieldLabel>
-					<Input id="code" name="code" type="text" required value={section.code} />
-				</Field>
+				<FormField id="code" label="Section code">
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="code"
+							type="text"
+							required
+							value={section.code}
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 
 				<div class="border-t border-border pt-4">
 					<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
@@ -143,7 +152,7 @@
 				<FeedbackState kind="empty" title="No courses yet" description="Create a section course to assign an adviser." />
 			{:else}
 				<div class="mt-4">
-					<FlexibleTable
+					<DataTable
 						rows={section.courses}
 						columns={sectionDetailCourseColumns}
 						rowKey={(course: SectionCourseRow) => course.id}
@@ -184,7 +193,7 @@
 				<FeedbackState kind="empty" title="No students enrolled" description="No students are enrolled in this section." />
 			{:else}
 				<div class="mt-4">
-					<FlexibleTable
+					<DataTable
 						rows={section.students}
 						columns={sectionDetailStudentColumns}
 						rowKey={(student: SectionStudentRow) => student.studentId || student.name}
@@ -215,7 +224,7 @@
 				Archiving hides the section from active lists. You can restore it later.
 			</p>
 			<div class="mt-4">
-				<ConfirmAction {...confirmation} />
+				<ConfirmDialog {...confirmation} />
 			</div>
 		</section>
 	{:else}

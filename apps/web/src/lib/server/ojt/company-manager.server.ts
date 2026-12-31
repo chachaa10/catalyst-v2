@@ -15,7 +15,7 @@ import type {
 } from "@catalyst-v2/core/verification";
 import { Effect } from "effect";
 
-import type { CompanyEvidenceRow } from "#lib/ojt/views.js";
+import type { CompanyEvidenceRow } from "#lib/features/ojt/views.js";
 
 import { runOjt } from "./result.server.js";
 

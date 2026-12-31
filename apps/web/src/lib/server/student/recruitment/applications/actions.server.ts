@@ -12,7 +12,7 @@ import { fail, redirect } from "@sveltejs/kit";
 import type { RequestEvent } from "@sveltejs/kit";
 import { Schema } from "effect";
 
-import { manilaDateTimeToIso } from "#lib/ojt/manila.ts";
+import { manilaDateTimeToIso } from "#lib/features/ojt/manila.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { setStudentFlash } from "#lib/server/flash.server.ts";

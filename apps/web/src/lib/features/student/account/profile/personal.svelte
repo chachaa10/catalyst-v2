@@ -8,7 +8,7 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import type { StudentProfileView } from "@catalyst-v2/core/students";
 
-	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
@@ -16,6 +16,7 @@
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { settle } from "#lib/settle.ts";
 
 	import CorrectionForm from "./correction-form.svelte";
@@ -177,7 +178,7 @@
 						{/if}
 					</Button>
 					{#if profile.photoUrl}
-						<ConfirmAction
+						<ConfirmDialog
 							action="?section=personal&/removePhoto"
 							label="Remove photo"
 							title="Remove profile photo?"
@@ -244,75 +245,82 @@
 				}}
 			>
 				<Field.FieldGroup class="grid gap-4 sm:grid-cols-2">
-					<Field.Field data-invalid={personalFieldErrors["phoneNumber"] !== undefined}>
-						<Field.FieldLabel for="profile-phone">Phone number</Field.FieldLabel>
-						<Input
-							id="profile-phone"
-							name="phoneNumber"
-							type="tel"
-							bind:value={phoneNumber}
-							autocomplete="tel"
-							required
-							aria-invalid={personalFieldErrors["phoneNumber"] !== undefined}
-						/>
-						<Field.FieldDescription>
-							Required. Use 7 to 15 digits. You can include spaces, parentheses or a plus sign.
-						</Field.FieldDescription>
-						{#if personalFieldErrors["phoneNumber"]}
-							<Field.FieldError>{personalFieldErrors["phoneNumber"]}</Field.FieldError>
-						{/if}
-					</Field.Field>
-					<Field.Field data-invalid={personalFieldErrors["postalCode"] !== undefined}>
-						<Field.FieldLabel for="profile-postal">Postal code (optional)</Field.FieldLabel>
-						<Input
-							id="profile-postal"
-							name="postalCode"
-							bind:value={postalCode}
-							autocomplete="postal-code"
-							maxlength={10}
-							aria-invalid={personalFieldErrors["postalCode"] !== undefined}
-						/>
-						{#if personalFieldErrors["postalCode"]}
-							<Field.FieldError>{personalFieldErrors["postalCode"]}</Field.FieldError>
-						{/if}
-					</Field.Field>
-					<Field.Field
-						class="sm:col-span-2"
-						data-invalid={personalFieldErrors["address"] !== undefined}
+					<FormField
+						error={personalFieldErrors["phoneNumber"]}
+						hint="Required. Use 7 to 15 digits. You can include spaces, parentheses or a plus sign."
+						id="profile-phone"
+						label="Phone number"
 					>
-						<Field.FieldLabel for="profile-address">Address (optional)</Field.FieldLabel>
-						<Input
-							id="profile-address"
-							name="address"
-							bind:value={address}
-							autocomplete="street-address"
-							aria-invalid={personalFieldErrors["address"] !== undefined}
-						/>
-						{#if personalFieldErrors["address"]}
-							<Field.FieldError>{personalFieldErrors["address"]}</Field.FieldError>
-						{/if}
-					</Field.Field>
-					<Field.Field
-						class="sm:col-span-2"
-						data-invalid={personalFieldErrors["bio"] !== undefined}
+						{#snippet children({ ariaInvalid, describedBy, id })}
+							<Input
+								{id}
+								name="phoneNumber"
+								type="tel"
+								bind:value={phoneNumber}
+								autocomplete="tel"
+								required
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							/>
+						{/snippet}
+					</FormField>
+					<FormField
+						error={personalFieldErrors["postalCode"]}
+						id="profile-postal"
+						label="Postal code"
+						optional
 					>
-						<Field.FieldLabel for="profile-bio">Bio (optional)</Field.FieldLabel>
-						<Textarea
-							id="profile-bio"
-							name="bio"
-							rows={3}
-							maxlength={500}
-							bind:value={bio}
-							placeholder="A short summary about you and your internship goals."
-							aria-invalid={personalFieldErrors["bio"] !== undefined}
-						/>
-						<Field.FieldDescription>
-							Up to 500 characters. Shown to you in your profile.
-						</Field.FieldDescription>
-						{#if personalFieldErrors["bio"]}
-							<Field.FieldError>{personalFieldErrors["bio"]}</Field.FieldError>
-						{/if}
-					</Field.Field>
+						{#snippet children({ ariaInvalid, describedBy, id })}
+							<Input
+								{id}
+								name="postalCode"
+								bind:value={postalCode}
+								autocomplete="postal-code"
+								maxlength={10}
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							/>
+						{/snippet}
+					</FormField>
+					<FormField
+						class="sm:col-span-2"
+						error={personalFieldErrors["address"]}
+						id="profile-address"
+						label="Address"
+						optional
+					>
+						{#snippet children({ ariaInvalid, describedBy, id })}
+							<Input
+								{id}
+								name="address"
+								bind:value={address}
+								autocomplete="street-address"
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							/>
+						{/snippet}
+					</FormField>
+					<FormField
+						class="sm:col-span-2"
+						error={personalFieldErrors["bio"]}
+						hint="Up to 500 characters. Shown to you in your profile."
+						id="profile-bio"
+						label="Bio"
+						optional
+					>
+						{#snippet children({ ariaInvalid, describedBy, id })}
+							<Textarea
+								{id}
+								name="bio"
+								rows={3}
+								maxlength={500}
+								bind:value={bio}
+								placeholder="A short summary about you and your internship goals."
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							/>
+						{/snippet}
+					</FormField>
 				</Field.FieldGroup>
 
 				<div>
@@ -377,7 +385,7 @@
 			</dl>
 
 			<div class="border-t border-border pt-4">
-				<h3 class="text-sm font-semibold">Request a correction</h3>
+				<h2 class="text-sm font-semibold">Request a correction</h2>
 				<p class="mt-1 text-sm text-muted-foreground">
 					Students can only submit a request. Only Admin decides protected changes.
 				</p>
@@ -391,7 +399,7 @@
 			</div>
 
 			<div class="border-t border-border pt-4">
-				<h3 class="text-sm font-semibold">Correction requests</h3>
+				<h2 class="text-sm font-semibold">Correction requests</h2>
 				<p class="mt-1 mb-3 text-sm text-muted-foreground">
 					Your submitted requests and Admin decisions.
 				</p>

@@ -8,12 +8,14 @@
 		isActionRecord,
 		isString,
 	} from "#lib/action-payload.ts";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
+	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
-	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
@@ -101,29 +103,22 @@
 	<title>Weekly report queue · OJT Adviser · Catalyst</title>
 </svelte:head>
 
-<div class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6">
-	<div class="flex flex-wrap items-start justify-between gap-3">
-		<div>
-			<h1 class="text-2xl font-semibold">Weekly report queue</h1>
-			<p class="mt-1 text-sm text-muted-foreground">
-				Review submitted Sunday to Saturday weekly reports. Recording approves the week and
-				establishes deployment from verified Week 1.
-			</p>
-		</div>
-		<div class="flex flex-wrap gap-2">
-			<Button href="/adviser/placements" variant="outline">Students and folders</Button>
-			<Button href="/adviser/reviews" variant="outline">Review hub</Button>
-		</div>
-	</div>
+<div class="flex flex-col gap-6">
+	<PageHeader
+		title="Weekly report queue"
+		description="Review submitted Sunday to Saturday weekly reports. Recording approves the week and establishes deployment from verified Week 1."
+	>
+		<Button href="/adviser/placements" variant="outline">Students and folders</Button>
+		<Button href="/adviser/reviews" variant="outline">Review hub</Button>
+	</PageHeader>
 
 	{#if data.error}
-		<div
-			role="alert"
-			class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 p-4 text-sm"
-		>
-			<p>{data.error}</p>
-			<Button href="/adviser/war" variant="outline" size="sm">Try again</Button>
-		</div>
+		<FeedbackState
+			kind="error"
+			title={data.error}
+			href="/adviser/war"
+			actionLabel="Try again"
+		/>
 	{:else if data.rows.length === 0}
 		<Card.Root>
 			<Card.Content class="py-6 text-sm text-muted-foreground">
@@ -425,99 +420,62 @@
 									Reopen week
 								</Button>
 							</div>
-							<Dialog.Root
-								open={reopenRowId === row.id}
+							<ConfirmDialog
+								action="?/reopen"
+								cancelLabel="Cancel"
+								description={`Reopen the week of ${formatAdviserDate(row.weekStart)}. The student must update changed content and sign again. Previous versions stay in the history.`}
+								fields={{ submissionId: row.id }}
 								onOpenChange={(open) => {
 									if (!open) {
 										reopenRowId = null;
 									}
 								}}
+								onResult={async ({ close, result, update }) => {
+									try {
+										await update({ reset: false });
+
+										if (result.type === "success") {
+											close();
+										}
+									} finally {
+										busyKey = "";
+									}
+								}}
+								onSubmit={() => {
+									busyKey = `reopen-${row.id}`;
+								}}
+								open={reopenRowId === row.id}
+								pendingLabel="Reopening week…"
+								submitLabel="Reopen week"
+								title={`Reopen ${row.studentName}'s weekly report?`}
 							>
-								<Dialog.Content class="max-w-md">
-									<Dialog.Header>
-										<Dialog.Title>
-											Reopen {row.studentName}'s weekly report?
-										</Dialog.Title>
-										<Dialog.Description>
-											Reopen the week of {formatAdviserDate(row.weekStart)}. The student
-											must update changed content and sign again. Previous versions stay
-											in the history.
-										</Dialog.Description>
-									</Dialog.Header>
-									<form
-										method="POST"
-										action="?/reopen"
-										novalidate
-										class="mt-4 flex flex-col gap-4"
-										use:enhance={() => {
-											busyKey = `reopen-${row.id}`;
-
-											return async ({ result, update }) => {
-												try {
-													await update({ reset: false });
-
-													if (result.type === "success") {
-														reopenRowId = null;
-													}
-												} finally {
-													busyKey = "";
-												}
-											};
-										}}
+								<Field.Field
+									data-invalid={Boolean(reopenError(row.id, "reason"))}
+								>
+									<Field.FieldLabel for={`reopen-reason-${row.id}`}>
+										Reopen reason
+									</Field.FieldLabel>
+									<Textarea
+										id={`reopen-reason-${row.id}`}
+										name="reason"
+										rows={3}
+										aria-invalid={Boolean(reopenError(row.id, "reason"))}
+									/>
+									{#if reopenError(row.id, "reason")}
+										<Field.FieldError>
+											{reopenError(row.id, "reason")}
+										</Field.FieldError>
+									{/if}
+								</Field.Field>
+								{#if formAction === "reopen" && formTarget === row.id && formError && !reopenError(row.id, "reason")}
+									<p
+										role="alert"
+										class="rounded-md border border-destructive/40 p-3 text-sm"
 									>
-										<input type="hidden" name="submissionId" value={row.id} />
-										<Field.Field
-											data-invalid={Boolean(reopenError(row.id, "reason"))}
-										>
-											<Field.FieldLabel for={`reopen-reason-${row.id}`}>
-												Reopen reason
-											</Field.FieldLabel>
-											<Textarea
-												id={`reopen-reason-${row.id}`}
-												name="reason"
-												rows={3}
-												aria-invalid={Boolean(reopenError(row.id, "reason"))}
-											/>
-											{#if reopenError(row.id, "reason")}
-												<Field.FieldError>
-													{reopenError(row.id, "reason")}
-												</Field.FieldError>
-											{/if}
-										</Field.Field>
-										{#if formAction === "reopen" && formTarget === row.id && formError && !reopenError(row.id, "reason")}
-											<p
-												role="alert"
-												class="rounded-md border border-destructive/40 p-3 text-sm"
-											>
-												{formError}
-											</p>
-										{/if}
-										<div class="flex justify-end gap-2">
-											<Dialog.Close>
-												{#snippet child({ props })}
-													<Button
-														type="button"
-														variant="outline"
-														disabled={busyKey === `reopen-${row.id}`}
-														{...props}
-													>
-														Cancel
-													</Button>
-												{/snippet}
-											</Dialog.Close>
-											<Button
-												type="submit"
-												disabled={busyKey !== ""}
-												aria-busy={busyKey === `reopen-${row.id}`}
-											>
-												{busyKey === `reopen-${row.id}`
-													? "Reopening week…"
-													: "Reopen week"}
-											</Button>
-										</div>
-									</form>
-								</Dialog.Content>
-							</Dialog.Root>
+										{formError}
+									</p>
+								{/if}
+							</ConfirmDialog>
 						{/if}
 					</Card.Content>
 				</Card.Root>

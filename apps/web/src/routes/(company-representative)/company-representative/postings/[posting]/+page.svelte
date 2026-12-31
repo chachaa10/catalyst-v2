@@ -2,10 +2,10 @@
 	import { enhance } from "$app/forms";
 	import type { SubmitFunction } from "$app/forms";
 	import { resolve } from "$app/paths";
-	import Building02Icon from "@hugeicons/core-free-icons/Building02Icon";
 	import { toast } from "svelte-sonner";
 
-	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import {
 		Alert,
 		AlertDescription,
@@ -23,15 +23,13 @@
 		postingNextAction,
 		postingStatusText,
 		postingTakedownDisplayed,
-	} from "#lib/features/company/postings/presentation.ts";
+	} from "#lib/features/jobs/presentation.ts";
 	import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
-  import PublicationDraft from "#lib/features/company/postings/publication-draft.svelte";
-  import PublicationPreview from "#lib/features/company/postings/publication-preview.svelte";
-  import PostingFields from "#lib/features/company/postings/posting-fields.svelte";
-	import { actionToast } from "#lib/feedback/action-toast.ts";
-	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
+  import PublicationDraft from "#lib/features/jobs/publication-draft.svelte";
+  import PublicationPreview from "#lib/features/jobs/publication-preview.svelte";
+  import PostingFields from "#lib/features/jobs/posting-fields.svelte";
 	import { settle } from "#lib/settle.ts";
 
 	import type { PageProps } from "./$types";
@@ -97,29 +95,21 @@
 				}
 			};
 		};
-
-    $effect(() => {
-      if (data.flash) {actionToast(data.flash);}
-    });
   </script>
 
 <svelte:head>
 	<title>{posting.title} · Catalyst</title>
 </svelte:head>
 
-<RoleHomeShell account={data.account} icon={Building02Icon}>
-	<div class="flex flex-col gap-4">
-		<div class="flex flex-wrap items-center justify-between gap-3">
-			<div>
-				<h1 class="text-2xl leading-8 font-semibold">{posting.title || "Untitled internship"}</h1>
-				<p class="text-sm text-muted-foreground">
-					{scheduled ? "Scheduled" : statusLabel}{posting.location ? ` · ${posting.location}` : ""}{posting.programCode ? ` · ${posting.programCode}` : ""}
-				</p>
-			</div>
-			<Button href={resolve("company-representative/postings")} variant="outline">
-				All postings
-			</Button>
-		</div>
+<div class="flex flex-col gap-6">
+	<PageHeader
+		title={posting.title || "Untitled internship"}
+		description={`${scheduled ? "Scheduled" : statusLabel}${posting.location ? ` · ${posting.location}` : ""}${posting.programCode ? ` · ${posting.programCode}` : ""}`}
+	>
+		<Button href={resolve("company-representative/postings")} variant="outline">
+			All postings
+		</Button>
+	</PageHeader>
 
 		{#if form && "changes" in form && Array.isArray(form.changes)}
 			<Alert>
@@ -248,7 +238,7 @@
       {/if}
       {#if !scheduled}
         <div>
-          <ConfirmAction
+          <ConfirmDialog
             action="?/deleteDraft"
             label="Delete draft"
             title="Delete this private draft?"
@@ -402,13 +392,13 @@
 							Every remaining application is resolved. Archiving keeps placement and audit history.
 						</p>
 						<div>
-							<ConfirmAction
+							<ConfirmDialog
 								action="?/archive"
 								label="Archive posting"
 								title="Archive this closed posting?"
 								description="The posting leaves active lists. Placements and audit history stay."
 								submitLabel="Archive posting"
-								reasonLabel="Archive reason (optional)"
+								reasonLabel="Archive reason"
 							/>
 						</div>
 					{:else}
@@ -477,7 +467,7 @@
                         </Button>
                       </form>
                     {/if}
-                    <ConfirmAction
+                    <ConfirmDialog
                       action="?/close"
                       label="Close location"
                       title={`Close intake at ${branch.address}?`}
@@ -500,7 +490,7 @@
           {/if}
           {#if capabilities.canClose && !data.deadlineElapsed}
             <div>
-              <ConfirmAction
+              <ConfirmDialog
                 action="?/close"
                 label="Close intake"
                 title="Close intake for this posting?"
@@ -528,5 +518,4 @@
 				</CardContent>
 			</Card>
 		{/if}
-	</div>
-</RoleHomeShell>
+</div>

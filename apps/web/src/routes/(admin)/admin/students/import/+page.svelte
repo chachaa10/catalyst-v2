@@ -2,7 +2,7 @@
 	import { enhance } from "$app/forms";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
-	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
@@ -14,14 +14,14 @@
 	import ListChecksIcon from "@hugeicons/core-free-icons/ListChecksIcon";
 	import Upload01Icon from "@hugeicons/core-free-icons/Upload01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
-	import type { StudentImportRow } from "#lib/admin/student-import-presentation.ts";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import DataTable from "#lib/components/shared/data-table.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
+	import type { StudentImportRow } from "#lib/features/users/student-import-presentation.ts";
 	import {
 		importRowKey,
 		studentImportView,
-	} from "#lib/admin/student-import-presentation.ts";
+	} from "#lib/features/users/student-import-presentation.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import type { ActionData, PageData } from "./$types";
@@ -125,49 +125,64 @@
 		</div>
 
 		<form novalidate method="POST" enctype="multipart/form-data" class="mt-4 flex flex-col gap-4" use:enhance={pending}>
-			<Field>
-				<FieldLabel for="termCode">Academic term</FieldLabel>
-				<Select.Root
-					type="single"
-					name="termCode"
-					bind:value={selectedTermCode}
-					items={termItems}
-				>
-					<Select.Trigger id="termCode" aria-label="Academic term">
-						<Select.Value placeholder="Choose an academic term" />
-					</Select.Trigger>
-					<Select.Content>
-						{#each termItems as term (term.value)}
-							<Select.Item value={term.value}>{term.label}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</Field>
+			<FormField id="termCode" label="Academic term">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Select.Root
+						type="single"
+						name="termCode"
+						bind:value={selectedTermCode}
+						items={termItems}
+					>
+						<Select.Trigger
+							{id}
+							aria-label="Academic term"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						>
+							<Select.Value placeholder="Choose an academic term" />
+						</Select.Trigger>
+						<Select.Content>
+							{#each termItems as term (term.value)}
+								<Select.Item value={term.value}>{term.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				{/snippet}
+			</FormField>
 
-			<Field>
-				<FieldLabel for="file">Student CSV or XLSX file</FieldLabel>
-				<Input
-					id="file"
-					name="file"
-					type="file"
-					accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-					required
-				/>
-			</Field>
+			<FormField id="file" label="Student CSV or XLSX file">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Input
+						{id}
+						name="file"
+						type="file"
+						accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+						required
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</FormField>
 
-			<Field>
-				<FieldLabel for="activationMode">Activation sending</FieldLabel>
-				<Select.Root type="single" name="activationMode" value="immediate" items={activationItems}>
-					<Select.Trigger id="activationMode" aria-label="Activation sending">
-						<Select.Value placeholder="Choose when to send activation" />
-					</Select.Trigger>
-					<Select.Content>
-						{#each activationItems as item (item.value)}
-							<Select.Item value={item.value}>{item.label}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</Field>
+			<FormField id="activationMode" label="Activation sending">
+				{#snippet children({ ariaInvalid, describedBy, id })}
+					<Select.Root type="single" name="activationMode" value="immediate" items={activationItems}>
+						<Select.Trigger
+							{id}
+							aria-label="Activation sending"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						>
+							<Select.Value placeholder="Choose when to send activation" />
+						</Select.Trigger>
+						<Select.Content>
+							{#each activationItems as item (item.value)}
+								<Select.Item value={item.value}>{item.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				{/snippet}
+			</FormField>
 
 			{#if form?.previewDigest}
 				<input type="hidden" name="previewDigest" value={form.previewDigest} />
@@ -247,7 +262,7 @@
 			{/if}
 		{/snippet}
 
-		<FlexibleTable
+		<DataTable
 			rows={view.rows}
 			columns={view.columns}
 			rowKey={importRowKey}

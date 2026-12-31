@@ -1,5 +1,5 @@
 <script lang="ts">
-	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import type { PageProps } from "./$types";
 

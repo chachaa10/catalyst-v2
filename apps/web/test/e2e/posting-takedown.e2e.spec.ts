@@ -1,9 +1,12 @@
+import { randomUUID } from "node:crypto";
+
 import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { or } from "../orm-client";
-import { seedAuthRolesFixture } from "./auth-roles.fixture";
+import type { AuthRoleUser } from "./auth-roles.fixture";
+import { AUTH_ROLE_USERS, seedAuthRolesFixture } from "./auth-roles.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import { createSignedSessionCookie } from "./session.fixture";
 
@@ -12,10 +15,29 @@ const applicationSlug = "e2e-takedown-application";
 
 const seedPostingTakedownFixture = async () => {
   const url = guardE2eDatabase(e2eDatabaseUrl());
-  const seeded = await seedAuthRolesFixture(url);
+  const runKey = randomUUID().slice(0, 8);
+
+  const studentAccount: AuthRoleUser = {
+    email: `takedown.student.${runKey}@catalyst.seed`,
+    givenName: "Takedown",
+    home: "/student",
+    name: "Takedown Student",
+    password: "RoleStudent1234!",
+    role: "student",
+    slug: `e2e-takedown-student-${runKey}`,
+    surname: "Student",
+  };
+
+  const seeded = await seedAuthRolesFixture(url, [
+    ...AUTH_ROLE_USERS,
+    studentAccount,
+  ]);
+
   const auditor = seeded.users.find((user) => user.role === "auditor");
 
-  const student = seeded.users.find((user) => user.role === "student");
+  const student = seeded.users.find(
+    (user) => user.slug === studentAccount.slug
+  );
 
   if (!auditor || !student) {
     throw new Error("Missing role fixture");
@@ -169,23 +191,23 @@ const seedPostingTakedownFixture = async () => {
     conflictOn: ["slug"],
   });
 
+  const studentId = `7${String(
+    Number.parseInt(runKey.slice(0, 7), 16) % 10_000_000
+  ).padStart(7, "0")}`;
+
   await db.orm.public.StudentProfile.upsert({
-    create: { studentId: "20261220", userId: student.id },
-    update: { studentId: "20261220" },
+    create: { studentId, userId: student.id },
+    update: { studentId },
     conflictOn: ["userId"],
   });
 
-  const enrollment = await db.orm.public.Enrollment.upsert({
-    create: {
-      programId: program.id,
-      sectionId: section.id,
-      slug: "e2e-takedown-enrollment",
-      studentId: student.id,
-      termId: term.id,
-      yearLevel: 3,
-    },
-    update: { programId: program.id, sectionId: section.id, termId: term.id },
-    conflictOn: ["slug"],
+  const enrollment = await db.orm.public.Enrollment.create({
+    programId: program.id,
+    sectionId: section.id,
+    slug: `e2e-takedown-enrollment-${runKey}`,
+    studentId: student.id,
+    termId: term.id,
+    yearLevel: 3,
   });
 
   const posting = await db.orm.public.Posting.upsert({
@@ -281,6 +303,7 @@ test("Auditor takes down a posting and the representative corrects and republish
     await auditorPage.goto("/auditor");
     await auditorPage.waitForLoadState("networkidle");
     await auditorPage
+      .locator("#auditor-content")
       .getByRole("link", { name: "Posting takedowns", exact: true })
       .click();
     await expect(
@@ -298,7 +321,7 @@ test("Auditor takes down a posting and the representative corrects and republish
     await auditorPage
       .getByRole("button", { name: "Take down posting", exact: true })
       .click();
-    const takeDownDialog = auditorPage.getByRole("dialog");
+    const takeDownDialog = auditorPage.getByRole("alertdialog");
     await expect(
       takeDownDialog.getByRole("heading", { name: "Take down this posting?" })
     ).toBeVisible();
@@ -422,7 +445,7 @@ test("Auditor takes down a posting and the representative corrects and republish
     ).toHaveCount(0);
 
     await repPage.getByRole("button", { name: "Close intake" }).click();
-    const closeDialog = repPage.getByRole("dialog");
+    const closeDialog = repPage.getByRole("alertdialog");
     await expect(
       closeDialog.getByRole("heading", {
         name: "Close intake for this posting?",
@@ -471,7 +494,7 @@ test("mobile Auditor can take down a posting from the review page", async ({
     await page
       .getByRole("button", { name: "Take down posting", exact: true })
       .click();
-    const takeDownDialog = page.getByRole("dialog");
+    const takeDownDialog = page.getByRole("alertdialog");
     await takeDownDialog
       .getByRole("combobox", { name: "Category", exact: true })
       .click();

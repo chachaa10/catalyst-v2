@@ -13,7 +13,8 @@
 	import SendIcon from "@hugeicons/core-free-icons/SendIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FormField from "#lib/components/shared/form-field.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
@@ -545,55 +546,55 @@
 
 				{#if mode === "simple"}
 					<div class="grid gap-4 sm:grid-cols-3">
-						<Field.Field data-invalid={startError !== undefined}>
-							<Field.FieldLabel for="time-start">Start time</Field.FieldLabel>
-							<Input
-								id="time-start"
-								name="startTime"
-								type="time"
-								bind:value={startTime}
-								class="h-11"
-								aria-invalid={startError !== undefined}
-							/>
-							{#if startError}
-								<Field.FieldError>{startError}</Field.FieldError>
-							{/if}
-						</Field.Field>
-						<Field.Field data-invalid={endError !== undefined}>
-							<Field.FieldLabel for="time-end">End time</Field.FieldLabel>
-							<Input
-								id="time-end"
-								name="endTime"
-								type="time"
-								bind:value={endTime}
-								class="h-11"
-								aria-invalid={endError !== undefined}
-							/>
-							{#if endError}
-								<Field.FieldError>{endError}</Field.FieldError>
-							{/if}
-						</Field.Field>
-						<Field.Field data-invalid={breakError !== undefined}>
-							<Field.FieldLabel for="time-break">Break minutes (optional)</Field.FieldLabel>
-							<Input
-								id="time-break"
-								name="breakMinutes"
-								type="number"
-								inputmode="numeric"
-								min="0"
-								max="1440"
-								step="1"
-								bind:value={breakMinutes}
-								class="h-11 tabular-nums"
-								aria-invalid={breakError !== undefined}
-							/>
-							<Field.FieldDescription>
-								Default 0. Leave blank for no break.
-							</Field.FieldDescription>
-							{#if breakError}
-								<Field.FieldError>{breakError}</Field.FieldError>
-							{/if}
-						</Field.Field>
+						<FormField error={startError} id="time-start" label="Start time">
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Input
+									{id}
+									name="startTime"
+									type="time"
+									bind:value={startTime}
+									class="h-11"
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								/>
+							{/snippet}
+						</FormField>
+						<FormField error={endError} id="time-end" label="End time">
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Input
+									{id}
+									name="endTime"
+									type="time"
+									bind:value={endTime}
+									class="h-11"
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								/>
+							{/snippet}
+						</FormField>
+						<FormField
+							error={breakError}
+							hint="Default 0. Leave blank for no break."
+							id="time-break"
+							label="Break minutes"
+							optional
+						>
+							{#snippet children({ ariaInvalid, describedBy, id })}
+								<Input
+									{id}
+									name="breakMinutes"
+									type="number"
+									inputmode="numeric"
+									min="0"
+									max="1440"
+									step="1"
+									bind:value={breakMinutes}
+									class="h-11 tabular-nums"
+									aria-invalid={ariaInvalid}
+									aria-describedby={describedBy}
+								/>
+							{/snippet}
+						</FormField>
 					</div>
 				{:else}
 					<Field.Field data-invalid={intervalsError !== undefined}>
@@ -689,45 +690,43 @@
 					{/if}
 				</div>
 
-				<Field.Field data-invalid={excessError !== undefined}>
-					<Field.FieldLabel for="time-excess-explanation">
-						Excess time explanation (optional)
-					</Field.FieldLabel>
-					<Textarea
-						id="time-excess-explanation"
-						name="excessExplanation"
-						bind:value={excessExplanation}
-						rows={2}
-						aria-invalid={excessError !== undefined}
-					/>
-					<Field.FieldDescription>
-						Required when a day goes over the {workspace.dailyLimitMinutes}-minute daily limit.
-						Extra time is withheld until your adviser authorizes it.
-					</Field.FieldDescription>
-					{#if excessError}
-						<Field.FieldError>{excessError}</Field.FieldError>
-					{/if}
-				</Field.Field>
+				<FormField
+					error={excessError}
+					hint={`Required when a day goes over the ${workspace.dailyLimitMinutes}-minute daily limit. Extra time is withheld until your adviser authorizes it.`}
+					id="time-excess-explanation"
+					label="Excess time explanation"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Textarea
+							{id}
+							name="excessExplanation"
+							bind:value={excessExplanation}
+							rows={2}
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 
-				<Field.Field data-invalid={offScheduleError !== undefined}>
-					<Field.FieldLabel for="time-off-schedule-explanation">
-						Off-schedule explanation (optional)
-					</Field.FieldLabel>
-					<Textarea
-						id="time-off-schedule-explanation"
-						name="offScheduleExplanation"
-						bind:value={offScheduleExplanation}
-						rows={2}
-						aria-invalid={offScheduleError !== undefined}
-					/>
-					<Field.FieldDescription>
-						Required when the date is outside your approved schedule ({scheduleText}). The record
-						is flagged for adviser review.
-					</Field.FieldDescription>
-					{#if offScheduleError}
-						<Field.FieldError>{offScheduleError}</Field.FieldError>
-					{/if}
-				</Field.Field>
+				<FormField
+					error={offScheduleError}
+					hint={`Required when the date is outside your approved schedule (${scheduleText}). The record is flagged for adviser review.`}
+					id="time-off-schedule-explanation"
+					label="Off-schedule explanation"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Textarea
+							{id}
+							name="offScheduleExplanation"
+							bind:value={offScheduleExplanation}
+							rows={2}
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 
 				<div class="flex flex-wrap items-center gap-3">
 					<Button type="submit" class="min-h-11" disabled={busySave} aria-busy={busySave}>

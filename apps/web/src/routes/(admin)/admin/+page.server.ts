@@ -13,7 +13,10 @@ import { readAdminHome } from "@catalyst-v2/core/reporting";
 import { fail, redirect } from "@sveltejs/kit";
 import { Schema } from "effect";
 
-import type { AdminSetupFacts, AdminTermFact } from "#lib/admin/home.ts";
+import type {
+  AdminSetupFacts,
+  AdminTermFact,
+} from "#lib/features/admin/home.ts";
 import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
 </script>
@@ -7,12 +8,11 @@
 	<title>Reviews · OJT Adviser · Catalyst</title>
 </svelte:head>
 
-<div class="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 sm:px-6">
-	<h1 class="text-2xl font-semibold">Review queue</h1>
-	<p class="text-sm text-muted-foreground">
-		Review weekly reports, initial requirements, MOA coverage and formal holds from the
-		working queues.
-	</p>
+<div class="flex flex-col gap-6">
+	<PageHeader
+		title="Review queue"
+		description="Review weekly reports, initial requirements, MOA coverage and formal holds from the working queues."
+	/>
 	<div class="grid gap-4 sm:grid-cols-2">
 		<Card.Root>
 			<Card.Header>

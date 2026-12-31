@@ -1,5 +1,5 @@
 <script lang="ts">
-	import AuthorityForm from "#lib/features/role-home/components/authority-form.svelte";
+	import AuthorityForm from "#lib/features/companies/components/authority-form.svelte";
 
 	import type { PageProps } from "./$types";
 

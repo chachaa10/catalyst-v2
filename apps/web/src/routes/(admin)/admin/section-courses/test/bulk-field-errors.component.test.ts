@@ -93,27 +93,30 @@ vi.mock(import("@hugeicons/svelte"), () => ({
   HugeiconsIcon: () => ({}),
 }));
 
-vi.mock(import("#lib/admin/components/page-header.svelte"), () => ({
-  default: mockStubComponent,
-}));
-
-vi.mock(import("#lib/admin/components/filter-bar.svelte"), () => ({
-  default: mockStubComponent,
-}));
-
-vi.mock(import("#lib/admin/components/pager.svelte"), () => ({
-  default: mockStubComponent,
-}));
-
-vi.mock(import("#lib/admin/components/status-badge.svelte"), () => ({
-  default: mockStubComponent,
-}));
-
-const flexibleTablePath = vi.hoisted(
-  () => "#lib/components/app/flexible-table.svelte" as const
+vi.mock(
+  import("#lib/features/admin/components/admin-page-header.svelte"),
+  () => ({
+    default: mockStubComponent,
+  })
 );
 
-vi.mock(import(flexibleTablePath), () => ({
+vi.mock(import("#lib/components/shared/filter-bar.svelte"), () => ({
+  default: mockStubComponent,
+}));
+
+vi.mock(import("#lib/components/shared/pager.svelte"), () => ({
+  default: mockStubComponent,
+}));
+
+vi.mock(import("#lib/components/shared/status-badge.svelte"), () => ({
+  default: mockStubComponent,
+}));
+
+const dataTablePath = vi.hoisted(
+  () => "#lib/components/shared/data-table.svelte" as const
+);
+
+vi.mock(import(dataTablePath), () => ({
   default: mockStubComponent,
 }));
 
@@ -208,6 +211,8 @@ const sectionCourse = {
   studentCount: 1,
   termCode: "2026-1",
 };
+
+await submit([["adviserId", ""]]);
 
 const renderPage = (form: BulkFailure["data"]) => {
   render(Page, {

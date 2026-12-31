@@ -132,7 +132,7 @@ test("auditor vacancy creates a vacancy that a successor can claim and restore",
   await auditorPage
     .getByRole("button", { name: "Vacate representative" })
     .click();
-  const dialog = auditorPage.getByRole("dialog");
+  const dialog = auditorPage.getByRole("alertdialog");
   await dialog
     .getByLabel("Vacancy reason")
     .fill("Representative left the company.");

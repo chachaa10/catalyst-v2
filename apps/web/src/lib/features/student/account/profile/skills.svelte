@@ -15,6 +15,7 @@
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
+	import FormField from "#lib/components/shared/form-field.svelte";
 	import { settle } from "#lib/settle.ts";
 
 	import { previewValue } from "./helpers.ts";
@@ -128,30 +129,30 @@
 					<input type="hidden" name="skills" value={slug} />
 				{/each}
 
-				<Field.Field data-invalid={fieldErrors["preferredLocations"] !== undefined}>
-					<Field.FieldLabel for="profile-locations">
-						Preferred locations (optional)
-					</Field.FieldLabel>
-					<Textarea
-						id="profile-locations"
-						name="preferredLocations"
-						rows={2}
-						maxlength={300}
-						bind:value={preferredLocations}
-						placeholder="For example: Bocaue, Bulacan"
-						aria-invalid={fieldErrors["preferredLocations"] !== undefined}
-					/>
-					<Field.FieldDescription>
-						Separate cities or municipalities with commas. Up to 300 characters.
-					</Field.FieldDescription>
-					{#if fieldErrors["preferredLocations"]}
-						<Field.FieldError>{fieldErrors["preferredLocations"]}</Field.FieldError>
-					{/if}
-				</Field.Field>
+				<FormField
+					error={fieldErrors["preferredLocations"]}
+					hint="Separate cities or municipalities with commas. Up to 300 characters."
+					id="profile-locations"
+					label="Preferred locations"
+					optional
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Textarea
+							{id}
+							name="preferredLocations"
+							rows={2}
+							maxlength={300}
+							bind:value={preferredLocations}
+							placeholder="For example: Bocaue, Bulacan"
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
 
 				<div class="flex flex-col gap-4 border-t border-border pt-4">
 					<div>
-						<h3 class="text-sm font-semibold">Selected skills</h3>
+						<h2 class="text-sm font-semibold">Selected skills</h2>
 						<p class="mt-1 text-sm text-muted-foreground">
 							{selectedSkills.length}
 							{selectedSkills.length === 1 ? "skill" : "skills"} selected. Review this list
@@ -192,26 +193,29 @@
 
 				<div class="flex flex-col gap-3 border-t border-border pt-4">
 					<div>
-						<h3 class="text-sm font-semibold">Search the skills catalog</h3>
+						<h2 class="text-sm font-semibold">Search the skills catalog</h2>
 						<p class="mt-1 text-sm text-muted-foreground">
 							Suggestions come from active catalog skills that are not selected yet and match
 							your search text. Check a suggestion to move it into selected skills.
 						</p>
 					</div>
-					<Field.Field>
-						<Field.FieldLabel for="profile-skill-search">
-							Search skills (optional)
-						</Field.FieldLabel>
-						<Input
-							id="profile-skill-search"
-							type="search"
-							bind:value={search}
-							placeholder="For example: data"
-						/>
-						<Field.FieldDescription>
-							This search filters the list on this page and is not saved.
-						</Field.FieldDescription>
-					</Field.Field>
+					<FormField
+						hint="This search filters the list on this page and is not saved."
+						id="profile-skill-search"
+						label="Search skills"
+						optional
+					>
+						{#snippet children({ ariaInvalid, describedBy, id })}
+							<Input
+								{id}
+								type="search"
+								bind:value={search}
+								placeholder="For example: data"
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							/>
+						{/snippet}
+					</FormField>
 					{#if suggestions.length === 0}
 						<p class="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
 							{query.length === 0

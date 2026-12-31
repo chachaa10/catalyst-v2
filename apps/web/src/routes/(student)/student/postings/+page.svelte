@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ExplorePage from "#lib/features/student/recruitment/discovery/explore-page.svelte";
+	import ExplorePage from "#lib/features/jobs/explore-page.svelte";
 
 	import type { PageData } from "./$types";
 

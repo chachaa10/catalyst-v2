@@ -5,13 +5,13 @@ import {
 import { fail } from "@sveltejs/kit";
 import { Schema } from "effect";
 
-import { reviewFailure } from "#lib/features/company/verification/review-feedback.server.ts";
+import { reviewFailure } from "#lib/features/companies/verification/review-feedback.server.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-export const load = (async ({ locals, url, cookies }) => {
+export const load = (async ({ locals, url }) => {
   const { actor, account } = await loadRoleHome(locals.session, "auditor");
 
   const filters = Object.fromEntries(
@@ -24,13 +24,7 @@ export const load = (async ({ locals, url, cookies }) => {
     console.error(result.error);
   }
 
-  const outcome = cookies.get("registration-result");
-
-  if (outcome !== undefined) {
-    cookies.delete("registration-result", { path: "/auditor/queue" });
-  }
-
-  return { outcome, account, filters, queue: result.ok ? result.value : null };
+  return { account, filters, queue: result.ok ? result.value : null };
 }) satisfies PageServerLoad;
 
 export const actions = {

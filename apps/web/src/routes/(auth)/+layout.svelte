@@ -6,7 +6,7 @@
 	import { resolve } from "$app/paths";
 	import { page } from "$app/state";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { mode, ModeWatcher, toggleMode } from "mode-watcher";
+	import { mode, toggleMode } from "mode-watcher";
 	import { onMount } from "svelte";
 	import { prefersReducedMotion } from "svelte/motion";
 	import { fade } from "svelte/transition";
@@ -38,8 +38,6 @@
 		duration: ready && !prefersReducedMotion.current ? 380 : 0,
 	});
 </script>
-
-<ModeWatcher />
 
 <div
 	class={[

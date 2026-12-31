@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { resolve } from "$app/paths";
-	import Building02Icon from "@hugeicons/core-free-icons/Building02Icon";
 
+	import PageHeader from "#lib/components/shared/page-header.svelte";
+	import StatusBadge from "#lib/components/shared/status-badge.svelte";
+	import { toneForStatus } from "#lib/components/shared/status-tone.ts";
 	import {
 		Alert,
 		AlertDescription,
@@ -18,9 +20,7 @@
 		postingNextAction,
 		postingStatusText,
 		postingTakedownDisplayed,
-	} from "#lib/features/company/postings/presentation.ts";
-	import { actionToast } from "#lib/feedback/action-toast.ts";
-	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
+	} from "#lib/features/jobs/presentation.ts";
 
 	import type { PageData } from "./$types";
 
@@ -29,34 +29,24 @@
 	}
 
 	let { data }: Props = $props();
-
-    $effect(() => {
-      if (data.flash) {actionToast(data.flash);}
-    });
-  </script>
+</script>
 
 <svelte:head>
 	<title>Internship postings · Catalyst</title>
 </svelte:head>
 
-<RoleHomeShell account={data.account} icon={Building02Icon}>
-	<div class="flex flex-col gap-4">
-		<div class="flex flex-wrap items-center justify-between gap-3">
-			<div>
-				<h1 class="text-2xl leading-8 font-semibold">Internship postings</h1>
-				<p class="text-sm text-muted-foreground">
-					Publish directly, close intake, or correct a posting after a takedown.
-				</p>
-			</div>
-			<div class="flex flex-wrap gap-2">
-				<Button href={resolve("company-representative/postings/new")}>
-					New posting
-				</Button>
-				<Button href={resolve("company-representative")} variant="outline">
-					Back to home
-				</Button>
-			</div>
-		</div>
+<div class="flex flex-col gap-6">
+	<PageHeader
+		title="Internship postings"
+		description="Publish directly, close intake, or correct a posting after a takedown."
+	>
+		<Button href={resolve("company-representative/postings/new")}>
+			New posting
+		</Button>
+		<Button href={resolve("company-representative")} variant="outline">
+			Back to home
+		</Button>
+	</PageHeader>
 
 		{#if data.postings.length === 0}
 			<Card>
@@ -78,9 +68,10 @@
 									</p>
 								</div>
 								{#if posting.takedownStatus !== null}
-									<span class="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground">
-										{optionLabel(data.statuses, posting.takedownStatus, "")}
-									</span>
+									<StatusBadge
+										label={optionLabel(data.statuses, posting.takedownStatus, "")}
+										tone={toneForStatus(optionLabel(data.statuses, posting.takedownStatus, ""))}
+									/>
 								{/if}
 							</div>
 						</CardHeader>
@@ -123,5 +114,4 @@
 				{/each}
 			</div>
 		{/if}
-	</div>
-</RoleHomeShell>
+</div>

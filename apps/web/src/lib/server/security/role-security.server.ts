@@ -9,7 +9,7 @@ import {
   readSecurityPage,
   revokeOtherSessionsFromForm,
   revokeSessionFromForm,
-} from "#lib/server/student/account/security.server.ts";
+} from "#lib/server/security/account-security.server.ts";
 import { db } from "@/services";
 
 export type RoleSecurityRole = "adviser" | "auditor" | "company_representative";

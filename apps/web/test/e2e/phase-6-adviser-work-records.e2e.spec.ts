@@ -123,7 +123,7 @@ test("adviser reviews MOA proposals, confirms coverage, sets requirement modes a
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Release hold" }).click();
-  const releaseDialog = page.getByRole("dialog");
+  const releaseDialog = page.getByRole("alertdialog");
   await expect(releaseDialog).toBeVisible();
   await releaseDialog.getByRole("button", { name: "Release hold" }).click();
   await expect(
@@ -208,7 +208,7 @@ test("adviser validates and reviews the weekly report queue and publishes a name
   await expect(secondRow).toHaveCount(0);
 
   await firstRow.getByRole("button", { name: "Reopen week" }).click();
-  const reopenDialog = page.getByRole("dialog");
+  const reopenDialog = page.getByRole("alertdialog");
   await reopenDialog.getByLabel("Reopen reason").fill("no");
   await reopenDialog.getByRole("button", { name: "Reopen week" }).click();
   await expect(
