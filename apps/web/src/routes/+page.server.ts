@@ -9,18 +9,18 @@ export const load: ServerLoad = async ({ locals }) => {
   const { session } = locals;
 
   if (!session) {
-    redirect(303, "/login");
+    return {};
   }
 
   if (!session.user.emailVerified) {
-    redirect(303, "/login?verify=1");
+    return redirect(303, "/login?verify=1");
   }
 
   const loaded = await runServerEffect(getActor({ userId: session.user.id }));
 
   if (!loaded.ok || loaded.value === null) {
-    redirect(303, "/login");
+    return redirect(303, "/login");
   }
 
-  redirect(303, roleHomeFor(loaded.value.role));
+  return redirect(303, roleHomeFor(loaded.value.role));
 };

@@ -108,7 +108,7 @@ for (const user of allUsers) {
 }
 
 test("anonymous requests redirect to login", async ({ request }) => {
-  const paths = ["/", ...allUsers.map((user) => user.home)];
+  const paths = allUsers.map((user) => user.home);
 
   await Promise.all(
     paths.map(async (path) => {
@@ -122,6 +122,30 @@ test("anonymous requests redirect to login", async ({ request }) => {
       );
     })
   );
+});
+
+test("anonymous root serves the public landing page", async ({ page }) => {
+  const response = await page.goto("/", { waitUntil: "domcontentloaded" });
+
+  expect(response?.status()).toBe(200);
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: /From posting\s+to placement\./u,
+    })
+  ).toBeVisible();
+  await expect(
+    page.locator(".landing-hero").getByRole("link", {
+      name: "Sign in to explore OJT",
+      exact: true,
+    })
+  ).toHaveAttribute("href", /\/login$/u);
+  await expect(
+    page.locator(".landing-hero-body").getByRole("link", {
+      name: "Create company account",
+      exact: true,
+    })
+  ).toHaveAttribute("href", /\/sign-up\/company-representative$/u);
 });
 
 test("non-admin student is denied nested admin GET and POST", async ({
