@@ -1,11 +1,23 @@
 import { createPrismaClient, pointsToLocalDatabase } from "@db/index";
-import { Cause, Data, Effect, Exit, ManagedRuntime } from "effect";
+import {
+  Cause,
+  Data,
+  Effect,
+  Exit,
+  ManagedRuntime,
+  Option,
+  Schema,
+} from "effect";
 
 import { createAppLayer } from "../../core/src/layers";
-import { deployAdmin } from "../../core/src/modules/identity/identity.public";
+import {
+  deployAdmin,
+  deploymentRequestSchema,
+} from "../../core/src/modules/identity/identity.public";
 import { seedInstitutionAndPrograms } from "./seed-parts/seed-academics";
 import { runDevelopmentSeed } from "./seed-parts/seed-development";
 import { seedGovernance } from "./seed-parts/seed-governance";
+import { logMinimumSeedData } from "./seed-parts/seed-log";
 import {
   seedRequirements,
   seedSkillAliases,
@@ -52,36 +64,91 @@ const log = (message: string) => {
   process.stdout.write(`${message}\n`);
 };
 
-const main = async () => {
-  const startedAt = performance.now();
+const SEED_ADMIN_ENV_KEYS = [
+  "SEED_ADMIN_EMAIL",
+  "SEED_ADMIN_GIVEN_NAME",
+  "SEED_ADMIN_PASSWORD_HASH",
+  "SEED_ADMIN_SURNAME",
+] as const;
 
-  if (size === "many") {
-    log("Seeding production database with synthetic data (idempotent)");
+const hasAnySeedAdminEnv = SEED_ADMIN_ENV_KEYS.some((key) => {
+  const value = readEnv(key);
 
-    const exit = await Effect.runPromiseExit(
-      runDevelopmentSeed({
-        db,
-        fail: seedFailed,
-        log,
-        size: "many",
-        volumeTarget: true,
-      })
-    );
+  return value !== undefined && value.trim() !== "";
+});
 
-    if (Exit.isFailure(exit)) {
-      const failure = Cause.squash(exit.cause);
+const adminInput = {
+  authorization: isHandover
+    ? (readEnv("ADMIN_HANDOVER_AUTHORIZATION") ?? "")
+    : undefined,
+  email: readEnv("SEED_ADMIN_EMAIL"),
+  givenName: readEnv("SEED_ADMIN_GIVEN_NAME"),
+  passwordHash: readEnv("SEED_ADMIN_PASSWORD_HASH"),
+  replaces: isHandover ? (readEnv("ADMIN_HANDOVER_FROM") ?? "") : undefined,
+  surname: readEnv("SEED_ADMIN_SURNAME"),
+};
 
-      if (failure instanceof SeedFailed) {
-        throw failure;
-      }
+const validateAdminInput = () => {
+  const decoded = Schema.decodeUnknownOption(deploymentRequestSchema)(
+    adminInput
+  );
 
-      throw new Error(
-        failure instanceof Error ? failure.message : String(failure)
-      );
+  if (Option.isNone(decoded)) {
+    throw new Error("Invalid Admin deployment credentials.");
+  }
+};
+
+const runDevelopmentSeedOrThrow = async (input: {
+  readonly size: "minimum" | "many";
+  readonly volumeTarget: boolean;
+}) => {
+  const exit = await Effect.runPromiseExit(
+    runDevelopmentSeed({
+      db,
+      fail: seedFailed,
+      log,
+      size: input.size,
+      volumeTarget: input.volumeTarget,
+    })
+  );
+
+  if (Exit.isFailure(exit)) {
+    const failure = Cause.squash(exit.cause);
+
+    if (failure instanceof SeedFailed) {
+      throw failure;
     }
+
+    throw new Error(
+      failure instanceof Error ? failure.message : String(failure)
+    );
+  }
+};
+
+const deployProductionAdmin = async () => {
+  const runtime = ManagedRuntime.make(createAppLayer(db));
+
+  try {
+    return await runtime.runPromise(deployAdmin(adminInput));
+  } finally {
+    await runtime.dispose();
+  }
+};
+
+const seedMinimumProduction = async (startedAt: number) => {
+  if (!isHandover && !hasAnySeedAdminEnv) {
+    log(
+      "SEED_ADMIN_* credentials are not set; using the development Admin seed."
+    );
+    await runDevelopmentSeedOrThrow({
+      size: "minimum",
+      volumeTarget: false,
+    });
 
     return;
   }
+
+  validateAdminInput();
 
   if (!isHandover) {
     await resetSeedData(db);
@@ -90,28 +157,7 @@ const main = async () => {
 
   log("Seeding production database with minimum reference data (idempotent)");
 
-  const runtime = ManagedRuntime.make(createAppLayer(db));
-
-  const admin = await (async () => {
-    try {
-      return await runtime.runPromise(
-        deployAdmin({
-          authorization: isHandover
-            ? (readEnv("ADMIN_HANDOVER_AUTHORIZATION") ?? "")
-            : undefined,
-          email: readEnv("SEED_ADMIN_EMAIL"),
-          givenName: readEnv("SEED_ADMIN_GIVEN_NAME"),
-          passwordHash: readEnv("SEED_ADMIN_PASSWORD_HASH"),
-          replaces: isHandover
-            ? (readEnv("ADMIN_HANDOVER_FROM") ?? "")
-            : undefined,
-          surname: readEnv("SEED_ADMIN_SURNAME"),
-        })
-      );
-    } finally {
-      await runtime.dispose();
-    }
-  })();
+  const admin = await deployProductionAdmin();
 
   log(`Current Admin ID: ${admin.slug}`);
 
@@ -140,10 +186,28 @@ const main = async () => {
   log(`Skills: ${skills} upserted`);
 
   const aliases = await seedSkillAliases(db);
-  log(`Skill search aliases: ${aliases} upserted`);
+  log(`Skill search aliases: ${aliases.length} upserted`);
+
+  await logMinimumSeedData(db, log, aliases);
 
   const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
   log(`Minimum production data is ready in ${seconds}s`);
+};
+
+const main = async () => {
+  const startedAt = performance.now();
+
+  if (size === "many") {
+    log("Seeding production database with synthetic data (idempotent)");
+    await runDevelopmentSeedOrThrow({
+      size: "many",
+      volumeTarget: true,
+    });
+
+    return;
+  }
+
+  await seedMinimumProduction(startedAt);
 };
 
 const program = Effect.tryPromise({

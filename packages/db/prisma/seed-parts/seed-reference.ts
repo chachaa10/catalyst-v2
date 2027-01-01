@@ -1346,36 +1346,33 @@ export const seedSkillAliases = async (prisma: Database) => {
   });
 
   await Effect.runPromise(
-    Effect.as(
-      Effect.forEach(
-        entries,
-        (entry) =>
-          Effect.promise(async () => {
-            await prisma.execute(
-              prisma.raw.sql`
-                INSERT INTO public.skill_search_aliases ("alias", "terms", "skill_slug", "updated_at")
-                VALUES (
-                  ${entry.alias},
-                  ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(entry.terms)}::jsonb)),
-                  NULLIF(${entry.skillSlug}, ''),
-                  now()
-                )
-                ON CONFLICT ("alias") DO UPDATE SET
-                  "terms" = EXCLUDED."terms",
-                  "skill_slug" = EXCLUDED."skill_slug",
-                  "updated_at" = now()
-              `
-                .affectedCount()
-                .build()
-            );
-          }),
-        { concurrency: 10 }
-      ),
-      entries.length
+    Effect.forEach(
+      entries,
+      (entry) =>
+        Effect.promise(async () => {
+          await prisma.execute(
+            prisma.raw.sql`
+              INSERT INTO public.skill_search_aliases ("alias", "terms", "skill_slug", "updated_at")
+              VALUES (
+                ${entry.alias},
+                ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(entry.terms)}::jsonb)),
+                NULLIF(${entry.skillSlug}, ''),
+                now()
+              )
+              ON CONFLICT ("alias") DO UPDATE SET
+                "terms" = EXCLUDED."terms",
+                "skill_slug" = EXCLUDED."skill_slug",
+                "updated_at" = now()
+            `
+              .affectedCount()
+              .build()
+          );
+        }),
+      { concurrency: 10 }
     )
   );
 
-  return entries.length;
+  return entries;
 };
 
 export const seedSkills = async (prisma: Database) =>

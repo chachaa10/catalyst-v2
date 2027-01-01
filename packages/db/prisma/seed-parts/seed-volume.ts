@@ -17,6 +17,8 @@ export interface SeedState {
 
 type Fail<E> = (cause: unknown) => E;
 
+const ignoreLog = (message: string) => message.length;
+
 const DEMO_DIRECTORY = new URL("../demo/", import.meta.url);
 
 const DEMO_SQL_FILES = [
@@ -340,7 +342,8 @@ export const isLocalVolumeDatabase = (connectionString: string) => {
 const applyDemoStatements = <E>(
   tx: DatabaseClient,
   statements: readonly string[],
-  fail: Fail<E>
+  fail: Fail<E>,
+  log: (message: string) => void = ignoreLog
 ) =>
   Effect.gen(function* applyDemoSql() {
     yield* Effect.tryPromise({
@@ -381,7 +384,9 @@ const applyDemoStatements = <E>(
       return yield* Effect.fail(fail(new Error(partialDemoMessage(before))));
     }
 
-    for (const statement of statements) {
+    for (const [index, statement] of statements.entries()) {
+      log(`Demo volume: statement ${index + 1}/${statements.length}.`);
+
       yield* Effect.tryPromise({
         catch: fail,
         try: async () => await tx.execute(rawStatementPlan(tx, statement)),
@@ -420,7 +425,11 @@ const applyDemoStatements = <E>(
     return "seeded" as const;
   });
 
-export const seedVolume = <E>(db: Database, fail: Fail<E>) =>
+export const seedVolume = <E>(
+  db: Database,
+  fail: Fail<E>,
+  log: (message: string) => void = ignoreLog
+) =>
   Effect.gen(function* seedDemoVolume() {
     const before = yield* readDemoStatus(db, fail);
 
@@ -435,13 +444,15 @@ export const seedVolume = <E>(db: Database, fail: Fail<E>) =>
     const statements = yield* readDemoStatements(fail);
     const context = yield* Effect.context();
 
+    log(`Demo volume: applying ${statements.length} statements.`);
+
     return yield* Effect.tryPromise({
       catch: fail,
       try: async () =>
         await db.transaction(
           async (tx) => {
             const txExit = await Effect.runPromiseExitWith(context)(
-              applyDemoStatements(tx, statements, fail)
+              applyDemoStatements(tx, statements, fail, log)
             );
 
             if (Exit.isFailure(txExit)) {

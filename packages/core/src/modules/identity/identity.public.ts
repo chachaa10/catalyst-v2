@@ -206,6 +206,8 @@ export { DeploymentFailed, deployAdmin } from "./application/deployment-admin";
 
 export type { DeployAdminInput } from "./application/deployment-admin";
 
+export { deploymentRequestSchema } from "./domain/deployment-admin";
+
 export {
   readAdminContactNumber,
   updateAdminContactNumber,

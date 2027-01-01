@@ -16,8 +16,8 @@ if (args.includes("--many")) {
 }
 
 const { host, url } = resolveProdDatabaseUrl(command, [
-  "DATABASE_URL",
   "DATABASE_URL_UNPOOLED",
+  "DATABASE_URL",
 ]);
 
 if (!args.includes("--check-target")) {

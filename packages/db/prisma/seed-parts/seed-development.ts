@@ -8,6 +8,7 @@ import { Effect } from "effect";
 
 import { seedAcademics, seedInstitutionAndPrograms } from "./seed-academics";
 import { seedGovernance } from "./seed-governance";
+import { logMinimumSeedData } from "./seed-log";
 import {
   seedRequirements,
   seedSkillAliases,
@@ -92,7 +93,9 @@ const seedMinimum = async (db: Database, log: (message: string) => void) => {
   log(`Skills: ${skills} upserted`);
 
   const aliases = await seedSkillAliases(db);
-  log(`Skill search aliases: ${aliases} upserted`);
+  log(`Skill search aliases: ${aliases.length} upserted`);
+
+  await logMinimumSeedData(db, log, aliases);
 
   const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
   log(`Minimum development data is ready in ${seconds}s`);
@@ -150,9 +153,9 @@ const seedManyBase = async (db: Database, log: (message: string) => void) => {
   log(`Skills: ${skills} upserted`);
 
   const aliases = await seedSkillAliases(db);
-  log(`Skill search aliases: ${aliases} upserted`);
+  log(`Skill search aliases: ${aliases.length} upserted`);
 
-  const scenario = await seedScenario(db);
+  const scenario = await seedScenario(db, log);
   log(
     `Development scenario: adviser ${scenario.adviser.slug}, auditor ${scenario.auditor.slug}, employer ${scenario.employer.slug}, students ${scenario.student.slug} to ${scenario.student6.slug}, company ${scenario.company.slug}, posting ${scenario.posting.slug}`
   );
@@ -226,7 +229,9 @@ export const runDevelopmentSeed = <E>(options: {
         "Demo volume already present (500 students, 200 placements). Reusing it."
       );
     } else {
-      const outcome = yield* seedVolume(db, fail);
+      log("Demo volume: starting.");
+
+      const outcome = yield* seedVolume(db, fail, log);
 
       log(
         outcome === "skipped"

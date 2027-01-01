@@ -27,6 +27,8 @@ const hashPassword = async (password: string) => {
 
 const SEED_PASSWORD = "Qwert1234";
 
+const ignoreLog = (message: string) => message.length;
+
 const date = (value: string) => new Date(`${value}T00:00:00.000Z`);
 const day = (value: string) => value;
 const timestamp = (value: string) => new Date(value);
@@ -218,7 +220,12 @@ const weekSummary = (
 ) =>
   `Recorded the assigned ${role} tasks at ${company} for week ${weekNumber}. Completed daily logs, coordinated with the supervisor, and submitted the signed weekly accomplishment report. Skills developed: ${skills}.`;
 
-export const seedScenario = async (prisma: Database) => {
+export const seedScenario = async (
+  prisma: Database,
+  log: (message: string) => void = ignoreLog
+) => {
+  log("Scenario: seeding accounts and companies.");
+
   const institution = await prisma.orm.public.Institution.where({
     slug: "main",
   }).firstOrThrow();
@@ -770,6 +777,8 @@ export const seedScenario = async (prisma: Database) => {
       );
     })
   );
+
+  log("Scenario: accounts seeded. Seeding companies.");
 
   const companySeeds = [
     {
@@ -2398,6 +2407,8 @@ export const seedScenario = async (prisma: Database) => {
     ...extraPostingSeeds,
   ];
 
+  log("Scenario: companies seeded. Seeding postings.");
+
   const postings = new Map<
     string,
     Awaited<ReturnType<typeof prisma.orm.public.Posting.upsert>>
@@ -2518,6 +2529,8 @@ export const seedScenario = async (prisma: Database) => {
       );
     })
   );
+
+  log("Scenario: postings seeded. Seeding enrollments and applications.");
 
   const postingData = (slug: string) => {
     const posting = postings.get(slug);
@@ -3165,6 +3178,8 @@ export const seedScenario = async (prisma: Database) => {
       ledgerApprovedAt: timestamp("2026-08-04T02:00:00.000Z"),
     },
   ];
+
+  log("Scenario: applications seeded. Seeding placements.");
 
   const placements = new Map<
     string,
@@ -4423,6 +4438,8 @@ export const seedScenario = async (prisma: Database) => {
     })
   );
 
+  log("Scenario: placements seeded. Seeding work records.");
+
   const pefFile = await upsertFile({
     filename: "Performance-Evaluation-Form-Carlos-Ramos.pdf",
     slug: "scenario-pef-carlos-final",
@@ -4483,6 +4500,8 @@ export const seedScenario = async (prisma: Database) => {
       });
     })
   );
+
+  log("Scenario: work records seeded. Seeding announcements and messages.");
 
   const announcementSeeds = [
     {
@@ -5242,6 +5261,8 @@ export const seedScenario = async (prisma: Database) => {
       }
     })
   );
+
+  log("Scenario: data seeded.");
 
   return {
     adviser,
