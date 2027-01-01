@@ -168,6 +168,74 @@ If you did not create this account, ignore this email.${textFooter}`;
   };
 };
 
+const linkify = (escaped: string) =>
+  escaped.replaceAll(/https?:\/\/[^\s<]+/gu, (raw) => {
+    const trimmed = raw.replaceAll(/[.,;:!?]+$/gu, "");
+    const suffix = raw.slice(trimmed.length);
+
+    return `<a href="${trimmed}" style="color:${COBALT_DEEP};word-break:break-all;">${trimmed}</a>${suffix}`;
+  });
+
+export const renderNoticeEmail = (input: { subject: string; text: string }) => {
+  const subject =
+    input.subject.trim() === "" ? "Catalyst OJT notice" : input.subject.trim();
+
+  const paragraphs = input.text
+    .trim()
+    .split(/\n{2,}/u)
+    .map((paragraph) => paragraph.trim())
+    .filter((paragraph) => paragraph.length > 0);
+
+  const body = paragraphs
+    .map(
+      (paragraph) =>
+        `<p style="margin:0 0 16px;">${linkify(escapeHtml(paragraph)).replaceAll("\n", "<br />")}</p>`
+    )
+    .join("\n");
+
+  return {
+    html: renderLayout({
+      body,
+      preview: subject,
+      title: subject,
+    }),
+    subject,
+    text: input.text,
+  };
+};
+
+export const renderInvitationEmail = (input: {
+  name?: string | undefined;
+  url: string;
+}) => {
+  const subject = "Activate your Catalyst account";
+
+  const body = `<p style="margin:0 0 16px;">${greeting(input.name)}</p>
+<p style="margin:0;">Set your permanent password within three days using the button below.</p>
+<p style="margin:24px 0 0;">${button(input.url, "Activate account")}</p>
+<p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:${STONE};">This link expires in three days. If you did not expect this email, ignore it.</p>
+${fallbackLink(input.url)}`;
+
+  const text = `${textGreeting(input.name)}
+
+Set your permanent password within three days using this link:
+
+${input.url}
+
+This link expires in three days. If you did not expect this email, ignore it.${textFooter}`;
+
+  return {
+    html: renderLayout({
+      body,
+      preview:
+        "Activate your Catalyst account and set your permanent password.",
+      title: "Activate your account",
+    }),
+    subject,
+    text,
+  };
+};
+
 export const renderAuthEmail = (input: {
   code?: string | undefined;
   kind: AuthEmailKind;

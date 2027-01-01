@@ -6,6 +6,8 @@ import type { Transporter } from "nodemailer";
 
 import { ENV } from "@/env.server";
 
+import { renderNoticeEmail } from "./email-templates.server";
+
 export interface MailMessage {
   html?: string;
   subject: string;
@@ -262,6 +264,8 @@ export const sendMail = async (
 ) => {
   assertMessage({ subject, text, to });
 
+  const renderedHtml = html ?? renderNoticeEmail({ subject, text }).html;
+
   const idempotencyKey = options?.idempotencyKey;
 
   const messageId =
@@ -285,7 +289,7 @@ export const sendMail = async (
               idempotencyKey === undefined || idempotencyKey.length === 0
                 ? undefined
                 : { "X-Catalyst-Idempotency-Key": idempotencyKey },
-            html,
+            html: renderedHtml,
             messageId,
             subject,
             text,

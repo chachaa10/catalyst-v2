@@ -1,6 +1,7 @@
 import { dispatchInvitation } from "@catalyst-v2/core/identity";
 import { Effect } from "effect";
 
+import { renderInvitationEmail } from "#lib/email-templates.server.ts";
 import { MailError, classifyMailError, sendMail } from "#lib/mail.server.ts";
 import { ENV } from "@/env.server";
 
@@ -33,14 +34,8 @@ export const deliverInvitationEffect = (email?: string) =>
         try: async () => {
           const url = new URL("/activate", ENV.BETTER_AUTH_URL);
           url.searchParams.set("token", token);
-          await sendMail(
-            {
-              to,
-              subject: "Activate your Catalyst account",
-              text: `Set your permanent password within three days using this link: ${url.href}`,
-            },
-            { idempotencyKey }
-          );
+          const message = renderInvitationEmail({ url: url.href });
+          await sendMail({ to, ...message }, { idempotencyKey });
         },
       }).pipe(
         Effect.match({
