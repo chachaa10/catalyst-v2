@@ -549,7 +549,7 @@ describe("Activation and onboarding", () => {
 
       const form = new FormData();
 
-      form.set("phoneNumber", "09171234567");
+      form.set("phoneNumber", "+639171234567");
 
       const outcome = await saveOnboardingPersonalFromForm({
         actor,
@@ -602,7 +602,7 @@ describe("Activation and onboarding", () => {
 
       form.set("birthday", "2999-01-01");
       form.set("sex", "Female");
-      form.set("phoneNumber", "09171234567");
+      form.set("phoneNumber", "+639171234567");
 
       const outcome = await saveOnboardingPersonalFromForm({
         actor,
@@ -651,7 +651,7 @@ describe("Activation and onboarding", () => {
       const invalid = new FormData();
 
       invalid.set("birthday", "2003-04-05");
-      invalid.set("phoneNumber", "09171234567");
+      invalid.set("phoneNumber", "+639171234567");
       invalid.set("sex", "Other");
 
       const rejected = await saveOnboardingPersonalFromForm({
@@ -676,7 +676,7 @@ describe("Activation and onboarding", () => {
       const valid = new FormData();
 
       valid.set("birthday", "2003-04-05");
-      valid.set("phoneNumber", "09171234567");
+      valid.set("phoneNumber", "+639171234567");
       valid.set("sex", "Male");
 
       const accepted = await saveOnboardingPersonalFromForm({
@@ -729,7 +729,7 @@ describe("Activation and onboarding", () => {
 
       first.set("birthday", "2003-04-05");
       first.set("sex", "Female");
-      first.set("phoneNumber", "09171234567");
+      first.set("phoneNumber", "+639171234567");
 
       const saved = await saveOnboardingPersonalFromForm({
         actor,
@@ -740,7 +740,7 @@ describe("Activation and onboarding", () => {
 
       attempt.set("birthday", "2001-01-01");
       attempt.set("sex", "Male");
-      attempt.set("phoneNumber", "09171234567");
+      attempt.set("phoneNumber", "+639171234567");
 
       const changed = await saveOnboardingPersonalFromForm({
         actor,
@@ -771,7 +771,7 @@ describe("Activation and onboarding", () => {
 
       protectedAttempt.set("email", "changed@test.local");
       protectedAttempt.set("givenName", "Changed");
-      protectedAttempt.set("phoneNumber", "09171234567");
+      protectedAttempt.set("phoneNumber", "+639171234567");
 
       const blocked = await saveOnboardingPersonalFromForm({
         actor,

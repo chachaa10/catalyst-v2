@@ -109,7 +109,7 @@ test("student deep links require missing identity details after policy acceptanc
   await expect(
     page.getByText("Enter your phone number.").first()
   ).toBeVisible();
-  await page.getByLabel("Phone number", { exact: true }).fill("09171234567");
+  await page.getByLabel("Phone number", { exact: true }).fill("9171234567");
   await page
     .locator('form[action*="savePersonal"] button[type="submit"]')
     .click();
@@ -129,7 +129,7 @@ test("student deep links require missing identity details after policy acceptanc
   }).toStrictEqual({
     birthday: "2003-04-05",
     sex: "Female",
-    phoneNumber: "09171234567",
+    phoneNumber: "+639171234567",
   });
   await db.close();
 });
@@ -220,7 +220,7 @@ test("a newer current policy forces an active student to reaccept before private
     institutionId: institution.id,
     mustChangePassword: false,
     name,
-    phoneNumber: "09171234567",
+    phoneNumber: "+639171234567",
     role: "student" as const,
     status: "active" as const,
     surname: "Policy",

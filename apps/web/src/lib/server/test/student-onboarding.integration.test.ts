@@ -66,7 +66,7 @@ describe("Student onboarding", () => {
         slug: "mika",
         status: "active",
         surname: "Records",
-        phoneNumber: "09171234567",
+        phoneNumber: "+639171234567",
       });
 
       await db.orm.public.StudentProfile.create({
@@ -89,7 +89,7 @@ describe("Student onboarding", () => {
       const personal = {
         actor,
         address: "",
-        phoneNumber: "09171234567",
+        phoneNumber: "+639171234567",
         postalCode: "",
         birthday: "2003-04-05",
         sex: "Female",
@@ -191,7 +191,7 @@ describe("Student onboarding", () => {
         phoneNumber: "Enter your phone number.",
       });
 
-      missing.set("phoneNumber", "09171234567");
+      missing.set("phoneNumber", "+639171234567");
 
       const saved = await saveOnboardingPersonalFromForm({
         actor,
@@ -244,7 +244,7 @@ describe("Student onboarding", () => {
 
       initial.set("birthday", "2003-04-05");
       initial.set("sex", "Female");
-      initial.set("phoneNumber", "09171234567");
+      initial.set("phoneNumber", "+639171234567");
 
       await expect(
         saveOnboardingPersonalFromForm({ actor, formData: initial })
@@ -256,7 +256,7 @@ describe("Student onboarding", () => {
       profileEdit.set("email", "changed@test.local");
       profileEdit.set("sex", "Male");
       profileEdit.set("givenName", "Changed");
-      profileEdit.set("phoneNumber", "09171234567");
+      profileEdit.set("phoneNumber", "+639171234567");
       profileEdit.set("studentId", "20260099");
 
       const blocked = await savePersonalFromForm({
@@ -283,7 +283,7 @@ describe("Student onboarding", () => {
 
       forged.set("birthday", "2001-01-01");
       forged.set("sex", "Male");
-      forged.set("phoneNumber", "09171234567");
+      forged.set("phoneNumber", "+639171234567");
 
       await expect(
         saveOnboardingPersonalFromForm({ actor, formData: forged })
@@ -295,7 +295,7 @@ describe("Student onboarding", () => {
         birthday: "2003-04-05",
         sex: "Female",
         legalName: "Mika Records",
-        phoneNumber: "09171234567",
+        phoneNumber: "+639171234567",
         studentId: "20260091",
       });
       await expect(

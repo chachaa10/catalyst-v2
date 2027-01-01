@@ -60,7 +60,7 @@ test("Auditor compares possible duplicates and confirms a duplicate without merg
     institutionId: seeded.institution.id,
     mustChangePassword: false,
     name: "Duplicate Representative",
-    phoneNumber: "09171234567",
+    phoneNumber: "+639171234567",
     role: "company_representative",
     slug: `e2e-duplicate-rep-${suffix}`,
     status: "active",

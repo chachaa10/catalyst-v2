@@ -138,7 +138,8 @@ const studentProfileFieldCopy: Record<ProfileFieldErrorReason, string> = {
   invalid_sex: "Choose Male or Female.",
   enter_valid_birthday: "Enter a valid birthday in YYYY-MM-DD format.",
   enter_valid_email_address: "Enter a valid email address.",
-  enter_valid_phone_number: "Enter a valid phone number. Use 7 to 15 digits.",
+  enter_valid_phone_number:
+    "Enter a valid phone number. Use 10 digits after +63.",
   file_empty: "The file is empty.",
   given_name_required: "Given name. Enter the given name.",
   image_too_large: "The image is too large.",

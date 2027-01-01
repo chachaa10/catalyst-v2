@@ -15,8 +15,10 @@
 	import FormField from "#lib/components/shared/form-field.svelte";
 	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
+	import * as InputGroup from "#lib/components/ui/input-group/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
+	import { numericDigits, phoneFormValue, phoneLocalDigits } from "#lib/input-format.ts";
 	import { settle } from "#lib/settle.ts";
 	import type { ProfileActionData } from "#lib/features/student/account/profile/types.ts";
 
@@ -30,7 +32,7 @@
 	let busy = $state(false);
 	let birthday = $state(untrack(() => profile.birthday ?? ""));
 	let sex = $state(untrack(() => profile.sex ?? ""));
-	let phoneNumber = $state(untrack(() => profile.phoneNumber ?? ""));
+	let phoneNumber = $state(untrack(() => phoneLocalDigits(profile.phoneNumber)));
 
 	const sexOptions = [
 		{ label: "Male", value: "Male" },
@@ -151,21 +153,34 @@
 				<FormField
 					class="sm:col-span-2"
 					error={fieldErrors["phoneNumber"]}
-					hint="Required. Use 7 to 15 digits. You can include spaces, parentheses or a plus sign."
 					id="onboarding-phone"
 					label="Phone number"
 				>
 					{#snippet children({ ariaInvalid, describedBy, id })}
-						<Input
-							{id}
-							name="phoneNumber"
-							type="tel"
-							bind:value={phoneNumber}
-							autocomplete="tel"
-							required
-							aria-invalid={ariaInvalid}
-							aria-describedby={describedBy}
-						/>
+						<InputGroup.Root>
+							<InputGroup.Addon>
+								<InputGroup.Text>+63</InputGroup.Text>
+							</InputGroup.Addon>
+							<InputGroup.Input
+								{id}
+								type="tel"
+								inputmode="numeric"
+								pattern="[0-9]*"
+								maxlength={10}
+								placeholder="9171234567"
+								value={phoneNumber}
+								oninput={(event) => {
+									const next = numericDigits(event.currentTarget.value, 10);
+									event.currentTarget.value = next;
+									phoneNumber = next;
+								}}
+								autocomplete="tel-national"
+								required
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							/>
+						</InputGroup.Root>
+						<input type="hidden" name="phoneNumber" value={phoneFormValue(phoneNumber)} />
 					{/snippet}
 				</FormField>
 				<FormField

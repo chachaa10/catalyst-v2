@@ -38,7 +38,7 @@ const createRepresentative = async (
       institutionId: seeded.institution.id,
       mustChangePassword: false,
       name,
-      phoneNumber: "09171234567",
+      phoneNumber: "+639171234567",
       role: "company_representative",
       slug,
       status: "active",

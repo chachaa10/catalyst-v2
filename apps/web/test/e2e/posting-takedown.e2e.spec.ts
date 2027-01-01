@@ -60,7 +60,7 @@ const seedPostingTakedownFixture = async () => {
     institutionId: seeded.institution.id,
     mustChangePassword: false,
     name: "Takedown Representative",
-    phoneNumber: "09171234567",
+    phoneNumber: "+639171234567",
     role: "company_representative" as const,
     status: "active" as const,
     surname: "Representative",

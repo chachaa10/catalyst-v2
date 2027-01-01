@@ -29,7 +29,7 @@ const onboardingFieldErrorCopy = new Map<string, string>([
   ["enter_valid_birthday", "Enter a valid birthday in YYYY-MM-DD format."],
   [
     "enter_valid_phone_number",
-    "Enter a valid phone number. Use 7 to 15 digits.",
+    "Enter a valid phone number. Use 10 digits after +63.",
   ],
   ["enter_sex", "Enter your sex."],
   ["invalid_sex", "Choose Male or Female."],

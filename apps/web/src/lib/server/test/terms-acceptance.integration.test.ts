@@ -568,7 +568,7 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
         givenName: "Mika",
         institutionId: BigInt(institutionId),
         name: "Mika Records",
-        phoneNumber: "09171234567",
+        phoneNumber: "+639171234567",
         role: "student",
         slug: "policy-student",
         status: "active",
@@ -620,7 +620,7 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
           emailVerified: true,
           sex: "Female",
           id: actor.userId,
-          phoneNumber: "09171234567",
+          phoneNumber: "+639171234567",
         },
       };
 
@@ -744,7 +744,7 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
       await db.orm.public.User.where({ id: student.id }).updateFirst({
         birthday: "2003-04-05",
         sex: "Female",
-        phoneNumber: "09171234567",
+        phoneNumber: "+639171234567",
       });
 
       const refreshed = await evaluateTermsGate({
@@ -754,7 +754,7 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
             ...session.user,
             birthday: new Date("2003-04-05"),
             sex: "Female",
-            phoneNumber: "09171234567",
+            phoneNumber: "+639171234567",
           },
         },
       });

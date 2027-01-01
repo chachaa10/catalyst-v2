@@ -6,6 +6,7 @@
 	import { Separator } from "#lib/components/ui/separator/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
+	import { numericDigits } from "#lib/input-format.ts";
 	import { settle } from "#lib/settle.ts";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import SaveIcon from "@hugeicons/core-free-icons/SaveIcon";
@@ -47,6 +48,7 @@
 	}: Props = $props();
 
 	let busy = $state(false);
+	let studentId = $state(untrack(() => numericDigits(values.studentId, 8)));
 	let selectedProgramId = $state(untrack(() => values.programId));
 	let selectedYearLevel = $state(untrack(() => values.yearLevel));
 	let selectedSectionCourseId = $state(untrack(() => values.sectionCourseId));
@@ -140,9 +142,17 @@
 					<Input
 						{id}
 						name="studentId"
-						value={values.studentId}
+						value={studentId}
+						oninput={(event) => {
+							const next = numericDigits(event.currentTarget.value, 8);
+							event.currentTarget.value = next;
+							studentId = next;
+						}}
 						required
 						placeholder="00000000"
+						inputmode="numeric"
+						pattern="[0-9]*"
+						maxlength={8}
 						autocomplete="off"
 						aria-invalid={ariaInvalid}
 						aria-describedby={describedBy}

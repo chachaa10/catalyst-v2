@@ -107,7 +107,7 @@ export const seedAuthRolesFixture = async (
         archivedAt: null,
         birthday: "2003-04-05",
         sex: "Female",
-        phoneNumber: "09171234567",
+        phoneNumber: "+639171234567",
         banned: false,
         email: entry.email,
         emailVerified: true,

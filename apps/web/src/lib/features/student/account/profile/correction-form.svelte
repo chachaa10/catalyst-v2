@@ -16,6 +16,7 @@
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import FormField from "#lib/components/shared/form-field.svelte";
+	import { numericDigits } from "#lib/input-format.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import { displayValue } from "./helpers.ts";
@@ -34,7 +35,7 @@
 	let middleName = $state(untrack(() => profile.middleName));
 	let surname = $state(untrack(() => profile.surname));
 	let extensionName = $state(untrack(() => profile.extensionName));
-	let studentId = $state(untrack(() => profile.studentId));
+	let studentId = $state(untrack(() => numericDigits(profile.studentId, 8)));
 	let birthday = $state(untrack(() => profile.birthday ?? ""));
 	let sex = $state(untrack(() => profile.sex ?? ""));
 	let email = $state(untrack(() => profile.accountEmail));
@@ -185,8 +186,17 @@
 						<Input
 							{id}
 							name="studentId"
-							bind:value={studentId}
+							value={studentId}
+							oninput={(event) => {
+								const next = numericDigits(event.currentTarget.value, 8);
+								event.currentTarget.value = next;
+								studentId = next;
+							}}
 							inputmode="numeric"
+							pattern="[0-9]*"
+							maxlength={8}
+							placeholder="00000000"
+							autocomplete="off"
 							aria-invalid={ariaInvalid}
 							aria-describedby={describedBy}
 						/>

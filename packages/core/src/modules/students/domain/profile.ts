@@ -296,7 +296,7 @@ const emptyToNull = (value: string | null | undefined) => {
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const studentIdPattern = /^[0-9]{8}$/u;
 const dateOnlyPattern = /^\d{4}-\d{2}-\d{2}$/u;
-const phoneAllowedPattern = /^[0-9+\s().-]+$/u;
+const phonePattern = /^\+63[0-9]{10}$/u;
 const unsafeName = /[\p{Cc}\p{Cf}]/gu;
 const pathSeparator = /[/\\]/u;
 
@@ -333,16 +333,8 @@ const phoneNumberReason = (phoneNumber: string) => {
 
   if (phoneNumber.length === 0) {
     reason = "enter_phone_number";
-  } else {
-    const digits = phoneNumber.replaceAll(/\D/gu, "");
-
-    if (
-      !phoneAllowedPattern.test(phoneNumber) ||
-      digits.length < 7 ||
-      digits.length > 15
-    ) {
-      reason = "enter_valid_phone_number";
-    }
+  } else if (!phonePattern.test(phoneNumber)) {
+    reason = "enter_valid_phone_number";
   }
 
   return reason;

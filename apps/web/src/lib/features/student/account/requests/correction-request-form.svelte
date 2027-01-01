@@ -14,6 +14,7 @@
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
+	import { numericDigits } from "#lib/input-format.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import { textOption } from "./helpers.ts";
@@ -42,7 +43,10 @@
 		untrack(() => textOption(values["extensionName"], correction.extensionName))
 	);
 
-	let studentId = $state(untrack(() => textOption(values["studentId"], correction.studentId)));
+	let studentId = $state(
+		untrack(() => numericDigits(textOption(values["studentId"], correction.studentId), 8))
+	);
+
 	let birthday = $state(untrack(() => textOption(values["birthday"], correction.birthday)));
 	let sex = $state(untrack(() => textOption(values["sex"], correction.sex)));
 	let email = $state(untrack(() => textOption(values["email"], correction.email)));
@@ -106,9 +110,17 @@
 				<Input
 					id={fieldId}
 					name="studentId"
-					bind:value={studentId}
+					value={studentId}
+					oninput={(event) => {
+						const next = numericDigits(event.currentTarget.value, 8);
+						event.currentTarget.value = next;
+						studentId = next;
+					}}
 					inputmode="numeric"
+					pattern="[0-9]*"
 					maxlength={8}
+					placeholder="00000000"
+					autocomplete="off"
 					aria-invalid={ariaInvalid}
 					aria-describedby={describedBy}
 					class="min-h-11"
