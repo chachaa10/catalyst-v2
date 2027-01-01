@@ -9,6 +9,7 @@
 
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
+	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import CorrectionForm from "#lib/features/student/account/profile/correction-form.svelte";
 	import CorrectionList from "#lib/features/student/account/profile/correction-list.svelte";
@@ -38,6 +39,18 @@
 	const missingPrerequisites = $derived(
 		profile.readiness.prerequisites.filter((item) => item.state !== "complete")
 	);
+
+	const changeRequestActive = $derived(
+		form?.intent === "correction" ? form : undefined
+	);
+
+	let changeRequestOpen = $state(false);
+
+	$effect(() => {
+		if (changeRequestActive !== undefined) {
+			changeRequestOpen = true;
+		}
+	});
 </script>
 
 <div class="flex flex-col gap-4">
@@ -273,42 +286,62 @@
 					<HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" aria-hidden="true" />
 					Back
 				</Button>
-				<Button type="submit" class="min-h-11" disabled={finishBusy} aria-busy={finishBusy}>
-					{#if finishBusy}
-						<Spinner data-icon="inline-start" />
-						Finishing onboarding…
-					{:else}
-						<HugeiconsIcon
-							icon={CheckmarkCircle01Icon}
-							data-icon="inline-start"
-							aria-hidden="true"
-						/>
-						Finish onboarding
-					{/if}
-				</Button>
+				<div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+					<Dialog.Root bind:open={changeRequestOpen}>
+						<Dialog.Trigger>
+							{#snippet child({ props })}
+								<Button variant="outline" class="min-h-11" {...props}>
+									<HugeiconsIcon
+										icon={PencilEdit01Icon}
+										data-icon="inline-start"
+										aria-hidden="true"
+									/>
+									Request a change
+								</Button>
+							{/snippet}
+						</Dialog.Trigger>
+						<Dialog.Content
+							class="max-h-[calc(100dvh-2rem)] w-full overflow-y-auto p-5 sm:max-w-2xl"
+						>
+							<Dialog.Header>
+								<Dialog.Title>Request a change</Dialog.Title>
+								<Dialog.Description>
+									Ask Admin to update protected details like your name, student ID, birthday,
+									sex or account email. Current details stay in effect until a request is
+									approved.
+								</Dialog.Description>
+							</Dialog.Header>
+
+							<CorrectionForm
+								action="?step=review&/requestCorrection"
+								{form}
+								{profile}
+							/>
+
+							<div class="border-t border-border pt-4">
+								<h3 class="text-sm font-semibold">Pending change requests</h3>
+								<p class="mt-1 mb-3 text-xs text-muted-foreground">
+									Current values stay in effect until Admin approves a request.
+								</p>
+								<CorrectionList corrections={pendingCorrections} />
+							</div>
+						</Dialog.Content>
+					</Dialog.Root>
+					<Button type="submit" class="min-h-11" disabled={finishBusy} aria-busy={finishBusy}>
+						{#if finishBusy}
+							<Spinner data-icon="inline-start" />
+							Finishing onboarding…
+						{:else}
+							<HugeiconsIcon
+								icon={CheckmarkCircle01Icon}
+								data-icon="inline-start"
+								aria-hidden="true"
+							/>
+							Finish onboarding
+						{/if}
+					</Button>
+				</div>
 			</form>
-		</div>
-	</section>
-
-	<section class="rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-6">
-		<div class="flex flex-col gap-4">
-			<div class="flex flex-col gap-1">
-				<h2 class="text-base font-semibold">Request a correction</h2>
-				<p class="text-sm text-muted-foreground">
-					Request a correction to protected school details, legal name or account email. You
-					can continue onboarding while Admin reviews.
-				</p>
-			</div>
-
-			<CorrectionForm action="?step=review&/requestCorrection" {form} {profile} />
-
-			<div class="border-t border-border pt-4">
-				<h3 class="text-sm font-semibold">Pending correction requests</h3>
-				<p class="mt-1 mb-3 text-xs text-muted-foreground">
-					Current values stay in effect until Admin approves a request.
-				</p>
-				<CorrectionList corrections={pendingCorrections} />
-			</div>
 		</div>
 	</section>
 </div>
