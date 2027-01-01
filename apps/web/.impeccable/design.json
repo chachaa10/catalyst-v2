@@ -1,0 +1,644 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2027-01-02T00:00:00.000Z",
+  "title": "Design System: Catalyst Web App",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Cobalt",
+        "canonical": "oklch(0.488 0.243 264.376)",
+        "tonalRamp": [
+          "oklch(0.15 0.06 264.38)",
+          "oklch(0.25 0.11 264.38)",
+          "oklch(0.35 0.16 264.38)",
+          "oklch(0.45 0.21 264.38)",
+          "oklch(0.55 0.23 264.38)",
+          "oklch(0.67 0.17 264.38)",
+          "oklch(0.80 0.10 264.38)",
+          "oklch(0.93 0.04 264.38)"
+        ]
+      },
+      "landing-cobalt": {
+        "role": "secondary",
+        "displayName": "Landing Cobalt",
+        "canonical": "#2b47f5",
+        "tonalRamp": [
+          "oklch(0.15 0.07 266)",
+          "oklch(0.25 0.13 266)",
+          "oklch(0.36 0.19 266)",
+          "oklch(0.46 0.24 266)",
+          "oklch(0.56 0.23 266)",
+          "oklch(0.68 0.16 266)",
+          "oklch(0.81 0.09 266)",
+          "oklch(0.94 0.04 266)"
+        ]
+      },
+      "brand-navy": {
+        "role": "primary",
+        "displayName": "Brand Navy",
+        "canonical": "#102b45",
+        "tonalRamp": [
+          "#081523",
+          "#0b2033",
+          "#102b45",
+          "#15344f",
+          "#1f4561",
+          "#2f5a78",
+          "#6f93ad",
+          "#c7d6e5"
+        ]
+      },
+      "brand-gold": {
+        "role": "secondary",
+        "displayName": "Brand Gold",
+        "canonical": "#f4bd62",
+        "tonalRamp": [
+          "#3d2a0c",
+          "#5c4114",
+          "#7a5310",
+          "#a9761f",
+          "#d19a3a",
+          "#f4bd62",
+          "#ffd07a",
+          "#fdf1dc"
+        ]
+      },
+      "brand-trace": {
+        "role": "secondary",
+        "displayName": "Trace Blue",
+        "canonical": "#74a4c5",
+        "tonalRamp": [
+          "#102b45",
+          "#1f4561",
+          "#2f5a78",
+          "#4a7797",
+          "#74a4c5",
+          "#9cc6e2",
+          "#c9e0f2",
+          "#e7f0f8"
+        ]
+      },
+      "landing-ink": {
+        "role": "neutral",
+        "displayName": "Deep Navy Ground",
+        "canonical": "#0b2033",
+        "tonalRamp": [
+          "#081523",
+          "#0b2033",
+          "#0d2539",
+          "#102b45",
+          "#11304a",
+          "#153a58",
+          "#3f6280",
+          "#a9c0d5"
+        ]
+      },
+      "background": {
+        "role": "neutral",
+        "displayName": "Paper White",
+        "canonical": "oklch(1 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.52 0 0)",
+          "oklch(0.66 0 0)",
+          "oklch(0.79 0 0)",
+          "oklch(0.89 0 0)",
+          "oklch(0.97 0 0)"
+        ]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "oklch(0.145 0 0)",
+        "tonalRamp": []
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Card White",
+        "canonical": "oklch(1 0 0)",
+        "tonalRamp": []
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Mist",
+        "canonical": "oklch(0.97 0 0)",
+        "tonalRamp": []
+      },
+      "muted-foreground": {
+        "role": "neutral",
+        "displayName": "Stone",
+        "canonical": "oklch(0.5 0 0)",
+        "tonalRamp": []
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Boundary",
+        "canonical": "oklch(0.922 0 0)",
+        "tonalRamp": []
+      },
+      "ring": {
+        "role": "neutral",
+        "displayName": "Focus Ring",
+        "canonical": "oklch(0.708 0 0)",
+        "tonalRamp": []
+      },
+      "destructive": {
+        "role": "semantic",
+        "displayName": "Destructive Red",
+        "canonical": "oklch(0.48 0.2 27.325)",
+        "tonalRamp": []
+      },
+      "state-info-soft": {
+        "role": "semantic",
+        "displayName": "Info Soft",
+        "canonical": "oklch(0.95 0.03 260.375)",
+        "tonalRamp": []
+      },
+      "state-info-ink": {
+        "role": "semantic",
+        "displayName": "Info Ink",
+        "canonical": "oklch(0.42 0.12 260.375)",
+        "tonalRamp": []
+      },
+      "state-success-soft": {
+        "role": "semantic",
+        "displayName": "Success Soft",
+        "canonical": "oklch(0.95 0.04 160)",
+        "tonalRamp": []
+      },
+      "state-success-ink": {
+        "role": "semantic",
+        "displayName": "Success Ink",
+        "canonical": "oklch(0.38 0.09 160)",
+        "tonalRamp": []
+      },
+      "state-warning-soft": {
+        "role": "semantic",
+        "displayName": "Warning Soft",
+        "canonical": "oklch(0.96 0.05 85)",
+        "tonalRamp": []
+      },
+      "state-warning-ink": {
+        "role": "semantic",
+        "displayName": "Warning Ink",
+        "canonical": "oklch(0.45 0.09 75)",
+        "tonalRamp": []
+      },
+      "state-danger-soft": {
+        "role": "semantic",
+        "displayName": "Danger Soft",
+        "canonical": "oklch(0.96 0.03 25)",
+        "tonalRamp": []
+      },
+      "state-danger-ink": {
+        "role": "semantic",
+        "displayName": "Danger Ink",
+        "canonical": "oklch(0.45 0.16 25)",
+        "tonalRamp": []
+      },
+      "state-neutral-soft": {
+        "role": "semantic",
+        "displayName": "Neutral Soft",
+        "canonical": "oklch(0.96 0.002 286.375)",
+        "tonalRamp": []
+      },
+      "state-neutral-ink": {
+        "role": "semantic",
+        "displayName": "Neutral Ink",
+        "canonical": "oklch(0.42 0.008 286.375)",
+        "tonalRamp": []
+      },
+      "landing-ground": {
+        "role": "neutral",
+        "displayName": "Track Ground",
+        "canonical": "#0d2539",
+        "tonalRamp": []
+      },
+      "landing-panel": {
+        "role": "neutral",
+        "displayName": "Track Panel",
+        "canonical": "#11304a",
+        "tonalRamp": []
+      },
+      "landing-card": {
+        "role": "neutral",
+        "displayName": "Record Slab",
+        "canonical": "#f5f7fb",
+        "tonalRamp": []
+      },
+      "brand-on-navy": {
+        "role": "neutral",
+        "displayName": "On Navy",
+        "canonical": "#ffffff",
+        "tonalRamp": []
+      },
+      "brand-on-navy-muted": {
+        "role": "neutral",
+        "displayName": "On Navy Muted",
+        "canonical": "#d7e4f0",
+        "tonalRamp": []
+      },
+      "brand-on-navy-subtle": {
+        "role": "neutral",
+        "displayName": "On Navy Subtle",
+        "canonical": "#e7f0f8",
+        "tonalRamp": []
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Landing hero line only. Set in IBM Plex Serif at weight 700 with tight tracking."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Landing section headings and record or close slab headlines."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Landing track card headings."
+      },
+      "card-title": {
+        "displayName": "Card Title",
+        "purpose": "Landing milestone card titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default UI copy, lead paragraphs and form input text."
+      },
+      "body-small": {
+        "displayName": "Body Small",
+        "purpose": "Supporting descriptions, notes and dense table text."
+      },
+      "label-mono": {
+        "displayName": "Label Mono",
+        "purpose": "Step numbers, record marks, IDs, codes and data values."
+      }
+    },
+    "shadows": [
+      {
+        "name": "surface-rest",
+        "value": "0 3px 14px color-mix(in srgb, var(--foreground) 7%, transparent)",
+        "purpose": "Admin page surface only."
+      },
+      {
+        "name": "auth-card-rest",
+        "value": "0 6px 24px color-mix(in oklch, var(--foreground) 5%, transparent), 0 1px 3px color-mix(in oklch, var(--foreground) 3%, transparent)",
+        "purpose": "Auth card resting shadow."
+      },
+      {
+        "name": "milestone-rest",
+        "value": "0 20px 48px rgba(3, 12, 24, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.08)",
+        "purpose": "Landing milestone card on navy."
+      },
+      {
+        "name": "milestone-hover",
+        "value": "0 28px 64px rgba(3, 12, 24, 0.52)",
+        "purpose": "Hovered landing milestone card."
+      },
+      {
+        "name": "record-panel",
+        "value": "0 30px 80px rgba(3, 12, 24, 0.35)",
+        "purpose": "Light record panel on navy."
+      },
+      {
+        "name": "gold-hover",
+        "value": "0 10px 26px rgba(244, 189, 98, 0.3)",
+        "purpose": "Gold button hover lift."
+      },
+      {
+        "name": "cobalt-hover",
+        "value": "0 10px 26px rgba(43, 71, 245, 0.28)",
+        "purpose": "Landing cobalt button hover lift."
+      },
+      {
+        "name": "brand-chip",
+        "value": "0 4px 14px rgba(3, 12, 24, 0.3)",
+        "purpose": "White logo chip on navy."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-smooth",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Layout, sidebar and FLIP movement in the app."
+      },
+      {
+        "name": "ease-standard",
+        "value": "cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Generic library transitions."
+      },
+      {
+        "name": "duration-fast",
+        "value": "150ms",
+        "purpose": "Hover states and small control feedback."
+      },
+      {
+        "name": "duration-base",
+        "value": "250ms",
+        "purpose": "Fades and small movements."
+      },
+      {
+        "name": "duration-slow",
+        "value": "350ms",
+        "purpose": "Sidebar width and layout shifts."
+      },
+      {
+        "name": "auth-stage-ease",
+        "value": "cubic-bezier(0.65, 0, 0.22, 1)",
+        "purpose": "Auth pane slide on register toggle at 1s."
+      },
+      {
+        "name": "landing-rise",
+        "value": "landing-rise 0.85s cubic-bezier(0.2, 0.7, 0.2, 1) both",
+        "purpose": "Hero line, lead, calls to action and cards rise in with staggered delays."
+      },
+      {
+        "name": "ascent-draw",
+        "value": "ascent-draw 2.2s 0.45s cubic-bezier(0.55, 0, 0.35, 1) both",
+        "purpose": "Draws the trace route along the staircase with stroke dash offset."
+      },
+      {
+        "name": "ascent-flow",
+        "value": "ascent-flow 5.4s linear infinite",
+        "purpose": "Moves dashed trace marks along the route."
+      },
+      {
+        "name": "ascent-spin",
+        "value": "ascent-spin 46s linear infinite, ring at 22s",
+        "purpose": "Slow orbit and star ring rotation."
+      },
+      {
+        "name": "ascent-star",
+        "value": "ascent-star 5s ease-in-out infinite",
+        "purpose": "Summit star gentle pulse between scale 1 and 1.07."
+      },
+      {
+        "name": "ascent-ripple",
+        "value": "ascent-ripple 3.4s ease-out infinite",
+        "purpose": "Step marker ripple rings expand and fade."
+      },
+      {
+        "name": "ascent-float",
+        "value": "ascent-floaty 7s ease-in-out infinite alternate",
+        "purpose": "Floating posting cards drift 8px vertically."
+      },
+      {
+        "name": "ascent-drift",
+        "value": "ascent-drift 9s ease-in-out infinite alternate",
+        "purpose": "Small particles drift 12px by 14px."
+      },
+      {
+        "name": "ascent-comet",
+        "value": "ascent-comet 8s 1.4s ease-in-out infinite",
+        "purpose": "Comet travels the offset path of the route."
+      },
+      {
+        "name": "ascent-sweep",
+        "value": "ascent-sweep 12s 1.4s ease-in-out infinite",
+        "purpose": "Light sweep across the staircase."
+      },
+      {
+        "name": "landing-sweep",
+        "value": "landing-sweep 12s 5s ease-in-out infinite",
+        "purpose": "Subtle light sweep across the gold button."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "App collapses animation durations to 0.01ms. Auth disables transitions and animations. Landing disables animation, transitions and hover transforms."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "xs",
+        "value": "540px"
+      },
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "auth-compact",
+        "value": "820px"
+      },
+      {
+        "name": "landing-nav-wrap",
+        "value": "900px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "landing-collapse",
+        "value": "1099px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Default cobalt app action button with hover, focus and active states.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Save changes</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 10px; background: oklch(0.488 0.243 264.376); color: oklch(0.97 0.014 254.604); font-family: \"IBM Plex Sans\", ui-sans-serif, system-ui, sans-serif; font-size: 14px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color 150ms ease, transform 150ms ease, box-shadow 150ms ease; } .ds-btn-primary:hover { background: oklch(0.488 0.243 264.376 / 0.8); } .ds-btn-primary:focus-visible { outline: 3px solid oklch(0.708 0 0 / 0.5); outline-offset: 2px; } .ds-btn-primary:active { transform: scale(0.98) translateY(1px); } .ds-btn-primary:disabled { opacity: 0.5; pointer-events: none; }"
+    },
+    {
+      "name": "Brand Gold Button",
+      "kind": "button",
+      "refersTo": "button-brand-gold",
+      "description": "Gold landing primary action on navy ground.",
+      "html": "<a class=\"ds-btn-gold\" href=\"#\">Sign in to explore OJT</a>",
+      "css": ".ds-btn-gold { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 46px; padding: 0 22px; border: 1px solid transparent; border-radius: 10px; background: #f4bd62; color: #102b45; font-family: \"IBM Plex Sans\", ui-sans-serif, system-ui, sans-serif; font-size: 15px; font-weight: 600; letter-spacing: -0.005em; line-height: 1; text-decoration: none; white-space: nowrap; cursor: pointer; transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease; } .ds-btn-gold:hover { background: #ffd07a; transform: translateY(-2px); box-shadow: 0 10px 26px rgba(244, 189, 98, 0.3); } .ds-btn-gold:focus-visible { outline: 2px solid #f4bd62; outline-offset: 3px; border-radius: 8px; } .ds-btn-gold:active { transform: translateY(0); }"
+    },
+    {
+      "name": "Outline on Navy Button",
+      "kind": "button",
+      "refersTo": "button-outline-navy",
+      "description": "Secondary landing action on navy with translucent white border.",
+      "html": "<a class=\"ds-btn-outline\" href=\"#\">Create company account</a>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 46px; padding: 0 22px; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 10px; background: rgba(255, 255, 255, 0.02); color: #ffffff; font-family: \"IBM Plex Sans\", ui-sans-serif, system-ui, sans-serif; font-size: 15px; font-weight: 600; letter-spacing: -0.005em; line-height: 1; text-decoration: none; white-space: nowrap; cursor: pointer; transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease; } .ds-btn-outline:hover { background: rgba(255, 255, 255, 0.09); border-color: rgba(255, 255, 255, 0.55); transform: translateY(-2px); } .ds-btn-outline:focus-visible { outline: 2px solid #f4bd62; outline-offset: 3px; border-radius: 8px; } .ds-btn-outline:active { transform: translateY(0); }"
+    },
+    {
+      "name": "Brand Chip",
+      "kind": "chip",
+      "refersTo": "brand-chip",
+      "description": "White rounded square holding the Catalyst logo on navy surfaces.",
+      "html": "<a class=\"ds-brand\" href=\"#\"><span class=\"ds-brand-chip\"><img src=\"/catalyst-logo.png\" alt=\"\" width=\"34\" height=\"34\" /></span><span class=\"ds-brand-text\"><span class=\"ds-brand-name\">Catalyst</span><span class=\"ds-brand-sub\">La Concepcion College</span></span></a>",
+      "css": ".ds-brand { display: inline-flex; align-items: center; gap: 11px; color: #ffffff; text-decoration: none; font-family: \"IBM Plex Sans\", ui-sans-serif, system-ui, sans-serif; } .ds-brand-chip { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: #ffffff; box-shadow: 0 4px 14px rgba(3, 12, 24, 0.3); flex: none; } .ds-brand-chip img { width: 34px; height: 34px; object-fit: contain; } .ds-brand-text { display: flex; flex-direction: column; } .ds-brand-name { display: block; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.05; } .ds-brand-sub { display: block; margin-top: 2px; font-size: 11px; color: #a9c0d5; } .ds-brand:focus-visible { outline: 2px solid #f4bd62; outline-offset: 3px; border-radius: 8px; }"
+    },
+    {
+      "name": "Surface Card",
+      "kind": "card",
+      "refersTo": "surface-card",
+      "description": "Default light app card with a soft ring and no resting shadow.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-header\"><h3 class=\"ds-card-title\">Weekly reports</h3><p class=\"ds-card-desc\">Submit your report every Friday.</p></div><div class=\"ds-card-content\"><p class=\"ds-card-body\">Rendered 212 of 300 required hours.</p></div></div>",
+      "css": ".ds-card { display: flex; flex-direction: column; gap: 16px; padding: 16px; border-radius: 14px; background: oklch(1 0 0); color: oklch(0.145 0 0); box-shadow: 0 0 0 1px oklch(0.145 0 0 / 0.1); font-family: \"IBM Plex Sans\", ui-sans-serif, system-ui, sans-serif; font-size: 14px; } .ds-card-header { display: grid; gap: 4px; } .ds-card-title { margin: 0; font-size: 16px; font-weight: 500; line-height: 1.375; } .ds-card-desc { margin: 0; font-size: 14px; color: oklch(0.5 0 0); } .ds-card-body { margin: 0; font-size: 14px; color: oklch(0.145 0 0); }"
+    },
+    {
+      "name": "Landing Milestone Card",
+      "kind": "card",
+      "refersTo": "landing-milestone-card",
+      "description": "White card placed on the ascent staircase with step marker, title and job sample.",
+      "html": "<article class=\"ds-milestone\"><p class=\"ds-milestone-step\">Step 1 · Company</p><h2 class=\"ds-milestone-title\">Post the opening</h2><div class=\"ds-milestone-job\"><b>Junior Data Analyst Intern</b>Primera Digital Solutions Inc. · Bocaue · ₱2,000/month</div><span class=\"ds-milestone-badge\">Sample posting</span></article>",
+      "css": ".ds-milestone { width: 268px; padding: 16px 18px; border-radius: 14px; background: #ffffff; color: #102b45; box-shadow: 0 20px 48px rgba(3, 12, 24, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.08); font-family: \"IBM Plex Sans\", ui-sans-serif, system-ui, sans-serif; transition: transform 0.25s ease, box-shadow 0.25s ease; } .ds-milestone:hover { transform: translateY(-5px); box-shadow: 0 28px 64px rgba(3, 12, 24, 0.52); } .ds-milestone-step { margin: 0; font-family: \"IBM Plex Mono\", ui-monospace, monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.01em; color: #2b47f5; } .ds-milestone-title { margin: 5px 0 0; font-size: 16.5px; font-weight: 600; line-height: 1.2; letter-spacing: -0.015em; } .ds-milestone-job { margin-top: 9px; padding-top: 9px; border-top: 1px solid #e6ebf2; font-size: 12px; line-height: 1.4; color: #324458; } .ds-milestone-job b { display: block; font-size: 12.5px; color: #102b45; } .ds-milestone-badge { display: inline-block; margin-top: 9px; padding: 3px 8px; border-radius: 999px; background: #fdf1dc; color: #7a5310; font-size: 10px; font-weight: 600; }"
+    },
+    {
+      "name": "Landing Track Step",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "Numbered step row inside a landing track card.",
+      "html": "<article class=\"ds-track\"><ol class=\"ds-track-steps\"><li class=\"ds-track-step\"><span class=\"ds-step-num\">1</span><div><h4 class=\"ds-step-title\">Activate and sign in</h4><p class=\"ds-step-body\">Use the activation link issued by La Concepcion College to set your password.</p></div></li></ol></article>",
+      "css": ".ds-track { padding: 30px 32px; border-radius: 18px; border: 1px solid rgba(116, 164, 197, 0.26); background: #11304a; color: #ffffff; font-family: \"IBM Plex Sans\", ui-sans-serif, system-ui, sans-serif; } .ds-track-steps { display: flex; flex-direction: column; gap: 18px; margin: 0; padding: 0; list-style: none; } .ds-track-step { display: flex; gap: 14px; align-items: flex-start; } .ds-step-num { display: grid; place-items: center; width: 26px; height: 26px; margin-top: 1px; border-radius: 50%; border: 1px solid rgba(244, 189, 98, 0.28); background: rgba(244, 189, 98, 0.12); color: #f4bd62; font-family: \"IBM Plex Mono\", ui-monospace, monospace; font-size: 11px; font-weight: 600; flex: none; } .ds-step-title { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.3; color: #ffffff; } .ds-step-body { margin: 4px 0 0; max-width: 520px; font-size: 13px; line-height: 1.5; color: #b9cbdc; }"
+    },
+    {
+      "name": "Record Item",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "Checklist row inside the light record panel.",
+      "html": "<ul class=\"ds-record-list\"><li class=\"ds-record-item\"><span class=\"ds-record-icon\"><svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"6.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M5 8.2l2 2 4-4.2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></span><div><b class=\"ds-record-title\">Verified companies</b><span class=\"ds-record-body\">Company accounts are reviewed by the school before postings publish.</span></div></li></ul>",
+      "css": ".ds-record-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 22px 28px; font-family: \"IBM Plex Sans\", ui-sans-serif, system-ui, sans-serif; } .ds-record-item { display: flex; gap: 12px; align-items: flex-start; } .ds-record-icon { display: grid; place-items: center; width: 24px; height: 24px; margin-top: 1px; border-radius: 50%; background: #102b45; color: #f4bd62; flex: none; } .ds-record-title { display: block; font-size: 14px; font-weight: 600; line-height: 1.3; color: #102b45; } .ds-record-body { display: block; margin-top: 3px; font-size: 12.5px; line-height: 1.45; color: #526478; }"
+    },
+    {
+      "name": "Field Input",
+      "kind": "input",
+      "refersTo": null,
+      "description": "Default text input with label, focus ring and invalid state.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Email address</span><input class=\"ds-input\" type=\"email\" placeholder=\"name@example.com\" /></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 8px; width: 100%; font-family: \"IBM Plex Sans\", ui-sans-serif, system-ui, sans-serif; } .ds-field-label { font-size: 14px; font-weight: 500; color: oklch(0.145 0 0); } .ds-input { height: 32px; width: 100%; min-width: 0; padding: 4px 10px; border: 1px solid oklch(0.922 0 0); border-radius: 10px; background: transparent; color: oklch(0.145 0 0); font: inherit; font-size: 14px; outline: none; transition: border-color 150ms ease, box-shadow 150ms ease; } .ds-input::placeholder { color: oklch(0.5 0 0); } .ds-input:focus-visible { border-color: oklch(0.708 0 0); box-shadow: 0 0 0 3px oklch(0.708 0 0 / 0.5); } .ds-input[aria-invalid=\"true\"] { border-color: oklch(0.48 0.2 27.325); box-shadow: 0 0 0 3px oklch(0.48 0.2 27.325 / 0.2); } .ds-input:disabled { opacity: 0.5; pointer-events: none; }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": null,
+      "description": "Status pill using a soft fill and matching ink for legibility.",
+      "html": "<span class=\"ds-status\">Under review</span>",
+      "css": ".ds-status { display: inline-flex; align-items: center; justify-content: center; height: 20px; width: fit-content; padding: 2px 8px; border: 1px solid transparent; border-radius: 26px; background: oklch(0.95 0.03 260.375); color: oklch(0.42 0.12 260.375); font-family: \"IBM Plex Sans\", ui-sans-serif, system-ui, sans-serif; font-size: 12px; font-weight: 500; white-space: nowrap; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Verified Ascent",
+    "overview": "Catalyst is a school-owned path from company posting to approved OJT placement. The public landing page turns that path into one cliff of deep navy ground and terraced blue steps. A light-blue trace climbs the staircase to a single gold summit star. White milestone cards sit on the climb. The staircase is not decoration. It carries the promise that every stage has a school check.\n\nBehind the landing page sits the app itself. It is a calm, cool light surface with a cobalt primary. IBM Plex Sans carries interface text, IBM Plex Serif carries display and long-form headings, and IBM Plex Mono carries identifiers, steps and data. The public brand world uses navy, step blue, trace blue and gold. The app world uses cobalt, neutral greys and soft state tones. Both worlds share the same type families, radius scale and motion vocabulary.",
+    "keyCharacteristics": [
+      "Deep navy public stage with terraced step blocks, a light-blue trace and one gold accent.",
+      "Cool white app ground with a cobalt primary and soft enum state pairs.",
+      "Self-hosted IBM Plex Sans, IBM Plex Serif and IBM Plex Mono at every surface.",
+      "Restrained elevation. Cards use soft cool shadows, not hard offset edges.",
+      "Motion honors reduced motion at every layer. The ascent animation is the one orchestrated sequence."
+    ],
+    "rules": [
+      {
+        "name": "The Cobalt Governs Rule",
+        "body": "App surfaces use cobalt for primary action and active state. Navy, step blue and gold belong to the public and auth brand world. Do not paint app chrome navy or gold.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Gold Accent Rule",
+        "body": "Gold marks one thing per view: the summit, the primary public action or an active step number. Gold is never a background wash and never a second competing call-to-action on the same row.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink On Soft Rule",
+        "body": "Status badges always pair the soft token as background with the ink token as text. Never invert the pair and never signal status with color alone.",
+        "section": "colors"
+      },
+      {
+        "name": "The Serif Summits Rule",
+        "body": "Serif appears only on display and section headings. Never set Serif on buttons, form controls or dense text. Never set Sans on the hero line.",
+        "section": "typography"
+      },
+      {
+        "name": "The Mono Data Rule",
+        "body": "Mono marks identifiers, codes, step numbers, hours, timestamps and file sizes. It does not set paragraphs or headings meant to be read as prose.",
+        "section": "typography"
+      },
+      {
+        "name": "The Plex Rule",
+        "body": "Only IBM Plex Sans, Serif and Mono. Do not add a fourth family or swap in a display face.",
+        "section": "typography"
+      },
+      {
+        "name": "The Terraced Ascent Rule",
+        "body": "The public hero keeps one clear diagonal climb from lower left to upper right. The staircase, trace line, milestone cards and summit star share that direction. Do not scatter decorative elements across the hero.",
+        "section": "layout"
+      },
+      {
+        "name": "The Cool Ground Rule",
+        "body": "App pages sit on the cool white background. Do not tint the app ground navy or export the landing ground into app chrome.",
+        "section": "layout"
+      },
+      {
+        "name": "The Soft Lift Rule",
+        "body": "Shadows are soft, cool and low in count. Never use hard offset shadows, colored drop glows on container cards or more than one lifted layer at a time.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Overlay Budget Rule",
+        "body": "Floating layers use the shared overlay z-layer. Never add ad-hoc z-index values outside the named scale.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Rounded Surface Rule",
+        "body": "Radius matches component size. Use 8 to 10px for controls, 14px for content cards, 18px for large panels and full rounding for pills and badges.",
+        "section": "shapes"
+      },
+      {
+        "name": "The Crisp Geometry Rule",
+        "body": "Illustration is geometric SVG. Steps are rectangles, paths are clean curves and markers are circles. Never use sketch style, texture noise or raster illustration.",
+        "section": "shapes"
+      },
+      {
+        "name": "The One Primary Rule",
+        "body": "Each view has one primary call-to-action. On landing, the gold action wins. Secondary actions use outline or ghost. Destructive actions stay danger-tinted and never share a row with an unrelated primary.",
+        "section": "components"
+      },
+      {
+        "name": "The Label Every Field Rule",
+        "body": "Every field has a visible label. Optional fields say (optional). Every pending submit disables the button, sets aria-busy and shows a gerund label.",
+        "section": "components"
+      },
+      {
+        "name": "The Visible Focus Rule",
+        "body": "Every interactive element shows a visible focus ring. Focus-visible uses a 3px ring in the app and a 2px gold outline with 3px offset on landing links. Never remove outlines globally.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do use cobalt oklch(0.488 0.243 264.376) for app primary actions and active state.",
+      "Do use brand navy #102b45, step blues #15344f, #193d59 and #1f4561, trace blue #74a4c5 and gold #f4bd62 on public and auth surfaces.",
+      "Do keep one gold accent per view and one primary action per row.",
+      "Do set display and section headings in IBM Plex Serif and interface text in IBM Plex Sans.",
+      "Do set step numbers, IDs, codes and data in IBM Plex Mono.",
+      "Do pair state soft tokens with state ink tokens as ink on soft.",
+      "Do use the radius scale from the 0.625rem base: 8 to 10px for controls, 14px for cards, 18px for large panels.",
+      "Do honor prefers-reduced-motion. The landing disables the ascent animation and hover transforms. The auth stage removes all transitions and animations. The app global rule collapses animation and transition durations.",
+      "Do keep focus-visible rings at 3px in the app and a 2px gold outline on landing links.",
+      "Do use Hugeicons at 16, 20 or 24px with a square aspect and no rotation."
+    ],
+    "donts": [
+      "Don't add a fourth font family or replace the IBM Plex trio.",
+      "Don't use hard offset shadows or heavy drop shadows on app cards.",
+      "Don't use emoji or unicode glyphs as icons. Use Hugeicons.",
+      "Don't use sketch-style illustration or raster scenes. Keep the ascent in crisp geometric SVG.",
+      "Don't use gold as an app background or put navy chrome inside the app shell.",
+      "Don't hide status meaning in color alone.",
+      "Don't drop focus outlines or rely on hover-only reveals.",
+      "Don't stretch, rotate or recolor the Catalyst logo.",
+      "Don't add kicker or eyebrow labels above headings as a house style."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "6ceea3d626a52be85a2a5eec2138e9dc591423815024622e3da0ddd9d7d08476"
+  }
+}
