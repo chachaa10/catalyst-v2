@@ -3,7 +3,10 @@ import {
   updateCompanyProfile,
   updateCompanyProfileSchema,
 } from "@catalyst-v2/core/organizations";
-import type { UpdateCompanyProfileInput } from "@catalyst-v2/core/organizations";
+import type {
+  RepresentativeCompanyProfile,
+  UpdateCompanyProfileInput,
+} from "@catalyst-v2/core/organizations";
 import { fail } from "@sveltejs/kit";
 import { Schema } from "effect";
 
@@ -18,14 +21,6 @@ import { diagnose } from "#lib/server/error-message.server.ts";
 import { readImageUpload } from "#lib/server/upload.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
-
-interface RepresentativeProfile {
-  contactEmail: string;
-  contactPhone: string;
-  description: string | null;
-  logoFileSlug: string | null;
-  website: string | null;
-}
 
 interface ProfileChange {
   after: string;
@@ -96,7 +91,7 @@ const profileFormFrom = async (body: FormData) => {
 };
 
 const logoChange = (
-  before: RepresentativeProfile,
+  before: RepresentativeCompanyProfile,
   after: UpdateCompanyProfileInput["profile"]
 ) => {
   if (after.logo !== undefined) {
@@ -119,7 +114,7 @@ const logoChange = (
 };
 
 const profileChanges = (
-  before: RepresentativeProfile,
+  before: RepresentativeCompanyProfile,
   after: UpdateCompanyProfileInput["profile"]
 ) => {
   const changes: ProfileChange[] = [

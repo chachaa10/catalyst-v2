@@ -6,6 +6,7 @@ import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
   AccreditationComplianceRow,
   AdminQueueSnapshot,
+  CountRow,
   ReportingRepository as ReportingRepositoryService,
 } from "@core/modules/reporting/application/ports/reporting-repository";
 import type { ReportingDatabaseReason } from "@core/modules/reporting/application/reporting-errors";
@@ -1248,7 +1249,7 @@ interface AdminGlobalParts {
     readonly _count: { readonly _all: number };
     readonly programId: bigint;
   }[];
-  readonly byTerm: { label: string; value: number }[];
+  readonly byTerm: CountRow[];
   readonly openOverrides: number;
   readonly updatedAt: string | null;
 }

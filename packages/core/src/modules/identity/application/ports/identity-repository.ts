@@ -73,10 +73,7 @@ export interface RecoveryCredentialTarget {
   readonly role: Role;
 }
 
-export interface InvitationActivationTarget {
-  readonly id: bigint;
-  readonly role: Role;
-}
+export type InvitationActivationTarget = RecoveryCredentialTarget;
 
 export interface IdentityRepositoryContract {
   readonly graduateAccess: (

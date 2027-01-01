@@ -4,20 +4,12 @@ import {
   markNoticesRead,
   readNoticeCounts,
 } from "@catalyst-v2/core/notifications";
+import type { NotificationRow } from "@catalyst-v2/core/notifications";
 
 import { runOjt } from "./result.server.js";
 import type { ActorInput } from "./result.server.js";
 
-const toNoticeView = (row: {
-  createdAt: string;
-  id: string;
-  readAt: string | null;
-  relatedId: string | null;
-  relatedType: string | null;
-  status: "queued" | "sent" | "failed";
-  subject: string;
-  template: string;
-}) => ({
+const toNoticeView = (row: NotificationRow) => ({
   createdAt: row.createdAt,
   id: row.id,
   readAt: row.readAt,

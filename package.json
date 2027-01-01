@@ -98,6 +98,7 @@
     "archunit": "^2.6.0",
     "effect": "^4.2.1",
     "jsdom": "^31.3.0",
+    "oxc-parser": "0.148.0",
     "oxlint-plugin-complexity": "^4.2.0",
     "playwright": "^1.66.1",
     "svelte": "^5.61.1",

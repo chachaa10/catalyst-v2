@@ -229,17 +229,6 @@ const ensureStudent = (actor: Actor) =>
     ? Effect.void
     : Effect.fail(ojtRecordsForbiddenError("weekly_reports_student_only"));
 
-interface PlacementGateBlocked {
-  readonly blockedCode:
-    | "before_start"
-    | "missing_start"
-    | "no_placement"
-    | "placement_inactive";
-  readonly blockedReason: string;
-  readonly kind: "blocked";
-  readonly today: string;
-}
-
 const placementBlock = (
   placement: WarPlacementContext | null,
   today: string
@@ -251,7 +240,7 @@ const placementBlock = (
         "You do not have a placement yet. Weekly reports open when your placement is active.",
       kind: "blocked",
       today,
-    } satisfies PlacementGateBlocked;
+    } satisfies StudentWarOverviewBlocked;
   }
 
   if (placement.status === "inactive") {
@@ -261,7 +250,7 @@ const placementBlock = (
         "Your placement is paused. Weekly reports stay read-only until your adviser resumes it.",
       kind: "blocked",
       today,
-    } satisfies PlacementGateBlocked;
+    } satisfies StudentWarOverviewBlocked;
   }
 
   if (
@@ -275,7 +264,7 @@ const placementBlock = (
         "This placement is completed or ended. Weekly reports are no longer open for editing.",
       kind: "blocked",
       today,
-    } satisfies PlacementGateBlocked;
+    } satisfies StudentWarOverviewBlocked;
   }
 
   if (
@@ -288,7 +277,7 @@ const placementBlock = (
         "Your official start date is not set yet. Ask your adviser to confirm the deployment start date.",
       kind: "blocked",
       today,
-    } satisfies PlacementGateBlocked;
+    } satisfies StudentWarOverviewBlocked;
   }
 
   const startDate = startDateOf(placement);
@@ -299,7 +288,7 @@ const placementBlock = (
       blockedReason: `Weekly reports open after your official start date on ${dateLabel(startDate)}.`,
       kind: "blocked",
       today,
-    } satisfies PlacementGateBlocked;
+    } satisfies StudentWarOverviewBlocked;
   }
 
   return { kind: "ready", placement } satisfies {
@@ -310,7 +299,7 @@ const placementBlock = (
 
 const conflictFromGate = (
   placement: WarPlacementContext | null,
-  gate: PlacementGateBlocked
+  gate: StudentWarOverviewBlocked
 ) => {
   if (gate.blockedCode === "no_placement") {
     return ojtRecordsConflictError("war_no_placement");

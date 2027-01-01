@@ -10,13 +10,15 @@ import type { BroadcastRow } from "@catalyst-v2/core/placements";
 import EmailOptions from "#lib/features/broadcast-email.svelte";
 import { settle } from "#lib/settle.ts";
 
-interface AudienceOption {
+interface Option {
 	id: string;
 	label: string;
 }
 
+type AudienceOption = Option;
+
 interface FilterOptions {
-	programs: { id: string; label: string }[];
+	programs: Option[];
 	sections: {
 		id: string;
 		label: string;
@@ -24,7 +26,7 @@ interface FilterOptions {
 		termId: string;
 		yearLevel: number;
 	}[];
-	terms: { id: string; label: string }[];
+	terms: Option[];
 }
 
 interface Props {

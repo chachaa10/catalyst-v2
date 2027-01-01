@@ -5,32 +5,20 @@ import {
   previewStudentImport,
   studentImportTemplate,
 } from "@catalyst-v2/core/students";
-import type {
-  ImportClassificationCounts,
-  ImportFormat,
-} from "@catalyst-v2/core/students";
+import type { ImportFormat } from "@catalyst-v2/core/students";
 import { fail } from "@sveltejs/kit";
 
-import type { StudentImportRow } from "#lib/features/users/student-import-presentation.ts";
+import type { StudentImportForm } from "#lib/features/users/student-import-presentation.ts";
 import { failWith, readOf, textOf } from "#lib/server/admin-load.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-interface ImportActionResult {
+type ImportActionResult = StudentImportForm & {
   activationJobs?: number | undefined;
-  classifications?: ImportClassificationCounts | undefined;
-  error?: string | undefined;
-  gateReason?: string | null | undefined;
-  newSections?: readonly string[] | undefined;
-  previewDigest?: string | undefined;
-  requiresSectionConfirmation?: boolean | undefined;
-  rows?: readonly StudentImportRow[] | undefined;
-  saved?: boolean | undefined;
   sectionsCreated?: readonly string[] | undefined;
-  termCode?: string | undefined;
-}
+};
 
 const xlsxExtension = /\.xlsx$/iu;
 

@@ -4,7 +4,7 @@ import type { Actions, Cookies, ServerLoad } from "@sveltejs/kit";
 import { settle } from "#lib/settle.ts";
 import { auth } from "@/services";
 
-type SameSite = "lax" | "none" | "strict";
+type SameSite = NonNullable<Parameters<Cookies["delete"]>[1]>["sameSite"];
 
 const clearCookieHeader = (cookies: Cookies, header: string) => {
   const [pair = "", ...attributes] = header.split(";");

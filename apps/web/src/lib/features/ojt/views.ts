@@ -53,8 +53,6 @@ export type ReviewRequestStatus =
   | "rejected"
   | "returned";
 
-type WarDay = WarDayView;
-
 export interface HoursProgress {
   targetMinutes: number | null;
   recordedMinutes: number;
@@ -92,7 +90,7 @@ export type WarWeekRow = Pick<
 
 export interface WarWeekDetail extends WarWeekRow {
   canEditDraft: boolean;
-  days: WarDay[];
+  days: WarDayView[];
   department: string | null;
   draftTotalMinutes: number;
   history: WarHistoryRow[];

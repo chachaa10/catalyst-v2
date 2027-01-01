@@ -212,10 +212,7 @@ const scrub: (value: CapturedJsonValue) => CapturedJsonValue = (value) => {
   return out;
 };
 
-interface ReadState {
-  readonly bytes: number;
-  readonly text: string;
-}
+type ReadState = ReadResult;
 
 const readChunks: (
   reader: ReadableStreamDefaultReader<Uint8Array>,

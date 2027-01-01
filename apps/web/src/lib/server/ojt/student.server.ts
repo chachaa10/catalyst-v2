@@ -9,7 +9,6 @@ import {
   submitNarrativeReport as submitNarrativeReportCore,
   submitSignedWar as submitSignedWarCore,
 } from "@catalyst-v2/core/ojt-records";
-import type { JournalRow } from "@catalyst-v2/core/ojt-records";
 import {
   clearanceEvidenceKinds,
   isOjtTemplateKind,
@@ -25,7 +24,11 @@ import {
   requestClearance,
 } from "@catalyst-v2/core/placements";
 import type {
+  AnnouncementRow,
+  ClearanceRow as CoreClearanceRow,
+  ClearanceSubmissionDecision,
   FileRef as CoreFileRef,
+  NarrativeHistoryRow,
   PlacementHours,
   StudentPlacementView,
   WarDayView,
@@ -45,7 +48,6 @@ import {
 import type {
   ClearanceDocKind,
   ClearanceSubmissionRow,
-  NarrativeStatus,
 } from "#lib/features/ojt/views.js";
 import { weekDays } from "#lib/features/ojt/week.js";
 import { storeNarrativePdf } from "#lib/server/student/work/narrative.server.ts";
@@ -113,18 +115,7 @@ const alignDraftDays = (days: readonly WarDayView[], weekStart: string) =>
     };
   });
 
-const toAnnouncementView = (row: {
-  adviserName: string;
-  body: string;
-  endsAt: string | null;
-  id: string;
-  postedAt: string;
-  removedAt: string | null;
-  sectionCourseCode: string;
-  sectionCourseId: string;
-  status: "posted" | "removed" | "expired";
-  title: string;
-}) => ({
+const toAnnouncementView = (row: AnnouncementRow) => ({
   adviserName: row.adviserName,
   body: row.body,
   endsAt: row.endsAt,
@@ -155,17 +146,7 @@ const toPlacementSummary = (placement: StudentPlacementView) => ({
   supervisorName: placement.supervisorName,
 });
 
-const toNarrativeRow = (row: {
-  decidedAt: string | null;
-  id: string;
-  recordedMinutes: number | null;
-  returnReason: string | null;
-  revision: number;
-  signedFile: CoreFileRef;
-  status: NarrativeStatus;
-  submittedAt: string;
-  targetMinutes: number | null;
-}) => ({
+const toNarrativeRow = (row: NarrativeHistoryRow) => ({
   decidedAt: row.decidedAt,
   file: {
     fileName: row.signedFile.fileName,
@@ -181,16 +162,7 @@ const toNarrativeRow = (row: {
   targetMinutes: row.targetMinutes,
 });
 
-const toHistoryRow = (row: {
-  decidedAt: string | null;
-  id: string;
-  recordedMinutes: number | null;
-  returnReason: string | null;
-  revision: number;
-  signedFile: CoreFileRef | null;
-  status: "in_review" | "recorded" | "returned";
-  submittedAt: string;
-}) => ({
+const toHistoryRow = (row: WarSubmissionHistoryRow) => ({
   decidedAt: row.decidedAt,
   decision: row.status,
   id: row.id,
@@ -202,9 +174,7 @@ const toHistoryRow = (row: {
 });
 
 const warHistory = async (actor: Actor, reportId: string) => {
-  const result: OjtResult<WarSubmissionHistoryRow[]> = await runOjt(
-    listWarSubmissions({ actor, reportId })
-  );
+  const result = await runOjt(listWarSubmissions({ actor, reportId }));
 
   if (!result.ok) {
     return [];
@@ -216,9 +186,7 @@ const warHistory = async (actor: Actor, reportId: string) => {
 };
 
 const readOwnPlacement = async (actor: Actor) => {
-  const result: OjtResult<StudentPlacementView | null> = await runOjt(
-    readStudentPlacement({ actor })
-  );
+  const result = await runOjt(readStudentPlacement({ actor }));
 
   if (!result.ok && result.failure.code === "NOT_FOUND") {
     return {
@@ -230,7 +198,7 @@ const readOwnPlacement = async (actor: Actor) => {
   return result;
 };
 
-const toSubmissionDecision = (decision: string | null) => {
+const toSubmissionDecision = (decision: ClearanceSubmissionDecision | null) => {
   if (decision === "cleared") {
     return "cleared";
   }
@@ -242,11 +210,7 @@ const toSubmissionDecision = (decision: string | null) => {
   return "in_review";
 };
 
-const toClearanceState = (row: {
-  latestDecision: string | null;
-  status: string;
-  submittedAt: string | null;
-}) => {
+const toClearanceState = (row: CoreClearanceRow) => {
   if (row.status === "cleared") {
     return "cleared";
   }
@@ -293,19 +257,18 @@ export const getOwnHours = async (input: ActorInput) =>
   });
 
 export const listOwnJournal = async (input: ActorInput) =>
-  await runOjt(listJournal({ actor: input.actor })).then(
-    (result: OjtResult<JournalRow[]>) =>
-      result.ok
-        ? {
-            ok: true,
-            value: result.value.map((row) => ({
-              body: row.body,
-              entryDate: toManilaDay(row.entryDate),
-              id: row.id,
-              updatedAt: row.updatedAt,
-            })),
-          }
-        : result
+  await runOjt(listJournal({ actor: input.actor })).then((result) =>
+    result.ok
+      ? {
+          ok: true,
+          value: result.value.map((row) => ({
+            body: row.body,
+            entryDate: toManilaDay(row.entryDate),
+            id: row.id,
+            updatedAt: row.updatedAt,
+          })),
+        }
+      : result
   );
 
 export const saveJournalEntry = async (input: {
@@ -409,12 +372,7 @@ export const getOwnWarWeek = async (input: {
 
 export const saveWarDraft = async (input: {
   actor: Actor;
-  days: {
-    accomplishments: string;
-    netMinutes: number;
-    timeRanges: { endMinute: number; startMinute: number }[];
-    workDate: string;
-  }[];
+  days: WarDayView[];
   department: string;
   reportId: string | null;
   supervisorContact: string;

@@ -792,7 +792,7 @@ export const interviewSummaryOf = (
   record: InterviewRoundRecord,
   warnings?: InterviewRoundWarnings
 ) => {
-  const overlapWarnings: InterviewRoundWarnings = warnings ?? {
+  const overlapWarnings = warnings ?? {
     representativeConflict: false,
     studentConflict: false,
   };

@@ -46,8 +46,6 @@ export type WarDetailRead =
   | { readonly kind: "error"; readonly message: string }
   | StudentWarWeekView;
 
-type Outcome<T> = ActionOutcome<T>;
-
 const saveLabels = {
   days: "day accomplishments",
   weekStart: "week",
@@ -207,13 +205,13 @@ export const saveWarDraftFromForm = async (input: {
             ])
           ),
         },
-      } satisfies Outcome<WarSaveConsequence>;
+      } satisfies ActionOutcome<WarSaveConsequence>;
     }
 
     return {
       ...failureOf(decoded.error, "save", saveLabels),
       ok: false,
-    } satisfies Outcome<WarSaveConsequence>;
+    } satisfies ActionOutcome<WarSaveConsequence>;
   }
 
   const result = await runServerEffect(
@@ -228,13 +226,13 @@ export const saveWarDraftFromForm = async (input: {
     return {
       ...failureOf(result.error, "save"),
       ok: false,
-    } satisfies Outcome<WarSaveConsequence>;
+    } satisfies ActionOutcome<WarSaveConsequence>;
   }
 
   return {
     ok: true,
     value: consequenceOfSave(result.value),
-  } satisfies Outcome<WarSaveConsequence>;
+  } satisfies ActionOutcome<WarSaveConsequence>;
 };
 
 const consequenceOfSubmit = (result: StudentWarSubmitResult) => {
@@ -313,7 +311,7 @@ export const submitWarFromForm = async (input: {
     return {
       ...failureOf(decoded.error, "submit", submitLabels),
       ok: false,
-    } satisfies Outcome<WarSubmitConsequence>;
+    } satisfies ActionOutcome<WarSubmitConsequence>;
   }
 
   const fileValue = input.formData.get("signedFile");
@@ -365,7 +363,7 @@ export const submitWarFromForm = async (input: {
       },
       ok: false,
       status: failure.status,
-    } satisfies Outcome<WarSubmitConsequence>;
+    } satisfies ActionOutcome<WarSubmitConsequence>;
   }
 
   const result = await runServerEffect(
@@ -390,13 +388,13 @@ export const submitWarFromForm = async (input: {
     return {
       ...failureOf(result.error, "submit"),
       ok: false,
-    } satisfies Outcome<WarSubmitConsequence>;
+    } satisfies ActionOutcome<WarSubmitConsequence>;
   }
 
   return {
     ok: true,
     value: consequenceOfSubmit(result.value),
-  } satisfies Outcome<WarSubmitConsequence>;
+  } satisfies ActionOutcome<WarSubmitConsequence>;
 };
 
 export {

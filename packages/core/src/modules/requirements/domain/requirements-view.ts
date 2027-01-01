@@ -1281,7 +1281,7 @@ const buildInitialFolder = (
 
   const used = new Set<string>();
 
-  const slots: FolderSlotState[] = folderSlots.map((slot) =>
+  const slots = folderSlots.map((slot) =>
     folderSlotStateOf(slot, preDeployment, used)
   );
 

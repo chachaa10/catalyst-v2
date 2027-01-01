@@ -144,8 +144,7 @@ const authColumnFor = (
     throw new Error(`Unknown column: ${table}.${column}`);
   }
 
-  const codec: string = ref.codecId;
-  const nullable: boolean = ref.nullable;
+  const { codecId: codec, nullable } = ref;
 
   if (!isAuthCodec(codec)) {
     throw new Error(`Unknown column codec: ${table}.${column}`);

@@ -168,10 +168,7 @@ export interface SectionListView extends SectionFilterOptions {
   hasActiveFilters: boolean;
 }
 
-export const sectionListFilterValues = (input: {
-  programCode: string;
-  termCode: string;
-}) =>
+export const sectionListFilterValues = (input: SectionListFilterValues) =>
   ({
     programCode: input.programCode,
     termCode: input.termCode,
@@ -224,10 +221,7 @@ export const sectionListView = (input: {
 export const sectionListResultLabel = (total: number) =>
   matchCount(total, "section");
 
-export interface SectionLetterOption {
-  label: string;
-  value: string;
-}
+export type SectionLetterOption = SectionOption;
 
 export const sectionLetterOptions: SectionLetterOption[] =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((letter) => ({

@@ -8,21 +8,19 @@ import {
   readStudentPlacement,
 } from "@catalyst-v2/core/placements";
 
+import type { RoleHomeRead as Read } from "#lib/features/role-home/role-home.ts";
 import { studentGreeting } from "#lib/features/student/format.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 
 import type { PageServerLoad } from "./$types";
 
-type Read<T> =
-  | { kind: "empty" }
-  | { kind: "error"; message: string }
-  | { kind: "ready"; value: T };
+type ReadFailure = Exclude<Read<never>, { kind: "ready" }>;
 
 const failureOf = (error: Parameters<typeof diagnose>[0]) => {
   const failure = diagnose(error);
 
-  const outcome: { kind: "empty" } | { kind: "error"; message: string } =
+  const outcome: ReadFailure =
     failure.code === "NOT_FOUND"
       ? { kind: "empty" }
       : { kind: "error", message: failure.message };

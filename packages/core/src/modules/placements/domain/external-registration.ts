@@ -698,7 +698,7 @@ export const sectionsForReason = (reason: string) => {
     });
   };
 
-  const matched: FeedbackSection[] = feedbackSectionKeys.filter((section) =>
+  const matched = feedbackSectionKeys.filter((section) =>
     matchesSection(section)
   );
 

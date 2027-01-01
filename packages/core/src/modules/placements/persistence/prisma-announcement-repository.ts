@@ -969,7 +969,7 @@ const createPublishedBroadcast = async (
     scope
   );
 
-  const slug: string = scheduledSlug ?? input.scheduledSlug ?? randomUUID();
+  const slug = scheduledSlug ?? input.scheduledSlug ?? randomUUID();
 
   const content = {
     ...scopeData(scope),

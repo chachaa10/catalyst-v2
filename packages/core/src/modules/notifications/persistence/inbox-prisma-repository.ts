@@ -1673,14 +1673,7 @@ const threadMessageDataFor = (input: {
   threadId: input.threadId,
 });
 
-interface MessageActorRow {
-  readonly archivedAt: Date | null;
-  readonly banned: boolean;
-  readonly role: string;
-  readonly status: string;
-}
-
-const activeMessageActor = (actor: MessageActorRow | null) =>
+const activeMessageActor = (actor: InboxActorRow | null) =>
   actor !== null &&
   actor.status === "active" &&
   actor.archivedAt === null &&
@@ -1931,16 +1924,9 @@ const createInboxMessageImpl = (
     );
   });
 
-interface SaveAnnouncementInquiryInput {
-  actorId: string;
-  audience: InboxAudience;
-  body: string;
-  messageSlug: string;
-  now: Date;
-  subjectId: string;
-  subjectSlug: string;
-  title: string;
-}
+type SaveAnnouncementInquiryInput = Parameters<
+  InboxWritesRepositoryContract["saveAnnouncementInquiry"]
+>[0];
 
 interface InquiryThreadRow {
   readonly id: bigint;

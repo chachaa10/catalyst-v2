@@ -12,44 +12,24 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { untrack } from "svelte";
 
-	interface OptionItem {
-		value: string;
-		label: string;
-	}
-
-	interface ProgramOptionItem extends OptionItem {
-		ojtStartYear: number;
-	}
-
-	interface SectionCourseOptionItem extends OptionItem {
-		programId: string;
-		yearLevel: number;
-	}
-
-	interface StudentValues {
-		studentId: string;
-		firstName: string;
-		middleName: string;
-		surname: string;
-		extensionName: string;
-		email: string;
-		programId: string;
-		sectionCourseId: string;
-		yearLevel: string;
-	}
+	import type {
+		StudentFormValues,
+		StudentProgramOption,
+		StudentSectionCourseOption,
+	} from "#lib/features/users/student-form-presentation.ts";
 
 	interface Props {
 		correctionFields?: boolean | undefined;
 		fieldErrors?: Record<string, string> | undefined;
 		error?: string | undefined;
-		programs: ProgramOptionItem[];
+		programs: StudentProgramOption[];
 		reason?: string | undefined;
-		sectionCourses: SectionCourseOptionItem[];
+		sectionCourses: StudentSectionCourseOption[];
 		graduationDate?: string | null | undefined;
 		source?: string | undefined;
 		status?: string | undefined;
 		submitLabel: string;
-		values: StudentValues;
+		values: StudentFormValues;
 	}
 
 	let {

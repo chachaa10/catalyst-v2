@@ -11,8 +11,10 @@ import {
   scheduleTermTransitions,
   setRequiredHours,
 } from "@catalyst-v2/core/academics";
+import type { TermDetail } from "@catalyst-v2/core/academics";
 import { fail, redirect } from "@sveltejs/kit";
 
+import type { CohortSettingFact as BaseCohortSettingFact } from "#lib/features/admin/terms-presentation.ts";
 import { cohortLockLabel } from "#lib/features/admin/terms-presentation.ts";
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import { failWith, textOf } from "#lib/server/admin-load.server.ts";
@@ -23,18 +25,10 @@ import { setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-interface CohortSettingFact {
+type CohortSettingFact = BaseCohortSettingFact & {
   configured: boolean;
-  creditCeilingHours: number | null;
-  id: string;
-  locked: boolean;
   lockLabel: string;
-  overrideJustification: string | null;
-  pefThresholdHours: number;
-  programCode: string;
-  programId: string;
-  requiredHours: number;
-}
+};
 
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
@@ -47,12 +41,7 @@ export const load = (async ({ parent, params }) => {
       runServerEffect(listTerms({ actor, search: "", state: "planned" })),
     ]);
 
-  const term: ReadResult<{
-    code: string;
-    id: string;
-    name: string;
-    state: string;
-  }> =
+  const term: ReadResult<Pick<TermDetail, "code" | "id" | "name" | "state">> =
     termResult.ok && termResult.value !== null
       ? {
           ok: true,

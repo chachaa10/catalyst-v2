@@ -1651,7 +1651,7 @@ const detailTimelineFor = (input: {
       combinedAudits.map((row) => timelineEventFor(row, offersBySlug))
     ),
     (events) => {
-      const timeline: StudentApplicationEvent[] = events.filter(
+      const timeline = events.filter(
         (event): event is StudentApplicationEvent => event !== null
       );
 

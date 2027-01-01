@@ -21,7 +21,9 @@ const encodeFileName = (fileName: string) =>
       `%${(character.codePointAt(0) ?? 0).toString(16).toUpperCase()}`
   );
 
-const contentDisposition = (grant: { fileName: string; inline: boolean }) =>
+const contentDisposition = (
+  grant: Pick<FileDownloadGrant, "fileName" | "inline">
+) =>
   `${grant.inline ? "inline" : "attachment"}; filename="document"; filename*=UTF-8''${encodeFileName(grant.fileName)}`;
 
 const authorizeGrant = async (

@@ -6,6 +6,7 @@ import {
 import type { StudentRow } from "@catalyst-v2/core/students";
 import { fail, redirect } from "@sveltejs/kit";
 
+import type { RosterStudentsPage as StudentsPage } from "#lib/features/users/roster-presentation.ts";
 import {
   allOf,
   failWith,
@@ -24,15 +25,6 @@ import { createStudentAccountsWithMail } from "#lib/server/ojt/admin-extract.ser
 
 import type { Actions, PageServerLoad } from "./$types";
 import { studentBatchSummary } from "./student-batch-summary.ts";
-
-interface StudentsPage {
-  page: number;
-  pageCount: number;
-  rows: StudentRow[];
-  search: string;
-  size: number;
-  total: number;
-}
 
 const matchesSearch = (row: StudentRow, search: string) => {
   const query = search.trim().toLowerCase();

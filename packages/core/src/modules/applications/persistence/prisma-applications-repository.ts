@@ -36,6 +36,7 @@ import type {
   ApplicationRow,
   OfferExtensionRequestView,
   OfferBranchOption,
+  OfferTargetWarning,
   StudentApplicationRequirement,
 } from "@core/modules/applications/domain/application";
 import {
@@ -1705,14 +1706,7 @@ const lockApplicationById = async (
 const offerAuditMetadata = (issued: {
   noticeTarget: { responseDeadline: string; offerSlug: string };
   offer: { previousOfferId: string | null; versionNo: number };
-  targetWarning: {
-    confirmedPlacements: number;
-    exceedsTarget: boolean;
-    pendingOffers: number;
-    projectedTotal: number;
-    proposedOffers: number;
-    target: number;
-  } | null;
+  targetWarning: OfferTargetWarning | null;
 }) => ({
   responseDeadline: issued.noticeTarget.responseDeadline,
   offerVersion: issued.offer.versionNo,

@@ -41,11 +41,7 @@ export interface StudentApplicationPortContract {
     proposedDurationMinutes?: number | null | undefined;
     proposedStartsAt?: Date | null | undefined;
     reason: string;
-  }) => ApplicationsRepositoryEffect<{
-    application: StudentApplicationDetail;
-    auditEvents: readonly ApplicationAuditEvent[];
-    notice: InterviewNoticeFacts | null;
-  }>;
+  }) => ApplicationsRepositoryEffect<StudentInterviewMutationOutcome>;
   readonly respondInterviewAlternative: (input: {
     actor: Actor;
     decisionReason?: string | null | undefined;

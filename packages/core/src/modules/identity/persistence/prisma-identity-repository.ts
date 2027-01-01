@@ -325,13 +325,9 @@ const toStaffAccount = (userInput: IdentityUser) =>
     } satisfies StaffAccount;
   });
 
-const accountAuditData = (input: {
-  actorId: string;
-  actorRole: string;
-  active: boolean;
-  reason: string | null;
-  userId: string;
-}) => ({
+const accountAuditData = (
+  input: Parameters<IdentityRepository["Service"]["setAccountActive"]>[0]
+) => ({
   action: input.active ? "account.reactivated" : "account.deactivated",
   actorId: input.actorId,
   actorRole: input.actorRole,

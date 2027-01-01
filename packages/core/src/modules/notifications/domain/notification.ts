@@ -627,7 +627,7 @@ export type NoticeOutboxPayload = Omit<NoticeInput<string>, "recipient"> & {
 
 const noticeOutboxPayload = (input: {
   dedupeKey?: string | undefined;
-  recipient: { email: string; userId: string };
+  recipient: AdminNoticeRecipient;
   relatedId: string | null;
   relatedType: string | null;
   template: string;

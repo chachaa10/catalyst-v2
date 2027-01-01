@@ -10,11 +10,12 @@ import {
   updateTerm,
   updateTermSchema,
 } from "@catalyst-v2/core/academics";
-import type { TermDetail, TermSemester } from "@catalyst-v2/core/academics";
+import type { TermDetail } from "@catalyst-v2/core/academics";
 import { fail, redirect } from "@sveltejs/kit";
 import { Effect, Schema } from "effect";
 
 import { formatDate, formatStatus } from "#lib/features/admin/format.ts";
+import type { TermDetailFact as TermFact } from "#lib/features/admin/terms-presentation.ts";
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";
@@ -26,24 +27,6 @@ import {
 import { decide, field, setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
-
-interface TermFact {
-  archived: boolean;
-  code: string;
-  courseCount: number;
-  createdAt: string;
-  endsAt: string;
-  endsDate: string;
-  id: string;
-  name: string;
-  sectionCount: number;
-  semester: TermSemester;
-  startsAt: string;
-  startsDate: string;
-  state: string;
-  studentCount: number;
-  updatedAt: string;
-}
 
 const termFactOf = (term: TermDetail) => {
   const fact: TermFact = {

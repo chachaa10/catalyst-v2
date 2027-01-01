@@ -186,7 +186,7 @@ export const saveOwnPosting = async (input: {
   const payload = postingInput(input.fields);
 
   if (input.postingId === null) {
-    const created: OjtResult<{ id: string }> = await runOjt(
+    const created = await runOjt(
       createPosting({ actor: input.actor, input: payload })
     );
 
@@ -195,7 +195,7 @@ export const saveOwnPosting = async (input: {
       : created;
   }
 
-  const updated: OjtResult<{ id: string }> = await runOjt(
+  const updated = await runOjt(
     updatePosting({
       actor: input.actor,
       input: payload,

@@ -31,9 +31,10 @@ import type {
 } from "@core/modules/ojt-records/application/ports/records-workflow-repository";
 import { WorkRecordsRepository } from "@core/modules/ojt-records/application/ports/work-records-repository";
 import type {
-  NarrativeDecision,
+  NarrativeStatus,
   WarDayInput,
   WarDecision,
+  WarSubmissionStatus,
 } from "@core/modules/ojt-records/domain/records-workflow";
 import {
   endOfWeek,
@@ -844,9 +845,7 @@ const findSubmissionFor = async (
   return Result.succeed(decoded.success);
 };
 
-const narrativeStatusOf: (
-  status: string
-) => "accepted" | "in_review" | "returned" = (status) => {
+const narrativeStatusOf: (status: string) => NarrativeStatus = (status) => {
   if (status === "approved") {
     return "accepted";
   }
@@ -859,9 +858,7 @@ const narrativeStatusOf: (
 };
 
 const toNarrativeRow = (record: SubmissionRecord, approvedMinutes: number) => {
-  const status: "accepted" | "in_review" | "returned" = narrativeStatusOf(
-    record.status
-  );
+  const status = narrativeStatusOf(record.status);
 
   const latest = Math.max(
     0,
@@ -883,9 +880,7 @@ const toNarrativeRow = (record: SubmissionRecord, approvedMinutes: number) => {
   });
 };
 
-const warStatusOf: (status: string) => "in_review" | "recorded" | "returned" = (
-  status
-) => {
+const warStatusOf: (status: string) => WarSubmissionStatus = (status) => {
   if (status === "approved") {
     return "recorded";
   }
@@ -917,9 +912,7 @@ const warRowOf = (input: {
   Result.map(
     Schema.decodeUnknownResult(warRowRecordSchema)(input.record),
     (record) => {
-      const status: "recorded" | "returned" | "in_review" = warStatusOf(
-        record.status
-      );
+      const status = warStatusOf(record.status);
 
       return {
         contentSha256: record.supportingFile?.checksumSha256 ?? "",
@@ -1054,12 +1047,9 @@ const dayTimes = (day: WarDayInput) => {
   };
 };
 
-interface DecideNarrativeInput {
-  actor: Actor;
-  decision: NarrativeDecision;
-  reason: string;
-  submissionId: string;
-}
+type DecideNarrativeInput = Parameters<
+  RecordsWorkflowRepositoryContract["decideNarrative"]
+>[0];
 
 const decideNarrativeTx = async (
   tx: TransactionClient,
@@ -1206,13 +1196,9 @@ const decideNarrativeTx = async (
   return toNarrativeRow(updatedResult.success, recordedMinutes);
 };
 
-interface DecideWarInput {
-  actor: Actor;
-  decision: WarDecision;
-  reason: string;
-  recordedMinutes: number | null;
-  submissionId: string;
-}
+type DecideWarInput = Parameters<
+  RecordsWorkflowRepositoryContract["decideWar"]
+>[0];
 
 type WorkflowWeeklyRecord = Schema.Schema.Type<
   typeof workflowWeeklyRecordSchema

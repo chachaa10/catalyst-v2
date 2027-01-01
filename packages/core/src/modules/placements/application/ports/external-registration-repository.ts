@@ -5,9 +5,9 @@ import type {
   EvidenceType,
   ExternalRequestMetadata,
   ExternalRequestStatus,
-  FeedbackSection,
   InternshipInput,
   NewCompanyInput,
+  RequestFeedbackEntry,
   SupervisorInput,
   VerifiedCompanyCandidate,
 } from "@core/modules/placements/domain/external-registration";
@@ -206,11 +206,7 @@ export interface DetailRecord {
   readonly evidenceVersion: string;
   readonly expectedEndDate: string;
   readonly expectedStartDate: string;
-  readonly feedback: readonly {
-    readonly message: string;
-    readonly sections: readonly FeedbackSection[];
-    readonly source: "adviser" | "company";
-  }[];
+  readonly feedback: readonly RequestFeedbackEntry[];
   readonly history: readonly HistoryRecord[];
   readonly institutionId: string | null;
   readonly managerReviewReason: string | null;

@@ -174,9 +174,7 @@ export const getOwnCompany: (
     };
   }
 
-  const company: OjtResult<CompanyDetail | null> = await runOjt(
-    getCompany({ actor: input.actor, companyId })
-  );
+  const company = await runOjt(getCompany({ actor: input.actor, companyId }));
 
   if (!company.ok) {
     return company;

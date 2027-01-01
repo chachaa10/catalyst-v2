@@ -4,9 +4,10 @@ import {
 } from "@catalyst-v2/core/notifications";
 import { Effect, Layer } from "effect";
 
+import type { MailDeliveryClass } from "#lib/mail.server.js";
 import { MailError, classifyMailError, sendMail } from "#lib/mail.server.js";
 
-const reasonOf = (deliveryClass: ReturnType<typeof classifyMailError>) => {
+const reasonOf = (deliveryClass: MailDeliveryClass) => {
   if (deliveryClass === "quota") {
     return "mail_quota_exceeded" as const;
   }

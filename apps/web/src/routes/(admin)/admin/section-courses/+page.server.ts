@@ -10,6 +10,7 @@ import type {
 import { fail, redirect } from "@sveltejs/kit";
 import { Schema } from "effect";
 
+import type { SectionCourseListRow as SectionCourseFact } from "#lib/features/admin/section-courses-presentation.ts";
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import {
   allOf,
@@ -67,20 +68,6 @@ const failWithBulkFieldErrors = (cause: unknown) => {
     fieldErrors,
   });
 };
-
-interface SectionCourseFact {
-  adviserId: string;
-  adviserName: string;
-  archived: boolean;
-  courseCode: string;
-  courseName: string;
-  id: string;
-  programCode: string;
-  sectionCode: string;
-  sectionId: string;
-  studentCount: number;
-  termCode: string;
-}
 
 const courseFactOf = (course: SectionCourseListRow) => {
   const fact: SectionCourseFact = {

@@ -41,8 +41,14 @@ export type MailDeliveryClass =
   | "failed";
 
 export const classifyMailError = (error: MailError) => {
-  if (["ETIMEDOUT", "ECONNRESET", "EPIPE", "ESOCKET"].includes(error.code)) {
-    return "uncertain";
+  let classified: MailDeliveryClass = error.retryable ? "transient" : "failed";
+
+  if (error.code === "EAUTH" || AUTH_PATTERN.test(error.message)) {
+    classified = "auth";
+  }
+
+  if (QUOTA_PATTERN.test(error.message)) {
+    classified = "uncertain";
   }
 
   if (
@@ -52,18 +58,14 @@ export const classifyMailError = (error: MailError) => {
     error.response !== undefined &&
     QUOTA_PATTERN.test(error.response)
   ) {
-    return "quota";
+    classified = "quota";
   }
 
-  if (QUOTA_PATTERN.test(error.message)) {
-    return "uncertain";
+  if (["ETIMEDOUT", "ECONNRESET", "EPIPE", "ESOCKET"].includes(error.code)) {
+    classified = "uncertain";
   }
 
-  if (error.code === "EAUTH" || AUTH_PATTERN.test(error.message)) {
-    return "auth";
-  }
-
-  return error.retryable ? "transient" : "failed";
+  return classified;
 };
 
 const hasText = (value: string | null | undefined): value is string =>
