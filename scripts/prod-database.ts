@@ -6,7 +6,7 @@ import { normalizeSslMode } from "@catalyst-v2/db/connection-string";
 
 const root = path.join(import.meta.dirname, "..");
 
-const prodEnvPath = path.join(root, ".env.neon.production.local");
+const prodEnvPath = path.join(root, "apps", "web", ".env.production.local");
 
 const devEnvPaths = [
   path.join(root, "packages", "db", ".env.local"),
