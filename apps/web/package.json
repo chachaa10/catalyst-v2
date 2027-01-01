@@ -71,6 +71,7 @@
     "eslint": "^10.17.0",
     "eslint-plugin-svelte": "^3.24.1",
     "fflate": "0.8.4",
+    "jsqr": "1.4.0",
     "layerchart": "^2.0.0",
     "paneforge": "^1.0.2",
     "shiki": "^3.20.0",

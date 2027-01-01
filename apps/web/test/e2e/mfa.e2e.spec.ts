@@ -2,6 +2,7 @@ import { createPrismaClient, deriveDisplayName } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { hashPassword } from "better-auth/crypto";
+import jsQR from "jsqr";
 
 import { and, not } from "../orm-client";
 import { generateE2eTotp, emailOtpForChallenge } from "./admin.fixture";
@@ -46,6 +47,58 @@ const decodeBase32 = (input: string) => {
 
 const wrongSixDigitCode = (code: string) =>
   code === "000000" ? "111111" : "000000";
+
+const readSetupQrPayload = async (page: Page) => {
+  const image = page.getByAltText(
+    "QR code to add Catalyst OJT to your authenticator app"
+  );
+
+  await expect(image).toBeVisible();
+
+  const pixels = await image.evaluate(async (element) => {
+    if (!(element instanceof HTMLImageElement)) {
+      throw new TypeError("Missing QR image element.");
+    }
+
+    await element.decode();
+
+    const size = 256;
+    const canvas = document.createElement("canvas");
+
+    canvas.width = size;
+    canvas.height = size;
+
+    const context = canvas.getContext("2d");
+
+    if (context === null) {
+      throw new Error("Missing 2d canvas context.");
+    }
+
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, size, size);
+    context.drawImage(element, 0, 0, size, size);
+
+    const imageData = context.getImageData(0, 0, size, size);
+
+    return {
+      data: [...imageData.data],
+      height: size,
+      width: size,
+    };
+  });
+
+  const decoded = jsQR(
+    new Uint8ClampedArray(pixels.data),
+    pixels.width,
+    pixels.height
+  );
+
+  if (decoded === null) {
+    throw new Error("The authenticator setup QR code could not be decoded.");
+  }
+
+  return decoded.data;
+};
 
 const seedFreshAdmin = async () => {
   const db = createPrismaClient({ DATABASE_URL: databaseUrl() });
@@ -230,14 +283,13 @@ test.describe.serial(mfaSuite, () => {
       email: FRESH_ADMIN.email,
       password: FRESH_ADMIN.password,
     });
-    await expect(
-      page.getByText("Manual setup key", { exact: true })
-    ).toBeVisible();
-
-    const manualKeyText = await page.locator("code").first().textContent();
-    const manualKey = (manualKeyText ?? "").trim();
+    const otpAuthUri = await readSetupQrPayload(page);
+    const parsedUri = new URL(otpAuthUri);
+    const manualKey = parsedUri.searchParams.get("secret") ?? "";
     const backupCodes = await page.locator("ul.grid li").allInnerTexts();
 
+    expect(parsedUri.protocol).toBe("otpauth:");
+    expect(parsedUri.searchParams.get("issuer")).toBe("Catalyst OJT");
     expect(manualKey.length).toBeGreaterThan(10);
     expect(backupCodes).toHaveLength(10);
 
