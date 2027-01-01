@@ -1,7 +1,9 @@
 import type { Contract } from "@catalyst-v2/db/generated8";
 import contractJson from "@db/../prisma/generated8/contract.json" with { type: "json" };
+import type { SqlStorage } from "@prisma/orm-family-sql/contract/types";
+import type { Contract as FrameworkContract } from "@prisma/orm-framework/contract/types";
 import postgres from "@prisma/orm-postgres/runtime";
-import { contractFromJson } from "@prisma/orm-postgres/static";
+import { PostgresContractSerializer } from "@prisma/orm-target-postgres/target/runtime";
 
 import type { DatabaseConfig } from "./config";
 import { normalizeSslMode } from "./connection-string";
@@ -19,7 +21,16 @@ export const pointsToLocalDatabase = (url: string) => {
   return LOCAL_HOSTS.has(new URL(url).hostname);
 };
 
-export const contract = contractFromJson<Contract>(contractJson);
+const contractSerializer = new PostgresContractSerializer();
+
+Reflect.set(
+  contractSerializer,
+  "parseSqlContractStructure",
+  (input: FrameworkContract<SqlStorage>) => input
+);
+
+export const contract =
+  contractSerializer.deserializeContractAndCheckStorage<Contract>(contractJson);
 
 export const createPrismaClient = (env: DatabaseConfig) =>
   postgres({

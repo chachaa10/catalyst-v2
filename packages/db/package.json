@@ -11,7 +11,7 @@
   },
   "scripts": {
     "typecheck": "bun check --no-script -i -p tsconfig.seed.json",
-    "db:generate": "prisma contract emit",
+    "db:generate": "prisma contract emit && bun scripts/normalize-contract.ts",
     "db:migrate": "bun scripts/apply-pre-baseline.ts && prisma db update && bun scripts/apply-hand-sql.ts",
     "db:migrate:prod": "bun ../../scripts/migrate-prod.ts",
     "db:migrate:deploy": "bun scripts/apply-pre-baseline.ts && prisma db migrate && bun scripts/apply-hand-sql.ts",
