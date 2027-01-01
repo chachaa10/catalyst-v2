@@ -1384,14 +1384,23 @@ export const seedSkills = async (prisma: Database) =>
       Effect.forEach(
         SKILLS,
         ([slug, name]) =>
-          Effect.promise(
-            async () =>
-              await prisma.orm.public.Skill.upsert({
-                create: { name, slug },
-                update: { name },
-                conflictOn: ["slug"],
-              })
-          ),
+          Effect.promise(async () => {
+            const existing = await prisma.orm.public.Skill.where({
+              name,
+            }).first();
+
+            if (existing !== null && String(existing.slug) !== slug) {
+              return await prisma.orm.public.Skill.where({
+                id: existing.id,
+              }).updateFirst({ slug, name });
+            }
+
+            return await prisma.orm.public.Skill.upsert({
+              create: { name, slug },
+              update: { name },
+              conflictOn: ["slug"],
+            });
+          }),
         { concurrency: 25 }
       ),
       SKILLS.length

@@ -2474,37 +2474,33 @@ export const seedScenario = async (prisma: Database) => {
 
       postings.set(seed.slug, posting);
 
-      await Promise.all(
-        seed.programs.map(async (programSlug) => {
-          const program = programBySlug.get(programSlug);
+      for (const programSlug of seed.programs) {
+        const program = programBySlug.get(programSlug);
 
-          if (program === undefined) {
-            throw new Error(`Posting program missing: ${programSlug}`);
-          }
+        if (program === undefined) {
+          throw new Error(`Posting program missing: ${programSlug}`);
+        }
 
-          await prisma.orm.public.PostingProgram.upsert({
-            create: { postingId: posting.id, programId: program.id },
-            update: {},
-            conflictOn: ["postingId", "programId"],
-          });
-        })
-      );
+        await prisma.orm.public.PostingProgram.upsert({
+          create: { postingId: posting.id, programId: program.id },
+          update: {},
+          conflictOn: ["postingId", "programId"],
+        });
+      }
 
-      await Promise.all(
-        seed.skills.map(async ([skillSlug, skillType]) => {
-          const skill = skillBySlug.get(skillSlug);
+      for (const [skillSlug, skillType] of seed.skills) {
+        const skill = skillBySlug.get(skillSlug);
 
-          if (skill === undefined) {
-            throw new Error(`Posting skill missing: ${skillSlug}`);
-          }
+        if (skill === undefined) {
+          throw new Error(`Posting skill missing: ${skillSlug}`);
+        }
 
-          await prisma.orm.public.PostingSkill.upsert({
-            create: { postingId: posting.id, skillId: skill.id, skillType },
-            update: { skillType },
-            conflictOn: ["postingId", "skillId"],
-          });
-        })
-      );
+        await prisma.orm.public.PostingSkill.upsert({
+          create: { postingId: posting.id, skillId: skill.id, skillType },
+          update: { skillType },
+          conflictOn: ["postingId", "skillId"],
+        });
+      }
     })
   );
 
