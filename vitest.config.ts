@@ -171,7 +171,7 @@ export default defineConfig({
           svelteTesting(),
         ],
         resolve: { ...componentResolve, conditions: ["node", "import"] },
-        ssr: { noExternal: ["bits-ui"] },
+        ssr: { noExternal: ["bits-ui", "runed", "svelte-toolbelt"] },
         test: {
           environment: "jsdom",
           include: componentTests,
