@@ -28,7 +28,7 @@ When planning an upgrade, separate guidance for the currently installed version 
 5. Run migrations:
    - **Built-in adapter:** `npx auth@latest migrate`
    - **Drizzle:** `npx auth@latest generate --output src/db/auth-schema.ts` then `npx drizzle-kit push` (dev) or `npx drizzle-kit generate && npx drizzle-kit migrate` (prod)
-   - **Prisma 8:** `bun run db:generate` then `bun run db:migrate`
+   - **Prisma:** `npx auth@latest generate --output prisma/schema.prisma` then `npx prisma migrate dev`
 6. Verify: call `GET /api/auth/ok` — should return `{ status: "ok" }`
 
 ---

@@ -14,6 +14,13 @@
       "source": "better-auth/skills",
       "sourceType": "github"
     },
+    "create-auth": {
+      "commit": "20c9e88a5c007461a703f1c213572b073196113e",
+      "computedHash": "6f68253a5ab812aa8c9b70c57609aca763093a594e3b07163142e0fa7d64904a",
+      "skillPath": "better-auth/create-auth/SKILL.md",
+      "source": "better-auth/skills",
+      "sourceType": "github"
+    },
     "email-and-password-best-practices": {
       "commit": "20c9e88a5c007461a703f1c213572b073196113e",
       "computedHash": "407c1244202876daa748818ed41dc55afde1b3f7aec48ae3a1f1c8a7ee40465e",
@@ -29,8 +36,8 @@
       "sourceType": "github"
     },
     "tla": {
-      "commit": "dc48fd884e84dc5b9161f935591ae6988f5c8638",
-      "computedHash": "0e5eb60f5b2bf22b3d2acaffbb872824ab3a00dd4fb64e1c258485d69f82ac21",
+      "commit": "6620f72344c41f0d098f8130413ab7091ef6a802",
+      "computedHash": "805808ae7e654ec15ba177e5806f7f1a940ad5d36f809f2d3f1191ff27df9a8f",
       "skillPath": "skills/tla/SKILL.md",
       "source": "aidenybai/tla-ts",
       "sourceType": "github"
