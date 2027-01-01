@@ -294,7 +294,7 @@ describe("typed errors and transactions for academics", () => {
 
       expect(mapModuleFailure(duplicate)).toStrictEqual({
         code: "CONFLICT",
-        message: "A term with this code already exists.",
+        message: "A term for this academic year and semester already exists.",
       });
 
       const rollback = await run(

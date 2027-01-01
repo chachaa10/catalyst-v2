@@ -129,6 +129,24 @@ const INSTITUTION_NAME = "La Concepcion College";
 const COURSE_CODE = "OJT";
 const COURSE_NAME = "On-the-Job Training";
 
+const hasUniqueViolation = (cause: unknown) => {
+  let current: unknown = cause;
+
+  while (Predicate.isObject(current)) {
+    if ("sqlState" in current && current["sqlState"] === "23505") {
+      return true;
+    }
+
+    if (!("cause" in current)) {
+      break;
+    }
+
+    current = current["cause"];
+  }
+
+  return false;
+};
+
 const asAcademicsError = (
   cause: unknown,
   reason: AcademicsDatabaseReason,
@@ -142,7 +160,7 @@ const asAcademicsError = (
     return cause.cause;
   }
 
-  if (cause instanceof Error && cause.message.includes("Unique constraint")) {
+  if (hasUniqueViolation(cause)) {
     return academicsConflictError(uniqueReason);
   }
 
@@ -962,7 +980,14 @@ const createTermInTransaction = async (
   const parts = parseTermParts(input.code, input.name);
 
   const duplicate = await tx.orm.public.AcademicTerm.where((x) =>
-    x.slug.eq(slug)
+    or(
+      x.slug.eq(slug),
+      and(
+        x.academicYear.eq(parts.academicYear),
+        x.institutionId.eq(institution.id),
+        x.semester.eq(parts.semester)
+      )
+    )
   ).first();
 
   if (duplicate) {

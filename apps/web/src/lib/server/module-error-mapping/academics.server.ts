@@ -129,7 +129,8 @@ const academicsConflictCopy: Record<AcademicsConflictReason, string> = {
   term_already_archived: "This term is already archived.",
   term_archived: "This term is archived. Restore it first.",
   term_archived_plain: "This term is archived.",
-  term_code_exists: "A term with this code already exists.",
+  term_code_exists:
+    "A term for this academic year and semester already exists.",
   term_has_sections: "Cannot archive a term that still has sections.",
   term_not_archived: "This term is not archived.",
   term_overlap: "Term dates overlap an existing term.",

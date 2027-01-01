@@ -78,6 +78,41 @@ describe("terms through the academics facade", () => {
     });
   });
 
+  it("rejects a second term for the same academic year and semester even with a custom slug", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+
+      await db.orm.public.AcademicTerm.create({
+        academicYear: "2026-2027",
+        code: "seed-term",
+        endDate: "2026-11-30",
+        institutionId: BigInt(institutionId),
+        name: "2026-2027 First",
+        semester: "first",
+        slug: "seed-term",
+        startDate: "2026-06-01",
+        status: "active",
+      });
+
+      const outcome = await run(
+        outcomeOf(
+          createTerm({
+            actor,
+            endsAt: "2027-04-20",
+            semester: "first",
+            startsAt: "2027-01-06",
+            state: "planned",
+          })
+        )
+      );
+
+      expect(outcome).toStrictEqual({
+        code: "CONFLICT",
+        message: "A term for this academic year and semester already exists.",
+      });
+    });
+  });
+
   it("rejects a term with an invalid start date and stores nothing", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
