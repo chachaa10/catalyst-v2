@@ -48,7 +48,9 @@ if (args.has("--check-target")) {
 
 const db = createPrismaClient({ DATABASE_URL: connectionString });
 
-const log = (message: string) => process.stdout.write(`${message}\n`);
+const log = (message: string) => {
+  process.stdout.write(`${message}\n`);
+};
 
 const main = async () => {
   const startedAt = performance.now();

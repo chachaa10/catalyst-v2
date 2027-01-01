@@ -44,7 +44,10 @@ if (args.has("--check-target")) {
 const size = args.has("--minimum") ? "minimum" : "many";
 const volumeTarget = isLocalVolumeDatabase(connectionString);
 const db = createPrismaClient({ DATABASE_URL: connectionString });
-const log = (message: string) => process.stdout.write(`${message}\n`);
+
+const log = (message: string) => {
+  process.stdout.write(`${message}\n`);
+};
 
 const program = runDevelopmentSeed({
   db,

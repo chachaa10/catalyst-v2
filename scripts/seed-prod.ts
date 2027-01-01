@@ -7,11 +7,13 @@ import { resolveProdDatabaseUrl } from "./prod-database";
 const dbDir = path.join(import.meta.dirname, "..", "packages", "db");
 const seedScript = path.join("prisma", "seed-prod.ts");
 const args = process.argv.slice(2);
-const command = args.includes("--many")
-  ? "db:seed:many:prod"
-  : args.includes("--minimum")
-    ? "db:seed:minimum:prod"
-    : "db:seed:prod";
+let command = "db:seed:prod";
+
+if (args.includes("--many")) {
+  command = "db:seed:many:prod";
+} else if (args.includes("--minimum")) {
+  command = "db:seed:minimum:prod";
+}
 
 const { host, url } = resolveProdDatabaseUrl(command, [
   "DATABASE_URL",

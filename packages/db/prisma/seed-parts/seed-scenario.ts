@@ -6,6 +6,7 @@ import { deriveDisplayName } from "@db/index";
 import type { Database } from "@db/index";
 import type { JsonValue } from "@prisma/orm-framework/contract/types";
 import { and, not, or } from "@prisma/orm-postgres/orm-client";
+import { Effect } from "effect";
 
 const scryptAsync = promisify<string, string, number, ScryptOptions, Buffer>(
   scrypt
@@ -2474,33 +2475,47 @@ export const seedScenario = async (prisma: Database) => {
 
       postings.set(seed.slug, posting);
 
-      for (const programSlug of seed.programs) {
-        const program = programBySlug.get(programSlug);
+      await Effect.runPromise(
+        Effect.forEach(
+          seed.programs,
+          (programSlug) =>
+            Effect.promise(async () => {
+              const program = programBySlug.get(programSlug);
 
-        if (program === undefined) {
-          throw new Error(`Posting program missing: ${programSlug}`);
-        }
+              if (program === undefined) {
+                throw new Error(`Posting program missing: ${programSlug}`);
+              }
 
-        await prisma.orm.public.PostingProgram.upsert({
-          create: { postingId: posting.id, programId: program.id },
-          update: {},
-          conflictOn: ["postingId", "programId"],
-        });
-      }
+              await prisma.orm.public.PostingProgram.upsert({
+                create: { postingId: posting.id, programId: program.id },
+                update: {},
+                conflictOn: ["postingId", "programId"],
+              });
+            }),
+          { concurrency: 1 }
+        )
+      );
 
-      for (const [skillSlug, skillType] of seed.skills) {
-        const skill = skillBySlug.get(skillSlug);
+      await Effect.runPromise(
+        Effect.forEach(
+          seed.skills,
+          ([skillSlug, skillType]) =>
+            Effect.promise(async () => {
+              const skill = skillBySlug.get(skillSlug);
 
-        if (skill === undefined) {
-          throw new Error(`Posting skill missing: ${skillSlug}`);
-        }
+              if (skill === undefined) {
+                throw new Error(`Posting skill missing: ${skillSlug}`);
+              }
 
-        await prisma.orm.public.PostingSkill.upsert({
-          create: { postingId: posting.id, skillId: skill.id, skillType },
-          update: { skillType },
-          conflictOn: ["postingId", "skillId"],
-        });
-      }
+              await prisma.orm.public.PostingSkill.upsert({
+                create: { postingId: posting.id, skillId: skill.id, skillType },
+                update: { skillType },
+                conflictOn: ["postingId", "skillId"],
+              });
+            }),
+          { concurrency: 1 }
+        )
+      );
     })
   );
 

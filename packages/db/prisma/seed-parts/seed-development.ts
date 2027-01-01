@@ -58,6 +58,7 @@ const seedMinimum = async (db: Database, log: (message: string) => void) => {
   log("Seeding minimum development data (reference data, idempotent)");
 
   const configuredHash = process.env["SEED_ADMIN_PASSWORD_HASH"];
+
   const adminPasswordHash =
     configuredHash ?? (await hashPassword(SEED_PASSWORD));
 
@@ -102,6 +103,7 @@ const seedManyBase = async (db: Database, log: (message: string) => void) => {
   log("Seeding development database (reference data, idempotent)");
 
   const configuredHash = process.env["SEED_ADMIN_PASSWORD_HASH"];
+
   const adminPasswordHash =
     configuredHash ?? (await hashPassword(SEED_PASSWORD));
 

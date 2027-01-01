@@ -176,7 +176,8 @@ export const seedGovernance = async (
 
   let policyChain: Promise<null> = Promise.resolve(null);
 
-  for (const policy of options.deployedAdmin || options.skipPolicies
+  for (const policy of options.deployedAdmin !== undefined ||
+  options.skipPolicies === true
     ? []
     : POLICY_SEEDS) {
     policyChain = policyChain.then(async () => {
