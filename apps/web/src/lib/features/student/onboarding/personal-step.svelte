@@ -100,56 +100,55 @@
 			}}
 		>
 			<Field.FieldGroup class="grid gap-4 sm:grid-cols-2">
-				{#if !profile.birthday}
-					<FormField
-						error={fieldErrors["birthday"]}
-						id="onboarding-birthday"
-						label="Birthday"
-					>
-						{#snippet children({ ariaInvalid, describedBy, id })}
-							<Input
-								{id}
-								name="birthday"
-								type="date"
-								bind:value={birthday}
-								required
+				<FormField
+					error={fieldErrors["birthday"]}
+					id="onboarding-birthday"
+					label="Birthday"
+				>
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Input
+							{id}
+							name="birthday"
+							type="date"
+							bind:value={birthday}
+							disabled={Boolean(profile.birthday)}
+							required={!profile.birthday}
+							aria-invalid={ariaInvalid}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField error={fieldErrors["sex"]} id="onboarding-sex" label="Sex">
+					{#snippet children({ ariaInvalid, describedBy, id })}
+						<Select.Root
+							type="single"
+							name="sex"
+							required={!profile.sex}
+							disabled={Boolean(profile.sex)}
+							items={[...sexOptions]}
+							bind:value={sex}
+						>
+							<Select.Trigger
+								id={id}
+								class="min-h-11 w-full"
+								disabled={Boolean(profile.sex)}
 								aria-invalid={ariaInvalid}
 								aria-describedby={describedBy}
-							/>
-						{/snippet}
-					</FormField>
-				{/if}
-				{#if !profile.sex}
-					<FormField error={fieldErrors["sex"]} id="onboarding-sex" label="Sex">
-						{#snippet children({ ariaInvalid, describedBy, id })}
-							<Select.Root
-								type="single"
-								name="sex"
-								required
-								items={[...sexOptions]}
-								bind:value={sex}
 							>
-								<Select.Trigger
-									id={id}
-									class="min-h-11 w-full"
-									aria-invalid={ariaInvalid}
-									aria-describedby={describedBy}
-								>
-									<Select.Value placeholder="Choose Male or Female" />
-								</Select.Trigger>
-								<Select.Content>
-									<Select.Group>
-										{#each sexOptions as option (option.value)}
-											<Select.Item value={option.value} label={option.label}>
-												{option.label}
-											</Select.Item>
-										{/each}
-									</Select.Group>
-								</Select.Content>
-							</Select.Root>
-						{/snippet}
-					</FormField>
-				{/if}
+								<Select.Value placeholder="Choose Male or Female" />
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Group>
+									{#each sexOptions as option (option.value)}
+										<Select.Item value={option.value} label={option.label}>
+											{option.label}
+										</Select.Item>
+									{/each}
+								</Select.Group>
+							</Select.Content>
+						</Select.Root>
+					{/snippet}
+				</FormField>
 				<FormField
 					class="sm:col-span-2"
 					error={fieldErrors["phoneNumber"]}

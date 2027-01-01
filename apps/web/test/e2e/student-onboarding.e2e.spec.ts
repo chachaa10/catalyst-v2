@@ -115,8 +115,10 @@ test("student deep links require missing identity details after policy acceptanc
     .click();
   await expect(page).toHaveURL(/step=preferences/u);
   await page.goto("/student/onboarding?step=personal");
-  await expect(page.locator('input[name="birthday"]')).toHaveCount(0);
-  await expect(page.locator('input[name="sex"]')).toHaveCount(0);
+  await expect(page.getByLabel("Birthday", { exact: true })).toBeDisabled();
+  await expect(
+    page.getByRole("combobox", { name: "Sex", exact: true })
+  ).toBeDisabled();
 
   const saved = await db.orm.public.User.where({ id: student.id })
     .select("birthday", "sex", "phoneNumber")

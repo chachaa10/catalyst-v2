@@ -108,6 +108,14 @@
 							<dd class="min-w-0 text-right break-all">{profile.accountEmail}</dd>
 						</div>
 						<div class="flex flex-wrap justify-between gap-2">
+							<dt class="text-muted-foreground">Birthday</dt>
+							<dd class="text-right">{profile.birthday ?? "Not set"}</dd>
+						</div>
+						<div class="flex flex-wrap justify-between gap-2">
+							<dt class="text-muted-foreground">Sex</dt>
+							<dd class="text-right">{profile.sex ?? "Not set"}</dd>
+						</div>
+						<div class="flex flex-wrap justify-between gap-2">
 							<dt class="text-muted-foreground">Phone number</dt>
 							<dd class="text-right">{profile.phoneNumber ?? "Not set"}</dd>
 						</div>
