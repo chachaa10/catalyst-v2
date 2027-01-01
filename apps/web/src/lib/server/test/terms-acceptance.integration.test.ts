@@ -624,7 +624,12 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
         },
       };
 
+      const holds: App.TermsHoldState[] = [];
+
       const gateInput = {
+        onHold: (state: App.TermsHoldState) => {
+          holds.push(state);
+        },
         request: new Request("http://localhost/student/profile"),
         resolve: allowResponse,
         routeId: "/(student)/student/profile",
@@ -633,9 +638,21 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
 
       const held = await evaluateTermsGate(gateInput);
 
+      await expect(held.text()).resolves.toBe("allowed");
+      expect(holds.map((state) => state.hold.version)).toStrictEqual([
+        second.terms.version,
+      ]);
+
+      const blockedAction = await evaluateTermsGate({
+        ...gateInput,
+        request: new Request("http://localhost/student/profile", {
+          method: "POST",
+        }),
+      });
+
       expect({
-        location: held.headers.get("location"),
-        status: held.status,
+        location: blockedAction.headers.get("location"),
+        status: blockedAction.status,
       }).toStrictEqual({
         location: "/terms-and-conditions",
         status: 303,
@@ -658,8 +675,6 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
 
       const newer = await run(termsAcknowledgement(actor.userId));
 
-      expect(newer.hold?.version).toBe(second.terms.version);
-
       await run(
         acknowledgeTerms({
           actor,
@@ -670,7 +685,10 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
 
       const allowed = await evaluateTermsGate(gateInput);
 
-      await expect(allowed.text()).resolves.toBe("allowed");
+      expect({
+        allowed: await allowed.text(),
+        version: newer.hold?.version,
+      }).toStrictEqual({ allowed: "allowed", version: second.terms.version });
     });
   });
 

@@ -18,11 +18,33 @@ export interface TermsGateSession {
 }
 
 export interface TermsGateInput {
+  readonly onHold?: (state: App.TermsHoldState) => void;
   readonly request: Request;
   readonly resolve: () => Promise<Response>;
   readonly routeId: string | null;
   readonly session: TermsGateSession | null;
 }
+
+const redirectResponse = (location: string, request: Request) => {
+  if (
+    request.method === "POST" &&
+    request.headers.get("x-sveltekit-action") === "true"
+  ) {
+    return Response.json(
+      {
+        location,
+        status: 303,
+        type: "redirect",
+      } satisfies ActionResult,
+      { headers: noStoreHeaders }
+    );
+  }
+
+  return new Response(null, {
+    headers: { ...noStoreHeaders, location },
+    status: 303,
+  });
+};
 
 export const evaluateTermsGate = async (input: TermsGateInput) => {
   const access = accessForRouteId(input.routeId);
@@ -48,35 +70,36 @@ export const evaluateTermsGate = async (input: TermsGateInput) => {
       (session.user.gender ?? "").trim() === "" ||
       (session.user.phoneNumber ?? "").trim() === "");
 
-  const location =
-    state.value.hold === null ? "/student/onboarding" : termsPath;
+  if (needsOnboarding) {
+    return redirectResponse("/student/onboarding", input.request);
+  }
 
-  if (state.value.hold === null && !needsOnboarding) {
+  if (state.value.hold === null) {
     return await input.resolve();
   }
 
-  if (
-    input.request.method === "POST" &&
-    input.request.headers.get("x-sveltekit-action") === "true"
-  ) {
-    return Response.json(
-      {
-        location,
-        status: 303,
-        type: "redirect",
-      } satisfies ActionResult,
-      { headers: noStoreHeaders }
-    );
+  if (input.request.method !== "GET" && input.request.method !== "HEAD") {
+    return redirectResponse(termsPath, input.request);
   }
 
-  return new Response(null, {
-    headers: { ...noStoreHeaders, location },
-    status: 303,
+  input.onHold?.({
+    copy: {
+      summary: state.value.copy.summary,
+      title: state.value.copy.title,
+      updated: state.value.copy.updated,
+      version: state.value.copy.version,
+    },
+    hold: state.value.hold,
   });
+
+  return await input.resolve();
 };
 
 export const termsGate: Handle = async ({ event, resolve }) =>
   await evaluateTermsGate({
+    onHold: (state) => {
+      event.locals.termsHold = state;
+    },
     request: event.request,
     resolve: async () => await resolve(event),
     routeId: event.route.id,

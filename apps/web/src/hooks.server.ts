@@ -88,6 +88,7 @@ const payloadHandle: Handle = async ({ event, resolve }) => {
 
 const evlogAuthHandle: Handle = async ({ event, resolve }) => {
   event.locals.session = null;
+  event.locals.termsHold = null;
 
   if (!event.url.pathname.startsWith("/api/auth")) {
     const startedAt = Date.now();

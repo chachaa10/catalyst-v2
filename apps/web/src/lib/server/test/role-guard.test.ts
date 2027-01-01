@@ -91,6 +91,7 @@ describe(accessForRouteId, () => {
       "/(auth)/activate",
       "/(auth)/sign-up/company-representative",
       "/terms-and-conditions",
+      "/terms-and-conditions/acknowledge",
       "/privacy",
       "/logout",
       "/design-system",

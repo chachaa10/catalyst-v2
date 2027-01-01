@@ -252,13 +252,23 @@ test("a newer current policy forces an active student to reaccept before private
     maxRedirects: 0,
   });
 
-  expect(blocked.status()).toBe(303);
-  expect(blocked.headers()["location"]).toBe("/terms-and-conditions");
+  expect(blocked.status()).toBe(200);
+  expect(blocked.headers()["location"]).toBeUndefined();
 
   await page.goto("/student");
-  await expect(page).toHaveURL(/\/terms-and-conditions/u);
+  await expect(page).toHaveURL(/\/student$/u);
   await page.waitForLoadState("networkidle");
-  await expect(page.getByText(/Version 2\.0/u).first()).toBeVisible();
+  await expect(
+    page.getByRole("alertdialog", {
+      name: /Review and accept policies/u,
+    })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Terms and Conditions", exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Data Privacy Notice", exact: true })
+  ).toBeVisible();
   await page
     .getByRole("checkbox", {
       name: /I agree to the Terms and Conditions/u,
@@ -267,7 +277,11 @@ test("a newer current policy forces an active student to reaccept before private
   await page
     .getByRole("button", { name: "Accept and continue", exact: true })
     .click();
-  await page.waitForURL(/\/student$/u);
+  await expect(
+    page.getByRole("alertdialog", {
+      name: /Review and accept policies/u,
+    })
+  ).toHaveCount(0);
 
   const updated = await db.orm.public.User.where({ id: user.id })
     .select("termsPolicyId")

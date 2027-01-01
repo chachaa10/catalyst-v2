@@ -65,6 +65,7 @@ const publicRoutes = new Set([
   "/api/internal/email-worker",
   "/sign-up/company-representative",
   "/terms-and-conditions",
+  "/terms-and-conditions/acknowledge",
   "/verify-email",
 ]);
 
