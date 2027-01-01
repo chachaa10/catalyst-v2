@@ -30,7 +30,7 @@ export const createSignedSessionCookie = async (
   db: Database,
   userId: bigint
 ) => {
-  const secret = process.env.BETTER_AUTH_SECRET ?? "";
+  const secret = process.env["BETTER_AUTH_SECRET"] ?? "";
 
   if (secret === "") {
     throw new Error("Missing BETTER_AUTH_SECRET for e2e session.");

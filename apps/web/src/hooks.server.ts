@@ -92,10 +92,14 @@ const evlogAuthHandle: Handle = async ({ event, resolve }) => {
 
   if (!event.url.pathname.startsWith("/api/auth")) {
     const startedAt = Date.now();
+    const cookieHeader = event.request.headers.get("cookie");
+    const hasAuthCookie = cookieHeader?.includes("better-auth.") ?? false;
 
-    const session = await auth.api
-      .getSession({ headers: event.request.headers })
-      .catch(() => null);
+    const session = hasAuthCookie
+      ? await auth.api
+          .getSession({ headers: event.request.headers })
+          .catch(() => null)
+      : null;
 
     event.locals.session = session;
 

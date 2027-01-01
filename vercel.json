@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["sin1"],
+  "services": {
+    "web": {
+      "root": "apps/web",
+      "framework": "sveltekit",
+      "installCommand": "cd ../.. && bun install",
+      "buildCommand": "cd ../.. && bun run db:generate && cd apps/web && bun run build"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "web"
+      }
+    }
+  ]
+}

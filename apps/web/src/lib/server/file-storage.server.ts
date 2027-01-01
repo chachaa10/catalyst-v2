@@ -1,88 +1,39 @@
-import { FileStorage, fileStorageError } from "@catalyst-v2/core/documents";
-import type {
-  FileDownloadLinkInput,
-  FileStorageContract,
-  FileUploadInput,
-} from "@catalyst-v2/core/documents";
-import { Effect, Layer } from "effect";
+import { Effect } from "effect";
 
 import { ENV } from "@/env.server";
 
 import { signFileDownloadGrant } from "./file-download-token.server";
+import {
+  createR2Client,
+  createR2FileStorage,
+  createR2ObjectStore,
+} from "./r2-file-storage";
 
-const filesBucket = async () => {
-  const { env } = await import("cloudflare:workers");
+const client = createR2Client({
+  accessKeyId: ENV.R2_ACCESS_KEY_ID,
+  accountId: ENV.R2_ACCOUNT_ID,
+  secretAccessKey: ENV.R2_SECRET_ACCESS_KEY,
+});
 
-  return env.FILES;
-};
+const store = createR2ObjectStore(client, ENV.R2_BUCKET_NAME);
 
-const failureOf = (cause: unknown) =>
-  fileStorageError({
-    cause,
-    detail:
-      cause instanceof Error && cause.message.length > 0
-        ? cause.message
-        : undefined,
-    reason: "storage_failed",
-    transient: true,
-  });
-
-const deleteFile = (key: string) =>
-  Effect.tryPromise({
-    catch: failureOf,
-    try: async () => {
-      const bucket = await filesBucket();
-
-      await bucket.delete(key);
-    },
-  });
-
-const downloadLink = (input: FileDownloadLinkInput) =>
-  Effect.succeed(
-    `/files/${signFileDownloadGrant(
-      {
-        contentType: input.contentType,
-        expiresInSeconds: input.expiresInSeconds,
-        fileName: input.fileName,
-        inline: input.inline,
-        key: input.key,
-      },
-      ENV.BETTER_AUTH_SECRET
-    )}`
-  );
-
-const upload = (input: FileUploadInput) =>
-  Effect.tryPromise({
-    catch: failureOf,
-    try: async () => {
-      const bucket = await filesBucket();
-
-      await bucket.put(input.key, input.bytes, {
-        httpMetadata: {
-          cacheControl: "private, no-store",
+const created = createR2FileStorage({
+  downloadLink: (input) =>
+    Effect.succeed(
+      `/files/${signFileDownloadGrant(
+        {
           contentType: input.contentType,
+          expiresInSeconds: input.expiresInSeconds,
+          fileName: input.fileName,
+          inline: input.inline,
+          key: input.key,
         },
-      });
-    },
-  });
+        ENV.BETTER_AUTH_SECRET
+      )}`
+    ),
+  store,
+});
 
-const storage: FileStorageContract = {
-  delete: deleteFile,
-  downloadLink,
-  upload,
-};
+export const R2FilesStorage = created.layer;
 
-export const CloudflareFilesStorage = Layer.succeed(
-  FileStorage,
-  FileStorage.of(storage)
-);
-
-export const readStoredFile = (key: string) =>
-  Effect.tryPromise({
-    catch: failureOf,
-    try: async () => {
-      const bucket = await filesBucket();
-
-      return await bucket.get(key);
-    },
-  });
+export const { readStoredFile } = created;

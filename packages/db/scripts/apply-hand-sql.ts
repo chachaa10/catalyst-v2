@@ -7,9 +7,9 @@ const sqlFile = path.join(import.meta.dirname, "..", "prisma", "hand-sql.sql");
 
 const { DATABASE_URL, DATABASE_URL_UNPOOLED } = process.env;
 
-const connectionString = DATABASE_URL_UNPOOLED || DATABASE_URL;
+const connectionString = DATABASE_URL_UNPOOLED ?? DATABASE_URL;
 
-if (!connectionString) {
+if (connectionString === undefined || connectionString === "") {
   throw new Error("DATABASE_URL is required to apply hand-written SQL.");
 }
 

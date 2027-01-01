@@ -630,7 +630,7 @@ test("a representative cancels a schedule and publishes registered branches afte
 
     const worker = await repPage.request.post("/api/internal/email-worker", {
       headers: {
-        "x-catalyst-worker-secret": process.env.BETTER_AUTH_SECRET ?? "",
+        "x-catalyst-worker-secret": process.env["BETTER_AUTH_SECRET"] ?? "",
       },
     });
 

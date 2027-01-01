@@ -1,7 +1,7 @@
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import path from "node:path";
 
-import adapter from "@sveltejs/adapter-cloudflare";
+import adapter from "@sveltejs/adapter-vercel";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
@@ -22,7 +22,9 @@ const isVitePlugin = (value: unknown): value is Plugin =>
 const isVitePluginList = (value: unknown): value is Plugin[] =>
   Array.isArray(value) && value.every(isVitePlugin);
 
-const varlockPlugins: unknown = varlockVitePlugin();
+const varlockPlugins: unknown = varlockVitePlugin({
+  ssrInjectMode: "resolved-env",
+});
 
 if (!isVitePluginList(varlockPlugins)) {
   throw new Error("The varlock Vite plugins have an unexpected shape.");
@@ -143,12 +145,10 @@ export default defineConfig({
   server: {
     watch: {
       ignored: [
-        "**/.cloudflare/**",
         "**/.devtools/**",
         "**/.evlog/**",
         "**/.impeccable/**",
         "**/.turbo/**",
-        "**/.wrangler/**",
       ],
     },
   },
@@ -160,7 +160,7 @@ export default defineConfig({
     ...varlockPlugins,
     tailwindcss(),
     sveltekit({
-      adapter: adapter(),
+      adapter: adapter({ runtime: "nodejs24.x" }),
       preprocess: vitePreprocess(),
       experimental: { remoteFunctions: true },
       compilerOptions: { experimental: { async: true } },

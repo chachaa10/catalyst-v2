@@ -54,18 +54,17 @@ jobs:
           key: ${{ steps.vp_cache.outputs.cache-primary-key }}
 
   check:
-    name: Lint, format, types, architecture, and Worker size
-    needs: [static, worker-size, architecture]
+    name: Lint, format, types, and architecture
+    needs: [static, architecture]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Check lint, types, architecture, and Worker size passed
+      - name: Check lint, types, and architecture passed
         env:
           STATIC_RESULT: ${{ needs.static.result }}
           ARCHITECTURE_RESULT: ${{ needs.architecture.result }}
-          WORKER_SIZE_RESULT: ${{ needs.worker-size.result }}
-        run: test "$STATIC_RESULT" = success && test "$ARCHITECTURE_RESULT" = success && test "$WORKER_SIZE_RESULT" = success
+        run: test "$STATIC_RESULT" = success && test "$ARCHITECTURE_RESULT" = success
 
   architecture:
     name: Architecture rules
@@ -89,36 +88,6 @@ jobs:
 
       - name: Enforce the architecture rules
         run: bun run check:architecture
-
-      - name: Save the Vite Task cache
-        if: success()
-        uses: actions/cache/save@v4
-        with:
-          path: node_modules/.vite/task-cache
-          key: ${{ steps.vp_cache.outputs.cache-primary-key }}
-
-  worker-size:
-    name: Worker size guard
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@v5
-
-      - name: Set up CI
-        uses: ./.github/actions/setup
-
-      - name: Restore the Vite Task cache
-        id: vp_cache
-        uses: actions/cache/restore@v4
-        with:
-          path: node_modules/.vite/task-cache
-          key: vp-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            vp-${{ runner.os }}-${{ runner.arch }}-
-
-      - name: Build the Worker and enforce the size limit
-        run: bun run check:worker-size
 
       - name: Save the Vite Task cache
         if: success()
@@ -342,64 +311,3 @@ jobs:
           SHARD_RESULT: ${{ needs.e2e-shard.result }}
           CREDENTIALS_RESULT: ${{ needs.e2e-credentials.result }}
         run: test "$SHARD_RESULT" = success && test "$CREDENTIALS_RESULT" = success
-
-  deploy:
-    name: Production deploy
-    needs: [check, test, e2e]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    env:
-      APP_ENV: production
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
-      BETTER_AUTH_URL: ${{ secrets.BETTER_AUTH_URL }}
-      NEON_BRANCH: ${{ secrets.NEON_BRANCH }}
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
-      NEON_FUNCTION_HOST_SUFFIX: ${{ secrets.NEON_FUNCTION_HOST_SUFFIX }}
-      NEON_BRANCH_ID: ${{ secrets.NEON_BRANCH_ID }}
-      NEON_AI_GATEWAY_BASE_URL: ${{ secrets.NEON_AI_GATEWAY_BASE_URL }}
-      NEON_AI_GATEWAY_TOKEN: ${{ secrets.NEON_AI_GATEWAY_TOKEN }}
-      NEON_REALTIME_URL: ${{ secrets.NEON_REALTIME_URL }}
-      NEON_REALTIME_SECRET: ${{ secrets.NEON_REALTIME_SECRET }}
-      SMTP_HOST: ${{ secrets.SMTP_HOST }}
-      SMTP_PORT: ${{ secrets.SMTP_PORT }}
-      SMTP_USER: ${{ secrets.SMTP_USER }}
-      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@v5
-
-      - name: Verify deployment secrets
-        run: |
-          for name in \
-            CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN \
-            BETTER_AUTH_SECRET BETTER_AUTH_URL NEON_BRANCH \
-            DATABASE_URL DATABASE_URL_UNPOOLED NEON_FUNCTION_HOST_SUFFIX \
-            NEON_BRANCH_ID NEON_AI_GATEWAY_BASE_URL NEON_AI_GATEWAY_TOKEN \
-            NEON_REALTIME_URL NEON_REALTIME_SECRET; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Missing required GitHub Actions secret: $name"
-              exit 1
-            fi
-          done
-
-      - name: Set up CI
-        uses: ./.github/actions/setup
-        with:
-          environment: false
-          prisma: false
-
-      - name: Write a CI Varlock key
-        run: printf '_VARLOCK_ENV_KEY=%s\n' "$(bunx varlock generate-key --plain | awk '{print $NF}')" > apps/web/.env.varlock-key
-
-      - name: Build the production Worker and enforce the size limit
-        run: bun run check:worker-size:prod
-
-      - name: Apply production database migrations
-        run: bun run db:migrate:prod
-
-      - name: Deploy the production Worker
-        run: bun run --cwd apps/web deploy

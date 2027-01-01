@@ -117,7 +117,7 @@ test("a pending student activates with a permanent password and signs in", async
   expect(accounts[0]?.providerId).toBe("credential");
   expect(accounts[0]?.password).toBeTruthy();
 
-  const secret = process.env.BETTER_AUTH_SECRET ?? "";
+  const secret = process.env["BETTER_AUTH_SECRET"] ?? "";
 
   if (secret === "") {
     throw new Error("Missing BETTER_AUTH_SECRET for activation sign-in.");

@@ -1,6 +1,6 @@
 {
   "extends": ["../../tsconfig.base.json", "$app/tsconfig"],
-  "include": ["src", "test", "*", "scripts", "worker-configuration.d.ts"],
+  "include": ["src", "test", "*", "scripts"],
   "exclude": ["src/service-worker"],
   "compilerOptions": {
     "sourceMap": true,

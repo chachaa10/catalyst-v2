@@ -77,3 +77,5 @@ test-results
 .orchestration/events.jsonl
 .cloudflare
 .dev.vars*
+.vercel
+.env*

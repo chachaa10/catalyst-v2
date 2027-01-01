@@ -63,7 +63,7 @@ Use bun for every command. Run `bun run prepare:worktree` in a fresh worktree be
 - `bunx vp test --project integration-mocked` - mocked integration tests with isolation on. Keep `mockedIntegrationTests` in `vitest.config.ts` in sync with tests that call `vi.mock`, `vi.hoisted`, `vi.doMock` or `vi.spyOn`.
 - `bun run test:e2e:local <spec>` - one e2e spec against the Vite dev server.
 - `bun run test:e2e:review` - two-worker cross-feature e2e group with no retries.
-- `bun run check:worker-size` / `check:worker-size:prod` - build the Worker and enforce Cloudflare limits, with or without the Vite Task cache.
+- `bun run deploy:setup` / `deploy:prod` / `env:production` - link the Vercel project, sync production environment values and deploy production.
 - `bun run db:generate` / `db:migrate` / `db:seed:many` / `db:seed:minimum` / `db:seed:minimum:prod` / `db:seed:many:prod` / `auth:generate` - Prisma and Better Auth migrations, seed and generators. `db:seed` aliases `db:seed:many` and `db:seed:prod` aliases `db:seed:minimum:prod`. Every seed clears existing public data before loading fresh data; Admin handover does not clear data. Production seed commands require typed `yes` confirmation.
 - `bun run check:architecture`, `check:frontend-architecture`, `check:role-coverage`, `check:svelte-tags`, `typecheck` - targeted checks.
 
@@ -88,7 +88,7 @@ Historical requirements are background. Keep the applicable [security and qualit
 
 Test boilerplate lives in `apps/web/test/`. Integration setup in `apps/web/test/integration/global-setup.ts` creates one migrated template database and clones it per Vitest worker. Name integration tests `<name>.integration.test.ts`. The `integration` project runs mocks-free tests with isolation off. The `integration-mocked` project runs the files in `mockedIntegrationTests` with isolation on.
 
-The e2e setup in `apps/web/test/e2e/` creates a guarded `catalyst_e2e_` database, runs migrations and serves the app with the Vite dev server and emulated Cloudflare bindings. Name e2e tests `<name>.e2e.spec.ts`. The `catalyst-test-naming/test-file-naming` lint rule enforces both names. Support files are exempt.
+The e2e setup in `apps/web/test/e2e/` creates a guarded `catalyst_e2e_` database, runs migrations and serves the app with the Vite dev server. Name e2e tests `<name>.e2e.spec.ts`. The `catalyst-test-naming/test-file-naming` lint rule enforces both names. Support files are exempt.
 
 Prefer integration tests for use case behavior and the real transport for browser behavior. Write unit tests for pure logic or subtle invariants next to the code as `*.test.ts`.
 

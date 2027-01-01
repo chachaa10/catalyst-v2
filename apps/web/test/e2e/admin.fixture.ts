@@ -204,7 +204,7 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
     await credentialFor(admin.id, E2E_ADMIN_PASSWORD);
     await credentialFor(adviser.id, E2E_ADVISER_PASSWORD);
 
-    const authSecret = process.env.BETTER_AUTH_SECRET ?? "";
+    const authSecret = process.env["BETTER_AUTH_SECRET"] ?? "";
 
     if (authSecret === "") {
       throw new Error("Missing BETTER_AUTH_SECRET for e2e TOTP seed.");

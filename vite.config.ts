@@ -18,8 +18,6 @@ const cacheInputs = [
   "!playwright-report/**",
   "!**/.svelte-kit/**",
   "!**/.evlog/**",
-  "!**/.wrangler/**",
-  "!**/.cloudflare/**",
   "!**/.devtools/**",
   "!**/coverage/**",
   "!**/.dev.vars",

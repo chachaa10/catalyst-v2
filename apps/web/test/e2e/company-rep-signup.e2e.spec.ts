@@ -141,7 +141,7 @@ test("a company representative self-registers, verifies email and reaches the ro
 
   expect(acceptanceCount).toBe(1);
 
-  const secret = process.env.BETTER_AUTH_SECRET ?? "";
+  const secret = process.env["BETTER_AUTH_SECRET"] ?? "";
 
   if (secret === "") {
     throw new Error("Missing BETTER_AUTH_SECRET for signup verification.");
