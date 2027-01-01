@@ -104,6 +104,10 @@ interface ResetPageData {
 
 interface LoginFormData {
   email: string;
+  enrollment?: {
+    backupCodes: string[];
+    qrCodeDataUrl: string;
+  };
   error: string | undefined;
   errors:
     | { email?: string | undefined; password?: string | undefined }
@@ -151,6 +155,17 @@ const loginPasswordErrorForm = () =>
     email: "fixed.user@example.com",
     error: undefined,
     errors: { password: "Enter your password." },
+  }) satisfies LoginFormData;
+
+const loginEnrollmentForm = () =>
+  ({
+    email: "admin@example.com",
+    enrollment: {
+      backupCodes: ["AAAAA-BBBBB"],
+      qrCodeDataUrl: "data:image/svg+xml;charset=utf-8,%3Csvg%3E%3C%2Fsvg%3E",
+    },
+    error: undefined,
+    errors: undefined,
   }) satisfies LoginFormData;
 
 const forgotEmailErrorForm = () =>
@@ -285,6 +300,22 @@ describe("auth core form field errors", () => {
 
     expect(screen.queryByText("Enter your password.")).toBeNull();
     invalid("Password");
+  });
+
+  it("login setup shows a QR code instead of the manual setup key", () => {
+    render(LoginPage, {
+      props: { data: loginData, form: loginEnrollmentForm() },
+    });
+
+    const image = screen.getByAltText(
+      "QR code to add Catalyst OJT to your authenticator app"
+    );
+
+    expect(image.getAttribute("src")).toBe(
+      "data:image/svg+xml;charset=utf-8,%3Csvg%3E%3C%2Fsvg%3E"
+    );
+    expect(screen.queryByText("Manual setup key")).toBeNull();
+    shown("AAAAA-BBBBB");
   });
 
   it("forgot password clears a corrected email error", async () => {

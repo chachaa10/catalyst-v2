@@ -18,6 +18,7 @@ import { fail, redirect } from "@sveltejs/kit";
 import type { Actions, Cookies, ServerLoad } from "@sveltejs/kit";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 import { Option, Result, Schema } from "effect";
+import { renderSVG } from "uqr";
 
 import { forgotPasswordSchema } from "#lib/auth/forms.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
@@ -270,18 +271,27 @@ const ensureDevAdminTotp = async (userId: string) => {
   return DEV_ADMIN_TOTP_SECRET;
 };
 
+const qrCodeDataUrl = (otpAuthUri: string) => {
+  if (otpAuthUri === "") {
+    return "";
+  }
+
+  const svg = renderSVG(otpAuthUri, {
+    border: 2,
+    ecc: "M",
+    pixelSize: 4,
+  });
+
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+};
+
 const enrollmentOf = (input: {
   backupCodes: readonly string[];
   totpURI: string;
-}) => {
-  const match = /[?&]secret=(?<secret>[^&]+)/u.exec(input.totpURI);
-
-  return {
-    backupCodes: input.backupCodes,
-    manualKey: match?.groups?.["secret"] ?? "",
-    otpAuthUri: input.totpURI,
-  };
-};
+}) => ({
+  backupCodes: input.backupCodes,
+  qrCodeDataUrl: qrCodeDataUrl(input.totpURI),
+});
 
 type EnrollmentView = ReturnType<typeof enrollmentOf>;
 

@@ -114,15 +114,17 @@
 			</AuthAlert>
 
 			<div class="flex flex-col gap-2">
-				<p class="text-sm font-medium">Manual setup key</p>
-				<code
-					class="block overflow-x-auto rounded-md border border-border bg-muted px-3 py-2 font-mono text-sm tracking-wider"
-				>
-					{enrollment.manualKey}
-				</code>
+				<p class="text-sm font-medium">Scan the QR code</p>
+				<img
+					src={enrollment.qrCodeDataUrl}
+					alt="QR code to add Catalyst OJT to your authenticator app"
+					width="192"
+					height="192"
+					class="size-48 rounded-md border border-border bg-card p-2"
+				/>
 				<p class="text-sm text-muted-foreground">
-					Enter this key in your authenticator app for Catalyst OJT. Keep the
-					account name shown in the app so you can find it later.
+					Scan this QR code with your authenticator app for Catalyst OJT. Then
+					enter the 6-digit code below.
 				</p>
 			</div>
 
