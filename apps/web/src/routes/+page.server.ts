@@ -9,7 +9,7 @@ export const load: ServerLoad = async ({ locals }) => {
   const { session } = locals;
 
   if (!session) {
-    return {};
+    return { year: new Date().getFullYear() };
   }
 
   if (!session.user.emailVerified) {

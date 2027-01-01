@@ -1,8 +1,13 @@
 <script lang="ts">
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import Briefcase01Icon from "@hugeicons/core-free-icons/Briefcase01Icon";
+	import CallIcon from "@hugeicons/core-free-icons/CallIcon";
 	import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
+	import Facebook01Icon from "@hugeicons/core-free-icons/Facebook01Icon";
+	import Globe02Icon from "@hugeicons/core-free-icons/Globe02Icon";
 	import GraduationCapIcon from "@hugeicons/core-free-icons/GraduationCapIcon";
+	import Location01Icon from "@hugeicons/core-free-icons/Location01Icon";
+	import Mail01Icon from "@hugeicons/core-free-icons/Mail01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { resolve } from "$app/paths";
 
@@ -12,6 +17,12 @@
 	import AscentArt from "./ascent-art.svelte";
 
 	import "./landing.css";
+
+	interface Props {
+		year: number;
+	}
+
+	let { year }: Props = $props();
 
 	const homeHref = resolve(toAppPath("/"));
 	const loginHref = resolve(toAppPath("/login"));
@@ -313,7 +324,7 @@
 									aria-hidden="true"
 								/>
 							</span>
-							<div>
+							<div class="landing-record-text">
 								<b>{item.title}</b>
 								<span>{item.body}</span>
 							</div>
@@ -367,26 +378,132 @@
 	</main>
 
 	<footer class="landing-footer">
+		<svg
+			class="landing-footer-art"
+			viewBox="0 0 640 180"
+			preserveAspectRatio="xMaxYMax slice"
+			aria-hidden="true"
+			focusable="false"
+		>
+			<path d="M0 180V150H80V120H160V90H240V60H320V30H400V0H640" fill="none" stroke="#74a4c5" stroke-opacity=".14" stroke-width="1.4" />
+			<path d="M200 180V150H280V120H360V90H440V60H520V30H600V0H640" fill="none" stroke="#f4bd62" stroke-opacity=".12" stroke-width="1.4" stroke-dasharray="3 9" />
+			<path d="M574 20Q578 38 596 42Q578 46 574 64Q570 46 552 42Q570 38 574 20Z" fill="#f4bd62" opacity=".5" />
+		</svg>
 		<div class="landing-footer-inner">
-			<a class="landing-brand" href={homeHref}>
-				<span class="landing-brand-chip">
-					<img src="/catalyst-logo.png" alt="" width="28" height="28" />
-				</span>
-				<span>
-					<span class="landing-brand-name">Catalyst</span>
-					<span class="landing-brand-sub">La Concepcion College</span>
-				</span>
-			</a>
-			<nav aria-label="Footer">
-				<a href="#students">Students</a>
-				<a href="#companies">Companies</a>
-				<a href="#how-it-works">How it works</a>
-				<a href={loginHref}>Sign in</a>
-				<a href={signupHref}>Create company account</a>
-				<a href={privacyHref}>Privacy</a>
-				<a href={termsHref}>Terms</a>
-			</nav>
-			<p>Catalyst Internship Portal · La Concepcion College</p>
+			<div class="landing-footer-grid">
+				<div class="landing-footer-about">
+					<a class="landing-brand" href={homeHref}>
+						<span class="landing-brand-chip">
+							<img src="/catalyst-logo.png" alt="" width="28" height="28" />
+						</span>
+						<span>
+							<span class="landing-brand-name">Catalyst</span>
+							<span class="landing-brand-sub">La Concepcion College</span>
+						</span>
+					</a>
+					<p class="landing-footer-blurb">
+						One school-owned internship and OJT portal for La Concepcion College students
+						and partner companies.
+					</p>
+				</div>
+
+				<nav class="landing-footer-col" aria-labelledby="landing-footer-portal">
+					<h2 class="landing-footer-heading" id="landing-footer-portal">Portal</h2>
+					<ul class="landing-footer-links">
+						<li><a href="#students">Students</a></li>
+						<li><a href="#companies">Companies</a></li>
+						<li><a href="#how-it-works">How it works</a></li>
+						<li><a href={loginHref}>Sign in</a></li>
+						<li><a href={signupHref}>Create company account</a></li>
+					</ul>
+				</nav>
+
+				<div class="landing-footer-col landing-footer-college">
+					<h2 class="landing-footer-heading" id="landing-footer-contact">
+						La Concepcion College
+					</h2>
+					<ul class="landing-footer-contact" aria-labelledby="landing-footer-contact">
+						<li>
+							<a
+								href="https://www.facebook.com/laconcepcioncollege"
+								target="_blank"
+								rel="noopener noreferrer"
+								aria-label="La Concepcion College on Facebook (opens in a new tab)"
+							>
+								<span class="landing-footer-icon">
+									<HugeiconsIcon icon={Facebook01Icon} class="size-4" aria-hidden="true" />
+								</span>
+								<span class="landing-footer-contact-text">
+									<small>Facebook</small>
+									<b>laconcepcioncollege</b>
+								</span>
+							</a>
+						</li>
+						<li>
+							<a
+								href="https://laconcepcioncollege.com/"
+								target="_blank"
+								rel="noopener noreferrer"
+								aria-label="La Concepcion College website (opens in a new tab)"
+							>
+								<span class="landing-footer-icon">
+									<HugeiconsIcon icon={Globe02Icon} class="size-4" aria-hidden="true" />
+								</span>
+								<span class="landing-footer-contact-text">
+									<small>Website</small>
+									<b>laconcepcioncollege.com</b>
+								</span>
+							</a>
+						</li>
+						<li>
+							<a
+								href="https://www.google.com/maps/place/La+Concepcion+College/@14.8128981,121.0689948,17z/data=!3m1!4b1!4m6!3m5!1s0x3397af7b0e4eb573:0x356fe9af36707c30!8m2!3d14.8128981!4d121.0715697!16s%2Fg%2F1tf5b8md?entry=ttu&g_ep=EgoyMDI2MDEyNy4wIKXMDSoASAFQAw%3D%3D"
+								target="_blank"
+								rel="noopener noreferrer"
+								aria-label="La Concepcion College location on Google Maps (opens in a new tab)"
+							>
+								<span class="landing-footer-icon">
+									<HugeiconsIcon icon={Location01Icon} class="size-4" aria-hidden="true" />
+								</span>
+								<span class="landing-footer-contact-text">
+									<small>Location</small>
+									<b>City of San Jose Del Monte, Bulacan, 3023, Philippines</b>
+								</span>
+							</a>
+						</li>
+						<li>
+							<a href="tel:+63447690686">
+								<span class="landing-footer-icon">
+									<HugeiconsIcon icon={CallIcon} class="size-4" aria-hidden="true" />
+								</span>
+								<span class="landing-footer-contact-text">
+									<small>Phone</small>
+									<b>(044) 769 0686</b>
+								</span>
+							</a>
+						</li>
+						<li>
+							<a href="mailto:admin@laconcepcioncollege.com">
+								<span class="landing-footer-icon">
+									<HugeiconsIcon icon={Mail01Icon} class="size-4" aria-hidden="true" />
+								</span>
+								<span class="landing-footer-contact-text">
+									<small>Email</small>
+									<b>admin@laconcepcioncollege.com</b>
+								</span>
+							</a>
+						</li>
+					</ul>
+				</div>
+			</div>
+
+			<div class="landing-footer-bottom">
+				<p>© {year} La Concepcion College. All rights reserved.</p>
+				<nav aria-label="Legal">
+					<a href={privacyHref}>Privacy</a>
+					<a href={termsHref}>Terms</a>
+				</nav>
+			</div>
 		</div>
 	</footer>
 </div>
