@@ -419,9 +419,7 @@
 				</nav>
 
 				<div class="landing-footer-col landing-footer-college">
-					<h2 class="landing-footer-heading" id="landing-footer-contact">
-						La Concepcion College
-					</h2>
+					<h2 class="landing-footer-heading" id="landing-footer-contact">Contact Us</h2>
 					<ul class="landing-footer-contact" aria-labelledby="landing-footer-contact">
 						<li>
 							<a
