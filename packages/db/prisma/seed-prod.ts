@@ -11,6 +11,7 @@ import {
   seedSkillAliases,
   seedSkills,
 } from "./seed-parts/seed-reference";
+import { resetSeedData } from "./seed-parts/seed-reset";
 
 class SeedFailed extends Data.TaggedError("SeedFailed")<{
   cause: unknown;
@@ -78,6 +79,11 @@ const main = async () => {
     }
 
     return;
+  }
+
+  if (!isHandover) {
+    await resetSeedData(db);
+    log("Existing seed data cleared.");
   }
 
   log("Seeding production database with minimum reference data (idempotent)");

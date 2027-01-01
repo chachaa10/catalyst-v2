@@ -13,6 +13,7 @@ import {
   seedSkillAliases,
   seedSkills,
 } from "./seed-reference";
+import { resetSeedData } from "./seed-reset";
 import {
   seedScenario,
   syncScenarioRequirementSubmissions,
@@ -167,6 +168,14 @@ export const runDevelopmentSeed = <E>(options: {
 }) =>
   Effect.gen(function* seedDevelopment() {
     const { db, fail, log, size, volumeTarget } = options;
+
+    yield* Effect.tryPromise({
+      catch: fail,
+      try: async () => {
+        await resetSeedData(db);
+      },
+    });
+    log("Existing seed data cleared.");
 
     if (size === "minimum") {
       yield* Effect.tryPromise({
