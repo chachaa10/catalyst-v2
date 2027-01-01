@@ -4,6 +4,7 @@ import { Cause, Data, Effect, Exit, ManagedRuntime } from "effect";
 import { createAppLayer } from "../../core/src/layers";
 import { deployAdmin } from "../../core/src/modules/identity/identity.public";
 import { seedInstitutionAndPrograms } from "./seed-parts/seed-academics";
+import { runDevelopmentSeed } from "./seed-parts/seed-development";
 import { seedGovernance } from "./seed-parts/seed-governance";
 import {
   seedRequirements,
@@ -22,6 +23,7 @@ const readEnv = (name: string) => process.env[name];
 
 const args = new Set(process.argv.slice(2));
 const isHandover = args.has("--handover");
+const size = args.has("--many") ? "many" : "minimum";
 const connectionString = readEnv("DATABASE_URL");
 
 if (connectionString === undefined || connectionString.length === 0) {
@@ -49,6 +51,35 @@ const log = (message: string) => process.stdout.write(`${message}\n`);
 
 const main = async () => {
   const startedAt = performance.now();
+
+  if (size === "many") {
+    log("Seeding production database with synthetic data (idempotent)");
+
+    const exit = await Effect.runPromiseExit(
+      runDevelopmentSeed({
+        db,
+        fail: seedFailed,
+        log,
+        size: "many",
+        volumeTarget: true,
+      })
+    );
+
+    if (Exit.isFailure(exit)) {
+      const failure = Cause.squash(exit.cause);
+
+      if (failure instanceof SeedFailed) {
+        throw failure;
+      }
+
+      throw new Error(
+        failure instanceof Error ? failure.message : String(failure)
+      );
+    }
+
+    return;
+  }
+
   log("Seeding production database with minimum reference data (idempotent)");
 
   const runtime = ManagedRuntime.make(createAppLayer(db));

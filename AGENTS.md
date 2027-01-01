@@ -64,7 +64,7 @@ Use bun for every command. Run `bun run prepare:worktree` in a fresh worktree be
 - `bun run test:e2e:local <spec>` - one e2e spec against the Vite dev server.
 - `bun run test:e2e:review` - two-worker cross-feature e2e group with no retries.
 - `bun run check:worker-size` / `check:worker-size:prod` - build the Worker and enforce Cloudflare limits, with or without the Vite Task cache.
-- `bun run db:generate` / `db:migrate` / `db:seed` / `auth:generate` - Prisma and Better Auth migrations, seed and generators.
+- `bun run db:generate` / `db:migrate` / `db:seed:many` / `db:seed:minimum` / `db:seed:minimum:prod` / `db:seed:many:prod` / `auth:generate` - Prisma and Better Auth migrations, seed and generators. `db:seed` aliases `db:seed:many` and `db:seed:prod` aliases `db:seed:minimum:prod`.
 - `bun run check:architecture`, `check:frontend-architecture`, `check:role-coverage`, `check:svelte-tags`, `typecheck` - targeted checks.
 
 Lint and format config lives in the `lint` and `fmt` blocks in root `vite.config.ts`. Keep `oxlint/plugins/**`. Keep the `@effect/tsgo` patch and do not change tsgo. Run `vp check` and `vp lint` through `effect-tsgo vp ...` so the patched Effect rules load.

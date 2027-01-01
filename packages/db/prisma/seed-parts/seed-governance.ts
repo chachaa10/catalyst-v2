@@ -7,6 +7,7 @@ export interface SeedGovernanceOptions {
   deployedAdmin?: { email: string; id: bigint; slug: string };
 
   institutionId?: bigint;
+  skipPolicies?: boolean;
 }
 
 const DEFAULT_ADMIN = {
@@ -175,7 +176,9 @@ export const seedGovernance = async (
 
   let policyChain: Promise<null> = Promise.resolve(null);
 
-  for (const policy of options.deployedAdmin ? [] : POLICY_SEEDS) {
+  for (const policy of options.deployedAdmin || options.skipPolicies
+    ? []
+    : POLICY_SEEDS) {
     policyChain = policyChain.then(async () => {
       await prisma.orm.public.PolicyDocument.where({
         policyType: policy.policyType,

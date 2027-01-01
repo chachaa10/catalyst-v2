@@ -16,7 +16,11 @@
     "db:migrate:prod": "bun ../../scripts/migrate-prod.ts",
     "db:migrate:deploy": "bun scripts/apply-pre-baseline.ts && prisma db migrate && bun scripts/apply-hand-sql.ts",
     "db:seed": "varlock run --filter DATABASE_URL,DATABASE_URL_UNPOOLED,NEON_BRANCH -- bun prisma/seed.ts --dev",
+    "db:seed:many": "varlock run --filter DATABASE_URL,DATABASE_URL_UNPOOLED,NEON_BRANCH -- bun prisma/seed.ts --dev --many",
+    "db:seed:minimum": "varlock run --filter DATABASE_URL,DATABASE_URL_UNPOOLED,NEON_BRANCH -- bun prisma/seed.ts --dev --minimum",
     "db:seed:prod": "bun ../../scripts/seed-prod.ts",
+    "db:seed:many:prod": "bun ../../scripts/seed-prod.ts --many",
+    "db:seed:minimum:prod": "bun ../../scripts/seed-prod.ts --minimum",
     "db:studio": "prisma studio",
     "check:invariants": "bun scripts/check-db-invariants.ts"
   },

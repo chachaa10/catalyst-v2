@@ -5,7 +5,12 @@ import { resolveProdDatabaseUrl } from "./prod-database";
 
 const dbDir = path.join(import.meta.dirname, "..", "packages", "db");
 const seedScript = path.join("prisma", "seed-prod.ts");
-const command = "db:seed:prod";
+const args = process.argv.slice(2);
+const command = args.includes("--many")
+  ? "db:seed:many:prod"
+  : args.includes("--minimum")
+    ? "db:seed:minimum:prod"
+    : "db:seed:prod";
 
 const { host, url } = resolveProdDatabaseUrl(command, [
   "DATABASE_URL",
@@ -14,7 +19,7 @@ const { host, url } = resolveProdDatabaseUrl(command, [
 
 console.log(`Seeding production on ${host}.`);
 
-const result = spawnSync("bun", [seedScript, ...process.argv.slice(2)], {
+const result = spawnSync("bun", [seedScript, ...args], {
   cwd: dbDir,
   env: {
     ...process.env,
