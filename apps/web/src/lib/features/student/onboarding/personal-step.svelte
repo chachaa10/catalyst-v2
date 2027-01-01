@@ -4,13 +4,11 @@
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
-	import SaveIcon from "@hugeicons/core-free-icons/SaveIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import type { StudentProfileView } from "@catalyst-v2/core/students";
 
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import * as Card from "#lib/components/ui/card/index.js";
 	import FormField from "#lib/components/shared/form-field.svelte";
 	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -46,15 +44,18 @@
 	const fieldErrors = $derived(active?.fieldErrors ?? {});
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title class="text-base">Personal information</Card.Title>
-		<Card.Description>
-			Phone number is required. Address and postal code are optional. You can add a profile
-			photo later from My profile.
-		</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-4">
+<section
+	class="rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-6"
+	aria-labelledby="step-title"
+>
+	<div class="flex flex-col gap-4">
+		<div class="flex flex-col gap-1">
+			<h2 id="step-title" class="text-lg font-semibold">Personal information</h2>
+			<p class="text-sm text-muted-foreground">
+				Phone number is required. Address and postal code are optional.
+			</p>
+		</div>
+
 		{#if error}
 			<Alert.Root variant="destructive">
 				<HugeiconsIcon icon={AlertCircleIcon} aria-hidden="true" />
@@ -63,30 +64,32 @@
 			</Alert.Root>
 		{/if}
 
-		<div class="grid gap-3 sm:grid-cols-2">
-			<div class="rounded-lg bg-muted/40 px-3 py-2.5">
-				<p class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+		<dl class="grid gap-2 rounded-lg bg-muted/50 px-3 py-2.5 sm:grid-cols-2">
+			<div>
+				<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
 					Legal name
-				</p>
-				<p class="mt-1 text-sm">{profile.legalName}</p>
+				</dt>
+				<dd class="mt-0.5 text-sm text-foreground">{profile.legalName}</dd>
 			</div>
-			<div class="rounded-lg bg-muted/40 px-3 py-2.5">
-				<p class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+			<div>
+				<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
 					Account email
-				</p>
-				<p class="mt-1 text-sm break-all">{profile.accountEmail}</p>
+				</dt>
+				<dd class="mt-0.5 text-sm break-all text-foreground">{profile.accountEmail}</dd>
 			</div>
-		</div>
-		<p class="text-xs text-muted-foreground">
-			Your legal name and account email are protected. After you save your birthday and sex, you need a correction request to change them. You can request a correction in the review
-			step.
-		</p>
+		</dl>
+
+		{#if profile.birthday || profile.sex}
+			<p class="text-xs text-muted-foreground">
+				Birthday and sex are saved. Request a correction to change them.
+			</p>
+		{/if}
 
 		<form
 			novalidate
 			method="POST"
 			action="?step=personal&/savePersonal"
-			class="flex flex-col gap-5"
+			class="flex flex-col gap-4"
 			use:enhance={() => {
 				busy = true;
 				return async ({ update }) => {
@@ -112,6 +115,7 @@
 							bind:value={birthday}
 							disabled={Boolean(profile.birthday)}
 							required={!profile.birthday}
+							class="min-h-11 disabled:bg-muted/50 disabled:opacity-100"
 							aria-invalid={ariaInvalid}
 							aria-describedby={describedBy}
 						/>
@@ -129,7 +133,7 @@
 						>
 							<Select.Trigger
 								id={id}
-								class="min-h-11 w-full"
+								class="min-h-11 w-full disabled:opacity-100"
 								disabled={Boolean(profile.sex)}
 								aria-invalid={ariaInvalid}
 								aria-describedby={describedBy}
@@ -155,7 +159,7 @@
 					label="Phone number"
 				>
 					{#snippet children({ ariaInvalid, describedBy, id })}
-						<InputGroup.Root>
+						<InputGroup.Root class="h-11">
 							<InputGroup.Addon>
 								<InputGroup.Text>+63</InputGroup.Text>
 							</InputGroup.Addon>
@@ -174,6 +178,7 @@
 								}}
 								autocomplete="tel-national"
 								required
+								class="h-11"
 								aria-invalid={ariaInvalid}
 								aria-describedby={describedBy}
 							/>
@@ -194,6 +199,7 @@
 							name="address"
 							bind:value={address}
 							autocomplete="street-address"
+							class="min-h-11"
 							aria-invalid={ariaInvalid}
 							aria-describedby={describedBy}
 						/>
@@ -212,6 +218,7 @@
 							bind:value={postalCode}
 							autocomplete="postal-code"
 							maxlength={10}
+							class="min-h-11"
 							aria-invalid={ariaInvalid}
 							aria-describedby={describedBy}
 						/>
@@ -219,7 +226,7 @@
 				</FormField>
 			</Field.FieldGroup>
 
-			<div class="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+			<div class="flex items-center justify-between gap-2 border-t border-border pt-4">
 				<Button href="/student/onboarding?step=school" variant="outline" class="min-h-11">
 					<HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" aria-hidden="true" />
 					Back
@@ -229,12 +236,11 @@
 						<Spinner data-icon="inline-start" />
 						Saving personal information…
 					{:else}
-						<HugeiconsIcon icon={SaveIcon} data-icon="inline-start" aria-hidden="true" />
 						Save and continue
 						<HugeiconsIcon icon={ArrowRight01Icon} data-icon="inline-end" aria-hidden="true" />
 					{/if}
 				</Button>
 			</div>
 		</form>
-	</Card.Content>
-</Card.Root>
+	</div>
+</section>
