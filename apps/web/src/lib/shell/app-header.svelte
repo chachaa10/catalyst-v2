@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { page } from "$app/state";
 	import Menu01Icon from "@hugeicons/core-free-icons/Menu01Icon";
-	import PanelLeftCloseIcon from "@hugeicons/core-free-icons/PanelLeftCloseIcon";
-	import PanelLeftOpenIcon from "@hugeicons/core-free-icons/PanelLeftOpenIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import type { Snippet } from "svelte";
 
@@ -24,9 +22,7 @@
 		mobileNavTitle: string;
 		navAriaLabel: string;
 		navigation: readonly AppNavGroup[];
-		onToggleSidebar: () => void;
 		roleLabel: string;
-		sidebarCollapsed: boolean;
 	}
 
 	let {
@@ -38,9 +34,7 @@
 		mobileNavTitle,
 		navAriaLabel,
 		navigation,
-		onToggleSidebar,
 		roleLabel,
-		sidebarCollapsed,
 	}: Props = $props();
 
 	let mobileNavOpen = $state(false);
@@ -92,22 +86,6 @@
 				/>
 			</Sheet.Content>
 		</Sheet.Root>
-
-		<Button
-			type="button"
-			variant="ghost"
-			size="icon"
-			class="hidden size-11 shrink-0 lg:inline-flex"
-			aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-			aria-pressed={sidebarCollapsed}
-			onclick={onToggleSidebar}
-		>
-			{#if sidebarCollapsed}
-				<HugeiconsIcon icon={PanelLeftOpenIcon} class="size-5" aria-hidden="true" />
-			{:else}
-				<HugeiconsIcon icon={PanelLeftCloseIcon} class="size-5" aria-hidden="true" />
-			{/if}
-		</Button>
 
 		<AppBreadcrumbs crumbs={breadcrumbs} />
 

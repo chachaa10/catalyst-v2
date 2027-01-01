@@ -95,6 +95,7 @@
 			{footer}
 			{navAriaLabel}
 			{navigation}
+			onToggleSidebar={toggleSidebar}
 		/>
 	</aside>
 
@@ -108,9 +109,7 @@
 			{mobileNavTitle}
 			{navAriaLabel}
 			{navigation}
-			onToggleSidebar={toggleSidebar}
 			{roleLabel}
-			{sidebarCollapsed}
 		/>
 
 		{@render afterHeader?.()}
