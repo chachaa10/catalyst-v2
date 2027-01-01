@@ -175,25 +175,41 @@ let transport: Transporter | null = null;
 let verified = false;
 
 const getTransport = () => {
+  const host = ENV.SMTP_HOST;
+  const portValue = ENV.SMTP_PORT;
   const user = ENV.SMTP_USER;
   const password = ENV.SMTP_PASSWORD;
 
-  if (!hasText(user) || !hasText(password)) {
+  if (
+    !hasText(host) ||
+    !hasText(portValue) ||
+    !hasText(user) ||
+    !hasText(password)
+  ) {
     throw new MailError({
       code: "ECONFIG",
-      message: "SMTP_USER and SMTP_PASSWORD are not set.",
+      message: "SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASSWORD are not set.",
       retryable: false,
     });
   }
 
-  const port = hasText(ENV.SMTP_PORT) ? Number(ENV.SMTP_PORT) : 587;
+  const port = Number(portValue);
+
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+    throw new MailError({
+      code: "ECONFIG",
+      message: "SMTP_PORT is not a valid port number.",
+      retryable: false,
+    });
+  }
+
   const secure = port === 465;
 
   transport ??= createTransport({
     auth: { pass: password, user },
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,
-    host: ENV.SMTP_HOST ?? "smtp.gmail.com",
+    host,
     port,
     requireTLS:
       !secure && ENV.APP_ENV !== "development" && ENV.APP_ENV !== "test",

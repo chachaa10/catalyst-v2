@@ -28,8 +28,14 @@ const failAuthEmailFor =
 const authEmailOptional =
   ENV.APP_ENV === "development" || ENV.APP_ENV === "test";
 
+const hasText = (value: string | undefined): value is string =>
+  value !== undefined && value !== "";
+
 const smtpConfigured =
-  (ENV.SMTP_USER ?? "") !== "" && (ENV.SMTP_PASSWORD ?? "") !== "";
+  hasText(ENV.SMTP_HOST) &&
+  hasText(ENV.SMTP_PORT) &&
+  hasText(ENV.SMTP_USER) &&
+  hasText(ENV.SMTP_PASSWORD);
 
 export const auth = createAuth(
   {
