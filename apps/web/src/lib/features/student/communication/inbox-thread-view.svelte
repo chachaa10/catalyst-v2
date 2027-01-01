@@ -12,9 +12,6 @@
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import * as Card from "#lib/components/ui/card/index.js";
-	import * as Empty from "#lib/components/ui/empty/index.js";
-	import { Separator } from "#lib/components/ui/separator/index.js";
 	import { formatStudentDateTime } from "#lib/features/student/format.ts";
 	import { cn } from "#lib/utils.js";
 
@@ -66,11 +63,7 @@
 		variant="ghost"
 		class="min-h-11 self-start lg:hidden"
 	>
-		<HugeiconsIcon
-			icon={ArrowLeft01Icon}
-			data-icon="inline-start"
-			aria-hidden="true"
-		/>
+		<HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" aria-hidden="true" />
 		Back to Inbox
 	</Button>
 
@@ -84,101 +77,68 @@
 		</Alert.Root>
 	{/if}
 
-	<Card.Root class="min-w-0">
-		<Card.Header>
-			<div class="flex flex-wrap items-start justify-between gap-3">
-				<div class="min-w-0">
-					<div class="flex flex-wrap items-center gap-2">
-						<Card.Title class="text-xl leading-7 font-semibold text-foreground">
-							{thread.title}
-						</Card.Title>
-						<StatusBadge
-							label={statusLabel(thread.status)}
-							tone={statusTone(thread.status)}
-						/>
-					</div>
-					<Card.Description>{thread.contextLabel}</Card.Description>
-					<p class="mt-1 text-xs text-muted-foreground">
-						{participantsLine}
-					</p>
+	<section class="min-w-0 rounded-xl border border-border bg-card text-card-foreground">
+		<header class="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-4 sm:px-5">
+			<div class="min-w-0">
+				<div class="flex flex-wrap items-center gap-2">
+					<h2 class="text-lg leading-7 font-semibold text-foreground">{thread.title}</h2>
+					<StatusBadge label={statusLabel(thread.status)} tone={statusTone(thread.status)} />
 				</div>
-				{#if thread.recordHref}
-					<Button
-						href={thread.recordHref}
-						variant="outline"
-						class="min-h-11"
-					>
-						Open related record
-					</Button>
-				{/if}
+				<p class="mt-0.5 text-sm text-muted-foreground">{thread.contextLabel}</p>
+				<p class="mt-1 text-xs text-muted-foreground">{participantsLine}</p>
 			</div>
-		</Card.Header>
+			{#if thread.recordHref}
+				<Button href={thread.recordHref} variant="outline" class="min-h-11">
+					Open related record
+				</Button>
+			{/if}
+		</header>
 
-		<Card.Content class="flex flex-col gap-4">
+		<div class="flex flex-col gap-4 px-4 py-4 sm:px-5">
 			{#if thread.closedReason}
-				<Alert.Root>
-					<HugeiconsIcon icon={LockIcon} aria-hidden="true" />
-					<Alert.Title>Read-only conversation</Alert.Title>
-					<Alert.Description>{thread.closedReason}</Alert.Description>
-				</Alert.Root>
+				<div
+					class="flex items-start gap-2 rounded-lg bg-muted/60 px-3 py-2.5 text-sm text-muted-foreground"
+				>
+					<HugeiconsIcon icon={LockIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+					<span><span class="font-medium text-foreground">Read-only conversation.</span> {thread.closedReason}</span>
+				</div>
 			{/if}
 
 			{#if thread.messages.length === 0}
-				<Empty.Root class="border border-dashed">
-					<Empty.Header>
-						<Empty.Media variant="icon">
-							<HugeiconsIcon icon={Message01Icon} aria-hidden="true" />
-						</Empty.Media>
-						<Empty.Title>No messages yet</Empty.Title>
-						<Empty.Description>
-							Write the first message below. Only authorized participants can
-							read this conversation.
-						</Empty.Description>
-					</Empty.Header>
-				</Empty.Root>
+				<div class="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border px-4 py-8 text-center">
+					<HugeiconsIcon icon={Message01Icon} class="size-5 text-muted-foreground" aria-hidden="true" />
+					<p class="text-sm font-medium text-foreground">No messages yet</p>
+					<p class="max-w-sm text-xs text-muted-foreground">
+						Write the first message below. Only authorized participants can read this conversation.
+					</p>
+				</div>
 			{:else}
 				<ol class="flex flex-col gap-3">
 					{#each thread.messages as message (message.id)}
 						<li
 							class={cn(
-								"rounded-xl border px-4 py-3",
+								"rounded-xl border px-3.5 py-3",
 								message.isOwn
-									? "border-state-info-ink bg-state-info-soft"
+									? "border-state-info-ink/40 bg-state-info-soft/60"
 									: "border-border bg-muted/30"
 							)}
 						>
 							<div class="flex flex-wrap items-center justify-between gap-2">
 								<p class="text-sm font-medium text-foreground">
 									{message.isOwn ? "You" : message.senderName}
-									<span
-										class={cn(
-											"font-normal",
-											message.isOwn ? "text-foreground/80" : "text-muted-foreground"
-										)}
-									>
+									<span class="font-normal text-muted-foreground">
 										· {roleLabel(message.senderRole)}
 									</span>
 								</p>
-								<time
-									class={cn(
-										"text-xs",
-										message.isOwn ? "text-foreground/80" : "text-muted-foreground"
-									)}
-									datetime={message.createdAt}
-								>
+								<span class="text-xs text-muted-foreground">
 									{formatStudentDateTime(message.createdAt)}
-								</time>
+								</span>
 							</div>
-							<p
-								class="mt-2 text-sm leading-6 break-words whitespace-pre-wrap text-foreground"
-							>
+							<p class="mt-2 text-sm leading-6 break-words whitespace-pre-wrap text-foreground">
 								{message.body}
 							</p>
 							{#if message.attachments.length > 0}
-								<ul
-									class="mt-3 flex flex-col gap-1.5"
-									aria-label="Message attachments"
-								>
+								<ul class="mt-3 flex flex-col gap-1.5" aria-label="Message attachments">
 									{#each message.attachments as attachment (attachment.id)}
 										<li>
 											<a
@@ -206,12 +166,13 @@
 			{/if}
 
 			{#if thread.canReply}
-				<Separator />
-				<InboxComposer
-					threadSlug={thread.slug}
-					{sendNonce}
-					actionData={actionData ?? undefined}
-				/>
+				<div class="border-t border-border pt-4">
+					<InboxComposer
+						threadSlug={thread.slug}
+						{sendNonce}
+						actionData={actionData ?? undefined}
+					/>
+				</div>
 			{:else if actionData?.intent === "send" && actionData.error}
 				<Alert.Root variant="destructive">
 					<HugeiconsIcon icon={AlertCircleIcon} aria-hidden="true" />
@@ -219,6 +180,6 @@
 					<Alert.Description>{actionData.error}</Alert.Description>
 				</Alert.Root>
 			{/if}
-		</Card.Content>
-	</Card.Root>
+		</div>
+	</section>
 </div>

@@ -107,7 +107,7 @@
 	<Field.FieldGroup class="gap-4">
 		<FormField
 			error={bodyError}
-			hint="Plain text up to 4,000 characters. New lines are kept. Sent messages cannot be edited or deleted."
+			hint="Up to 4,000 characters. Sent messages cannot be edited or deleted."
 			id={`${id}-body`}
 			label="Message"
 		>
@@ -143,8 +143,7 @@
 				/>
 			{/key}
 			<Field.FieldDescription id={`${id}-files-help`}>
-				Up to 3 PDF, JPG or PNG files, 10 MB each. Attachments are for
-				discussion only and never replace a formal submission.
+				Up to 3 PDF, JPG or PNG files, 10 MB each.
 			</Field.FieldDescription>
 			{#if fileNames.length > 0}
 				<p class="text-xs text-muted-foreground">

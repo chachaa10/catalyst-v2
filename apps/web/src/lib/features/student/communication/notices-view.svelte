@@ -8,7 +8,6 @@
 	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import * as Card from "#lib/components/ui/card/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 
 	import NoticeRow from "./notice-row.svelte";
@@ -43,8 +42,52 @@
 	const actionError = $derived(actionData?.error);
 </script>
 
-<div class="flex flex-col gap-5">
-	<NoticesFilters {filters} />
+<div class="flex flex-col gap-4">
+	<div class="flex flex-wrap items-center justify-between gap-3">
+		<NoticesFilters {filters} />
+		<div class="flex flex-wrap items-center gap-3">
+			<p class="text-sm text-muted-foreground">
+				{unreadCount > 0 ? `${unreadCount} unread` : "All read"}
+			</p>
+			{#if unreadCount > 0}
+				<form
+					method="POST"
+					action="?/markAll"
+					novalidate
+					use:enhance={() => {
+						bulkBusy = true;
+						return ({ update }) => {
+							bulkBusy = false;
+							return update();
+						};
+					}}
+				>
+					<Button
+						type="submit"
+						variant="outline"
+						class="min-h-11"
+						disabled={bulkBusy}
+						aria-busy={bulkBusy}
+					>
+						{#if bulkBusy}
+							<Spinner
+								data-icon="inline-start"
+								aria-label="Marking all notifications read"
+							/>
+							Marking all read…
+						{:else}
+							<HugeiconsIcon
+								icon={CheckmarkCircle01Icon}
+								data-icon="inline-start"
+								aria-hidden="true"
+							/>
+							Mark all read
+						{/if}
+					</Button>
+				</form>
+			{/if}
+		</div>
+	</div>
 
 	{#if bulk !== undefined}
 		<Alert.Root
@@ -82,66 +125,12 @@
 		</Alert.Root>
 	{/if}
 
-	<div class="flex flex-wrap items-center justify-between gap-3">
-		<p class="text-sm text-muted-foreground">
-			{items.length}
-			{items.length === 1 ? "notification" : "notifications"}
-			· {unreadCount} unread
-		</p>
-		{#if unreadCount > 0}
-			<form
-				method="POST"
-				action="?/markAll"
-				novalidate
-				use:enhance={() => {
-					bulkBusy = true;
-					return ({ update }) => {
-						bulkBusy = false;
-						return update();
-					};
-				}}
-			>
-				<Button
-					type="submit"
-					variant="outline"
-					class="min-h-11"
-					disabled={bulkBusy}
-					aria-busy={bulkBusy}
-				>
-					{#if bulkBusy}
-						<Spinner
-							data-icon="inline-start"
-							aria-label="Marking all notifications read"
-						/>
-						Marking all read…
-					{:else}
-						<HugeiconsIcon
-							icon={CheckmarkCircle01Icon}
-							data-icon="inline-start"
-							aria-hidden="true"
-						/>
-						Mark all read
-					{/if}
-				</Button>
-			</form>
-		{/if}
-	</div>
-
-	<Alert.Root>
-		<HugeiconsIcon icon={InformationCircleIcon} aria-hidden="true" />
-		<Alert.Title>Read state does not complete tasks</Alert.Title>
-		<Alert.Description>
-			Marking a notice as read changes only its read state. The related record
-			and task stay pending until you act on them.
-		</Alert.Description>
-	</Alert.Root>
-
 	{#if items.length === 0}
 		{#if hasActiveFilters}
 			<FeedbackState
 				kind="empty"
 				title="No notifications match these filters"
-				description="Try another view, category, search or date range."
+				description="Try another view or clear the filters."
 				href="/student/notifications"
 				actionLabel="Clear filters"
 			/>
@@ -149,7 +138,7 @@
 			<FeedbackState
 				kind="empty"
 				title="No unread notifications"
-				description="You have read every notice. New events appear here when records change."
+				description="You have read every notice. New updates appear here when records change."
 				href="/student/notifications"
 				actionLabel="View all notifications"
 			/>
@@ -157,18 +146,16 @@
 			<FeedbackState
 				kind="empty"
 				title="No notifications yet"
-				description="Notices about applications, placement, requirements and messages appear here when records change. Tasks stay in their own records."
+				description="Updates about your applications, placement and records appear here."
 				href="/student"
 				actionLabel="Back to Home"
 			/>
 		{/if}
 	{:else}
-		<Card.Root class="min-w-0 gap-0 overflow-hidden py-0">
-			<ul class="flex flex-col divide-y divide-border">
-				{#each items as notice (notice.id)}
-					<NoticeRow {notice} />
-				{/each}
-			</ul>
-		</Card.Root>
+		<ul class="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+			{#each items as notice (notice.id)}
+				<NoticeRow {notice} />
+			{/each}
+		</ul>
 	{/if}
 </div>

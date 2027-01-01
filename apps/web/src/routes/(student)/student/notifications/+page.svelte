@@ -1,9 +1,5 @@
 <script lang="ts">
-	import RefreshIcon from "@hugeicons/core-free-icons/RefreshIcon";
-	import { HugeiconsIcon } from "@hugeicons/svelte";
-
 	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
-	import { Button } from "#lib/components/ui/button/index.js";
 	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import NoticesView from "#lib/features/student/communication/notices-view.svelte";
 	import { noticeFiltersHref } from "#lib/features/student/communication/helpers.ts";
@@ -31,20 +27,11 @@
 	<title>Notifications · Student · Catalyst</title>
 </svelte:head>
 
-<div class="flex flex-col gap-6">
+<div class="flex flex-col gap-5">
 	<PageHeader
 		title="Notifications"
-		description="Personal events and required actions. Opening or marking a notice as read never completes the related task."
-	>
-		<Button href={refreshHref} variant="outline" class="min-h-11">
-			<HugeiconsIcon
-				icon={RefreshIcon}
-				data-icon="inline-start"
-				aria-hidden="true"
-			/>
-			Refresh
-		</Button>
-	</PageHeader>
+		description="Updates about your applications, placement and records. Marking one read does not complete the task."
+	/>
 
 	{#if data.result.kind === "error"}
 		<FeedbackState

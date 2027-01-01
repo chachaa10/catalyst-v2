@@ -1,7 +1,4 @@
 <script lang="ts">
-	import RefreshIcon from "@hugeicons/core-free-icons/RefreshIcon";
-	import { HugeiconsIcon } from "@hugeicons/svelte";
-
 	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import PageHeader from "#lib/components/shared/page-header.svelte";
@@ -44,20 +41,8 @@
 	<title>Inbox · Student · Catalyst</title>
 </svelte:head>
 
-<div class="flex flex-col gap-6">
-	<PageHeader
-		title="Inbox"
-		description="Read and reply inside an authorized record conversation."
-	>
-		<Button href={refreshHref} variant="outline" class="min-h-11">
-			<HugeiconsIcon
-				icon={RefreshIcon}
-				data-icon="inline-start"
-				aria-hidden="true"
-			/>
-			Refresh
-		</Button>
-	</PageHeader>
+<div class="flex flex-col gap-5">
+	<PageHeader title="Inbox" description="Read and reply inside this record conversation." />
 
 	{#if data.page.kind === "error"}
 		<FeedbackState
@@ -71,7 +56,7 @@
 			Back to Inbox
 		</Button>
 	{:else}
-		<div class="grid items-start gap-5 lg:grid-cols-[360px_minmax(0,1fr)]">
+		<div class="grid items-start gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
 			<div class="hidden min-w-0 lg:block">
 				{#if data.page.list.kind === "ready"}
 					<InboxThreadList

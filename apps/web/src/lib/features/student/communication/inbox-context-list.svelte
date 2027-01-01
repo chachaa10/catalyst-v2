@@ -1,11 +1,6 @@
 <script lang="ts">
-	import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
-	import Message01Icon from "@hugeicons/core-free-icons/Message01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-
-	import * as Alert from "#lib/components/ui/alert/index.js";
-	import * as Card from "#lib/components/ui/card/index.js";
-	import * as Empty from "#lib/components/ui/empty/index.js";
+	import Message01Icon from "@hugeicons/core-free-icons/Message01Icon";
 
 	import InboxContextForm from "./inbox-context-form.svelte";
 	import type { InboxFilterState } from "./helpers.ts";
@@ -20,53 +15,33 @@
 	let { basePath = "/student/inbox", contexts, filters }: Props = $props();
 </script>
 
-<Card.Root class="min-w-0">
-	<Card.Header>
-		<Card.Title class="text-lg">Start from a record</Card.Title>
-		<Card.Description>
-			Conversations stay tied to an authorized record and its assigned staff
-			reviewer. There is no open directory or unrestricted messaging.
-		</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-4">
-		{#if contexts.length === 0}
-			<Empty.Root class="border border-dashed">
-				<Empty.Header>
-					<Empty.Media variant="icon">
-						<HugeiconsIcon icon={Message01Icon} aria-hidden="true" />
-					</Empty.Media>
-					<Empty.Title>No records are ready for a conversation</Empty.Title>
-					<Empty.Description>
-						A conversation starts when you have a record with an assigned
-						adviser or staff reviewer. General OJT questions belong in Help and
-						requests.
-					</Empty.Description>
-				</Empty.Header>
-			</Empty.Root>
-		{:else}
-			<ul class="flex flex-col gap-3">
-				{#each contexts as context (`${context.subjectType}:${context.subjectSlug}`)}
-					<li
-						class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3"
-					>
-						<div class="min-w-0">
-							<p class="text-sm font-medium text-foreground">{context.label}</p>
-							<p class="mt-0.5 text-xs text-muted-foreground">
-								{context.contextLabel}
-							</p>
-						</div>
-						<InboxContextForm {basePath} {context} {filters} />
-					</li>
-				{/each}
-			</ul>
-			<Alert.Root>
-				<HugeiconsIcon icon={InformationCircleIcon} aria-hidden="true" />
-				<Alert.Title>Record needed for every thread</Alert.Title>
-				<Alert.Description>
-					Each conversation rechecks record access on every read, send and
-					download. Closed records stay read-only.
-				</Alert.Description>
-			</Alert.Root>
-		{/if}
-	</Card.Content>
-</Card.Root>
+<section class="overflow-hidden rounded-xl border border-border bg-card">
+	<div class="border-b border-border px-4 py-3">
+		<h2 class="text-sm font-semibold text-foreground">Start a conversation</h2>
+		<p class="mt-0.5 text-xs text-muted-foreground">
+			Choose a record to message your adviser or school office.
+		</p>
+	</div>
+
+	{#if contexts.length === 0}
+		<div class="flex items-start gap-2.5 px-4 py-4 text-sm text-muted-foreground">
+			<HugeiconsIcon icon={Message01Icon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			<span>
+				No records are ready for a conversation yet. General OJT questions belong in Help
+				and requests.
+			</span>
+		</div>
+	{:else}
+		<ul class="flex flex-col divide-y divide-border">
+			{#each contexts as context (`${context.subjectType}:${context.subjectSlug}`)}
+				<li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+					<div class="min-w-0">
+						<p class="text-sm font-medium text-foreground">{context.label}</p>
+						<p class="mt-0.5 text-xs text-muted-foreground">{context.contextLabel}</p>
+					</div>
+					<InboxContextForm {basePath} {context} {filters} />
+				</li>
+			{/each}
+		</ul>
+	{/if}
+</section>
