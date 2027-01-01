@@ -171,6 +171,7 @@ const serverLoadEvent = <RouteId extends ProfileRouteId>(input: {
         role: "adviser" as const,
       },
       flash: null,
+      termsHold: null,
     }),
   untrack: <T>(fn: () => T) => fn(),
 });

@@ -176,6 +176,7 @@ const pageData = (overrides?: Partial<PageDataInput>) =>
     error: null,
     hold: { token: "hold-token", version: "2.0" },
     signedIn: true,
+    termsHold: null,
     ...overrides,
   }) satisfies PageData;
 
