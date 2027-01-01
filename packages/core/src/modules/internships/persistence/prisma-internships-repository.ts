@@ -80,13 +80,14 @@ import {
 } from "@core/modules/internships/domain/publication";
 import type { PostingApplicationRequirement } from "@core/modules/internships/domain/publication";
 import type { PublicationDraft } from "@core/modules/internships/publication.contract";
-import { isNumericId, slugify, toBigIntId } from "@core/shared/keys";
+import { slugify, toBigIntId } from "@core/shared/keys";
 import {
   decodeRowEffect,
   decodeRowResult,
   liftRowResult,
 } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
+import { slugOrIdWhere } from "@core/shared/prisma-slug-where";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Data, Effect, Option, Result, Schema } from "effect";
@@ -365,16 +366,6 @@ const trimmedOrNull = (value: string | null) => {
 type PostingPredicate = (
   x: ModelAccessor<Contract, "Posting", "public">
 ) => Condition<Contract>;
-
-interface SlugIdFields {
-  id: { eq: (value: bigint) => Condition<Contract> };
-  slug: { eq: (value: string) => Condition<Contract> };
-}
-
-const slugOrIdWhere = (value: string) => (row: SlugIdFields) =>
-  isNumericId(value)
-    ? or(row.slug.eq(value), row.id.eq(BigInt(value)))
-    : row.slug.eq(value);
 
 const programWhere = slugOrIdWhere;
 

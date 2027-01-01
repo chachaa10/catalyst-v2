@@ -25,6 +25,11 @@ import type {
 import { Schema } from "effect";
 
 import { formatStudentDate } from "#lib/features/student/format.ts";
+import type {
+  WarSaveConsequence,
+  WarSubmitConsequence,
+} from "#lib/features/student/work/war/types.ts";
+import type { ActionOutcome } from "#lib/server/action-outcome.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { deleteStoredFile } from "#lib/server/storage-cleanup.server.ts";
@@ -41,50 +46,7 @@ export type WarDetailRead =
   | { readonly kind: "error"; readonly message: string }
   | StudentWarWeekView;
 
-export interface WarSaveConsequence {
-  readonly changedDates: readonly string[];
-  readonly changes: readonly string[];
-  readonly created: boolean;
-  readonly filledDayCount: number;
-  readonly status: string;
-  readonly text: string;
-  readonly title: string;
-  readonly updatedAt: string;
-  readonly weekEnd: string;
-  readonly weekStart: string;
-  readonly workedDayCount: number;
-}
-
-export interface WarSubmitConsequence {
-  readonly adviserName: string | null;
-  readonly changes: readonly string[];
-  readonly contentHash: string;
-  readonly documentId: string;
-  readonly fileName: string;
-  readonly previousFileName: string | null;
-  readonly revision: number;
-  readonly sizeBytes: number;
-  readonly status: "submitted";
-  readonly submittedAt: string | null;
-  readonly text: string;
-  readonly title: string;
-  readonly weekEnd: string;
-  readonly weekStart: string;
-}
-
-interface FailurePayload {
-  error: string;
-  fieldErrors?: Record<string, string>;
-  intent: string;
-}
-
-interface FailureOutcome {
-  readonly failure: FailurePayload;
-  readonly ok: false;
-  readonly status: number;
-}
-
-type Outcome<T> = { readonly ok: true; readonly value: T } | FailureOutcome;
+type Outcome<T> = ActionOutcome<T>;
 
 const saveLabels = {
   days: "day accomplishments",
@@ -323,7 +285,7 @@ const fileFailure = (message: string) =>
     },
     ok: false,
     status: 400,
-  }) satisfies FailureOutcome;
+  }) satisfies ActionOutcome<never>;
 
 export const submitWarFromForm = async (input: {
   actor: Actor;

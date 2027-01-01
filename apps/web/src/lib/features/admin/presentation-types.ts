@@ -19,6 +19,12 @@ export interface FilterOption {
   value: string;
 }
 
+export interface DetailHeading {
+  description: string;
+  pageTitle: string;
+  title: string;
+}
+
 export interface ArchiveConfirmation {
   action: string;
   description: string;

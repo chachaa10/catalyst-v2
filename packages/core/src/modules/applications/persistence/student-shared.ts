@@ -1,7 +1,7 @@
-import type { Database, Condition } from "@catalyst-v2/db";
+import type { Database } from "@catalyst-v2/db";
 import { or } from "@catalyst-v2/db";
 import type { ApplicationStatus as DbApplicationStatus } from "@catalyst-v2/db/enums";
-import type { Contract, Models } from "@catalyst-v2/db/generated8";
+import type { Models } from "@catalyst-v2/db/generated8";
 import type { ApplicationDatabaseReason } from "@core/modules/applications/application/application-errors";
 import {
   applicationConflictError,
@@ -9,7 +9,7 @@ import {
   applicationValidationError,
   isApplicationError,
 } from "@core/modules/applications/application/application-errors";
-import { isNumericId, toBigIntId } from "@core/shared/keys";
+import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult } from "@core/shared/persistence-row";
 import { Option, Result, Schema } from "effect";
 
@@ -174,15 +174,7 @@ export const asApplicationError = (
   return applicationDatabaseError(reason, cause);
 };
 
-interface SlugIdFields {
-  id: { eq: (value: bigint) => Condition<Contract> };
-  slug: { eq: (value: string) => Condition<Contract> };
-}
-
-export const slugOrIdWhere = (value: string) => (row: SlugIdFields) =>
-  isNumericId(value)
-    ? or(row.slug.eq(value), row.id.eq(BigInt(value)))
-    : row.slug.eq(value);
+export { slugOrIdWhere } from "@core/shared/prisma-slug-where";
 
 const programDisplayFields = [
   "abbreviation",

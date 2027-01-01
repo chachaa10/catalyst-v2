@@ -9,6 +9,7 @@ import type { CourseRow, ProgramRow } from "@catalyst-v2/core/academics";
 import { fail, redirect } from "@sveltejs/kit";
 import { Schema } from "effect";
 
+import type { CourseListRow as CourseFact } from "#lib/features/admin/courses-presentation.ts";
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import {
   failWith,
@@ -27,16 +28,6 @@ const failFor = (cause: unknown) =>
   Schema.isSchemaError(cause)
     ? fail(400, { error: appErrorMessage(cause) })
     : failWith(cause);
-
-interface CourseFact {
-  id: string;
-  livePlacementCount: number | null;
-  name: string;
-  ojtStartYear: number | null;
-  requiredHours: number | null;
-  sectionCount: number | null;
-  studentCount: number | null;
-}
 
 const joinCourses = (
   courses: readonly CourseRow[],

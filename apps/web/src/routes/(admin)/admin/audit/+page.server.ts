@@ -1,25 +1,13 @@
 import { adminAuditTargetTypes, listAudit } from "@catalyst-v2/core/audit";
 import type { AuditRow } from "@catalyst-v2/core/audit";
 
+import type { AuditRecord as AuditFact } from "#lib/features/admin/audit-presentation.ts";
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import { pageOf, readOf, sizeOf } from "#lib/server/admin-load.server.ts";
 import { auditFilters } from "#lib/server/audit-filters.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
 import type { PageServerLoad } from "./$types";
-
-interface AuditFact {
-  action: string;
-  actorId: string | null;
-  actorName: string | null;
-  actorRole: string | null;
-  createdAt: string;
-  id: string;
-  outcome: string;
-  reason: string | null;
-  targetId: string | null;
-  targetType: string;
-}
 
 const factOf = (row: AuditRow) => {
   const fact: AuditFact = {

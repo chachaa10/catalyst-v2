@@ -1,3 +1,4 @@
+import type { StoredFileDownloadAccess } from "@catalyst-v2/core/documents";
 import type { Actor } from "@catalyst-v2/core/identity";
 
 import type { FileDownloadGrant } from "./file-download-token.server.ts";
@@ -13,7 +14,7 @@ export type DownloadActorLoad =
   | { readonly ok: true; readonly value: Actor | null }
   | { readonly ok: false; readonly error: unknown };
 
-export type DownloadAccess = "allow" | "not_found" | "unavailable";
+export type DownloadAccess = StoredFileDownloadAccess;
 
 export const authorizeFileDownload = async (input: {
   readonly grant: FileDownloadGrant;

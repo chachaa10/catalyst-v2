@@ -102,20 +102,11 @@ export interface StudentNotificationRecord {
   readonly title: string;
 }
 
-export interface StudentNoticeItemView {
-  readonly body: string;
+export interface StudentNoticeItemView extends StudentNotificationRecord {
   readonly categoryKey: StudentNoticeCategoryKey;
   readonly categoryLabel: string;
-  readonly createdAt: string;
-  readonly id: string;
-  readonly isRead: boolean;
-  readonly notificationType: string;
-  readonly readAt: string | null;
   readonly recordAvailable: boolean;
   readonly recordHref: string | null;
-  readonly subjectSlug: string | null;
-  readonly subjectType: string | null;
-  readonly title: string;
 }
 
 export interface StudentNoticeListView {

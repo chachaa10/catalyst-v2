@@ -24,7 +24,10 @@ import {
   reopenPosting,
   updatePosting,
 } from "@catalyst-v2/core/internships";
-import type { PostingDetail, WorkMode } from "@catalyst-v2/core/internships";
+import type {
+  PostingDetail,
+  PostingInput,
+} from "@catalyst-v2/core/internships";
 import {
   evaluateRecruitmentGate,
   readRecruitmentClearance,
@@ -54,18 +57,7 @@ const recruitmentGateCodeSchema = Schema.Literals([
   "representative_review_returned",
 ]);
 
-export interface PostingFields {
-  applicationDeadline: string;
-  conditions: string | null;
-  description: string;
-  endsAt: string;
-  location: string;
-  programId: string;
-  slots: number;
-  startsAt: string;
-  title: string;
-  workMode: WorkMode;
-}
+export type PostingFields = PostingInput;
 
 export const listPrograms = async (input: { actor: Actor }) =>
   await runOjt(listPostingPrograms(input));

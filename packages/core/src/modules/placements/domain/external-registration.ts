@@ -460,14 +460,15 @@ export interface VerifiedCompanyCandidate {
   readonly website: string | null;
 }
 
-export interface VerifiedCompanyOption {
-  readonly address: string;
-  readonly companyId: string;
-  readonly description: string | null;
-  readonly industry: string;
-  readonly registeredName: string;
-  readonly website: string | null;
-}
+export type VerifiedCompanyOption = Pick<
+  VerifiedCompanyCandidate,
+  | "address"
+  | "companyId"
+  | "description"
+  | "industry"
+  | "registeredName"
+  | "website"
+>;
 
 export const publicCompanyOption = (candidate: VerifiedCompanyCandidate) => ({
   address: candidate.address,
@@ -493,13 +494,12 @@ export const duplicateReasonLabels: Record<DuplicateReason, string> = {
   name: "similar registered name",
 };
 
-export interface DuplicateMatch {
-  readonly address: string;
-  readonly companyId: string;
-  readonly industry: string;
+export type DuplicateMatch = Pick<
+  VerifiedCompanyCandidate,
+  "address" | "companyId" | "industry" | "registeredName"
+> & {
   readonly reasons: readonly DuplicateReason[];
-  readonly registeredName: string;
-}
+};
 
 const nameMatches = (proposedName: string, candidateName: string) =>
   proposedName.length > 0 &&

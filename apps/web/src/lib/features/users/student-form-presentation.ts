@@ -1,3 +1,8 @@
+import type {
+  ProgramOption,
+  SectionCourseOption,
+} from "@catalyst-v2/core/students";
+
 export interface StudentFormValues {
   email: string;
   extensionName: string;
@@ -23,21 +28,11 @@ export interface StudentSectionCourseOption {
   yearLevel: number;
 }
 
-export interface StudentProgramSource {
-  code: string;
-  id: string;
-  name: string;
-  ojtStartYear: number;
-}
+export type StudentProgramSource = ProgramOption;
 
-export interface StudentSectionCourseSource {
-  courseCode: string;
-  id: string;
-  programId: string;
-  sectionCode: string;
+export type StudentSectionCourseSource = Omit<SectionCourseOption, "termId"> & {
   termId?: string;
-  yearLevel: number;
-}
+};
 
 export interface StudentOptionsSource {
   programs: readonly StudentProgramSource[];

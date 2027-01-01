@@ -9,6 +9,7 @@ import type {
   InternshipInput,
   NewCompanyInput,
   SupervisorInput,
+  VerifiedCompanyCandidate,
 } from "@core/modules/placements/domain/external-registration";
 import type { Actor } from "@core/shared/actor";
 import type { TransactionService } from "@core/shared/transaction";
@@ -129,16 +130,7 @@ export interface ExternalRegistrationRepository {
   ) => RepositoryEffect<DetailRecord | null>;
 }
 
-export interface VerifiedCompanyRecord {
-  readonly address: string;
-  readonly companyId: string;
-  readonly contactEmail: string;
-  readonly contactPhone: string;
-  readonly description: string | null;
-  readonly industry: string;
-  readonly registeredName: string;
-  readonly website: string | null;
-}
+export type VerifiedCompanyRecord = VerifiedCompanyCandidate;
 
 export interface RequestListRecord {
   readonly companyName: string;
@@ -155,13 +147,10 @@ export interface OngoingPlacementRecord {
   readonly status: string;
 }
 
-export interface OngoingRequestRecord {
-  readonly companyName: string;
-  readonly companyReviewStatus: string | null;
-  readonly positionTitle: string;
-  readonly slug: string;
-  readonly status: ExternalRequestStatus;
-}
+export type OngoingRequestRecord = Omit<
+  RequestListRecord,
+  "submittedAt" | "updatedAt"
+>;
 
 export interface ProofFileRecord {
   readonly fileName: string;

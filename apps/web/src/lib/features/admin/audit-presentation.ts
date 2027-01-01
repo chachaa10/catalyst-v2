@@ -1,18 +1,22 @@
+import type { AuditRow } from "@catalyst-v2/core/audit";
+
 import { formatDateTime, formatStatus, matchCount } from "./format.ts";
 import type { FilterOption, TableColumn } from "./presentation-types.ts";
 
-export interface AuditRecord {
-  action: string;
-  actorId: string | null;
-  actorName: string | null;
-  actorRole: string | null;
+export type AuditRecord = Pick<
+  AuditRow,
+  | "action"
+  | "actorId"
+  | "actorName"
+  | "actorRole"
+  | "id"
+  | "reason"
+  | "targetId"
+  | "targetType"
+> & {
   createdAt: string;
-  id: string;
   outcome: string;
-  reason: string | null;
-  targetId: string | null;
-  targetType: string;
-}
+};
 
 export type AuditTableColumn<Row> = TableColumn<Row>;
 

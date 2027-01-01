@@ -239,17 +239,11 @@ export interface CorrectionCurrentValues {
   surname: string;
 }
 
-export interface CorrectionDraftValues {
-  birthday?: string | undefined;
-  email?: string | undefined;
-  extensionName?: string | undefined;
-  gender?: string | undefined;
-  givenName?: string | undefined;
-  middleName?: string | undefined;
+export type CorrectionDraftValues = {
+  [K in keyof CorrectionCurrentValues]?: CorrectionCurrentValues[K] | undefined;
+} & {
   reason?: string | undefined;
-  studentId?: string | undefined;
-  surname?: string | undefined;
-}
+};
 
 export interface CorrectionBuildResult {
   fieldErrors: Record<string, ProfileFieldErrorReason>;

@@ -1,3 +1,8 @@
+import type {
+  ScheduleItem,
+  StudentScheduleView,
+} from "@catalyst-v2/core/placements";
+
 export type SchedulePageKind =
   | "placement_start"
   | "placement_end"
@@ -6,24 +11,18 @@ export type SchedulePageKind =
   | "offer_deadline"
   | "next_step";
 
-export interface SchedulePageItem {
-  allDay: boolean;
-  at: string;
-  detail: string;
-  href: string;
-  id: string;
+export type SchedulePageItem = Omit<ScheduleItem, "kind"> & {
   kind: SchedulePageKind;
-  title: string;
-}
+};
 
-export interface SchedulePagePlacement {
-  companyName: string;
-  officialCompletionDate: string | null;
-  officialStartDate: string | null;
-  slug: string;
-}
+export type SchedulePagePlacement = NonNullable<
+  StudentScheduleView["placement"]
+>;
 
-export interface SchedulePageView {
+export type SchedulePageView = Omit<
+  StudentScheduleView,
+  "items" | "placement"
+> & {
   items: SchedulePageItem[];
   placement: SchedulePagePlacement | null;
-}
+};

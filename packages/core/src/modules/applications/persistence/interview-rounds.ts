@@ -13,6 +13,8 @@ import {
 import type {
   ApplicationAuditEvent,
   ApplicationNoticeRecipient,
+  CancelledInterviewNoticeFacts,
+  InterviewNoticeFacts,
 } from "@core/modules/applications/application/ports/applications-ports";
 import type {
   InterviewRoundSummary,
@@ -146,23 +148,12 @@ export interface InterviewApplicationFacts {
   readonly termsTitle: string | null;
 }
 
-export interface InterviewNoticeFacts {
-  readonly alternativeStartsAt?: string | null;
-  readonly applicationId: string;
-  readonly companyName: string;
-  readonly originalScheduledAt?: string | null;
-  readonly reason?: string | null;
-  readonly representatives: readonly ApplicationNoticeRecipient[];
-  readonly role: string;
-  readonly scheduledAt: string;
-  readonly student: ApplicationNoticeRecipient;
-}
-
-export interface CancelledInterviewNotice extends InterviewNoticeFacts {
+export type CancelledInterviewNotice = Omit<
+  CancelledInterviewNoticeFacts,
+  "cancelKind"
+> & {
   readonly cancelKind: InterviewCancellationKindValue;
-  readonly roundId: string;
-  readonly roundNumber: number;
-}
+};
 
 type InterviewCancellationKindValue =
   | "withdrawal"

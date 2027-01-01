@@ -1,7 +1,11 @@
 import type {
   StudentWarOverviewView,
+  StudentWarSaveResult,
+  StudentWarSubmitResult,
   StudentWarWeekView,
 } from "@catalyst-v2/core/ojt-records";
+
+import type { ActionFailurePayload } from "#lib/action-payload.ts";
 
 export type {
   StudentWarDay,
@@ -22,41 +26,26 @@ export type WarDetailRead =
   | { readonly kind: "error"; readonly message: string }
   | StudentWarWeekView;
 
-export interface WarSavedFeedback {
-  readonly changedDates: readonly string[];
+export type WarSavedFeedback = StudentWarSaveResult & {
   readonly changes: readonly string[];
-  readonly created: boolean;
-  readonly filledDayCount: number;
-  readonly status: string;
   readonly text: string;
   readonly title: string;
-  readonly updatedAt: string;
-  readonly weekEnd: string;
-  readonly weekStart: string;
-  readonly workedDayCount: number;
-}
+};
 
-export interface WarSubmittedFeedback {
-  readonly adviserName: string | null;
+export type WarSubmittedFeedback = Omit<
+  StudentWarSubmitResult,
+  "unchangedContent"
+> & {
   readonly changes: readonly string[];
-  readonly contentHash: string;
-  readonly documentId: string;
-  readonly fileName: string;
-  readonly previousFileName: string | null;
-  readonly revision: number;
-  readonly sizeBytes: number;
-  readonly status: "submitted";
-  readonly submittedAt: string | null;
   readonly text: string;
   readonly title: string;
-  readonly weekEnd: string;
-  readonly weekStart: string;
-}
+};
 
-export interface WarActionData {
-  error?: string;
-  fieldErrors?: Record<string, string>;
-  intent?: string;
+export type WarSaveConsequence = WarSavedFeedback;
+
+export type WarSubmitConsequence = WarSubmittedFeedback;
+
+export interface WarActionData extends ActionFailurePayload {
   saved?: WarSavedFeedback;
   submitted?: WarSubmittedFeedback;
 }

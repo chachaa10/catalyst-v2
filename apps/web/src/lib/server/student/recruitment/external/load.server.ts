@@ -6,77 +6,26 @@ import type {
 import { proposalHistory } from "@catalyst-v2/core/verification";
 import { error, redirect } from "@sveltejs/kit";
 
+import type {
+  ExternalDetailErrorData,
+  ExternalDetailReadyData,
+  ExternalListErrorData,
+  ExternalListReadyData,
+  ExternalNewBlockedData,
+  ExternalNewErrorData,
+  ExternalNewReadyData,
+} from "#lib/features/student/recruitment/external/types.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { requireStudent } from "#lib/server/student/session.server.ts";
 
 import { externalRegistrationService } from "./service.server.ts";
 
-export interface ExternalListErrorData {
-  readonly kind: "error";
-  readonly message: string;
-}
-
-export interface ExternalListReadyData extends ExternalDashboardView {
-  readonly kind: "ready";
-}
-
-export type ExternalListPageData =
-  | ExternalListErrorData
-  | ExternalListReadyData;
-
-export interface ExternalDetailErrorData {
-  readonly kind: "error";
-  readonly message: string;
-}
-
-export interface ExternalDetailReadyData {
-  readonly hostHistory: readonly string[];
-  readonly kind: "ready";
-  readonly request: ExternalRequestDetailView;
-}
-
-export type ExternalDetailPageData =
-  | ExternalDetailErrorData
-  | ExternalDetailReadyData;
-
-export interface ExternalNewStepData {
-  readonly kind: "ready";
-  readonly ownerKey: string;
-  readonly query: string;
-  readonly request: ExternalRequestDetailView | null;
-  readonly searchResults: readonly VerifiedCompanyOption[];
-  readonly step: number;
-  readonly verifiedCompany: VerifiedCompanyOption | null;
-}
-
-export interface ExternalNewBlockedData {
-  readonly kind: "blocked";
-  readonly placement: {
-    readonly companyName: string;
-    readonly status: string;
-  };
-  readonly query: string;
-  readonly request: ExternalRequestDetailView | null;
-  readonly searchResults: readonly [];
-  readonly step: number;
-  readonly verifiedCompany: null;
-}
-
-export interface ExternalNewErrorData {
-  readonly kind: "error";
-  readonly message: string;
-  readonly query: string;
-  readonly request: null;
-  readonly searchResults: readonly [];
-  readonly step: number;
-  readonly verifiedCompany: null;
-}
-
-export type ExternalNewPageData =
-  | ExternalNewBlockedData
-  | ExternalNewErrorData
-  | ExternalNewStepData;
+export type {
+  ExternalDetailPageData,
+  ExternalListPageData,
+  ExternalNewPageData,
+} from "#lib/features/student/recruitment/external/types.ts";
 
 const parseStep = (value: string | null) => {
   if (value === null) {
@@ -305,5 +254,5 @@ export const loadExternalNew = async (url: URL, locals: App.Locals) => {
     searchResults,
     step,
     verifiedCompany,
-  } satisfies ExternalNewStepData;
+  } satisfies ExternalNewReadyData;
 };

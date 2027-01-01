@@ -23,6 +23,7 @@ import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import { Effect, Result } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
+import type { AdviserPlacementScope } from "./placements-adviser-scope";
 import {
   adviserNameRowSchema,
   endPlacementCurrentRowSchema,
@@ -329,12 +330,6 @@ const companyScopeFor: (
         companyId: row.id,
       }));
 };
-
-interface AdviserPlacementScope {
-  readonly programId: bigint;
-  readonly sectionId: bigint | null;
-  readonly termId: bigint;
-}
 
 const adviserPlacementScopeFor: (
   db: Database,

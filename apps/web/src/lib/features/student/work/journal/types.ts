@@ -1,24 +1,15 @@
-export interface JournalEntryData {
-  body: string;
-  createdAt: string;
-  entryDate: string;
-  id: string;
-  updatedAt: string;
-}
+import type {
+  JournalEntryRow,
+  JournalPlacementView,
+} from "@catalyst-v2/core/ojt-records";
 
-export interface JournalPlacementData {
-  adviserName: string | null;
-  companyName: string;
-  id: string;
-  officialCompletionDate: string | null;
-  officialStartDate: string | null;
-  positionTitle: string;
-  schedule: string | null;
-  slug: string;
-  status: string;
-}
+import type { ActionFailurePayload } from "#lib/action-payload.ts";
 
-export interface JournalSaveData {
+export type JournalEntryData = JournalEntryRow;
+
+export type JournalPlacementData = JournalPlacementView;
+
+export interface JournalSaveConsequence {
   changes: string[];
   characters: number;
   entryDate: string;
@@ -28,9 +19,8 @@ export interface JournalSaveData {
   title: string;
 }
 
-export interface JournalActionData {
-  error?: string;
-  fieldErrors?: Record<string, string>;
-  intent?: string;
+export type JournalSaveData = JournalSaveConsequence;
+
+export interface JournalActionData extends ActionFailurePayload {
   saved?: JournalSaveData;
 }

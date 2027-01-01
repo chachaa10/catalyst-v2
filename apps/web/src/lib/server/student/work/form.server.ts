@@ -1,10 +1,7 @@
+import type { ActionFailure as ActionFailurePayload } from "#lib/action-payload.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 
-export interface ActionFailurePayload {
-  error: string;
-  fieldErrors?: Record<string, string>;
-  intent: string;
-}
+export type { ActionFailurePayload } from "#lib/action-payload.ts";
 
 export const rawTextOf = (formData: FormData, name: string) => {
   const value = formData.get(name);

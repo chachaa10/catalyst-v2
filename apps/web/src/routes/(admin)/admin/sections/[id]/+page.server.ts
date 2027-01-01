@@ -14,6 +14,10 @@ import type {
 import { redirect } from "@sveltejs/kit";
 import { Effect, Schema } from "effect";
 
+import type {
+  SectionDetailCourseRow as SectionCourseFact,
+  SectionDetailFact as SectionFact,
+} from "#lib/features/admin/sections-presentation.ts";
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";
@@ -21,37 +25,6 @@ import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { decide, field, setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
-
-interface SectionCourseFact {
-  adviserId: string;
-  adviserName: string;
-  archived: boolean;
-  courseCode: string;
-  courseName: string;
-  id: string;
-  sectionCode: string;
-  sectionId: string;
-  studentCount: number;
-}
-
-interface RosterFact {
-  name: string;
-  studentId: string;
-}
-
-interface SectionFact {
-  archived: boolean;
-  code: string;
-  courseCount: number;
-  courses: SectionCourseFact[];
-  id: string;
-  programCode: string;
-  programName: string;
-  students: RosterFact[];
-  studentCount: number;
-  termCode: string;
-  termId: string;
-}
 
 const courseFactOf = (course: SectionCourseRow) => {
   const fact: SectionCourseFact = {

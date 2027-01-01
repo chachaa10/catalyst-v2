@@ -39,12 +39,10 @@ export interface TimeRecordRowView {
   workDate: string;
 }
 
-export interface TimePrefillView {
-  breakMinutes: number;
-  timeIn: string;
-  timeOut: string;
-  workDate: string;
-}
+export type TimePrefillView = Pick<
+  TimeRecordRowView,
+  "breakMinutes" | "timeIn" | "timeOut" | "workDate"
+>;
 
 export interface TimeContextRead {
   dailyLimitMinutes: number;
@@ -63,36 +61,35 @@ export interface TimeSaveInput {
   workDate: string;
 }
 
-export interface SavedTimeRecordView {
-  breakMinutes: number;
-  excessMinutes: number;
+export type SavedTimeRecordView = Pick<
+  TimeRecordRowView,
+  | "breakMinutes"
+  | "excessMinutes"
+  | "renderedMinutes"
+  | "slug"
+  | "timeIn"
+  | "timeOut"
+  | "workDate"
+> & {
   offSchedule: boolean;
-  renderedMinutes: number;
-  slug: string;
   status: string;
-  timeIn: string;
-  timeOut: string;
-  workDate: string;
-}
+};
 
 export interface TimeSaveResult extends RecordedAuditEvents {
   created: boolean;
-  previous: {
-    breakMinutes: number;
-    renderedMinutes: number;
-    status: string;
-    timeIn: string;
-    timeOut: string;
-  } | null;
+  previous:
+    | (Pick<
+        TimeRecordRowView,
+        "breakMinutes" | "renderedMinutes" | "timeIn" | "timeOut"
+      > & { status: string })
+    | null;
   records: SavedTimeRecordView[];
 }
 
-export interface TimeActionRecord extends RecordedAuditEvents {
-  slug: string;
-  status: TimeRecordStatus;
-  submittedAt: string | null;
-  workDate: string;
-}
+export interface TimeActionRecord
+  extends
+    RecordedAuditEvents,
+    Pick<TimeRecordRowView, "slug" | "status" | "submittedAt" | "workDate"> {}
 
 export interface TimeReviewCorrectionInput {
   readonly breakMinutes?: number | null;

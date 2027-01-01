@@ -3,18 +3,9 @@ import { Context } from "effect";
 import type { Effect } from "effect";
 
 import type { RecordedAuditEvents } from "./recorded-events";
+import type { TimePlacementView } from "./time-record-repository";
 
-export interface JournalPlacementView {
-  adviserName: string | null;
-  companyName: string;
-  id: string;
-  officialCompletionDate: string | null;
-  officialStartDate: string | null;
-  positionTitle: string;
-  schedule: string | null;
-  slug: string;
-  status: string;
-}
+export type JournalPlacementView = TimePlacementView;
 
 export interface JournalEntryRow {
   body: string;

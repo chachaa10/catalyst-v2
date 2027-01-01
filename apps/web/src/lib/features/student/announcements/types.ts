@@ -1,33 +1,16 @@
-export type AnnouncementFilterAudience = "school" | "adviser";
+import type {
+  AnnouncementAttachmentSummary,
+  AnnouncementFeedItem,
+} from "@catalyst-v2/core/placements";
 
-export type AnnouncementAvailability = "active" | "archived" | "expired";
+export type {
+  AnnouncementAvailability,
+  AnnouncementFilterAudience,
+} from "@catalyst-v2/core/placements";
 
-export interface AnnouncementAttachmentView {
-  fileName: string;
-  fileSlug: string;
-  sizeBytes: number;
-}
+export type AnnouncementAttachmentView = AnnouncementAttachmentSummary;
 
-export interface AnnouncementItemView {
-  acknowledgedAt: string | null;
-  archiveReason: string | null;
-  archivedAt: string | null;
-  attachments: AnnouncementAttachmentView[];
-  authorName: string;
-  authorRole: string;
-  availability: AnnouncementAvailability;
-  body: string;
-  excerpt: string;
-  expiresAt: string | null;
-  filterAudience: AnnouncementFilterAudience;
-  publishAt: string;
-  readAt: string | null;
-  requiresAcknowledgment: boolean;
-  scopeLabel: string;
-  slug: string;
-  status: string;
-  title: string;
-}
+export type AnnouncementItemView = AnnouncementFeedItem;
 
 export interface AnnouncementListFilterState {
   audience: "all" | "school" | "adviser";

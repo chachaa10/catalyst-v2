@@ -1,7 +1,11 @@
-import type { AnnouncementAvailability } from "./types.ts";
+import type {
+  AnnouncementAvailability,
+  AnnouncementFilterAudience,
+} from "./types.ts";
 
-export const announcementAudienceLabel = (audience: "school" | "adviser") =>
-  audience === "adviser" ? "My adviser" : "School";
+export const announcementAudienceLabel = (
+  audience: AnnouncementFilterAudience
+) => (audience === "adviser" ? "My adviser" : "School");
 
 export const announcementAuthorRoleLabel = (role: string) => {
   if (role === "adviser") {

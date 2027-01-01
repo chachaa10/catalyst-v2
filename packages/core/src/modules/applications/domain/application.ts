@@ -1,3 +1,5 @@
+import type { PostingApplicationRequirement as InternshipRequirement } from "@core/modules/internships/internships.public";
+
 import type {
   ApplicationOutcome,
   ApplicationStatus,
@@ -7,11 +9,7 @@ import type {
   OfferStatus,
 } from "./application-policy";
 
-export interface PostingApplicationRequirement {
-  instructions: string | null;
-  key: string;
-  label: string;
-}
+export type { PostingApplicationRequirement } from "@core/modules/internships/internships.public";
 
 export interface ApplicationAttemptSummary {
   applicationId: string;
@@ -291,7 +289,7 @@ export interface StudentApplicationTerms {
   allowanceCategory: string | null;
   allowanceCentavos: number | null;
   allowanceContext: string;
-  applicationRequirements: readonly PostingApplicationRequirement[];
+  applicationRequirements: readonly InternshipRequirement[];
   branchId: string | null;
   branchName: string | null;
   companyName: string;
@@ -379,7 +377,7 @@ export interface StudentApplyPosting {
   allowanceCategory: string | null;
   allowanceCentavos: number | null;
   allowanceContext: string;
-  applicationRequirements: readonly PostingApplicationRequirement[];
+  applicationRequirements: readonly InternshipRequirement[];
   branchBased: boolean;
   companyIndustry: string;
   companyName: string;
@@ -478,35 +476,16 @@ export interface InterviewRoundSummary extends InterviewRoundDetails {
   rescheduleRequests: InterviewRescheduleRequestSummary[];
 }
 
-export interface StudentInterviewSummary {
-  attendanceNote?: string | null;
-  attendanceOutcome?: InterviewAttendanceOutcome | null;
-  attendanceRecordedAt?: string | null;
-  cancelKind?: InterviewCancellationKind | null;
-  cancelReason?: string | null;
-  cancelled?: boolean;
-  cancelledAt?: string | null;
-  confirmed: boolean;
-  confirmedAt: string | null;
-  durationMinutes?: number;
-  id?: string;
-  instructions?: string | null;
-  location?: string | null;
-  mode: string;
-  notes: string | null;
-  originalDurationMinutes?: number;
-  originalStartsAt?: string;
-  overlapWarnings?: InterviewRoundWarnings;
-  pendingReschedule: boolean;
-  phoneContact?: string | null;
-  rescheduleRequests: InterviewRescheduleRequestSummary[];
-  roundNumber?: number;
-  rsvpAt?: string | null;
-  scheduleVersion?: number;
-  scheduledAt: string;
-  title?: string | null;
-  videoLink?: string | null;
-}
+export type StudentInterviewSummary = Partial<InterviewRoundSummary> &
+  Pick<
+    InterviewRoundSummary,
+    | "confirmed"
+    | "mode"
+    | "notes"
+    | "pendingReschedule"
+    | "rescheduleRequests"
+    | "scheduledAt"
+  >;
 
 export interface StudentApplicationListItem {
   applicationId: string;

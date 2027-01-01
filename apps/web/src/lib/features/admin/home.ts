@@ -1,15 +1,10 @@
+import type { AdminTerm } from "@catalyst-v2/core/reporting";
+
 import type { StatusTone } from "#lib/components/shared/types.ts";
 
 type ReadResult<T> = { ok: false } | { ok: true; value: T };
 
-export interface AdminTermFact {
-  code: string;
-  endsAt: string;
-  id: string;
-  name: string;
-  startsAt: string;
-  state: string;
-}
+export type AdminTermFact = AdminTerm;
 
 export interface AdminSetupFacts {
   blockedCompanyManagers: number;

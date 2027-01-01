@@ -4,6 +4,7 @@ import type { PlacementStatus as DbPlacementStatus } from "@catalyst-v2/db/enums
 import type { Contract } from "@catalyst-v2/db/generated8";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
+  AccreditationComplianceRow,
   AdminQueueSnapshot,
   ReportingRepository as ReportingRepositoryService,
 } from "@core/modules/reporting/application/ports/reporting-repository";
@@ -1074,16 +1075,7 @@ interface AccreditationCompanyLike {
   readonly verifiedAt: Date | null;
 }
 
-interface AccreditationRow {
-  accreditationEndsAt: string | null;
-  auditor: string;
-  caseStatus: string;
-  company: string;
-  moaEndsAt: string | null;
-  postingCount: number;
-  program: string;
-  term: string;
-}
+type AccreditationRow = AccreditationComplianceRow;
 
 const accreditationCombosFor = (company: AccreditationCompanyLike) => {
   const combos = new Map<

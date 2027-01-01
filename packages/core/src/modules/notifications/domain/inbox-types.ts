@@ -176,13 +176,13 @@ export interface AnnouncementEnrollmentFacts {
   readonly yearLevel: number;
 }
 
-export interface AnnouncementScopeFacts {
-  readonly programId: bigint | null;
+export type AnnouncementScopeFacts = {
+  readonly [K in keyof AnnouncementEnrollmentFacts]:
+    | AnnouncementEnrollmentFacts[K]
+    | null;
+} & {
   readonly scopeType: string;
-  readonly sectionId: bigint | null;
-  readonly termId: bigint | null;
-  readonly yearLevel: number | null;
-}
+};
 
 export const announcementMatchesEnrollment = (
   record: AnnouncementScopeFacts,
@@ -345,30 +345,13 @@ export interface InboxAttachmentMetaInput {
   readonly storageKey: string;
 }
 
-export interface InboxAttachmentView {
-  readonly fileName: string;
-  readonly id: string;
-  readonly mimeType: string;
-  readonly sizeBytes: number;
-}
+export type InboxAttachmentView = InboxAttachmentRecord;
 
-export interface InboxMessageView {
-  readonly attachments: InboxAttachmentView[];
-  readonly body: string;
-  readonly createdAt: string;
-  readonly id: string;
+export type InboxMessageView = Omit<InboxMessageRecord, "slug"> & {
   readonly isOwn: boolean;
-  readonly senderName: string;
-  readonly senderRole: string;
-  readonly senderId: string;
-}
+};
 
-export interface InboxParticipantView {
-  readonly name: string;
-  readonly participantRole: string | null;
-  readonly role: string;
-  readonly userId: string;
-}
+export type InboxParticipantView = Omit<InboxParticipantRecord, "email">;
 
 export interface InboxThreadView {
   readonly canAttach: boolean;

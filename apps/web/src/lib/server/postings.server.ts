@@ -45,18 +45,14 @@ export const parsePostingForm = (body: FormData) => {
   } satisfies PostingInput;
 };
 
-export interface PostingFormValues {
-  applicationDeadline: string;
+export type PostingFormValues = Omit<
+  PostingInput,
+  "conditions" | "slots" | "workMode"
+> & {
   conditions: string;
-  description: string;
-  endsAt: string;
-  location: string;
-  programId: string;
   slots: string;
-  startsAt: string;
-  title: string;
   workMode: string;
-}
+};
 
 export const emptyPostingFormValues = (programs: readonly ProgramOption[]) =>
   ({

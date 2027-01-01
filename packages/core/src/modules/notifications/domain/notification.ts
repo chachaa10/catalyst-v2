@@ -604,42 +604,26 @@ export interface AdminNoticeRecipient {
   userId: string;
 }
 
-export interface StudentNoticeInput {
+export interface NoticeInput<TTemplate extends string> {
   dedupeKey?: string;
   recipient: AdminNoticeRecipient;
   relatedId: string | null;
   relatedType: string | null;
-  template: StudentNoticeTemplate;
+  template: TTemplate;
   variables: Record<string, string>;
 }
 
-export interface AdminNoticeInput {
-  dedupeKey?: string;
-  recipient: AdminNoticeRecipient;
-  relatedId: string | null;
-  relatedType: string | null;
-  template: AdminNoticeTemplate;
-  variables: Record<string, string>;
-}
+export type StudentNoticeInput = NoticeInput<StudentNoticeTemplate>;
 
-export interface RepresentativeNoticeInput {
-  dedupeKey?: string;
-  recipient: AdminNoticeRecipient;
-  relatedId: string | null;
-  relatedType: string | null;
-  template: RepresentativeNoticeTemplate;
-  variables: Record<string, string>;
-}
+export type AdminNoticeInput = NoticeInput<AdminNoticeTemplate>;
 
-export interface NoticeOutboxPayload {
-  dedupeKey?: string;
+export type RepresentativeNoticeInput =
+  NoticeInput<RepresentativeNoticeTemplate>;
+
+export type NoticeOutboxPayload = Omit<NoticeInput<string>, "recipient"> & {
   recipientEmail: string;
   recipientUserId: string;
-  relatedId: string | null;
-  relatedType: string | null;
-  template: string;
-  variables: Record<string, string>;
-}
+};
 
 const noticeOutboxPayload = (input: {
   dedupeKey?: string | undefined;

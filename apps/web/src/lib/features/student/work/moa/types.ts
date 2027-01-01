@@ -1,29 +1,34 @@
-export type MoaProposalKindKey = "company_terms" | "revision";
+import type { MoaProposalRow } from "@catalyst-v2/core/ojt-records";
 
-export type MoaProposalStatusKey = "approved" | "rejected" | "submitted";
+import type { ActionFailurePayload } from "#lib/action-payload.ts";
+import type { TemplateItemView } from "#lib/features/student/templates/types.ts";
 
-export interface MoaProposalView {
-  agreementReference: string | null;
-  createdAt: string;
+export type MoaProposalKindKey = MoaProposalRow["kind"];
+
+export type MoaProposalStatusKey = MoaProposalRow["status"];
+
+export type MoaProposalView = Pick<
+  MoaProposalRow,
+  | "agreementReference"
+  | "createdAt"
+  | "reviewReason"
+  | "reviewedAt"
+  | "reviewedByName"
+  | "terms"
+> & {
   documentFileName: string | null;
   key: string;
   kindKey: MoaProposalKindKey;
   kindLabel: string;
   nonCovering: boolean;
-  reviewReason: string | null;
-  reviewedAt: string | null;
-  reviewedByName: string | null;
   statusKey: MoaProposalStatusKey;
   statusLabel: string;
-  terms: string;
-}
+};
 
-export interface MoaTemplateView {
-  fileName: string;
-  href: string;
-  label: string;
-  version: number;
-}
+export type MoaTemplateView = Pick<
+  TemplateItemView,
+  "fileName" | "href" | "label" | "version"
+>;
 
 export interface MoaPageView {
   canSubmit: boolean;
@@ -44,9 +49,6 @@ export interface MoaSubmittedFeedback {
   title: string;
 }
 
-export interface MoaActionData {
-  error?: string;
-  fieldErrors?: Record<string, string>;
-  intent?: string;
+export interface MoaActionData extends ActionFailurePayload {
   submitted?: MoaSubmittedFeedback;
 }

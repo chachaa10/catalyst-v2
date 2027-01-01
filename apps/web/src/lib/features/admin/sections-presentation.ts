@@ -6,6 +6,7 @@ import { formatCount, matchCount } from "./format.ts";
 import type {
   ArchiveConfirmation,
   BaseTableColumn,
+  DetailHeading,
 } from "./presentation-types.ts";
 
 export interface SectionOption {
@@ -420,11 +421,7 @@ export const sectionCreateModel = (input: SectionCreateModelInput) => {
 export const sectionCreateSubmitLabel = (busy: boolean) =>
   busy ? "Creating section…" : "Create section";
 
-export interface SectionDetailHeading {
-  description: string;
-  pageTitle: string;
-  title: string;
-}
+export type SectionDetailHeading = DetailHeading;
 
 export const sectionDetailHeading = (section: SectionDetailFact | null) => {
   if (section === null) {

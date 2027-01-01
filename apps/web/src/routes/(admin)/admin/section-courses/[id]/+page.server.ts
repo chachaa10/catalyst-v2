@@ -15,6 +15,7 @@ import type {
 import { fail, redirect } from "@sveltejs/kit";
 import { Effect, Schema } from "effect";
 
+import type { SectionCourseDetailFact as SectionCourseFact } from "#lib/features/admin/section-courses-presentation.ts";
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
 import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
@@ -27,21 +28,6 @@ const failFor = (cause: unknown) =>
   Schema.isSchemaError(cause)
     ? fail(400, { error: appErrorMessage(cause) })
     : failWith(cause);
-
-interface SectionCourseFact {
-  adviserId: string;
-  adviserName: string;
-  archived: boolean;
-  courseCode: string;
-  courseName: string;
-  id: string;
-  programCode: string;
-  sectionCode: string;
-  sectionId: string;
-  studentCount: number;
-  students: { name: string; studentId: string }[];
-  termCode: string;
-}
 
 const courseFactOf = (course: SectionCourseDetail) => {
   const fact: SectionCourseFact = {

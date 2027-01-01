@@ -89,19 +89,10 @@ export interface EvidenceReviewView {
   readonly submitted: string;
 }
 
-export interface EvidenceRuleInput {
-  alternatives: string;
-  applicability: string;
-  correctionInstructions: string;
-  formats: string;
-  instructions: string;
-  justification: string;
-  maxKb: number;
-  name: string;
-  organizationTypes: string;
-  required: boolean;
-  trackExpiry: boolean;
-}
+export type EvidenceRuleInput = Omit<
+  EvidenceRuleView,
+  "createdAt" | "id" | "version"
+>;
 
 export interface EvidenceComplianceInput {
   companyId: string;
@@ -124,11 +115,10 @@ export interface EvidenceDecisionInput {
   version: string;
 }
 
-export interface EvidenceRuleCreated {
-  readonly id: string;
-  readonly name: string;
-  readonly version: number;
-}
+export type EvidenceRuleCreated = Pick<
+  EvidenceRuleView,
+  "id" | "name" | "version"
+>;
 
 export interface EvidenceComplianceResult {
   readonly companyName: string;

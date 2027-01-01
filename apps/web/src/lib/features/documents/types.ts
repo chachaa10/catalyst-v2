@@ -1,8 +1,6 @@
-export interface DocumentChangeData {
-  after: string | null;
-  before: string | null;
-  label: string;
-}
+import type { ProfileChange } from "@catalyst-v2/core/students";
+
+export type DocumentChangeData = ProfileChange;
 
 export interface DocumentSavedData {
   changes?: DocumentChangeData[];

@@ -28,6 +28,7 @@ import type {
   FileRef as CoreFileRef,
   PlacementHours,
   StudentPlacementView,
+  WarDayView,
   WarSubmissionHistoryRow,
   WarWeekView,
 } from "@catalyst-v2/core/placements";
@@ -89,13 +90,6 @@ const toWarWeekRow = (week: WarWeekView) => ({
   weekStart: toManilaDay(week.weekStart),
 });
 
-interface CoreWarDay {
-  accomplishments: string;
-  netMinutes: number;
-  timeRanges: { endMinute: number; startMinute: number }[];
-  workDate: string;
-}
-
 const emptyWarDay = (workDate: string) => ({
   accomplishments: "",
   netMinutes: 0,
@@ -103,7 +97,7 @@ const emptyWarDay = (workDate: string) => ({
   workDate,
 });
 
-const alignDraftDays = (days: readonly CoreWarDay[], weekStart: string) =>
+const alignDraftDays = (days: readonly WarDayView[], weekStart: string) =>
   weekDays(toManilaDay(weekStart)).map((row) => {
     const saved = days.find((day) => toManilaDay(day.workDate) === row.date);
 

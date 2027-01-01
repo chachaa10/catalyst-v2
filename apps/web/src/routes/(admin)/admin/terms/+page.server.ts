@@ -1,6 +1,7 @@
 import { listTerms } from "@catalyst-v2/core/academics";
 import type { TermRow } from "@catalyst-v2/core/academics";
 
+import type { TermListRow as TermFact } from "#lib/features/admin/terms-presentation.ts";
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import {
   pageOf,
@@ -12,19 +13,6 @@ import {
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
 import type { PageServerLoad } from "./$types";
-
-interface TermFact {
-  archived: boolean;
-  code: string;
-  courseCount: number;
-  endsAt: string;
-  id: string;
-  name: string;
-  sectionCount: number;
-  startsAt: string;
-  state: string;
-  studentCount: number;
-}
 
 const archiveValues = new Set(["", "archived", "all"]);
 const stateValues = new Set(["", "planned", "active", "closed"]);
