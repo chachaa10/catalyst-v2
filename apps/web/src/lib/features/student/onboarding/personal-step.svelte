@@ -4,7 +4,6 @@
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
-	import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
 	import SaveIcon from "@hugeicons/core-free-icons/SaveIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import type { StudentProfileView } from "@catalyst-v2/core/students";
@@ -219,15 +218,6 @@
 					{/snippet}
 				</FormField>
 			</Field.FieldGroup>
-
-			<Alert.Root class="border-state-info-ink/25 bg-state-info-soft text-state-info-ink">
-				<HugeiconsIcon icon={InformationCircleIcon} aria-hidden="true" />
-				<Alert.Title>Profile photo is optional</Alert.Title>
-				<Alert.Description class="text-foreground/80">
-					You can add or replace a profile photo later from My profile. It does not block
-					onboarding or browsing.
-				</Alert.Description>
-			</Alert.Root>
 
 			<div class="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
 				<Button href="/student/onboarding?step=school" variant="outline" class="min-h-11">
