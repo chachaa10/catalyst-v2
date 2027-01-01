@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import { createInterface } from "node:readline/promises";
 
 import { resolveProdDatabaseUrl } from "./prod-database";
 
@@ -16,6 +17,26 @@ const { host, url } = resolveProdDatabaseUrl(command, [
   "DATABASE_URL",
   "DATABASE_URL_UNPOOLED",
 ]);
+
+if (!args.includes("--check-target")) {
+  const readline = createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
+
+  try {
+    const answer = await readline.question(
+      `${command} will replace all data on ${host}. Type "yes" to continue: `
+    );
+
+    if (answer.trim().toLowerCase() !== "yes") {
+      console.error(`${command}: cancelled.`);
+      process.exit(1);
+    }
+  } finally {
+    readline.close();
+  }
+}
 
 console.log(`Seeding production on ${host}.`);
 
