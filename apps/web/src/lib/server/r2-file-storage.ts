@@ -72,6 +72,7 @@ const missingObjectSchema = Schema.Struct({
       httpStatusCode: Schema.optional(Schema.Finite),
     })
   ),
+  code: Schema.optional(Schema.String),
   name: Schema.optional(Schema.String),
 });
 
@@ -82,10 +83,11 @@ const isMissingObject = (cause: unknown) => {
     return false;
   }
 
-  const { $metadata, name } = decoded.value;
+  const { $metadata, code, name } = decoded.value;
 
   return (
     $metadata?.httpStatusCode === 404 ||
+    code === "ENOENT" ||
     name === "NoSuchKey" ||
     name === "NotFound"
   );
@@ -165,6 +167,7 @@ export const createR2FileStorage = ({
   return {
     layer: Layer.succeed(FileStorage, FileStorage.of(storage)),
     readStoredFile,
+    storage,
   };
 };
 

@@ -35,6 +35,8 @@ The Worker `portal` was removed. Keep the R2 bucket `catalyst-v2-files` and its 
 - Downloads use the existing short-lived HMAC-signed app route `/files/<token>`. The route streams the R2 object with private cache headers.
 - Missing objects return `null` from `readStoredFile` so routes return 404.
 - Other R2 failures map to transient `FileStorageError` values and use the existing retry wrapper.
+- Production uses R2. Development and test use local filesystem storage under the OS temporary directory at `catalyst-v2-local-files`, so CI never needs R2 credentials for browser or integration tests.
+- The storage runtime is created lazily so importing the web runtime does not require Varlock env initialization.
 - [stored-files.ts](../../packages/core/src/modules/documents/application/stored-files.ts) enforces the 8 GiB application storage cap. The R2 free allowance is 10 GB-month, 1 million Class A operations and 10 million Class B operations per month with free egress.
 - Do not add an R2 lifecycle rule that deletes objects still required by database records. The application purge deletes the object and metadata row together.
 
