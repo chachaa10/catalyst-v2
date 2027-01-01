@@ -23,31 +23,17 @@ export interface DiscardUploadRecordResult {
   removed: boolean;
 }
 
-export interface SaveRequirementDraftRecordInput {
+export interface RequirementActionInput {
   actorId: string;
   actorRole: string;
+  now: Date;
+  placementSlug: string;
+  requirementSlug: string;
+}
+
+export interface SaveRequirementDraftRecordInput extends RequirementActionInput {
   fileSlug: string;
   notes: string | null;
-  now: Date;
-  placementSlug: string;
-  requirementSlug: string;
-}
-
-export interface SaveRequirementDraftRecordResult {
-  auditEvents: readonly AuditInput[];
-  fileName: string;
-  requirementTemplateId: string | null;
-  submissionSlug: string;
-  templateVersionNo: number | null;
-  versionNo: number;
-}
-
-export interface SubmitRequirementRecordInput {
-  actorId: string;
-  actorRole: string;
-  now: Date;
-  placementSlug: string;
-  requirementSlug: string;
 }
 
 export interface SubmitRequirementRecordResult {
@@ -58,6 +44,10 @@ export interface SubmitRequirementRecordResult {
   templateVersionNo: number | null;
   versionNo: number;
 }
+
+export type SaveRequirementDraftRecordResult = SubmitRequirementRecordResult;
+
+export type SubmitRequirementRecordInput = RequirementActionInput;
 
 export interface SubmitRequirementFolderRecordInput {
   actorId: string;
@@ -79,13 +69,7 @@ export interface SubmitRequirementFolderRecordResult {
   }[];
 }
 
-export interface RemoveRequirementDraftRecordInput {
-  actorId: string;
-  actorRole: string;
-  now: Date;
-  placementSlug: string;
-  requirementSlug: string;
-}
+export type RemoveRequirementDraftRecordInput = RequirementActionInput;
 
 export interface RemoveRequirementDraftRecordResult {
   auditEvents: readonly AuditInput[];
@@ -113,13 +97,12 @@ export interface FolderDraftRow {
   savedAt: string;
 }
 
-export interface UpdateRequirementModeInput {
-  actorId: string;
-  actorRole: string;
+export type UpdateRequirementModeInput = Pick<
+  RequirementActionInput,
+  "actorId" | "actorRole" | "now" | "requirementSlug"
+> & {
   mode: RequirementSubmissionMode;
-  now: Date;
-  requirementSlug: string;
-}
+};
 
 export interface UpdateRequirementModeResult {
   auditEvents: readonly AuditInput[];
@@ -127,13 +110,8 @@ export interface UpdateRequirementModeResult {
   requirementSlug: string;
 }
 
-export interface RecordPhysicalReceiptInput {
-  actorId: string;
-  actorRole: string;
+export interface RecordPhysicalReceiptInput extends RequirementActionInput {
   note: string | null;
-  now: Date;
-  placementSlug: string;
-  requirementSlug: string;
 }
 
 export interface RecordPhysicalReceiptResult {
@@ -147,25 +125,15 @@ export interface RecordPhysicalReceiptResult {
   submissionSlug: string;
 }
 
-export interface ReviewRequirementInput {
-  actorId: string;
-  actorRole: string;
+export interface ReviewRequirementInput extends RequirementActionInput {
   decision: "approve" | "return";
-  now: Date;
-  placementSlug: string;
   reason: string;
-  requirementSlug: string;
 }
 
-export interface ReviewRequirementResult {
-  auditEvents: readonly AuditInput[];
-  placementSlug: string;
-  requirementName: string;
-  status: string;
-  studentEmail: string;
-  studentId: string;
-  submissionSlug: string;
-}
+export type ReviewRequirementResult = Omit<
+  RecordPhysicalReceiptResult,
+  "physicalReceivedAt"
+>;
 
 export interface InitialRequirementsClearanceInput {
   readonly includeFinal?: boolean;

@@ -6,6 +6,7 @@ import { formatCount, matchCount } from "./format.ts";
 import type {
   ArchiveConfirmation,
   BaseTableColumn,
+  DetailHeading,
 } from "./presentation-types.ts";
 
 export interface SectionOption {
@@ -167,10 +168,7 @@ export interface SectionListView extends SectionFilterOptions {
   hasActiveFilters: boolean;
 }
 
-export const sectionListFilterValues = (input: {
-  programCode: string;
-  termCode: string;
-}) =>
+export const sectionListFilterValues = (input: SectionListFilterValues) =>
   ({
     programCode: input.programCode,
     termCode: input.termCode,
@@ -223,10 +221,7 @@ export const sectionListView = (input: {
 export const sectionListResultLabel = (total: number) =>
   matchCount(total, "section");
 
-export interface SectionLetterOption {
-  label: string;
-  value: string;
-}
+export type SectionLetterOption = SectionOption;
 
 export const sectionLetterOptions: SectionLetterOption[] =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((letter) => ({
@@ -420,11 +415,7 @@ export const sectionCreateModel = (input: SectionCreateModelInput) => {
 export const sectionCreateSubmitLabel = (busy: boolean) =>
   busy ? "Creating section…" : "Create section";
 
-export interface SectionDetailHeading {
-  description: string;
-  pageTitle: string;
-  title: string;
-}
+export type SectionDetailHeading = DetailHeading;
 
 export const sectionDetailHeading = (section: SectionDetailFact | null) => {
   if (section === null) {

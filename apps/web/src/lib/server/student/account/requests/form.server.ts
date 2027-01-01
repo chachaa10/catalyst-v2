@@ -1,11 +1,9 @@
 import { Predicate } from "effect";
 
+import type { ActionFailurePayload } from "#lib/action-payload.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 
-export interface RequestFailurePayload {
-  error: string;
-  fieldErrors?: Record<string, string>;
-  intent: string;
+export interface RequestFailurePayload extends ActionFailurePayload {
   values?: Record<string, string | boolean>;
 }
 

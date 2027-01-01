@@ -1,3 +1,6 @@
+import type { JournalRow } from "@catalyst-v2/core/ojt-records";
+import type { WarDayView, WarWeekView } from "@catalyst-v2/core/placements";
+
 interface FileRef {
   fileName: string;
   href: string;
@@ -50,29 +53,12 @@ export type ReviewRequestStatus =
   | "rejected"
   | "returned";
 
-interface WarTimeRange {
-  startMinute: number;
-  endMinute: number;
-}
-
-interface WarDay {
-  accomplishments: string;
-  netMinutes: number;
-  timeRanges: WarTimeRange[];
-  workDate: string;
-}
-
 export interface HoursProgress {
   targetMinutes: number | null;
   recordedMinutes: number;
 }
 
-export interface JournalEntry {
-  body: string;
-  entryDate: string;
-  id: string;
-  updatedAt: string;
-}
+export type JournalEntry = JournalRow;
 
 interface WarHistoryRow {
   decidedAt: string | null;
@@ -85,24 +71,26 @@ interface WarHistoryRow {
   submittedAt: string;
 }
 
-export interface WarWeekRow {
-  decidedAt: string | null;
-  id: string;
-  returnReason: string | null;
-  revision: number;
+export type WarWeekRow = Pick<
+  WarWeekView,
+  | "decidedAt"
+  | "id"
+  | "returnReason"
+  | "revision"
+  | "studentName"
+  | "submittedAt"
+  | "totalMinutes"
+  | "weekEnd"
+  | "weekNumber"
+  | "weekStart"
+> & {
   signedFile: FileRef | null;
   status: WarStatus;
-  studentName: string;
-  submittedAt: string | null;
-  totalMinutes: number | null;
-  weekEnd: string;
-  weekNumber: number;
-  weekStart: string;
-}
+};
 
 export interface WarWeekDetail extends WarWeekRow {
   canEditDraft: boolean;
-  days: WarDay[];
+  days: WarDayView[];
   department: string | null;
   draftTotalMinutes: number;
   history: WarHistoryRow[];

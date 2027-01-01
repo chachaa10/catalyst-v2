@@ -69,12 +69,6 @@ interface LoginFieldErrors {
   password?: string;
 }
 
-interface EnrollmentView {
-  backupCodes: readonly string[];
-  manualKey: string;
-  otpAuthUri: string;
-}
-
 const DEV_SEED_PASSWORD = "Qwert1234";
 const DEV_ADMIN_TOTP_SECRET = "catalyst-dev-admin-totp-secret-01";
 
@@ -288,6 +282,8 @@ const enrollmentOf = (input: {
     otpAuthUri: input.totpURI,
   };
 };
+
+type EnrollmentView = ReturnType<typeof enrollmentOf>;
 
 const enrollmentFromSetup = (setup: EnrollmentSetupPayload) =>
   enrollmentOf(setup);

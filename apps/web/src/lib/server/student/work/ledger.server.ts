@@ -16,6 +16,7 @@ import type {
   LedgerSavedFeedback,
   LedgerView,
 } from "#lib/features/student/work/ledger/types.ts";
+import type { ActionOutcome } from "#lib/server/action-outcome.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 
@@ -26,17 +27,7 @@ import {
   rawTextsOf,
 } from "./form.server.ts";
 
-export type LedgerOutcome<T> =
-  | { readonly ok: true; readonly value: T }
-  | {
-      readonly failure: {
-        readonly error: string;
-        readonly fieldErrors?: Record<string, string>;
-        readonly intent: string;
-      };
-      readonly ok: false;
-      readonly status: number;
-    };
+export type LedgerOutcome<T> = ActionOutcome<T>;
 
 interface CoreLedgerView {
   readonly creditEffectMinutes: number;

@@ -10,6 +10,8 @@ import type { JournalWorkspaceView } from "@catalyst-v2/core/ojt-records";
 import { Schema } from "effect";
 
 import { formatStudentDate } from "#lib/features/student/format.ts";
+import type { JournalSaveConsequence } from "#lib/features/student/work/journal/types.ts";
+import type { ActionOutcome } from "#lib/server/action-outcome.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 
@@ -24,16 +26,6 @@ export type JournalPageRead =
   | { readonly kind: "error"; readonly message: string }
   | JournalWorkspaceView;
 
-export interface JournalSaveConsequence {
-  readonly changes: string[];
-  readonly characters: number;
-  readonly entryDate: string;
-  readonly entryId: string;
-  readonly mode: "created" | "unchanged" | "updated";
-  readonly text: string;
-  readonly title: string;
-}
-
 export interface JournalDeleteSuccess {
   readonly dateLabel: string;
   readonly entryDate: string;
@@ -41,29 +33,9 @@ export interface JournalDeleteSuccess {
   readonly redirectTo: string;
 }
 
-export type JournalSaveOutcome =
-  | { readonly ok: true; readonly value: JournalSaveConsequence }
-  | {
-      readonly failure: {
-        readonly error: string;
-        readonly fieldErrors?: Record<string, string>;
-        readonly intent: string;
-      };
-      readonly ok: false;
-      readonly status: number;
-    };
+export type JournalSaveOutcome = ActionOutcome<JournalSaveConsequence>;
 
-export type JournalDeleteOutcome =
-  | { readonly ok: true; readonly value: JournalDeleteSuccess }
-  | {
-      readonly failure: {
-        readonly error: string;
-        readonly fieldErrors?: Record<string, string>;
-        readonly intent: string;
-      };
-      readonly ok: false;
-      readonly status: number;
-    };
+export type JournalDeleteOutcome = ActionOutcome<JournalDeleteSuccess>;
 
 export const readJournalPage = async (input: {
   actor: Actor;

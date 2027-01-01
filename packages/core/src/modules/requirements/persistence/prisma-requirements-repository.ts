@@ -2064,34 +2064,32 @@ const readFolderClearanceStateFor = async (
       return null;
     }
 
-    const scopeFilters: PlacementPredicate[] = assignments.flatMap(
-      (assignment) => {
-        const filters: PlacementPredicate[] = [];
+    const scopeFilters = assignments.flatMap((assignment) => {
+      const filters: PlacementPredicate[] = [];
 
-        if (assignment.sectionId !== null) {
-          filters.push((x) => x.sectionId.eq(assignment.sectionId));
-        }
+      if (assignment.sectionId !== null) {
+        filters.push((x) => x.sectionId.eq(assignment.sectionId));
+      }
 
-        if (assignment.programId !== null) {
-          const { programId } = assignment;
+      if (assignment.programId !== null) {
+        const { programId } = assignment;
 
-          filters.push((x) =>
-            and(
-              x.programId.eq(programId),
-              or(
-                x.enrollment.some((e) => e.termId.eq(assignment.termId)),
-                and(
-                  x.enrollmentId.eq(null),
-                  x.section.some((s) => s.termId.eq(assignment.termId))
-                )
+        filters.push((x) =>
+          and(
+            x.programId.eq(programId),
+            or(
+              x.enrollment.some((e) => e.termId.eq(assignment.termId)),
+              and(
+                x.enrollmentId.eq(null),
+                x.section.some((s) => s.termId.eq(assignment.termId))
               )
             )
-          );
-        }
-
-        return filters;
+          )
+        );
       }
-    );
+
+      return filters;
+    });
 
     if (scopeFilters.length === 0) {
       return null;

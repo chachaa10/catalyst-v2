@@ -12,8 +12,10 @@ import type {
   EvidenceReviewView,
   EvidenceRuleCreated,
   EvidenceRuleInput,
+  EvidenceRuleView,
   EvidenceSubmissionInput,
   EvidenceSubmissionResult,
+  EvidenceSubmissionView,
   EvidenceWorkflowResult,
 } from "@core/modules/verification/application/ports/evidence-workflow-repository";
 import type { VerificationNoticeEvent } from "@core/modules/verification/application/ports/verification-workflow-repository";
@@ -57,37 +59,25 @@ interface CompanyScope {
   slug: string;
 }
 
-interface RuleRow {
+type RuleRow = Omit<EvidenceRuleView, "createdAt" | "id"> & {
   actorId: bigint;
-  alternatives: string;
-  applicability: string;
-  correctionInstructions: string;
   createdAt: Date;
-  formats: string;
   id: bigint;
-  instructions: string;
-  justification: string;
-  maxKb: number;
-  name: string;
-  organizationTypes: string;
-  required: boolean;
-  trackExpiry: boolean;
-  version: number;
-}
+};
 
-interface VersionRow {
+type VersionRow = Omit<
+  EvidenceSubmissionView,
+  "decidedAt" | "expiry" | "feedback" | "ruleId" | "submittedAt"
+> & {
   decidedAt: Date | null;
   expiry: string | null;
   feedback: string | null;
   id: bigint;
   obligationId: bigint;
   reference: string;
-  revision: number;
   ruleId: bigint;
-  ruleVersion: number;
-  status: string;
   submittedAt: Date;
-}
+};
 
 interface ObligationDeskRow {
   company: { registeredName: string } | null;

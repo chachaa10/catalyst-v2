@@ -473,18 +473,11 @@ export interface CorrectionPrefill {
   readonly surname: string;
 }
 
-export interface AccountCorrectionDraftValues {
-  readonly birthday?: string | undefined;
-  readonly email?: string | undefined;
-  readonly employeeId?: string | undefined;
-  readonly extensionName?: string | undefined;
-  readonly gender?: string | undefined;
-  readonly givenName?: string | undefined;
-  readonly middleName?: string | undefined;
+export type AccountCorrectionDraftValues = {
+  readonly [K in keyof CorrectionPrefill]?: CorrectionPrefill[K] | undefined;
+} & {
   readonly reason?: string | undefined;
-  readonly studentId?: string | undefined;
-  readonly surname?: string | undefined;
-}
+};
 
 export interface NewRequestOptions {
   readonly concernBlockedReason: string | null;
@@ -503,13 +496,19 @@ export interface PlacementRequestDraftInput {
   readonly requestType: string;
 }
 
-export interface PlacementRequestNormalized {
+export type PlacementRequestNormalized = Omit<
+  PlacementRequestDraftInput,
+  | "acknowledgment"
+  | "category"
+  | "effectiveDate"
+  | "replacementReadiness"
+  | "requestType"
+> & {
   readonly category: PlacementReasonCategory;
   readonly effectiveDate: string | null;
-  readonly reason: string;
   readonly replacementReadiness: ReplacementReadiness | null;
   readonly requestType: PlacementChangeType;
-}
+};
 
 export interface ConcernDraftInput {
   readonly acknowledgment: boolean;
@@ -518,11 +517,7 @@ export interface ConcernDraftInput {
   readonly subject: string;
 }
 
-export interface ConcernNormalized {
-  readonly companyId: string;
-  readonly details: string;
-  readonly subject: string;
-}
+export type ConcernNormalized = Omit<ConcernDraftInput, "acknowledgment">;
 
 export interface DraftValidation<Value> {
   readonly fieldErrors: Record<string, RequestFieldErrorReason>;

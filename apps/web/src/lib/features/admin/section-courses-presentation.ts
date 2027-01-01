@@ -4,6 +4,7 @@ import { formatCount, matchCount } from "./format.ts";
 import type {
   ArchiveConfirmation,
   BaseTableColumn,
+  DetailHeading,
 } from "./presentation-types.ts";
 import { sectionStatusBadge } from "./sections-presentation.ts";
 import type { SectionStatusBadge } from "./sections-presentation.ts";
@@ -208,11 +209,8 @@ export const initialProgramAdviserCreateValues = (input: {
 export const sectionCourseCreateSubmitLabel = (busy: boolean) =>
   busy ? "Creating section course…" : "Create section course";
 
-export interface SectionCourseDetailHeading {
-  description: string;
-  pageTitle: string;
+export interface SectionCourseDetailHeading extends DetailHeading {
   sectionHref: string | null;
-  title: string;
 }
 
 export const sectionCourseDetailHeading = (

@@ -1,8 +1,8 @@
 import { openPrivateFile } from "@core/modules/documents/documents.public";
-import type { Actor } from "@core/shared/actor";
 import { Config, Effect } from "effect";
 import { zipSync } from "fflate";
 
+import type { Selection } from "./ojt-records";
 import { readStudentOjtRecordDetail } from "./ojt-records";
 import { ojtRecordsNotFoundError } from "./ojt-records-errors";
 
@@ -10,11 +10,6 @@ export const archiveLimitMb = Config.Int("NARRATIVE_ARCHIVE_MAX_MB").pipe(
   Config.withDefault(25),
   Effect.map((value) => Math.min(40, Math.max(1, value)))
 );
-
-interface Selection {
-  actor: Actor;
-  placementSlug: string;
-}
 
 export const listNarrativeDocuments = Effect.fn(
   "ojt-records.listNarrativeDocuments"

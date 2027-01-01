@@ -20,16 +20,13 @@ import type {
   UpdateTermInput,
 } from "@core/modules/academics/domain/academics";
 import type { SchoolCalendar } from "@core/modules/academics/domain/school-days";
-import type { AuditInput } from "@core/modules/audit/audit.public";
+import type { AuditOutcome } from "@core/shared/audit-outcome";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
 type RepositoryEffect<A> = Effect.Effect<A, AcademicsError>;
 
-export interface AuditOutcome<T> {
-  readonly auditEvents: readonly AuditInput[];
-  readonly value: T;
-}
+export type { AuditOutcome } from "@core/shared/audit-outcome";
 
 export interface ProgramAdviserAssignment {
   readonly adviserId: string;

@@ -6,6 +6,7 @@ import {
   readAnnouncementInquiryContext,
   startAnnouncementInquiry,
 } from "@catalyst-v2/core/notifications";
+import type { AnnouncementInquiryThreadResult } from "@catalyst-v2/core/notifications";
 import {
   correctionRequestFormSchema,
   createAccountCorrection,
@@ -71,14 +72,7 @@ export type AnnouncementInquiryReadResult =
   | { kind: "error"; message: string }
   | { kind: "ready"; value: AnnouncementInquiryContextData };
 
-export interface AnnouncementInquiryCreatedData {
-  authorName: string;
-  contextLabel: string;
-  created: boolean;
-  messageId: string;
-  slug: string;
-  title: string;
-}
+export type AnnouncementInquiryCreatedData = AnnouncementInquiryThreadResult;
 
 const placementLabels = {
   acknowledgment: "confirmation",

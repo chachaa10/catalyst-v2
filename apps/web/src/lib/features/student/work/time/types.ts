@@ -1,82 +1,39 @@
-export interface TimeRecordData {
-  breakMinutes: number;
-  excessMinutes: number;
-  renderedMinutes: number;
-  reviewReason: string | null;
-  reviewedAt: string | null;
-  slug: string;
+import type {
+  SavedTimeRecordView,
+  TimeDayView,
+  TimePlacementView,
+  TimePrefillView,
+  TimeRecordRowView,
+  TimeWorkspaceReady,
+} from "@catalyst-v2/core/ojt-records";
+
+import type { ActionFailurePayload } from "#lib/action-payload.ts";
+
+export type TimeRecordData = Omit<TimeRecordRowView, "status"> & {
   status: string;
-  submittedAt: string | null;
-  timeIn: string;
-  timeOut: string;
-  updatedAt: string;
-  workDate: string;
-}
+};
 
-export interface TimePlacementData {
-  adviserName: string | null;
-  companyName: string;
-  id: string;
-  officialCompletionDate: string | null;
-  officialStartDate: string | null;
-  positionTitle: string;
-  schedule: string | null;
-  slug: string;
-  status: string;
-}
+export type TimePlacementData = TimePlacementView;
 
-export interface TimePrefillData {
-  breakMinutes: number;
-  timeIn: string;
-  timeOut: string;
-  workDate: string;
-}
+export type TimePrefillData = TimePrefillView;
 
-export interface TimeDayData {
-  date: string;
-  excessMinutes: number;
-  isFuture: boolean;
-  isToday: boolean;
-  offSchedule: boolean;
+export type TimeDayData = Omit<TimeDayView, "records"> & {
   records: TimeRecordData[];
-  totalRenderedMinutes: number;
-}
+};
 
-export interface TimeWorkspaceReadyData {
-  blockedReason: string | null;
-  canEdit: boolean;
-  dailyLimitMinutes: number;
+export type TimeWorkspaceReadyData = Omit<
+  TimeWorkspaceReady,
+  "days" | "latestRecord" | "placement" | "selectedRecord"
+> & {
   days: TimeDayData[];
-  kind: "ready";
   latestRecord: TimePrefillData | null;
-  nextWeek: string;
   placement: TimePlacementData;
-  prevWeek: string;
-  scheduledWeekdays: readonly number[];
-  selectedDate: string;
   selectedRecord: TimeRecordData | null;
-  today: string;
-  usualSchedule: { endTime: string; startTime: string } | null;
-  weekApprovedMinutes: number;
-  weekEnd: string;
-  weekNumber: number | null;
-  weekStart: string;
-  weekTotalMinutes: number;
-}
+};
 
-export interface SavedTimeRecordData {
-  breakMinutes: number;
-  excessMinutes: number;
-  offSchedule: boolean;
-  renderedMinutes: number;
-  slug: string;
-  status: string;
-  timeIn: string;
-  timeOut: string;
-  workDate: string;
-}
+export type SavedTimeRecordData = SavedTimeRecordView;
 
-export interface TimeSaveData {
+export interface TimeSaveConsequence {
   changes: string[];
   entryId: string | null;
   records: SavedTimeRecordData[];
@@ -85,7 +42,9 @@ export interface TimeSaveData {
   workDate: string;
 }
 
-export interface TimeSubmitData {
+export type TimeSaveData = TimeSaveConsequence;
+
+export interface TimeSubmitConsequence {
   slug: string;
   status: string;
   text: string;
@@ -93,10 +52,9 @@ export interface TimeSubmitData {
   workDate: string;
 }
 
-export interface TimeActionData {
-  error?: string;
-  fieldErrors?: Record<string, string>;
-  intent?: string;
+export type TimeSubmitData = TimeSubmitConsequence;
+
+export interface TimeActionData extends ActionFailurePayload {
   saved?: TimeSaveData;
   submitted?: TimeSubmitData;
 }

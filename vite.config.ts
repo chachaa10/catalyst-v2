@@ -84,6 +84,10 @@ export default defineConfig({
         name: "catalyst-colors",
         specifier: "./oxlint/plugins/no-hardcoded-colors.js",
       },
+      {
+        name: "catalyst-type-usage",
+        specifier: "./oxlint/plugins/type-usage.js",
+      },
       ...shadcn.jsPlugins,
       ...landmines.jsPlugins,
       { name: "complexity", specifier: "oxlint-plugin-complexity" },
@@ -112,6 +116,9 @@ export default defineConfig({
       "catalyst-architecture/no-prisma-7": "error",
       "catalyst-architecture/persistence-public-imports": "error",
       "catalyst-test-naming/test-file-naming": "error",
+      "catalyst-type-usage/no-duplicate-type-shape": "error",
+      "catalyst-type-usage/derive-core-types": "error",
+      "catalyst-type-usage/prefer-inferred-variable-type": "error",
       "landmines-style/no-comments": "off",
       "typescript/consistent-type-assertions": [
         "error",
@@ -179,6 +186,25 @@ export default defineConfig({
         files: ["**/generated/**", "**/env.ts"],
         rules: {
           "catalyst/no-comments": "off",
+        },
+      },
+      {
+        files: ["oxlint/plugins/fixtures/core-shapes.ts"],
+        rules: {
+          "catalyst/no-comments": "off",
+        },
+      },
+      {
+        files: ["oxlint/plugins/type-usage.test.ts"],
+        plugins: ["vitest"],
+        rules: {
+          "vitest/expect-expect": "off",
+        },
+      },
+      {
+        files: ["apps/web/src/lib/components/shared/confirm-dialog.svelte"],
+        rules: {
+          "anti-slop/no-unsafe-dictionary-type": "off",
         },
       },
       {

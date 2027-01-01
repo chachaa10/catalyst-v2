@@ -136,16 +136,16 @@ const warStatusToDomain: (status: string) => WarStatusView = (status) => {
 
 const warSubmissionStatusToDomain: (
   status: string
-) => "in_review" | "recorded" | "returned" = (status) => {
+) => Exclude<WarStatusView, "none" | "draft"> = (status) => {
   if (status === "approved") {
-    return "recorded" as const;
+    return "recorded";
   }
 
   if (status === "needs_revision" || status === "rejected") {
-    return "returned" as const;
+    return "returned";
   }
 
-  return "in_review" as const;
+  return "in_review";
 };
 
 interface FileRecord {

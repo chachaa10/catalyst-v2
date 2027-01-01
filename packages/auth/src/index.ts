@@ -147,7 +147,7 @@ const rejectAdminRecovery = (user: HookUser | null) => {
 };
 
 const stripNameFromUpdateUser = (ctx: AuthHookContext) => {
-  const inputBody: unknown = ctx.body;
+  const inputBody = ctx.body;
 
   const parsedBody = Schema.decodeUnknownResult(
     Schema.Record(Schema.String, Schema.Unknown)
@@ -161,7 +161,7 @@ const stripNameFromUpdateUser = (ctx: AuthHookContext) => {
 };
 
 const enforcePasswordPolicy = (ctx: AuthHookContext) => {
-  const inputBody: unknown = ctx.body;
+  const inputBody = ctx.body;
   const body = Schema.decodeUnknownResult(passwordBodySchema)(inputBody);
 
   const password = Result.isSuccess(body)
@@ -191,9 +191,7 @@ export interface AuthConfig {
   sendEmail?: SendEmail;
 }
 
-const sessionTokenOf: (ctx: HookContext) => Promise<string | null> = async (
-  ctx
-) => {
+const sessionTokenOf = async (ctx: HookContext) => {
   const token = await ctx.getSignedCookie(
     ctx.context.authCookies.sessionToken.name,
     ctx.context.secret
@@ -276,9 +274,7 @@ export const createAuth = (env: AuthConfig, database: Database) => {
       .first();
   };
 
-  const mfaUserOf: (ctx: HookContext) => Promise<HookUser | null> = async (
-    ctx
-  ) => {
+  const mfaUserOf = async (ctx: HookContext) => {
     const challengeUser = await challengeUserOf(ctx);
 
     if (challengeUser !== null) {
@@ -363,7 +359,7 @@ export const createAuth = (env: AuthConfig, database: Database) => {
     [
       "/sign-in/email",
       async (ctx) => {
-        const inputBody: unknown = ctx.body;
+        const inputBody = ctx.body;
         const body = Schema.decodeUnknownOption(emailBodySchema)(inputBody);
 
         if (Option.isNone(body)) {
@@ -405,7 +401,7 @@ export const createAuth = (env: AuthConfig, database: Database) => {
       "/two-factor/enable",
       async (ctx) => {
         const user = await sessionUserOf(ctx);
-        const inputBody: unknown = ctx.body;
+        const inputBody = ctx.body;
 
         const body = Schema.decodeUnknownOption(twoFactorMethodBodySchema)(
           inputBody

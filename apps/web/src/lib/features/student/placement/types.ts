@@ -1,90 +1,28 @@
-export type PlacementStageKey =
-  | "pending_requirements"
-  | "awaiting_clearance"
-  | "cleared_to_start"
-  | "active"
-  | "on_hold"
-  | "pending_completion_review"
-  | "completed"
-  | "cancelled"
-  | "terminated";
+import type { OjtHoursSummary } from "@catalyst-v2/core/ojt-records";
+import type {
+  ClearanceState as CoreClearanceState,
+  PlacementStageKey as CorePlacementStageKey,
+  RecordsPlacementAction,
+  RecordsPlacementAttendance,
+  RecordsPlacementBlocker,
+  RecordsPlacementClearance,
+  StudentRecordsPlacementView,
+} from "@catalyst-v2/core/placements";
 
-export type ClearanceState =
-  | "none"
-  | "not_submitted"
-  | "awaiting_review"
-  | "returned"
-  | "cleared";
+export type PlacementStageKey = CorePlacementStageKey;
 
-export interface PlacementClearanceView {
-  granted: boolean;
-  reviewFeedback: string | null;
-  reviewedAt: string | null;
-  revision: number | null;
-  state: ClearanceState;
-  status: string | null;
-  submittedAt: string | null;
-}
+export type ClearanceState = CoreClearanceState;
 
-export interface PlacementAttendanceView {
-  actor: string;
-  label: string;
-  reason: string;
-  unlocked: boolean;
-}
+export type PlacementClearanceView = RecordsPlacementClearance;
 
-export interface PlacementHoursView {
-  approvedMinutes: number;
-  carryOverMinutes: number;
-  excessMinutes: number;
-  officialMinutes: number;
-  pendingMinutes: number;
-  progressPercent: number | null;
-  remainingMinutes: number | null;
-  targetMinutes: number | null;
-}
+export type PlacementAttendanceView = RecordsPlacementAttendance;
 
-export interface PlacementBlocker {
-  actor: string;
-  detail: string;
-  key: string;
-  title: string;
-}
+export type PlacementHoursView = OjtHoursSummary;
 
-export interface PlacementAction {
-  href: string;
-  label: string;
-}
+export type PlacementBlocker = RecordsPlacementBlocker;
 
-export interface PlacementDetailView {
-  adviserName: string;
-  attendance: PlacementAttendanceView;
-  blockers: PlacementBlocker[];
-  carryOverMinutes: number;
-  clearance: PlacementClearanceView;
-  companyName: string;
-  completedAt: string | null;
-  confirmedAt: string;
-  deployedAt: string | null;
-  endedAt: string | null;
-  endReason: string | null;
+export type PlacementAction = RecordsPlacementAction;
+
+export type PlacementDetailView = Omit<StudentRecordsPlacementView, "hours"> & {
   hours: PlacementHoursView;
-  id: string;
-  nextAction: PlacementAction | null;
-  officialCompletionDate: string | null;
-  officialStartDate: string | null;
-  positionTitle: string;
-  programCode: string;
-  programName: string;
-  schedule: string | null;
-  sectionName: string | null;
-  source: "portal" | "external";
-  stageKey: PlacementStageKey;
-  stageLabel: string;
-  status: string;
-  supervisorContact: string | null;
-  supervisorName: string | null;
-  today: string;
-  workArrangement: string | null;
-  workLocation: string | null;
-}
+};

@@ -6,6 +6,7 @@ import { decodeRowResult } from "@core/shared/persistence-row";
 import type { Schema } from "effect";
 import { Result } from "effect";
 
+import type { JobRecord, NotificationRecord } from "./notification-queries";
 import {
   jobPayloadSchema,
   jobRowRecordSchema,
@@ -13,20 +14,7 @@ import {
   notificationRowRecordSchema,
 } from "./notification-row-schemas";
 
-export interface NotificationRowRecord {
-  body: string | null;
-  createdAt: Date;
-  id: bigint;
-  isRead: boolean;
-  notificationType: string;
-  readAt: Date | null;
-  recipient: { email: string };
-  recipientId: bigint;
-  slug: string;
-  subjectSlug: string | null;
-  subjectType: string | null;
-  title: string;
-}
+export type NotificationRowRecord = NotificationRecord;
 
 export interface JobPayloadInput {
   readonly recipientEmail?: string | undefined;
@@ -34,20 +22,11 @@ export interface JobPayloadInput {
   readonly variables?: { readonly [key: string]: string } | undefined;
 }
 
-export interface JobRowRecord {
-  attempts: number;
-  completedAt: Date | null;
-  id: bigint;
-  idempotencyKey: string | null;
-  lastError: string | null;
-  leaseExpiresAt: Date | null;
+export type JobRowRecord = Omit<JobRecord, "payload"> & {
   payload: JobPayloadInput | Schema.Json;
-  status: string;
-}
+};
 
-export interface JobRowWithSubject extends JobRowRecord {
-  subjectId: bigint;
-}
+export type JobRowWithSubject = JobRowRecord & { subjectId: bigint };
 
 type JsonInput = JobPayloadInput | Schema.Json | undefined;
 

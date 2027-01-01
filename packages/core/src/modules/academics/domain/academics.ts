@@ -289,12 +289,7 @@ export interface CreateSectionCourseInput {
   sectionId: string;
 }
 
-export interface UpdateTermInput {
-  code: string;
-  endsAt: Date;
-  name: string;
-  startsAt: Date;
-}
+export type UpdateTermInput = CreateTermInput;
 
 export interface ArchiveInput {
   actorId: string;

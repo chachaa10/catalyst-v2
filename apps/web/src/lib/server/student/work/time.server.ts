@@ -22,6 +22,11 @@ import {
   formatStudentDate,
   formatStudentDateTime,
 } from "#lib/features/student/format.ts";
+import type {
+  TimeSaveConsequence,
+  TimeSubmitConsequence,
+} from "#lib/features/student/work/time/types.ts";
+import type { ActionOutcome } from "#lib/server/action-outcome.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 
@@ -36,23 +41,6 @@ export type TimePageRead =
   | { readonly kind: "error"; readonly message: string }
   | TimeWorkspaceView;
 
-export interface TimeSaveConsequence {
-  readonly changes: string[];
-  readonly entryId: string | null;
-  readonly records: SavedTimeRecordView[];
-  readonly text: string;
-  readonly title: string;
-  readonly workDate: string;
-}
-
-export interface TimeSubmitConsequence {
-  readonly slug: string;
-  readonly status: string;
-  readonly text: string;
-  readonly title: string;
-  readonly workDate: string;
-}
-
 export interface TimeVoidSuccess {
   readonly dateLabel: string;
   readonly redirectTo: string;
@@ -60,15 +48,7 @@ export interface TimeVoidSuccess {
   readonly workDate: string;
 }
 
-interface Failure {
-  readonly error: string;
-  readonly fieldErrors?: Record<string, string>;
-  readonly intent: string;
-}
-
-export type TimeOutcome<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly failure: Failure; readonly ok: false; readonly status: number };
+export type TimeOutcome<T> = ActionOutcome<T>;
 
 const entryLabels = {
   breakMinutes: "break minutes",

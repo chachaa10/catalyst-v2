@@ -13,6 +13,7 @@ import type {
   AnnouncementFeedRecord,
 } from "@core/modules/placements/domain/announcement-feed-view";
 import { assignedAdviserIdFor } from "@core/shared/announcement-adviser";
+import type { EnrollmentFacts } from "@core/shared/announcement-adviser";
 import { toBigIntId } from "@core/shared/keys";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
@@ -98,13 +99,6 @@ const toAttachmentRow = (
     file: requireRelation(link.file),
   })),
 });
-
-interface EnrollmentFacts {
-  programId: bigint;
-  sectionId: bigint | null;
-  termId: bigint;
-  yearLevel: number;
-}
 
 type PlacementDatabaseReason = Parameters<typeof asPlacementError>[1];
 

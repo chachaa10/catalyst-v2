@@ -1,28 +1,24 @@
+import type {
+  ArchiveField,
+  ArchiveItem,
+  ArchiveRecord,
+} from "@catalyst-v2/core/reporting";
+
 import { formatDateTime, formatStatus, matchCount } from "./format.ts";
 import type { FilterOption, TableColumn } from "./presentation-types.ts";
 
-export interface ArchiveRow {
-  archivedAt: string;
-  href: string;
-  id: string;
-  subtitle: string;
-  title: string;
-  type: string;
-}
+export type ArchiveRow = Omit<ArchiveItem, "type"> & { type: string };
 
-export interface ArchiveRecordField {
-  label: string;
-  value: string;
-}
+export type ArchiveRecordField = ArchiveField;
 
-export interface ArchiveRecordData {
-  archivedAt: string | null;
+export type ArchiveRecordData = Omit<
+  ArchiveRecord,
+  "children" | "fields" | "type"
+> & {
   children: readonly ArchiveRecordField[];
   fields: readonly ArchiveRecordField[];
-  id: string;
-  title: string;
   type: string;
-}
+};
 
 export type ArchiveTableColumn<Row> = TableColumn<Row>;
 

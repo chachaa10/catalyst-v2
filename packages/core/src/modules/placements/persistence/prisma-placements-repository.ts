@@ -23,6 +23,7 @@ import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import { Effect, Result } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
+import type { AdviserPlacementScope } from "./placements-adviser-scope";
 import {
   adviserNameRowSchema,
   endPlacementCurrentRowSchema,
@@ -330,12 +331,6 @@ const companyScopeFor: (
       }));
 };
 
-interface AdviserPlacementScope {
-  readonly programId: bigint;
-  readonly sectionId: bigint | null;
-  readonly termId: bigint;
-}
-
 const adviserPlacementScopeFor: (
   db: Database,
   adviserId: bigint
@@ -502,12 +497,9 @@ const scopedPlacementQuery = (db: Database, scope: PlacementScope) => {
   }
 };
 
-interface EndPlacementInput {
-  actorId: string;
-  effectiveDate: Date;
-  placementId: string;
-  reason: string;
-}
+type EndPlacementInput = Parameters<
+  PlacementsRepositoryPort["endPlacement"]
+>[0];
 
 const endPlacementTx: (
   tx: PlacementTransaction,
@@ -667,11 +659,9 @@ const listAdvisersFor = async (db: Database) => {
   );
 };
 
-interface ListPlacementsQuery {
-  search: string;
-  status?: PlacementStatus;
-  viewer: PlacementViewer;
-}
+type ListPlacementsQuery = Parameters<
+  PlacementsRepositoryPort["listPlacements"]
+>[0];
 
 const listPlacementsFor = async (db: Database, query: ListPlacementsQuery) => {
   const scopeResult = await scopeFor(db, query.viewer);

@@ -100,17 +100,7 @@ export interface WarDraftSummary {
   weeklyMinutes: number;
 }
 
-export interface WarSubmissionView {
-  contentSha256: string;
-  decidedAt: string | null;
-  id: string;
-  recordedMinutes: number | null;
-  returnReason: string | null;
-  revision: number;
-  signedFile: FileRef | null;
-  status: "in_review" | "recorded" | "returned";
-  submittedAt: string;
-}
+export type WarSubmissionView = WarSubmissionHistoryRow;
 
 export interface WarWeekView {
   canEditDraft: boolean;

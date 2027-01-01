@@ -3,6 +3,7 @@ import {
   postingStatusLabels,
   postingTakedownStatusLabels,
 } from "@catalyst-v2/core/internships-client";
+import type { ProfileChange } from "@catalyst-v2/core/students";
 
 export interface PostingLike {
   applicationCount: number;
@@ -29,11 +30,10 @@ export interface PostingComparable {
   workMode: string;
 }
 
-export interface PostingChange {
+export type PostingChange = Omit<ProfileChange, "after" | "before"> & {
   after: string;
   before: string;
-  label: string;
-}
+};
 
 const labelFrom = (labels: Record<string, string>, value: string) =>
   Object.entries(labels).find(([key]) => key === value)?.[1] ?? value;

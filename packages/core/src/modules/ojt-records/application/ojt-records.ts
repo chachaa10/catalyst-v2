@@ -72,12 +72,14 @@ export const readStudentOjtRecords = Effect.fn(
   }) satisfies OjtRecordsListView;
 });
 
-export const readStudentOjtRecordDetail = Effect.fn(
-  "ojt-records.readStudentOjtRecordDetail"
-)(function* readStudentOjtRecordDetail(input: {
+export interface Selection {
   actor: Actor;
   placementSlug: string;
-}) {
+}
+
+export const readStudentOjtRecordDetail = Effect.fn(
+  "ojt-records.readStudentOjtRecordDetail"
+)(function* readStudentOjtRecordDetail(input: Selection) {
   yield* authorize({
     action: "read",
     actor: input.actor,

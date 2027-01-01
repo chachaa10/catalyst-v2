@@ -1,20 +1,15 @@
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { IdentityError } from "@core/modules/identity/application/identity-errors";
+import type {
+  PublishedCopy,
+  PublishedTerms,
+} from "@core/modules/identity/domain/terms-policy";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
 export interface TermsSnapshot {
-  readonly effective: {
-    readonly body: string | null;
-    readonly effectiveAt: Date;
-    readonly publishedAt: Date;
-    readonly version: string;
-  } | null;
-  readonly accepted: {
-    readonly effectiveAt: Date;
-    readonly publishedAt: Date;
-    readonly version: string;
-  } | null;
+  readonly effective: PublishedCopy | null;
+  readonly accepted: PublishedTerms | null;
 }
 
 export interface TermsAcceptanceInput {

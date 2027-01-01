@@ -1,20 +1,9 @@
+import type { StudentRow as CoreStudentRow } from "@catalyst-v2/core/students";
+
 import { formatStatus, matchCount } from "#lib/features/admin/format.ts";
 import type { TableColumn } from "#lib/features/admin/presentation-types.ts";
 
-export interface StudentRow {
-  accountState: string;
-  email: string;
-  id: string;
-  name: string;
-  placementState: string;
-  programCode: string;
-  sectionCode: string;
-  sectionCourse: string;
-  sectionCourseId: string;
-  studentId: string;
-  userId: string | null;
-  yearLevel: number;
-}
+export type StudentRow = CoreStudentRow;
 
 export type RosterTableColumn<Row> = TableColumn<Row>;
 

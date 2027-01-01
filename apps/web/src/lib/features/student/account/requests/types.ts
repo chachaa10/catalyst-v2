@@ -1,3 +1,7 @@
+import type { AnnouncementInquiryContextView } from "@catalyst-v2/core/notifications";
+
+import type { RequestFailurePayload } from "#lib/server/student/account/requests/form.server.ts";
+
 export type NewRequestType = "concern" | "correction" | "placement";
 
 export type RequestActionIntent =
@@ -7,21 +11,8 @@ export type RequestActionIntent =
   | "placement"
   | "withdraw";
 
-export interface AnnouncementInquiryContextData {
-  authorName: string;
-  authorRole: string;
-  contextLabel: string;
-  existingThreadSlug: string | null;
-  existingThreadStatus: string | null;
-  recordHref: string;
-  sendNonce: string;
-  subjectSlug: string;
-  title: string;
+export interface AnnouncementInquiryContextData extends AnnouncementInquiryContextView {
+  readonly sendNonce: string;
 }
 
-export interface RequestActionData {
-  error?: string;
-  fieldErrors?: Record<string, string>;
-  intent?: string;
-  values?: Record<string, string | boolean>;
-}
+export type RequestActionData = RequestFailurePayload;

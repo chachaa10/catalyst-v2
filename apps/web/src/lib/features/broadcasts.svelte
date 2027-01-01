@@ -6,41 +6,19 @@ import { Input } from "#lib/components/ui/input/index.js";
 import { Label } from "#lib/components/ui/label/index.js";
 import * as NativeSelect from "#lib/components/ui/native-select/index.js";
 import { Textarea } from "#lib/components/ui/textarea/index.js";
+import type { BroadcastRow } from "@catalyst-v2/core/placements";
 import EmailOptions from "#lib/features/broadcast-email.svelte";
 import { settle } from "#lib/settle.ts";
 
-interface BroadcastFile {
-	fileName: string;
-	fileSlug: string;
-	sizeBytes: number;
-}
-
-interface BroadcastRow {
-	archiveReason: string | null;
-	archivedAt: string | null;
-	audience: string;
-	audienceLabel: string;
-	body: string;
-	edited: boolean;
-	files: BroadcastFile[];
-	important: boolean;
-	programId: string | null;
-	publishAt: string;
-	sectionId: string | null;
-	slug: string;
-	status: "archived" | "draft" | "published";
-	termId: string | null;
-	title: string;
-	yearLevel: number | null;
-}
-
-interface AudienceOption {
+interface Option {
 	id: string;
 	label: string;
 }
 
+type AudienceOption = Option;
+
 interface FilterOptions {
-	programs: { id: string; label: string }[];
+	programs: Option[];
 	sections: {
 		id: string;
 		label: string;
@@ -48,7 +26,7 @@ interface FilterOptions {
 		termId: string;
 		yearLevel: number;
 	}[];
-	terms: { id: string; label: string }[];
+	terms: Option[];
 }
 
 interface Props {

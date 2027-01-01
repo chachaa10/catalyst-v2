@@ -35,14 +35,9 @@ interface StaffFact {
   state: StaffAccount["state"];
 }
 
-interface StaffPage {
-  page: number;
-  pageCount: number;
-  rows: StaffFact[];
+type StaffPage = ReturnType<typeof pageSlice<StaffFact>> & {
   search: string;
-  size: number;
-  total: number;
-}
+};
 
 const factOf = (row: StaffAccount) => {
   const fact: StaffFact = {

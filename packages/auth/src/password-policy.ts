@@ -61,7 +61,7 @@ export const generateTemporaryPassword = (length = 12) => {
   const values = new Uint32Array(size * 2);
   globalThis.crypto.getRandomValues(values);
 
-  const chars: string[] = [
+  const chars = [
     pickAlphabet(TEMPORARY_PASSWORD_DIGITS, values, 0),
     pickAlphabet(TEMPORARY_PASSWORD_SYMBOLS, values, 1),
   ];

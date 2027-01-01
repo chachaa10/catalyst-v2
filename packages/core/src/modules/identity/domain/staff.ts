@@ -28,14 +28,12 @@ export interface StaffAccount {
   state: StaffAccountState;
 }
 
-export interface StaffAccountDetail {
-  deactivatedAt: Date | null;
-  email: string;
-  id: string;
-  name: string;
+export type StaffAccountDetail = Omit<
+  StaffAccount,
+  "role" | "scopeId" | "scopeType"
+> & {
   roles: Role[];
-  state: StaffAccountState;
-}
+};
 
 export interface NewInvitation {
   email: string;
@@ -45,9 +43,7 @@ export interface NewInvitation {
   releaseAt: Date | null;
 }
 
-export interface StaffInvitation {
-  email: string;
-  id: string;
-  name: string;
-  role: Role;
-}
+export type StaffInvitation = Pick<
+  StaffAccount,
+  "email" | "id" | "name" | "role"
+>;

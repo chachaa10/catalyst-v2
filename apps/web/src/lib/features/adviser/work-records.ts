@@ -1,52 +1,36 @@
+import type {
+  MoaProposalRow,
+  OjtPlacementStatusKey,
+  OjtTimeRecordStatusKey,
+  OvertimeAuthorizationRow,
+} from "@catalyst-v2/core/ojt-records";
+import type { WarStatusView } from "@catalyst-v2/core/placements";
+import type {
+  RequirementStatusKey,
+  RequirementSubmissionMode,
+} from "@catalyst-v2/core/requirements";
+
 import type { StatusTone } from "#lib/components/shared/types.ts";
 
-export type RequirementSubmissionMode =
-  | "both"
-  | "digital"
-  | "either"
-  | "physical";
+export type { RequirementSubmissionMode } from "@catalyst-v2/core/requirements";
 
-export type PlacementStatusKey =
-  | "active"
-  | "cancelled"
-  | "completed"
-  | "inactive"
-  | "pending_completion_review"
-  | "pending_deployment"
-  | "pending_requirements"
-  | "terminated";
+export type { RequirementStatusKey } from "@catalyst-v2/core/requirements";
 
-export type RequirementStatusKey =
-  | "approved"
-  | "draft"
-  | "missing"
-  | "needs_revision"
-  | "not_yet_available"
-  | "rejected"
-  | "submitted"
-  | "superseded"
-  | "under_review"
-  | "waived";
+export type PlacementStatusKey = Exclude<OjtPlacementStatusKey, "unknown">;
 
-export type TimeRecordStatusKey =
-  | "approved"
-  | "draft"
-  | "needs_revision"
-  | "rejected"
-  | "submitted"
-  | "voided";
+export type TimeRecordStatusKey = Exclude<OjtTimeRecordStatusKey, "unknown">;
 
-export type WarStatusKey = "in_review" | "recorded" | "returned";
+export type WarStatusKey = Exclude<WarStatusView, "draft" | "none">;
 
-export type OvertimeStatusKey = "approved" | "denied" | "pending";
+export type OvertimeStatusKey = OvertimeAuthorizationRow["status"];
 
 export type HoldStatusKey = "active" | "released";
 
 export type HoldSourceKey = "company" | "school";
 
-export type MoaProposalKindKey = "company_terms" | "revision";
+export type MoaProposalKindKey = MoaProposalRow["kind"];
 
-export type MoaProposalStatusKey = "approved" | "rejected" | "submitted";
+export type MoaProposalStatusKey = MoaProposalRow["status"];
 
 const monthShort = [
   "Jan",
@@ -517,20 +501,22 @@ export interface AdviserHoldView {
   statusLabel: string;
 }
 
-export interface AdviserOvertimeView {
-  conditions: string | null;
-  coveredFrom: string;
-  coveredUntil: string | null;
-  decidedAt: string | null;
-  decidedByName: string | null;
-  decisionReason: string | null;
-  documentFileName: string | null;
+export type AdviserOvertimeView = Omit<
+  OvertimeAuthorizationRow,
+  | "createdAt"
+  | "decidedById"
+  | "documentId"
+  | "id"
+  | "idempotencyKey"
+  | "placementId"
+  | "slug"
+  | "status"
+  | "studentId"
+> & {
   key: string;
-  maxMinutes: number | null;
   statusKey: OvertimeStatusKey;
   statusLabel: string;
-  submittedAt: string;
-}
+};
 
 export interface AdviserRequirementView {
   canRecordReceipt: boolean;

@@ -29,15 +29,18 @@ import {
 } from "@catalyst-v2/core/placements";
 import type {
   AdviserPlacementRow as CoreAdviserPlacementRow,
+  AnnouncementRow,
   ClearanceRow as CoreClearanceRow,
+  ClearanceSubmissionDecision,
   FileRef as CoreFileRef,
+  NarrativeHistoryRow,
   NarrativeQueueRow,
   OjtTemplateVariant,
+  WarSubmissionHistoryRow,
   WarWeekView,
 } from "@catalyst-v2/core/placements";
 
 import { toManilaDateInput } from "#lib/features/ojt/manila.js";
-import type { NarrativeStatus } from "#lib/features/ojt/views.js";
 
 import { runOjt } from "./result.server.js";
 import type { ActorInput, OjtResult, UploadedFile } from "./result.server.js";
@@ -77,7 +80,7 @@ const toWarWeekRow = (week: WarWeekView) => ({
   weekStart: toManilaDay(week.weekStart),
 });
 
-const toSubmissionDecision = (decision: string | null) => {
+const toSubmissionDecision = (decision: ClearanceSubmissionDecision | null) => {
   if (decision === "cleared") {
     return "cleared";
   }
@@ -89,16 +92,7 @@ const toSubmissionDecision = (decision: string | null) => {
   return "in_review";
 };
 
-const toWarHistoryRow = (row: {
-  decidedAt: string | null;
-  id: string;
-  recordedMinutes: number | null;
-  returnReason: string | null;
-  revision: number;
-  signedFile: CoreFileRef | null;
-  status: "in_review" | "recorded" | "returned";
-  submittedAt: string;
-}) => ({
+const toWarHistoryRow = (row: WarSubmissionHistoryRow) => ({
   decidedAt: row.decidedAt,
   decision: row.status,
   id: row.id,
@@ -121,11 +115,7 @@ const warHistory = async (actor: Actor, reportId: string) => {
     .toSorted((left, right) => right.revision - left.revision);
 };
 
-const toClearanceState = (row: {
-  latestDecision: string | null;
-  status: string;
-  submittedAt: string | null;
-}) => {
+const toClearanceState = (row: CoreClearanceRow) => {
   if (row.status === "cleared") {
     return "cleared";
   }
@@ -199,17 +189,7 @@ const toNarrativeRow = (row: NarrativeQueueRow) => ({
 });
 
 const toHistoryRow = (
-  row: {
-    decidedAt: string | null;
-    id: string;
-    recordedMinutes: number | null;
-    returnReason: string | null;
-    revision: number;
-    signedFile: CoreFileRef;
-    status: NarrativeStatus;
-    submittedAt: string;
-    targetMinutes: number | null;
-  },
+  row: NarrativeHistoryRow,
   companyName: string,
   placementId: string,
   studentName: string
@@ -599,18 +579,7 @@ export const listAdviserTemplates = async (input: ActorInput) =>
       : result
   );
 
-const toAnnouncementView = (row: {
-  adviserName: string;
-  body: string;
-  endsAt: string | null;
-  id: string;
-  postedAt: string;
-  removedAt: string | null;
-  sectionCourseCode: string;
-  sectionCourseId: string;
-  status: "posted" | "removed" | "expired";
-  title: string;
-}) => ({
+const toAnnouncementView = (row: AnnouncementRow) => ({
   adviserName: row.adviserName,
   body: row.body,
   endsAt: row.endsAt,
@@ -662,11 +631,9 @@ export const listAdviserAnnouncements = async (input: ActorInput) =>
       result.ok ? okOf(result.value.map(toAnnouncementView)) : result
   );
 
-export const removeAnnouncement = async (input: {
-  actor: Actor;
-  announcementId: string;
-  reason: string;
-}) =>
+export const removeAnnouncement = async (
+  input: Parameters<typeof removeAnnouncementCore>[0]
+) =>
   await runOjt(removeAnnouncementCore(input)).then((result) =>
     result.ok ? okOf(null) : result
   );

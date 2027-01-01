@@ -47,11 +47,7 @@ const passwordFieldOrder = [
   "confirmPassword",
 ] as const;
 
-interface PasswordValues {
-  confirmPassword: string;
-  currentPassword: string;
-  newPassword: string;
-}
+type PasswordValues = Schema.Schema.Type<typeof passwordSchema>;
 
 const passwordsMismatch = (values: PasswordValues) =>
   values.newPassword !== "" && values.newPassword !== values.confirmPassword;

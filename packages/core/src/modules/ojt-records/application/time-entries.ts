@@ -32,6 +32,7 @@ import type {
   TimePrefillView,
   TimeRecordRowView,
   TimeReviewCorrectionInput,
+  TimeReviewInput,
 } from "./ports/time-record-repository";
 import { WorkRecordsRepository } from "./ports/work-records-repository";
 import { inOjtRecordsTransaction } from "./transaction";
@@ -692,13 +693,11 @@ const correctionProblem = (correction: TimeReviewCorrectionInput | null) => {
   return null;
 };
 
-export interface ReviewTimeRecordInput extends TimeReviewCorrectionInput {
-  readonly actor: Actor;
-  readonly correction?: TimeReviewCorrectionInput | null;
-  readonly decision: "approve" | "correct" | "return";
-  readonly reason?: string | null;
-  readonly slug: string;
-}
+export type ReviewTimeRecordInput = TimeReviewCorrectionInput &
+  Omit<TimeReviewInput, "correction" | "reason"> & {
+    readonly correction?: TimeReviewCorrectionInput | null;
+    readonly reason?: string | null;
+  };
 
 export const reviewTimeRecord = Effect.fn("ojt-records.reviewTimeRecord")(
   function* reviewTimeRecord(input: ReviewTimeRecordInput) {

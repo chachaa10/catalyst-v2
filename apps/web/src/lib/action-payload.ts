@@ -1,3 +1,9 @@
+import type { StudentDocumentRef } from "@catalyst-v2/core/applications";
+import type {
+  DuplicateMatch,
+  DuplicateReason,
+} from "@catalyst-v2/core/placements";
+
 export type ActionPrimitive = boolean | null | number | string;
 
 export type ActionValue =
@@ -117,6 +123,17 @@ export const actionDataOf = (payload: ActionRecord | undefined) => {
 export const actionDidSucceed = (payload: ActionRecord | undefined) =>
   payload === undefined || payload["type"] === "success";
 
+export interface ActionFailurePayload {
+  error?: string;
+  fieldErrors?: Record<string, string>;
+  intent?: string;
+}
+
+export interface ActionFailure extends ActionFailurePayload {
+  error: string;
+  intent: string;
+}
+
 export interface InboxSendSuccessPayload {
   readonly attachmentCount: number;
   readonly createdAt: string;
@@ -163,14 +180,7 @@ export const inboxSendSuccessOf = (data: ActionRecord | undefined) => {
   return result;
 };
 
-export interface UploadedDocumentPayload {
-  readonly fileName: string;
-  readonly id: string;
-  readonly isProfileResume: boolean;
-  readonly sizeBytes: number;
-  readonly type: "endorsement_letter" | "other" | "resume";
-  readonly uploadedAt: string;
-}
+export type UploadedDocumentPayload = StudentDocumentRef;
 
 export const uploadedDocumentOf = (data: ActionRecord | undefined) => {
   const document = data?.["document"];
@@ -221,13 +231,6 @@ export const bookmarkSavedOf = (data: ActionRecord | undefined) => {
   return isBoolean(saved) ? saved : null;
 };
 
-type DuplicateReason =
-  | "address"
-  | "contact_email"
-  | "contact_phone"
-  | "email_domain"
-  | "name";
-
 const isDuplicateReason = (
   value: ActionValue | undefined
 ): value is DuplicateReason =>
@@ -237,13 +240,7 @@ const isDuplicateReason = (
   value === "email_domain" ||
   value === "name";
 
-export interface DuplicateMatchPayload {
-  readonly address: string;
-  readonly companyId: string;
-  readonly industry: string;
-  readonly reasons: readonly DuplicateReason[];
-  readonly registeredName: string;
-}
+export type DuplicateMatchPayload = DuplicateMatch;
 
 const duplicateMatchOf = (value: ActionValue | undefined) => {
   if (!isActionRecordValue(value)) {

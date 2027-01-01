@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
+	import type { ActionResult, SubmitFunction } from "$app/forms";
 	import type { Snippet } from "svelte";
 
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
@@ -9,13 +10,14 @@
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 
-	interface DialogActionResult {
-		data?: unknown;
-		error?: unknown;
-		location?: string;
-		status?: number;
-		type: "success" | "failure" | "redirect" | "error";
-	}
+	type EnhanceResult = Parameters<
+		Exclude<Awaited<ReturnType<SubmitFunction>>, void>
+	>[0];
+
+	type DialogActionResult = ActionResult<
+		Record<string, unknown> | undefined,
+		Record<string, unknown> | undefined
+	>;
 
 	interface Props {
 		action?: string | undefined;
@@ -31,7 +33,7 @@
 		onResult?: ((context: {
 			close: () => void;
 			result: DialogActionResult;
-			update: (options?: { invalidateAll?: boolean; reset?: boolean }) => Promise<void>;
+			update: EnhanceResult["update"];
 		}) => void | Promise<void>) | undefined;
 		onSubmit?: (() => void) | undefined;
 		open?: boolean;

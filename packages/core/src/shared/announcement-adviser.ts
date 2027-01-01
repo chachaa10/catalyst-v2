@@ -15,7 +15,7 @@ const placementAdviserIdRowSchema = Schema.Struct({
   adviserId: Schema.NullOr(Schema.BigInt),
 });
 
-interface EnrollmentFacts {
+export interface EnrollmentFacts {
   programId: bigint;
   sectionId: bigint | null;
   termId: bigint;

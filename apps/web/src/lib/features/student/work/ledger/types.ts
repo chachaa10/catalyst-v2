@@ -1,25 +1,19 @@
-export interface LedgerFactsView {
-  adviserName: string | null;
-  companyName: string;
-  officialStartDate: string | null;
-  positionTitle: string;
-  programCode: string;
-  programName: string;
-  schedule: string | null;
-  sectionName: string | null;
-  semesterEndDate: string | null;
-  studentName: string;
-  studentNumber: string | null;
-  supervisorName: string | null;
-}
+import type {
+  LedgerDepartmentPeriod,
+  LedgerPlacementFacts,
+} from "@catalyst-v2/core/ojt-records";
 
-export interface LedgerDepartmentPeriodView {
-  department: string;
-  endedOn: string | null;
+import type { ActionFailurePayload } from "#lib/action-payload.ts";
+
+export type LedgerFactsView = Omit<LedgerPlacementFacts, "studentId">;
+
+export type LedgerDepartmentPeriodView = Omit<
+  LedgerDepartmentPeriod,
+  "notes"
+> & {
   key: string;
   notes: string | null;
-  startedOn: string;
-}
+};
 
 export interface LedgerView {
   creditEffectMinutes: 0;
@@ -39,9 +33,6 @@ export interface LedgerSavedFeedback {
   title: string;
 }
 
-export interface LedgerActionData {
-  error?: string;
-  fieldErrors?: Record<string, string>;
-  intent?: string;
+export interface LedgerActionData extends ActionFailurePayload {
   saved?: LedgerSavedFeedback;
 }

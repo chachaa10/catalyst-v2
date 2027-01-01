@@ -27,10 +27,7 @@ export type ExternalListPageData =
   | ExternalListErrorData
   | ExternalListReadyData;
 
-export interface ExternalDetailErrorData {
-  readonly kind: "error";
-  readonly message: string;
-}
+export type ExternalDetailErrorData = ExternalListErrorData;
 
 export interface ExternalDetailReadyData {
   readonly hostHistory: readonly string[];

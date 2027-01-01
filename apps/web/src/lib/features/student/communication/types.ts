@@ -1,6 +1,26 @@
-export type InboxViewKey = "all" | "unread" | "closed";
+import type {
+  InboxAttachmentView as CoreInboxAttachmentView,
+  InboxCategory,
+  InboxContextView as CoreInboxContextView,
+  InboxListView as CoreInboxListView,
+  InboxMessageView as CoreInboxMessageView,
+  InboxParticipantView as CoreInboxParticipantView,
+  InboxThreadListItem,
+  InboxThreadView as CoreInboxThreadView,
+  InboxView,
+  StudentNoticeCategoryKey,
+  StudentNoticeItemView as CoreStudentNoticeItemView,
+  StudentNoticeView,
+} from "@catalyst-v2/core/notifications";
 
-export type InboxCategoryKey = "all" | "applications" | "ojt" | "support";
+import type {
+  ActionFailurePayload,
+  InboxSendSuccessPayload,
+} from "#lib/action-payload.ts";
+
+export type InboxViewKey = InboxView;
+
+export type InboxCategoryKey = InboxCategory | "all";
 
 export interface InboxFilterInput {
   category: string | null;
@@ -8,85 +28,34 @@ export interface InboxFilterInput {
   view: string | null;
 }
 
-export interface InboxAttachmentData {
-  fileName: string;
+export type InboxAttachmentData = CoreInboxAttachmentView & {
   href: string;
-  id: string;
-  mimeType: string;
-  sizeBytes: number;
-}
+};
 
-export interface InboxMessageData {
+export type InboxMessageData = Omit<CoreInboxMessageView, "attachments"> & {
   attachments: InboxAttachmentData[];
-  body: string;
-  createdAt: string;
-  id: string;
-  isOwn: boolean;
-  senderName: string;
-  senderRole: string;
-  senderId: string;
-}
+};
 
-export interface InboxParticipantData {
-  name: string;
-  participantRole: string | null;
-  role: string;
-  userId: string;
-}
+export type InboxParticipantData = CoreInboxParticipantView;
 
-export interface InboxThreadData {
-  canAttach: boolean;
-  canReply: boolean;
-  closedReason: string | null;
-  contextLabel: string;
-  id: string;
+export type InboxThreadData = Omit<
+  CoreInboxThreadView,
+  "messages" | "participants"
+> & {
   messages: InboxMessageData[];
   participants: InboxParticipantData[];
-  recordHref: string | null;
-  slug: string;
-  status: string;
-  subjectSlug: string | null;
-  subjectType: string;
-  title: string;
-}
+};
 
-export interface InboxThreadItemData {
-  category: "applications" | "ojt" | "support";
-  contextLabel: string;
-  id: string;
-  lastMessageAt: string;
-  lastMessagePreview: string;
-  participantNames: string[];
-  recordHref: string | null;
-  slug: string;
-  status: string;
-  title: string;
-  unreadCount: number;
-}
+export type InboxThreadItemData = InboxThreadListItem;
 
-export interface InboxListData {
-  category: "applications" | "ojt" | "support" | null;
+export type InboxListData = Omit<CoreInboxListView, "items" | "view"> & {
   items: InboxThreadItemData[];
-  search: string;
   view: InboxViewKey;
-}
+};
 
-export interface InboxContextData {
-  contextLabel: string;
-  existingThreadSlug: string | null;
-  label: string;
-  subjectSlug: string;
-  subjectType: string;
-}
+export type InboxContextData = CoreInboxContextView;
 
-export interface InboxSendSuccess {
-  attachmentCount: number;
-  createdAt: string;
-  duplicate: boolean;
-  messageId: string;
-  text: string;
-  title: string;
-}
+export type InboxSendSuccess = InboxSendSuccessPayload;
 
 export interface InboxStartSuccess {
   created: boolean;
@@ -97,12 +66,9 @@ export interface InboxStartSuccess {
   title: string;
 }
 
-export interface InboxActionFailure {
+export interface InboxActionFailure extends ActionFailurePayload {
   draftBody?: string;
   draftNonce?: string;
-  error?: string;
-  fieldErrors?: Record<string, string>;
-  intent?: string;
 }
 
 export interface InboxThreadActionData extends InboxActionFailure {
@@ -114,37 +80,19 @@ export interface InboxPageActionData extends InboxActionFailure {
 }
 
 export interface NoticeFiltersData {
-  category:
-    | "account"
-    | "applications"
-    | "external-internship"
-    | "placement"
-    | "requirements"
-    | "attendance"
-    | "weekly-reports"
-    | "completion"
-    | "messages"
-    | "announcements"
-    | "support"
-    | null;
+  category: StudentNoticeCategoryKey | null;
   from: string;
   search: string;
   to: string;
-  view: "all" | "unread";
+  view: StudentNoticeView;
 }
 
-export interface NoticeActionPayload {
-  error?: string;
-  fieldErrors?: Record<string, string>;
-  intent?: string;
-}
+export type NoticeActionPayload = ActionFailurePayload;
 
-export interface NoticeReadSuccess {
-  changed: boolean;
-  text: string;
-  title: string;
-  noticeTitle: string;
-}
+export type NoticeReadSuccess = Pick<
+  NoticeOpenSuccess,
+  "changed" | "noticeTitle" | "text" | "title"
+>;
 
 export interface NoticeBulkSuccess {
   count: number;
@@ -160,32 +108,7 @@ export interface NoticeOpenSuccess {
   title: string;
 }
 
-export interface StudentNoticeItemView {
-  body: string;
-  categoryKey:
-    | "account"
-    | "applications"
-    | "external-internship"
-    | "placement"
-    | "requirements"
-    | "attendance"
-    | "weekly-reports"
-    | "completion"
-    | "messages"
-    | "announcements"
-    | "support";
-  categoryLabel: string;
-  createdAt: string;
-  id: string;
-  isRead: boolean;
-  notificationType: string;
-  readAt: string | null;
-  recordAvailable: boolean;
-  recordHref: string | null;
-  subjectSlug: string | null;
-  subjectType: string | null;
-  title: string;
-}
+export type StudentNoticeItemView = CoreStudentNoticeItemView;
 
 export interface NoticeThreadActionData extends NoticeActionPayload {
   bulk?: NoticeBulkSuccess;

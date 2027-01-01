@@ -29,6 +29,7 @@ import type {
   MoaSubmittedFeedback,
   MoaTemplateView,
 } from "#lib/features/student/work/moa/types.ts";
+import type { ActionOutcome } from "#lib/server/action-outcome.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 import {
@@ -39,17 +40,7 @@ import { uploadProblemMessageOf } from "#lib/server/upload-copy.server.ts";
 
 import { failureOf, trimmedTextOf } from "./form.server.ts";
 
-export type MoaOutcome<T> =
-  | { readonly ok: true; readonly value: T }
-  | {
-      readonly failure: {
-        readonly error: string;
-        readonly fieldErrors?: Record<string, string>;
-        readonly intent: string;
-      };
-      readonly ok: false;
-      readonly status: number;
-    };
+export type MoaOutcome<T> = ActionOutcome<T>;
 
 const kindLabelOf = (kind: MoaProposalKindKey) =>
   kind === "company_terms"

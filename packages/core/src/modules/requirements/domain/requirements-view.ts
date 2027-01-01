@@ -258,12 +258,10 @@ export interface RequirementTemplateView {
   version: number;
 }
 
-export interface RequirementApprovedVersionView {
-  documentId: string;
-  fileName: string;
-  sizeBytes: number;
-  versionNo: number;
-}
+export type RequirementApprovedVersionView = Pick<
+  RequirementVersionView,
+  "documentId" | "fileName" | "sizeBytes" | "versionNo"
+>;
 
 export interface RequirementListItemView {
   deadline: string | null;
@@ -326,7 +324,10 @@ export interface RequirementsListView {
   } | null;
 }
 
-export interface RequirementDetailView {
+export interface RequirementDetailView extends Omit<
+  RequirementListItemView,
+  "hasTemplate" | "templateVersion"
+> {
   acceptedMimeTypes: string[];
   assignedTemplate: RequirementTemplateView | null;
   assignedTemplateId: string | null;
@@ -339,16 +340,8 @@ export interface RequirementDetailView {
   canSubmit: boolean;
   canUpload: boolean;
   currentVersion: RequirementVersionView | null;
-  deadline: string | null;
   feedback: RequirementFeedbackView | null;
-  instructions: string | null;
-  isRequired: boolean;
-  late: boolean;
-  locked: boolean;
-  lockedReason: RequirementBlockedReason | null;
   maxSizeLabel: string;
-  name: string;
-  nextAction: RequirementNextAction | null;
   physicalReceivedAt: string | null;
   physicalReceivedNote: string | null;
   physicalReceivedByName: string | null;
@@ -359,13 +352,9 @@ export interface RequirementDetailView {
   } | null;
   replacementReady: boolean;
   scopeLabel: string;
-  slug: string;
   stage: RequirementStage;
   stageLabel: string;
   status: string | null;
-  submissionMode: RequirementSubmissionMode;
-  statusKey: RequirementStatusKey;
-  statusLabel: string;
   submittedAt: string | null;
   template: RequirementTemplateView | null;
   templateLocked: boolean;
@@ -1292,7 +1281,7 @@ const buildInitialFolder = (
 
   const used = new Set<string>();
 
-  const slots: FolderSlotState[] = folderSlots.map((slot) =>
+  const slots = folderSlots.map((slot) =>
     folderSlotStateOf(slot, preDeployment, used)
   );
 

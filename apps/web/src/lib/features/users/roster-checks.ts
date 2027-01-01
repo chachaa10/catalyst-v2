@@ -1,7 +1,9 @@
+import type { ImportRowStatus } from "@catalyst-v2/core/students";
+
 export interface RosterCheckRow {
   errors: string[];
   line: number;
-  status: "created" | "failed" | "skipped" | "updated";
+  status: ImportRowStatus;
   studentId: string;
 }
 

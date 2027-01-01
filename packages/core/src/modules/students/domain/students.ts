@@ -360,12 +360,12 @@ export interface StudentAccountCandidate {
   studentId: string;
 }
 
-export interface StudentAccountCreated {
+export type StudentAccountCreated = Omit<
+  StudentAccountCandidate,
+  "email" | "hasAccount" | "programId"
+> & {
   email: string;
-  name: string;
-  profileId: string;
-  studentId: string;
-}
+};
 
 export interface StudentAccountSkipped {
   profileId: string;
@@ -378,11 +378,7 @@ export interface StudentAccountBatch {
   skipped: StudentAccountSkipped[];
 }
 
-export interface NewStudentAccount {
-  releaseAt: Date | null;
-  email: string;
-  name: string;
-  profileId: string;
+export type NewStudentAccount = StudentAccountCreated & {
   programId: string;
-  studentId: string;
-}
+  releaseAt: Date | null;
+};

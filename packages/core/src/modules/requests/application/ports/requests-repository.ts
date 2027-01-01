@@ -1,4 +1,3 @@
-import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { RequestError } from "@core/modules/requests/application/request-errors";
 import type {
   AccountCorrectionChange,
@@ -11,13 +10,11 @@ import type {
   RequestListRow,
 } from "@core/modules/requests/domain/requests";
 import type { CorrectionEmailVerification } from "@core/modules/students/students.public";
+import type { AuditOutcome } from "@core/shared/audit-outcome";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
-export interface AuditOutcome<T> {
-  readonly auditEvents: readonly AuditInput[];
-  readonly value: T;
-}
+export type { AuditOutcome } from "@core/shared/audit-outcome";
 
 export interface PlacementContextRecord {
   readonly placementId: string;

@@ -1,19 +1,25 @@
-export type OvertimeStatusKey = "approved" | "denied" | "pending";
+import type { OvertimeAuthorizationRow } from "@catalyst-v2/core/ojt-records";
 
-export interface OvertimeAuthorizationView {
-  conditions: string | null;
-  coveredFrom: string;
-  coveredUntil: string | null;
-  decidedAt: string | null;
-  decidedByName: string | null;
-  decisionReason: string | null;
-  documentFileName: string | null;
+import type { ActionFailurePayload } from "#lib/action-payload.ts";
+
+export type OvertimeStatusKey = OvertimeAuthorizationRow["status"];
+
+export type OvertimeAuthorizationView = Pick<
+  OvertimeAuthorizationRow,
+  | "conditions"
+  | "coveredFrom"
+  | "coveredUntil"
+  | "decidedAt"
+  | "decidedByName"
+  | "decisionReason"
+  | "documentFileName"
+  | "maxMinutes"
+  | "submittedAt"
+> & {
   key: string;
-  maxMinutes: number | null;
   statusKey: OvertimeStatusKey;
   statusLabel: string;
-  submittedAt: string;
-}
+};
 
 export interface OvertimePageView {
   authorizations: OvertimeAuthorizationView[];
@@ -37,9 +43,6 @@ export interface OvertimeSubmittedFeedback {
   title: string;
 }
 
-export interface OvertimeActionData {
-  error?: string;
-  fieldErrors?: Record<string, string>;
-  intent?: string;
+export interface OvertimeActionData extends ActionFailurePayload {
   submitted?: OvertimeSubmittedFeedback;
 }

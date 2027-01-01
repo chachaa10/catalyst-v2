@@ -51,12 +51,17 @@ import {
   applicationValidationError,
 } from "./application-errors";
 import { ApplicationReviewPort } from "./ports/application-review-port";
+import type {
+  ApplicationDraftInput,
+  ApplicationPreviewInput,
+} from "./ports/application-submission-port";
 import { ApplicationSubmissionPort } from "./ports/application-submission-port";
 import type {
   ApplicationAuditEvent,
   BulkReviewDecisionInput,
   CancelledInterviewNoticeFacts,
   InterviewNoticeFacts,
+  OfferNoticeTarget,
 } from "./ports/applications-ports";
 import { OfferManagementPort } from "./ports/offer-management-port";
 import { PostingTakedownPort } from "./ports/posting-takedown-port";
@@ -457,16 +462,7 @@ const requireStudentAction = (actor: Actor) =>
 
 export const saveStudentApplicationDraft = Effect.fn(
   "applications.saveStudentApplicationDraft"
-)(function* saveStudentApplicationDraft(input: {
-  actor: Actor;
-  branchId?: string | null | undefined;
-  coverNote?: string | null | undefined;
-  endorsementDocumentId?: string | null | undefined;
-  postingId: string;
-  requirementFiles?: Readonly<Record<string, string>> | undefined;
-  resumeDocumentId?: string | null | undefined;
-  step?: 1 | 2 | 3 | undefined;
-}) {
+)(function* saveStudentApplicationDraft(input: ApplicationDraftInput) {
   yield* requireStudentAction(input.actor);
   yield* authorizeApplication({
     action: "create",
@@ -539,15 +535,7 @@ export const listStudentApplicationDrafts = Effect.fn(
 
 export const previewStudentApplication = Effect.fn(
   "applications.previewStudentApplication"
-)(function* previewStudentApplication(input: {
-  actor: Actor;
-  branchId?: string | null | undefined;
-  coverNote?: string | null | undefined;
-  endorsementDocumentId?: string | null | undefined;
-  postingId: string;
-  requirementFiles?: Readonly<Record<string, string>> | undefined;
-  resumeDocumentId?: string | null | undefined;
-}) {
+)(function* previewStudentApplication(input: ApplicationPreviewInput) {
   yield* requireStudentAction(input.actor);
   yield* authorizeApplication({
     action: "create",
@@ -933,15 +921,7 @@ export const scheduleInterview = Effect.fn("applications.scheduleInterview")(
 const queueOfferStudentNoticeFor = (input: {
   dedupeKey: string;
   reason: ApplicationDatabaseReason;
-  target: {
-    applicationSlug: string;
-    companyName: string;
-    offerSlug: string;
-    recipientEmail: string;
-    recipientUserId: string;
-    responseDeadline: string;
-    role: string;
-  } | null;
+  target: OfferNoticeTarget | null;
   template:
     | typeof studentNoticeTemplates.offerIssued
     | typeof studentNoticeTemplates.offerReminder

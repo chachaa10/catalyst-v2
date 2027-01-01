@@ -23,6 +23,7 @@ import {
 import type {
   ArchiveConfirmation,
   BaseTableColumn,
+  DetailHeading,
 } from "./presentation-types.ts";
 
 export interface TermOption {
@@ -464,11 +465,7 @@ export const termFormModel = (input: TermFormModelInput) => {
   return model;
 };
 
-export interface TermDetailHeading {
-  description: string;
-  pageTitle: string;
-  title: string;
-}
+export type TermDetailHeading = DetailHeading;
 
 export const termDetailHeading = (term: TermDetailFact | null) => {
   if (term === null) {

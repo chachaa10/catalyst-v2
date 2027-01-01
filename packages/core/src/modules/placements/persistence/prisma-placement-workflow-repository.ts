@@ -28,12 +28,10 @@ import type {
   ClearanceDetail,
   ClearanceEvidenceInput,
   ClearanceRow,
+  OutsideHostInput,
   PlacementWorkflowRepositoryContract,
 } from "@core/modules/placements/application/ports/placement-workflow-repository";
-import type {
-  ClearanceDecision,
-  ClearanceEvidenceKind,
-} from "@core/modules/placements/domain/lcc-workflow";
+import type { ClearanceEvidenceKind } from "@core/modules/placements/domain/lcc-workflow";
 import {
   clearanceDecisionProblemReason,
   clearanceEvidenceKinds,
@@ -1088,7 +1086,7 @@ const placementForOutside = async (
   client: TransactionClient,
   input: {
     acceptanceFileId: bigint;
-    outsideHost: { address: string; name: string };
+    outsideHost: OutsideHostInput;
     studentId: bigint;
   }
 ) => {
@@ -1207,12 +1205,7 @@ const placementForOutside = async (
   return await readPlacementBySlug(client, createdResult.success.slug);
 };
 
-interface RequestClearanceInput {
-  actorId: string;
-  applicationId: string | null;
-  evidence: readonly ClearanceEvidenceInput[];
-  outsideHost: { address: string; name: string } | null;
-}
+type RequestClearanceInput = WorkflowInput<"requestClearance">;
 
 interface EvidenceFile {
   file: FileRecord;
@@ -1224,7 +1217,7 @@ const placementForClearance = async (
   input: {
     acceptanceFileId: bigint;
     applicationSlug: string | null;
-    outsideHost: { address: string; name: string } | null;
+    outsideHost: OutsideHostInput | null;
     studentId: bigint;
   }
 ) => {
@@ -1587,16 +1580,7 @@ const requestClearanceTx: (
   });
 };
 
-interface DecideClearanceInput {
-  actor: Actor;
-  clearanceId: string;
-  decision: ClearanceDecision;
-  endsAt: string | null;
-  expectedRevision: number;
-  reason: string;
-  startsAt: string | null;
-  supervisorName: string;
-}
+type DecideClearanceInput = WorkflowInput<"decideClearance">;
 
 const returnClearanceDecisionTx = async (
   tx: TransactionClient,
@@ -1825,13 +1809,7 @@ const decideClearanceTx = async (
 
 const reassignAdviserTx = async (
   tx: TransactionClient,
-  input: {
-    actorId: string;
-    actorRole: string;
-    adviserId: string;
-    placementId: string;
-    reason: string;
-  }
+  input: WorkflowInput<"reassignAdviser">
 ) => {
   const events = createPlacementRecordedEvents();
   const placementResult = await readPlacementBySlug(tx, input.placementId);

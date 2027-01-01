@@ -4,7 +4,10 @@ import {
   createConcern,
   readConcernDetail,
 } from "@catalyst-v2/core/requests";
-import type { ConcernDetail } from "@catalyst-v2/core/requests";
+import type {
+  ConcernDetail,
+  CreateConcernResult,
+} from "@catalyst-v2/core/requests";
 import { Schema } from "effect";
 
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
@@ -22,11 +25,7 @@ export type ConcernDetailReadResult =
   | { kind: "notFound" }
   | { kind: "ready"; value: ConcernDetail };
 
-export interface ConcernCreatedData {
-  companyName: string;
-  slug: string;
-  subject: string;
-}
+export type ConcernCreatedData = CreateConcernResult;
 
 const concernLabels = {
   acknowledgment: "confirmation",

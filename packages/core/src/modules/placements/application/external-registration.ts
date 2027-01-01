@@ -4,9 +4,9 @@ import type {
   EvidenceType,
   ExternalRequestMetadata,
   ExternalRequestStatus,
-  FeedbackSection,
   InternshipInput,
   NewCompanyInput,
+  RequestFeedbackEntry,
   SupervisorInput,
 } from "@core/modules/placements/domain/external-registration";
 import {
@@ -40,6 +40,9 @@ import type {
   DetailRecord,
   ExternalRegistrationRepository,
   HistoryRecord,
+  OngoingPlacementRecord,
+  OngoingRequestRecord,
+  ProofVersionRecord,
   VerifiedCompanyRecord,
 } from "./ports/external-registration-repository";
 
@@ -150,17 +153,8 @@ export interface ExternalRequestListItem {
 }
 
 export interface ExternalDashboardView {
-  readonly ongoingPlacement: {
-    readonly companyName: string;
-    readonly status: string;
-  } | null;
-  readonly ongoingRequest: {
-    readonly companyName: string;
-    readonly companyReviewStatus: string | null;
-    readonly positionTitle: string;
-    readonly slug: string;
-    readonly status: ExternalRequestStatus;
-  } | null;
+  readonly ongoingPlacement: OngoingPlacementRecord | null;
+  readonly ongoingRequest: OngoingRequestRecord | null;
   readonly ownerKey: string;
   readonly requests: readonly ExternalRequestListItem[];
 }
@@ -209,11 +203,7 @@ export interface ExternalRequestDetailView {
   readonly evidenceVersion: string;
   readonly expectedEndDate: string;
   readonly expectedStartDate: string;
-  readonly feedback: readonly {
-    readonly message: string;
-    readonly sections: readonly FeedbackSection[];
-    readonly source: "adviser" | "company";
-  }[];
+  readonly feedback: readonly RequestFeedbackEntry[];
   readonly history: readonly HistoryRecord[];
   readonly managerReviewReason: string | null;
   readonly notes: string;
@@ -242,15 +232,7 @@ export interface ExternalRequestDetailView {
     readonly scanStatus: string;
     readonly sizeBytes: number;
   } | null;
-  readonly proofVersions: readonly {
-    readonly evidenceTypeLabel: string;
-    readonly fileName: string;
-    readonly fileSlug: string;
-    readonly mimeType: string;
-    readonly scanStatus: string;
-    readonly sizeBytes: number;
-    readonly versionLabel: string;
-  }[];
+  readonly proofVersions: readonly ProofVersionRecord[];
   readonly representative: {
     readonly email: string | null;
     readonly fullName: string;

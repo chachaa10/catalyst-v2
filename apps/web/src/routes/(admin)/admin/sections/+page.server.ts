@@ -9,6 +9,7 @@ import type {
   TermRow,
 } from "@catalyst-v2/core/academics";
 
+import type { SectionListRow as SectionFact } from "#lib/features/admin/sections-presentation.ts";
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import {
   pageOf,
@@ -20,18 +21,6 @@ import {
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
 import type { PageServerLoad } from "./$types";
-
-interface SectionFact {
-  archived: boolean;
-  code: string;
-  courseCount: number;
-  id: string;
-  programCode: string;
-  programName: string;
-  studentCount: number;
-  termCode: string;
-  termId: string;
-}
 
 const archiveValues = new Set(["", "archived", "all"]);
 

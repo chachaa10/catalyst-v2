@@ -12,6 +12,7 @@ import { fail, redirect } from "@sveltejs/kit";
 import type { Actions, ServerLoad } from "@sveltejs/kit";
 import { Schema } from "effect";
 
+import type { SignUpInput } from "#lib/auth/forms.ts";
 import { signUpSchema } from "#lib/auth/forms.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { appErrorMessage, appErrorStatus } from "#lib/server/admin.server.ts";
@@ -71,15 +72,7 @@ const recordSignupTerms = async (input: {
   );
 };
 
-const signupFieldErrors = (input: {
-  acceptTerms: boolean;
-  address: string;
-  companyName: string;
-  contactName: string;
-  email: string;
-  industry: string;
-  password: string;
-}) => ({
+const signupFieldErrors = (input: SignUpInput) => ({
   acceptTerms: input.acceptTerms
     ? undefined
     : "Accept the Terms and Conditions to continue.",

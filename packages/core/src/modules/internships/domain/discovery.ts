@@ -64,11 +64,9 @@ export interface DiscoveryMatchWeights {
   readonly skills: number;
 }
 
-export interface DiscoveryMatchWeightValues {
-  readonly location?: number | null;
-  readonly program?: number | null;
-  readonly skills?: number | null;
-}
+export type DiscoveryMatchWeightValues = {
+  readonly [K in keyof DiscoveryMatchWeights]?: number | null;
+};
 
 const validMatchWeight = (value: number | null | undefined): value is number =>
   value !== null &&

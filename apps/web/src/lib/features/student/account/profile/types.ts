@@ -1,8 +1,6 @@
-export interface ProfileChangeData {
-  after: string | null;
-  before: string | null;
-  label: string;
-}
+import type { ProfileChange } from "@catalyst-v2/core/students";
+
+export type ProfileChangeData = ProfileChange;
 
 export interface ProfileSavedData {
   changes?: readonly ProfileChangeData[] | undefined;

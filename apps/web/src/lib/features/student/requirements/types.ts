@@ -1,169 +1,81 @@
-export type RequirementStage = "pre_deployment" | "during" | "completion";
+import type {
+  InitialFolderItemView as CoreInitialFolderItemView,
+  InitialFolderKind as CoreInitialFolderKind,
+  InitialFolderView as CoreInitialFolderView,
+  RequirementApprovedVersionView as CoreRequirementApprovedVersionView,
+  RequirementDetailView as CoreRequirementDetailView,
+  RequirementFeedbackView as CoreRequirementFeedbackView,
+  RequirementGroupView as CoreRequirementGroupView,
+  RequirementHoursView as CoreRequirementHoursView,
+  RequirementListItemView as CoreRequirementListItemView,
+  RequirementNextAction as CoreRequirementNextAction,
+  RequirementStage as CoreRequirementStage,
+  RequirementStatusKey as CoreRequirementStatusKey,
+  RequirementTemplateView as CoreRequirementTemplateView,
+  RequirementVersionView as CoreRequirementVersionView,
+  RequirementsListView as CoreRequirementsListView,
+} from "@catalyst-v2/core/requirements";
 
-export type RequirementStatusKey =
-  | "missing"
-  | "draft"
-  | "submitted"
-  | "under_review"
-  | "needs_revision"
-  | "rejected"
-  | "approved"
-  | "superseded"
-  | "waived"
-  | "not_yet_available";
+export type RequirementStage = CoreRequirementStage;
 
-export interface RequirementNextAction {
-  href: string;
-  label: string;
-}
+export type RequirementStatusKey = CoreRequirementStatusKey;
 
-export interface RequirementHoursView {
-  approvedMinutes: number;
+export type RequirementNextAction = CoreRequirementNextAction;
+
+export type RequirementHoursView = Omit<
+  CoreRequirementHoursView,
+  "blockedReason"
+> & {
   blockedReason: string | null;
-  carryOverMinutes: number;
-  gateOpen: boolean;
-  officialMinutes: number;
-  targetMinutes: number | null;
-}
+};
 
-export interface RequirementFeedbackView {
-  reviewedAt: string | null;
-  reviewerName: string | null;
-  text: string;
-}
+export type RequirementFeedbackView = CoreRequirementFeedbackView;
 
-export interface RequirementVersionView {
-  createdAt: string;
-  documentId: string;
-  fileName: string;
-  href: string;
-  isCurrent: boolean;
-  notes: string | null;
-  sizeBytes: number;
-  versionNo: number;
-}
+export type RequirementVersionView = CoreRequirementVersionView;
 
-export interface RequirementTemplateView {
-  fileName: string;
-  href: string;
-  publishedAt: string;
-  ready: boolean;
-  sizeBytes: number;
-  version: number;
-}
+export type RequirementTemplateView = CoreRequirementTemplateView;
 
-export interface RequirementApprovedVersionView {
-  documentId: string;
-  fileName: string;
-  sizeBytes: number;
-  versionNo: number;
-}
+export type RequirementApprovedVersionView = CoreRequirementApprovedVersionView;
 
-export interface RequirementListItemView {
-  deadline: string | null;
-  submissionMode: "physical" | "digital" | "both" | "either";
-  hasTemplate: boolean;
-  instructions: string | null;
-  isRequired: boolean;
-  late: boolean;
-  locked: boolean;
+export type RequirementListItemView = Omit<
+  CoreRequirementListItemView,
+  "lockedReason"
+> & {
   lockedReason: string | null;
-  name: string;
-  nextAction: RequirementNextAction | null;
-  slug: string;
-  statusKey: RequirementStatusKey;
-  statusLabel: string;
-  templateVersion: number | null;
-}
+};
 
-export type InitialFolderKind =
-  | "company_acceptance"
-  | "memorandum_of_agreement"
-  | "statement_of_co_responsibility"
-  | "valid_ids"
-  | "certificate_of_matriculation";
+export type InitialFolderKind = CoreInitialFolderKind;
 
-export interface InitialFolderItemView {
-  feedback: string | null;
-  kind: InitialFolderKind;
-  label: string;
-  replacementReady: boolean;
-  requirementSlug: string | null;
-  statusKey: RequirementStatusKey;
-  statusLabel: string;
-}
+export type InitialFolderItemView = CoreInitialFolderItemView;
 
-export interface InitialFolderView {
+export type InitialFolderView = Omit<
+  CoreInitialFolderView,
+  "blockedReasons" | "folderSummary"
+> & {
   blockedReasons: string[];
-  canSubmitFolder: boolean;
   folderSummary: string;
-  items: InitialFolderItemView[];
-  missingLabels: string[];
-  readyCount: number;
-  total: number;
-}
+};
 
-export interface RequirementGroupView {
+export type RequirementGroupView = Omit<CoreRequirementGroupView, "items"> & {
   items: RequirementListItemView[];
-  label: string;
-  stage: RequirementStage;
-}
+};
 
-export interface RequirementsListView {
+export type RequirementsListView = Omit<
+  CoreRequirementsListView,
+  "groups" | "hours" | "initialFolder"
+> & {
   groups: RequirementGroupView[];
   hours: RequirementHoursView;
   initialFolder: InitialFolderView;
-  placement: {
-    companyName: string;
-    slug: string;
-    status: string;
-  } | null;
-}
+};
 
-export interface RequirementDetailView {
-  acceptedMimeTypes: string[];
-  allowedFormats: string[];
-  allowedFormatsLabel: string;
-  approvedVersion: RequirementApprovedVersionView | null;
-  canRemove: boolean;
-  canReplace: boolean;
-  canSubmit: boolean;
-  canUpload: boolean;
-  currentVersion: RequirementVersionView | null;
-  deadline: string | null;
-  feedback: RequirementFeedbackView | null;
-  instructions: string | null;
-  isRequired: boolean;
-  late: boolean;
-  locked: boolean;
+export type RequirementDetailView = Omit<
+  CoreRequirementDetailView,
+  "lockedReason" | "templateLockedReason"
+> & {
   lockedReason: string | null;
-  maxSizeLabel: string;
-  name: string;
-  nextAction: RequirementNextAction | null;
-  physicalReceivedAt: string | null;
-  physicalReceivedByName: string | null;
-  physicalReceivedNote: string | null;
-  placement: {
-    companyName: string;
-    slug: string;
-    status: string;
-  } | null;
-  replacementReady: boolean;
-  scopeLabel: string | null;
-  slug: string;
-  stage: RequirementStage;
-  stageLabel: string;
-  status: string | null;
-  submissionMode: "physical" | "digital" | "both" | "either";
-  statusKey: RequirementStatusKey;
-  statusLabel: string;
-  submittedAt: string | null;
-  template: RequirementTemplateView | null;
-  templateLocked: boolean;
   templateLockedReason: string | null;
-  templateVersions: RequirementTemplateView[];
-  versions: RequirementVersionView[];
-}
+};
 
 export interface RequirementUploadResult {
   fileName: string;
