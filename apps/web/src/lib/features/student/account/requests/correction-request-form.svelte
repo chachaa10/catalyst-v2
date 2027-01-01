@@ -237,7 +237,7 @@
 				>
 					<Select.Trigger
 						id={fieldId}
-						class="min-h-11 w-full"
+						class="h-8 w-full"
 						aria-invalid={ariaInvalid}
 						aria-describedby={describedBy}
 					>
