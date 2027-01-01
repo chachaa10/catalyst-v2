@@ -137,13 +137,14 @@ const recordDeclaration = (node, getText, entry) => {
     if (parts !== null) {
       entry.declarations.set(node.id.name, parts);
 
-      const bases = node.extends
-        ?.map((item) =>
-          item.expression.type === "Identifier" ? item.expression.name : null
-        )
-        .filter((name) => name !== null);
+      const bases = (node.extends ?? []).map((item) =>
+        item.expression.type === "Identifier" &&
+        !(item.typeArguments?.params?.length > 0)
+          ? item.expression.name
+          : null
+      );
 
-      if (bases !== undefined && bases.length > 0) {
+      if (bases.length > 0) {
         entry.extends.set(node.id.name, bases);
       }
     }
@@ -166,7 +167,7 @@ const recordDeclaration = (node, getText, entry) => {
   if (
     rhs.type === "TSTypeReference" &&
     rhs.typeName.type === "Identifier" &&
-    !(rhs.typeParameters?.params?.length > 0)
+    !(rhs.typeArguments?.params?.length > 0)
   ) {
     entry.aliases.set(node.id.name, rhs.typeName.name);
   }
@@ -283,11 +284,17 @@ const partKey = (part) => {
         .replace(/\?$/u, "");
 };
 
-const mergeInheritedParts = (own, bases) => {
+const mergeBaseParts = (own, bases, resolve) => {
   const merged = new Map();
 
   for (const base of bases) {
-    for (const part of base.split("\n")) {
+    const parts = resolve(base);
+
+    if (parts === null) {
+      return null;
+    }
+
+    for (const part of parts) {
       merged.set(partKey(part), part);
     }
   }
@@ -296,54 +303,57 @@ const mergeInheritedParts = (own, bases) => {
     merged.set(partKey(part), part);
   }
 
-  return canonicalSignature([...merged.values()]);
+  return [...merged.values()];
 };
 
-const coreSignature = (file, name, origin, seen, depth) => {
-  if (depth > 6 || seen.has(`${file}:${name}`)) {
+const coreParts = (file, name, origin, seen, depth) => {
+  const id = `${file}:${name}`;
+
+  if (name === null || depth > 6 || seen.has(id)) {
     return null;
   }
 
-  seen.add(`${file}:${name}`);
+  const next = new Set(seen).add(id);
+
+  const resolve = (target, targetName) =>
+    coreParts(target, targetName, origin, next, depth + 1);
+
   const entry = parseCoreFile(file, origin);
   const own = entry.declarations.get(name);
-  const bases = entry.extends.get(name);
 
-  if (own !== undefined && (bases === undefined || bases.length === 0)) {
-    return canonicalSignature(own);
+  if (own !== undefined) {
+    const bases = entry.extends.get(name) ?? [];
+
+    return mergeBaseParts(own, bases, (base) => resolve(file, base));
   }
 
   const alias = entry.aliases.get(name);
 
   if (alias !== undefined) {
-    return coreSignature(file, alias, origin, seen, depth + 1);
+    return resolve(file, alias);
   }
 
   const reexport = entry.reexports.get(name);
 
   if (reexport !== undefined) {
-    return coreSignature(reexport.file, reexport.name, origin, seen, depth + 1);
+    return resolve(reexport.file, reexport.name);
   }
 
   for (const star of entry.stars) {
-    const found = coreSignature(star, name, origin, seen, depth + 1);
+    const found = resolve(star, name);
 
     if (found !== null) {
       return found;
     }
   }
 
-  if (own !== undefined && bases !== undefined) {
-    const baseSignatures = bases
-      .map((base) => coreSignature(file, base, origin, seen, depth + 1))
-      .filter((signature) => signature !== null);
-
-    if (baseSignatures.length > 0) {
-      return mergeInheritedParts(own, baseSignatures);
-    }
-  }
-
   return null;
+};
+
+const coreSignature = (file, name, origin) => {
+  const parts = coreParts(file, name, origin, new Set(), 0);
+
+  return parts === null ? null : canonicalSignature(parts);
 };
 
 const isAliasBody = (node) =>
@@ -492,7 +502,7 @@ const deriveCoreTypes = defineRule({
               ? specifier.imported.name
               : specifier.imported.value;
 
-          const signature = coreSignature(target, name, filename, new Set(), 0);
+          const signature = coreSignature(target, name, filename);
 
           if (signature !== null) {
             coreTypes.set(specifier.local.name, signature);

@@ -189,6 +189,12 @@ export default defineConfig({
         },
       },
       {
+        files: ["oxlint/plugins/fixtures/core-shapes.ts"],
+        rules: {
+          "catalyst/no-comments": "off",
+        },
+      },
+      {
         files: ["oxlint/plugins/type-usage.test.ts"],
         plugins: ["vitest"],
         rules: {

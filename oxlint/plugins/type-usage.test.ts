@@ -127,8 +127,25 @@ tester.run("derive-core-types", typeUsage.rules["derive-core-types"], {
       code: `${fixtureImport("ExtendsBase")} export interface Local { extra: number; }`,
       filename: webFile,
     },
+    {
+      code: `${fixtureImport("ChildOfOneMember")} export interface Local { a: string; b: number; }`,
+      filename: webFile,
+    },
+    {
+      code: `${fixtureImport("MixedBases")} export interface Local { id: string; a: string; b: number; }`,
+      filename: webFile,
+    },
+    {
+      code: `${fixtureImport("WithGenericBase")} export interface Local { a: string; b: number; }`,
+      filename: webFile,
+    },
   ],
   invalid: [
+    {
+      code: `${fixtureImport("ChildOfOneMember")} export interface Local { id: string; a: string; b: number; }`,
+      filename: webFile,
+      errors: [{ messageId: "derive" }],
+    },
     {
       code: `${fixtureImport("ExtendsBase")} export interface Local { active: boolean; id: string; extra: number; }`,
       filename: webFile,
