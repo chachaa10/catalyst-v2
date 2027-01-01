@@ -1,5 +1,13 @@
 import type { LayoutServerLoad } from "./$types";
 
-export const load: LayoutServerLoad = ({ locals }) => ({
-  termsHold: locals.termsHold ?? null,
-});
+interface LayoutServerData {
+  readonly termsHold?: App.TermsHoldState | null | undefined;
+}
+
+export const load = (({ locals }) => {
+  const data: LayoutServerData = {
+    termsHold: locals.termsHold ?? null,
+  };
+
+  return data;
+}) satisfies LayoutServerLoad;

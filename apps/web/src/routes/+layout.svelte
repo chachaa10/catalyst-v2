@@ -18,4 +18,4 @@
 
 <AppProviders />
 {@render children()}
-<TermsAcceptanceDialog terms={data.termsHold} />
+<TermsAcceptanceDialog terms={data.termsHold ?? null} />

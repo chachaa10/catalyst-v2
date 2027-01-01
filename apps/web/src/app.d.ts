@@ -19,7 +19,7 @@ declare global {
     interface Locals {
       log: RequestLogger;
       session: Session | null;
-      termsHold: TermsHoldState | null;
+      termsHold?: TermsHoldState | null | undefined;
     }
   }
 }
