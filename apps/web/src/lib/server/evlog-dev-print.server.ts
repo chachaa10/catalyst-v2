@@ -316,9 +316,26 @@ const render = (event: WideEvent) => {
   return out.join("\n");
 };
 
-const terminalDrain = (ctx: DrainContext) => {
-  process.stdout.write(`${render(ctx.event)}\n`);
-};
+interface DevDrainOptions {
+  readonly dir?: string;
+  readonly write?: (text: string) => void;
+}
 
-export const createDevDrain = () =>
-  composeDrains([createFsDrain(), terminalDrain], { name: "dev-terminal" });
+export const createDevDrain = (options: DevDrainOptions = {}) => {
+  const write =
+    options.write ??
+    ((text: string) => {
+      process.stdout.write(text);
+    });
+
+  const print = (ctx: DrainContext) => {
+    write(`${render(ctx.event)}\n`);
+  };
+
+  const fsDrain =
+    options.dir === undefined
+      ? createFsDrain()
+      : createFsDrain({ dir: options.dir });
+
+  return composeDrains([fsDrain, print], { name: "dev-terminal" });
+};
