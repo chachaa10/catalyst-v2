@@ -2,6 +2,7 @@
 	import type { Snippet } from "svelte";
 
 	import TermsAcceptanceDialog from "#lib/features/terms/terms-acceptance-dialog.svelte";
+	import * as Tooltip from "#lib/components/ui/tooltip/index.js";
 	import AppProviders from "#lib/shell/app-providers.svelte";
 
 	import type { LayoutData } from "./$types";
@@ -17,5 +18,7 @@
 </script>
 
 <AppProviders />
-{@render children()}
+<Tooltip.Provider delayDuration={200}>
+	{@render children()}
+</Tooltip.Provider>
 <TermsAcceptanceDialog terms={data.termsHold ?? null} />

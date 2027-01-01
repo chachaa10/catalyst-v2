@@ -87,6 +87,7 @@
 					? "size-10 justify-center rounded-lg p-0"
 					: "h-auto w-full justify-start gap-2 px-2 py-2 text-start"}
 				aria-label="Account menu"
+				tooltip={collapsed ? "Account menu" : undefined}
 				{...props}
 			>
 				<span

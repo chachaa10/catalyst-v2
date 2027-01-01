@@ -7,6 +7,7 @@
 	import type { Snippet } from "svelte";
 
 	import * as Alert from "#lib/components/ui/alert/index.js";
+	import * as Tooltip from "#lib/components/ui/tooltip/index.js";
 	import type { ActionFeedback } from "#lib/feedback/action-toast-message.ts";
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { roleBreadcrumbs } from "#lib/navigation/role-breadcrumbs.ts";
@@ -73,34 +74,56 @@
 		{/snippet}
 
 		{#snippet headerActions()}
-			<a
-				href={resolve(toAppPath("/student/inbox"))}
-				class="relative inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-				aria-label="Inbox"
-				aria-current={pathname.startsWith("/student/inbox") ? "page" : undefined}
-			>
-				<HugeiconsIcon icon={InboxIcon} class="size-5" aria-hidden="true" />
-			</a>
-			<a
-				href={resolve(toAppPath("/student/notifications"))}
-				class="relative inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-				aria-label={unreadNotices > 0
-					? `Notifications, ${unreadNotices} unread`
-					: "Notifications"}
-				aria-current={pathname.startsWith("/student/notifications")
-					? "page"
-					: undefined}
-			>
-				<HugeiconsIcon icon={BellIcon} class="size-5" aria-hidden="true" />
-				{#if unreadNotices > 0}
-					<span
-						class="absolute end-1 top-1 grid min-w-5 place-items-center rounded-full bg-primary px-1 text-[0.65rem] font-semibold text-primary-foreground"
-						aria-hidden="true"
-					>
-						{unreadNotices}
-					</span>
-				{/if}
-			</a>
+			<Tooltip.Root>
+				<Tooltip.Trigger>
+					{#snippet child({ props })}
+						<a
+							{...props}
+							href={resolve(toAppPath("/student/inbox"))}
+							class="relative inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+							aria-label="Inbox"
+							aria-current={pathname.startsWith("/student/inbox") ? "page" : undefined}
+						>
+							<HugeiconsIcon icon={InboxIcon} class="size-5" aria-hidden="true" />
+						</a>
+					{/snippet}
+				</Tooltip.Trigger>
+				<Tooltip.Portal>
+					<Tooltip.Content side="bottom">Inbox</Tooltip.Content>
+				</Tooltip.Portal>
+			</Tooltip.Root>
+			<Tooltip.Root>
+				<Tooltip.Trigger>
+					{#snippet child({ props })}
+						<a
+							{...props}
+							href={resolve(toAppPath("/student/notifications"))}
+							class="relative inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+							aria-label={unreadNotices > 0
+								? `Notifications, ${unreadNotices} unread`
+								: "Notifications"}
+							aria-current={pathname.startsWith("/student/notifications")
+								? "page"
+								: undefined}
+						>
+							<HugeiconsIcon icon={BellIcon} class="size-5" aria-hidden="true" />
+							{#if unreadNotices > 0}
+								<span
+									class="absolute end-1 top-1 grid min-w-5 place-items-center rounded-full bg-primary px-1 text-[0.65rem] font-semibold text-primary-foreground"
+									aria-hidden="true"
+								>
+									{unreadNotices}
+								</span>
+							{/if}
+						</a>
+					{/snippet}
+				</Tooltip.Trigger>
+				<Tooltip.Portal>
+					<Tooltip.Content side="bottom">
+						{unreadNotices > 0 ? `Notifications, ${unreadNotices} unread` : "Notifications"}
+					</Tooltip.Content>
+				</Tooltip.Portal>
+			</Tooltip.Root>
 		{/snippet}
 
 		{#snippet afterHeader()}

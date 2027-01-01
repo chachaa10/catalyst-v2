@@ -5,6 +5,7 @@
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import type { Snippet } from "svelte";
 
+	import * as Tooltip from "#lib/components/ui/tooltip/index.js";
 	import type { ActionFeedback } from "#lib/feedback/action-toast-message.ts";
 	import { roleBreadcrumbs } from "#lib/navigation/role-breadcrumbs.ts";
 	import {
@@ -77,20 +78,30 @@
 				{term.name} · {term.state}
 			</p>
 		{/if}
-		<a
-			href={resolve("admin#failed-notices")}
-			class="relative inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-colors motion-safe:duration-150"
-			aria-label={`Failed notices: ${failedNotices}`}
-		>
-			<HugeiconsIcon icon={BellIcon} class="size-5" aria-hidden="true" />
-			{#if failedNotices > 0}
-				<span
-					class="absolute -top-0.5 -end-0.5 grid min-size-5 place-items-center rounded-full bg-destructive px-1 text-[0.65rem] font-semibold text-destructive-foreground"
-				>
-					{failedNotices}
-				</span>
-			{/if}
-		</a>
+		<Tooltip.Root>
+			<Tooltip.Trigger>
+				{#snippet child({ props })}
+					<a
+						{...props}
+						href={resolve("admin#failed-notices")}
+						class="relative inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-colors motion-safe:duration-150"
+						aria-label={`Failed notices: ${failedNotices}`}
+					>
+						<HugeiconsIcon icon={BellIcon} class="size-5" aria-hidden="true" />
+						{#if failedNotices > 0}
+							<span
+								class="absolute -top-0.5 -end-0.5 grid min-size-5 place-items-center rounded-full bg-destructive px-1 text-[0.65rem] font-semibold text-destructive-foreground"
+							>
+								{failedNotices}
+							</span>
+						{/if}
+					</a>
+				{/snippet}
+			</Tooltip.Trigger>
+			<Tooltip.Portal>
+				<Tooltip.Content side="bottom">Failed notices: {failedNotices}</Tooltip.Content>
+			</Tooltip.Portal>
+		</Tooltip.Root>
 	{/snippet}
 
 	{#snippet afterHeader()}

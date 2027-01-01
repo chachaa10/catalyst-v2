@@ -67,6 +67,7 @@
 								variant={active ? "default" : "outline"}
 								size="icon"
 								class="h-9 w-9 shrink-0"
+								tooltip={false}
 								aria-label={tooltipText}
 							>
 								<HugeiconsIcon {icon} class="size-5" aria-hidden="true" />

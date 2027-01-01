@@ -26,6 +26,8 @@
 	size="icon-sm"
 	class={cn(className)}
 	type="button"
+	aria-label="Toggle Sidebar"
+	tooltip="Toggle Sidebar"
 	onclick={(e) => {
 		onclick?.(e);
 		sidebar.toggle();

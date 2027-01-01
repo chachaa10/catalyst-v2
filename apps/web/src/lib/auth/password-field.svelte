@@ -85,6 +85,7 @@
 				type="button"
 				size="icon-sm"
 				class="size-9 shrink-0"
+				tooltip={visible ? hideLabel : showLabel}
 				aria-label={visible ? hideLabel : showLabel}
 				aria-pressed={visible}
 				onclick={() => (visible = !visible)}
