@@ -11,6 +11,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import FormField from "#lib/components/shared/form-field.svelte";
 	import { Input } from "#lib/components/ui/input/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import { settle } from "#lib/settle.ts";
@@ -43,10 +44,15 @@
 
 	let studentId = $state(untrack(() => textOption(values["studentId"], correction.studentId)));
 	let birthday = $state(untrack(() => textOption(values["birthday"], correction.birthday)));
-	let gender = $state(untrack(() => textOption(values["gender"], correction.gender)));
+	let sex = $state(untrack(() => textOption(values["sex"], correction.sex)));
 	let email = $state(untrack(() => textOption(values["email"], correction.email)));
 	let reason = $state(untrack(() => textOption(values["reason"], "")));
 	let busy = $state(false);
+
+	const sexOptions = [
+		{ label: "Male", value: "Male" },
+		{ label: "Female", value: "Female" },
+	] as const;
 
 	const id = $props.id();
 </script>
@@ -209,21 +215,32 @@
 			{/snippet}
 		</FormField>
 
-		<FormField
-			error={fieldErrors["gender"]}
-			id={`${id}-gender`}
-			label="Gender"
-			optional
-		>
+		<FormField error={fieldErrors["sex"]} id={`${id}-sex`} label="Sex" optional>
 			{#snippet children({ ariaInvalid, describedBy, id: fieldId })}
-				<Input
-					id={fieldId}
-					name="gender"
-					bind:value={gender}
-					aria-invalid={ariaInvalid}
-					aria-describedby={describedBy}
-					class="min-h-11"
-				/>
+				<Select.Root
+					type="single"
+					name="sex"
+					items={[...sexOptions]}
+					bind:value={sex}
+				>
+					<Select.Trigger
+						id={fieldId}
+						class="min-h-11 w-full"
+						aria-invalid={ariaInvalid}
+						aria-describedby={describedBy}
+					>
+						<Select.Value placeholder="Choose Male or Female" />
+					</Select.Trigger>
+					<Select.Content>
+						<Select.Group>
+							{#each sexOptions as option (option.value)}
+								<Select.Item value={option.value} label={option.label}>
+									{option.label}
+								</Select.Item>
+							{/each}
+						</Select.Group>
+					</Select.Content>
+				</Select.Root>
 			{/snippet}
 		</FormField>
 	</div>

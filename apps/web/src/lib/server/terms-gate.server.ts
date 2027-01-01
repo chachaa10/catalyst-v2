@@ -11,7 +11,7 @@ export interface TermsGateSession {
   readonly user: {
     readonly birthday?: Date | null | undefined;
     readonly emailVerified: boolean;
-    readonly gender?: string | null | undefined;
+    readonly sex?: string | null | undefined;
     readonly id: string;
     readonly phoneNumber?: string | null | undefined;
   };
@@ -67,7 +67,7 @@ export const evaluateTermsGate = async (input: TermsGateInput) => {
     access.role === "student" &&
     input.routeId !== "/(student)/student/onboarding" &&
     ((session.user.birthday ?? null) === null ||
-      (session.user.gender ?? "").trim() === "" ||
+      (session.user.sex ?? "").trim() === "" ||
       (session.user.phoneNumber ?? "").trim() === "");
 
   if (needsOnboarding) {

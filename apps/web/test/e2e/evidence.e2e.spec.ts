@@ -30,7 +30,7 @@ const seedEvidenceFixture = async () => {
     birthday: "2003-04-05",
     email: "evidence.representative@catalyst.seed",
     emailVerified: true,
-    gender: "Female",
+    sex: "Female",
     givenName: "Evidence",
     institutionId: seeded.institution.id,
     mustChangePassword: false,

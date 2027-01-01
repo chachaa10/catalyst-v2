@@ -158,7 +158,7 @@ const protectedLabels = new Map<string, string>([
   ["birthday", "Birthday"],
   ["email", "Email"],
   ["extensionName", "Extension name"],
-  ["gender", "Gender"],
+  ["sex", "Sex"],
   ["givenName", "Given name"],
   ["middleName", "Middle name"],
   ["studentId", "Student ID"],
@@ -207,7 +207,7 @@ export const savePersonalFromForm = async (input: {
     profileProtectedFields.some(
       (field) =>
         input.formData.has(field) &&
-        !(onboarding && (field === "birthday" || field === "gender"))
+        !(onboarding && (field === "birthday" || field === "sex"))
     )
   ) {
     return protectedFieldFailure(input.intent);
@@ -240,9 +240,9 @@ export const savePersonalFromForm = async (input: {
         onboarding && input.formData.has("birthday")
           ? formText(input.formData, "birthday")
           : undefined,
-      gender:
-        onboarding && input.formData.has("gender")
-          ? formText(input.formData, "gender")
+      sex:
+        onboarding && input.formData.has("sex")
+          ? formText(input.formData, "sex")
           : undefined,
       address: decoded.value.address,
       bio: input.includeBio ? decoded.value.bio : undefined,
@@ -352,7 +352,7 @@ export const saveCorrectionFromForm = async (input: {
     birthday: formText(input.formData, "birthday"),
     email: formText(input.formData, "email"),
     extensionName: formText(input.formData, "extensionName"),
-    gender: formText(input.formData, "gender"),
+    sex: formText(input.formData, "sex"),
     givenName: formText(input.formData, "givenName"),
     middleName: formText(input.formData, "middleName"),
     reason: formText(input.formData, "reason"),
@@ -369,7 +369,7 @@ export const saveCorrectionFromForm = async (input: {
       birthday: "birthday",
       email: "email address",
       extensionName: "extension name",
-      gender: "gender",
+      sex: "sex",
       givenName: "given name",
       middleName: "middle name",
       reason: "reason",
@@ -390,7 +390,7 @@ export const saveCorrectionFromForm = async (input: {
       birthday: "birthday",
       email: "email address",
       extensionName: "extension name",
-      gender: "gender",
+      sex: "sex",
       givenName: "given name",
       middleName: "middle name",
       reason: "reason",

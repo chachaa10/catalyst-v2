@@ -83,7 +83,7 @@ export const correctionFieldOrder = [
   "surname",
   "extensionName",
   "birthday",
-  "gender",
+  "sex",
   "email",
 ] as const;
 
@@ -92,7 +92,7 @@ export const correctionFieldLabels = {
   email: "Email address",
   employeeId: "Employee ID",
   extensionName: "Extension name",
-  gender: "Gender",
+  sex: "Sex",
   givenName: "Given name",
   middleName: "Middle name",
   studentId: "Student ID",
@@ -466,7 +466,7 @@ export interface CorrectionPrefill {
   readonly email: string;
   readonly employeeId: string;
   readonly extensionName: string;
-  readonly gender: string;
+  readonly sex: string;
   readonly givenName: string;
   readonly middleName: string;
   readonly studentId: string;
@@ -881,7 +881,7 @@ type AccountCorrectionProtectedField =
   | "email"
   | "employeeId"
   | "extensionName"
-  | "gender"
+  | "sex"
   | "givenName"
   | "middleName"
   | "studentId"
@@ -916,7 +916,7 @@ const correctionFieldsByRole: Record<
     "surname",
     "extensionName",
     "birthday",
-    "gender",
+    "sex",
     "email",
   ],
 };
@@ -929,7 +929,7 @@ const requiredCorrectionReasons: Record<
   email: "email_required",
   employeeId: null,
   extensionName: null,
-  gender: null,
+  sex: null,
   givenName: "given_name_required",
   middleName: null,
   studentId: "student_id_required",
@@ -957,7 +957,7 @@ const correctionFieldProblems: Record<
     raw.length > 50 ? "keep_employee_id_to_50_characters" : null,
   extensionName: (raw) =>
     raw.length > 30 ? "keep_extension_name_short" : null,
-  gender: (raw) => (raw.length > 50 ? "keep_gender_short" : null),
+  sex: (raw) => (raw === "Male" || raw === "Female" ? null : "invalid_sex"),
   givenName: (raw) => {
     if (raw.length === 0) {
       return "enter_given_name";

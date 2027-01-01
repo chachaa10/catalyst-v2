@@ -27,7 +27,7 @@ export const profileCorrectionSchema = Schema.Struct({
   birthday: textField,
   email: textField,
   extensionName: textField,
-  gender: textField,
+  sex: textField,
   givenName: textField,
   middleName: textField,
   reason: textField,

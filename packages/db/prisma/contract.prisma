@@ -79,7 +79,7 @@ namespace public {
     surname                                    String(storage: varchar, length: 100)
     extensionName                              String(storage: varchar, length: 30)?  @map("extension_name")
     birthday                                   Date?
-    gender                                     String(storage: varchar, length: 30)?
+    sex                                        String(storage: varchar, length: 30)?
     phoneNumber                                String(storage: varchar, length: 30)?  @map("phone_number")
     address                                    String?
     postalCode                                 String(storage: varchar, length: 10)?  @map("postal_code")

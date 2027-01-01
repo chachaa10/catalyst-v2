@@ -1029,6 +1029,54 @@ describe("correction review server actions", () => {
       { noticeMailer: recordingMailer(sent) }
     );
   });
+
+  it("rejects invalid free-text sex in correction requests and accepts Male or Female", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedAdmin(db);
+      const institution = BigInt(base.institutionId);
+      const student = await seedStudentForActions(db, institution);
+      const studentActor = actorFor(student, base.institutionId);
+
+      const rejected = await run(
+        outcomeOf(
+          createAccountCorrection({
+            actor: studentActor,
+            draft: {
+              reason: "Records office corrected my sex entry",
+              sex: "Other",
+            },
+          })
+        )
+      );
+
+      const accepted = await run(
+        createAccountCorrection({
+          actor: studentActor,
+          draft: {
+            reason: "Records office corrected my sex entry",
+            sex: "Male",
+          },
+        })
+      );
+
+      const stored = await db.orm.public.AccountCorrectionRequest.where({
+        slug: accepted.slug,
+      }).firstOrThrow();
+
+      expect({
+        fieldLabels: accepted.fieldLabels,
+        proposedChanges: stored.proposedChanges,
+        rejected,
+      }).toStrictEqual({
+        fieldLabels: ["Sex"],
+        proposedChanges: { sex: "Male" },
+        rejected: {
+          code: "VALIDATION",
+          message: "Choose Male or Female.",
+        },
+      });
+    });
+  });
 });
 
 describe("student request center privacy retirement", () => {

@@ -63,7 +63,7 @@ Admin TOTP, no self-deactivation, no self-archive and no self-approval of protec
 | ID | Decision |
 | --- | --- |
 | Q25–26 | Accept CSV and XLSX. Provide downloadable templates with sample entries. |
-| Q27–28 | Select one academic year and semester per upload. Require eight-digit student ID, first and last names, personal email, program, year level and section. Middle name and extension are optional. During onboarding require missing birthday and gender once and a phone number. Address and postal code are optional. |
+| Q27–28 | Select one academic year and semester per upload. Require eight-digit student ID, first and last names, personal email, program, year level and section. Middle name and extension are optional. During onboarding require missing birthday and sex once and a phone number. Address and postal code are optional. |
 | Q29–30 | Require preview and confirmation. Show new, returning, invalid and duplicate rows with reasons. Block the entire batch until corrected. Revalidate and commit sections, accounts and enrollments together. No partial writes or emails on failure. |
 | Q31 | Match returning students by ID and validate identity. Preserve account and history. Flag conflicts and duplicate enrollments. Never resend initial activation just because an existing student re-enrolls. |
 | Q32–33 | A blank section is invalid. For a supplied but unknown section, preview creation and require Admin confirmation before commit. Generate names from program, year and section (BSIS4A). |

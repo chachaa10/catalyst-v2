@@ -92,7 +92,7 @@ describe("Student onboarding", () => {
         phoneNumber: "09171234567",
         postalCode: "",
         birthday: "2003-04-05",
-        gender: "Female",
+        sex: "Female",
       };
 
       await run(saveStudentPersonal(personal));
@@ -103,7 +103,7 @@ describe("Student onboarding", () => {
         saveStudentPersonal({
           ...personal,
           birthday: "2001-01-01",
-          gender: "Male",
+          sex: "Male",
         })
       );
 
@@ -111,7 +111,7 @@ describe("Student onboarding", () => {
 
       expect(profile).toMatchObject({
         birthday: "2003-04-05",
-        gender: "Female",
+        sex: "Female",
       });
     });
   });
@@ -128,7 +128,7 @@ describe("Student onboarding", () => {
       const user = await db.orm.public.User.create({
         birthday: "2003-04-05",
         email: "phone.student@test.local",
-        gender: "Female",
+        sex: "Female",
         givenName: "Mika",
         institutionId: institution.id,
         name: "Mika Records",
@@ -243,7 +243,7 @@ describe("Student onboarding", () => {
       const initial = new FormData();
 
       initial.set("birthday", "2003-04-05");
-      initial.set("gender", "Female");
+      initial.set("sex", "Female");
       initial.set("phoneNumber", "09171234567");
 
       await expect(
@@ -254,7 +254,7 @@ describe("Student onboarding", () => {
 
       profileEdit.set("birthday", "2001-01-01");
       profileEdit.set("email", "changed@test.local");
-      profileEdit.set("gender", "Male");
+      profileEdit.set("sex", "Male");
       profileEdit.set("givenName", "Changed");
       profileEdit.set("phoneNumber", "09171234567");
       profileEdit.set("studentId", "20260099");
@@ -282,7 +282,7 @@ describe("Student onboarding", () => {
       const forged = new FormData();
 
       forged.set("birthday", "2001-01-01");
-      forged.set("gender", "Male");
+      forged.set("sex", "Male");
       forged.set("phoneNumber", "09171234567");
 
       await expect(
@@ -293,7 +293,7 @@ describe("Student onboarding", () => {
 
       expect(stored).toMatchObject({
         birthday: "2003-04-05",
-        gender: "Female",
+        sex: "Female",
         legalName: "Mika Records",
         phoneNumber: "09171234567",
         studentId: "20260091",

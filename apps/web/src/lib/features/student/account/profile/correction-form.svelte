@@ -12,6 +12,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import FormField from "#lib/components/shared/form-field.svelte";
@@ -35,9 +36,14 @@
 	let extensionName = $state(untrack(() => profile.extensionName));
 	let studentId = $state(untrack(() => profile.studentId));
 	let birthday = $state(untrack(() => profile.birthday ?? ""));
-	let gender = $state(untrack(() => profile.gender ?? ""));
+	let sex = $state(untrack(() => profile.sex ?? ""));
 	let email = $state(untrack(() => profile.accountEmail));
 	let reason = $state("");
+
+	const sexOptions = [
+		{ label: "Male", value: "Male" },
+		{ label: "Female", value: "Female" },
+	] as const;
 
 	const active = $derived(form?.intent === "correction" ? form : undefined);
 	const error = $derived(active?.error);
@@ -204,19 +210,36 @@
 					{/snippet}
 				</FormField>
 				<FormField
-					error={fieldErrors["gender"]}
-					id="correction-gender"
-					label="Gender"
+					error={fieldErrors["sex"]}
+					id="correction-sex"
+					label="Sex"
 					optional
 				>
 					{#snippet children({ ariaInvalid, describedBy, id })}
-						<Input
-							{id}
-							name="gender"
-							bind:value={gender}
-							aria-invalid={ariaInvalid}
-							aria-describedby={describedBy}
-						/>
+						<Select.Root
+							type="single"
+							name="sex"
+							items={[...sexOptions]}
+							bind:value={sex}
+						>
+							<Select.Trigger
+								id={id}
+								class="min-h-11 w-full"
+								aria-invalid={ariaInvalid}
+								aria-describedby={describedBy}
+							>
+								<Select.Value placeholder="Choose Male or Female" />
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Group>
+									{#each sexOptions as option (option.value)}
+										<Select.Item value={option.value} label={option.label}>
+											{option.label}
+										</Select.Item>
+									{/each}
+								</Select.Group>
+							</Select.Content>
+						</Select.Root>
 					{/snippet}
 				</FormField>
 				<FormField

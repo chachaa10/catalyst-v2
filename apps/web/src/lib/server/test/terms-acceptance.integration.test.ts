@@ -564,7 +564,7 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
       const student = await db.orm.public.User.create({
         birthday: "2003-04-05",
         email: "policy.student@test.local",
-        gender: "Female",
+        sex: "Female",
         givenName: "Mika",
         institutionId: BigInt(institutionId),
         name: "Mika Records",
@@ -618,7 +618,7 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
         user: {
           birthday: new Date("2003-04-05"),
           emailVerified: true,
-          gender: "Female",
+          sex: "Female",
           id: actor.userId,
           phoneNumber: "09171234567",
         },
@@ -718,7 +718,7 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
         user: {
           birthday: null,
           emailVerified: true,
-          gender: null,
+          sex: null,
           id: String(student.id),
           phoneNumber: null,
         },
@@ -743,7 +743,7 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
 
       await db.orm.public.User.where({ id: student.id }).updateFirst({
         birthday: "2003-04-05",
-        gender: "Female",
+        sex: "Female",
         phoneNumber: "09171234567",
       });
 
@@ -753,7 +753,7 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
           user: {
             ...session.user,
             birthday: new Date("2003-04-05"),
-            gender: "Female",
+            sex: "Female",
             phoneNumber: "09171234567",
           },
         },

@@ -186,7 +186,7 @@ export const profileSnapshotRowSchema = Schema.Struct({
     })
   ),
   extensionName: Schema.NullOr(Schema.String),
-  gender: Schema.NullOr(Schema.String),
+  sex: Schema.NullOr(Schema.String),
   givenName: Schema.String,
   image: Schema.NullOr(Schema.String),
   middleName: Schema.NullOr(Schema.String),

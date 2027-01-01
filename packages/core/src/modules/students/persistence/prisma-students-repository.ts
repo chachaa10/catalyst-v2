@@ -996,7 +996,7 @@ const profileSnapshotSelect = (q: Database["orm"]["public"]["User"]) =>
       "birthday",
       "email",
       "extensionName",
-      "gender",
+      "sex",
       "givenName",
       "image",
       "middleName",
@@ -1126,7 +1126,7 @@ const snapshotOf = (
             birthday: user.birthday === null ? null : dateOnlyOf(user.birthday),
             email: user.email,
             extensionName: user.extensionName,
-            gender: user.gender,
+            sex: user.sex,
             givenName: user.givenName,
             image: user.image,
             middleName: user.middleName,
@@ -1195,11 +1195,11 @@ const profileChangeOf = (
 
 interface InitialIdentity {
   birthday?: string;
-  gender?: string;
+  sex?: string;
 }
 
 const initialIdentity = (
-  user: { birthday: string | null; gender: string | null },
+  user: { birthday: string | null; sex: string | null },
   input: SaveStudentPersonalInput
 ) => {
   const data: InitialIdentity = {};
@@ -1208,8 +1208,8 @@ const initialIdentity = (
     data.birthday = input.birthday;
   }
 
-  if ((user.gender ?? "").trim() === "" && input.gender !== undefined) {
-    data.gender = input.gender;
+  if ((user.sex ?? "").trim() === "" && input.sex !== undefined) {
+    data.sex = input.sex;
   }
 
   return data;
@@ -1231,7 +1231,7 @@ const saveStudentPersonalRecord = async (
     .select(
       "address",
       "birthday",
-      "gender",
+      "sex",
       "id",
       "phoneNumber",
       "postalCode",
@@ -1263,9 +1263,9 @@ const saveStudentPersonalRecord = async (
     identity.birthday === undefined
       ? null
       : profileChangeOf("Birthday", null, identity.birthday.slice(0, 10)),
-    identity.gender === undefined
+    identity.sex === undefined
       ? null
-      : profileChangeOf("Gender", null, identity.gender),
+      : profileChangeOf("Sex", null, identity.sex),
     profileChangeOf("Phone number", decodedUser.phoneNumber, input.phoneNumber),
     profileChangeOf("Address", decodedUser.address, input.address),
     profileChangeOf("Postal code", decodedUser.postalCode, input.postalCode),
@@ -1279,12 +1279,12 @@ const saveStudentPersonalRecord = async (
       and(
         x.id.eq(decodedUser.id),
         x.birthday.eq(user.birthday),
-        x.gender.eq(user.gender)
+        x.sex.eq(user.sex)
       )
     ).updateFirst({
       address: input.address,
       birthday: identity.birthday ?? user.birthday,
-      gender: identity.gender ?? user.gender,
+      sex: identity.sex ?? user.sex,
       phoneNumber: input.phoneNumber,
       postalCode: input.postalCode,
     });

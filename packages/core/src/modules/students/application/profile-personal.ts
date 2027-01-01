@@ -2,6 +2,7 @@ import {
   ProfileValidationError,
   validatePersonalInput,
   isValidDateOnly,
+  isValidSex,
 } from "@core/modules/students/domain/profile";
 import type { Actor } from "@core/shared/actor";
 import { DateTime, Effect } from "effect";
@@ -14,7 +15,7 @@ export const saveStudentPersonal = Effect.fn("students.saveStudentPersonal")(
   function* saveStudentPersonal(input: {
     actor: Actor;
     birthday?: string | undefined;
-    gender?: string | undefined;
+    sex?: string | undefined;
     address: string;
     bio?: string | undefined;
     phoneNumber: string;
@@ -35,7 +36,7 @@ export const saveStudentPersonal = Effect.fn("students.saveStudentPersonal")(
     });
 
     const today = yield* DateTime.nowAsDate;
-    const gender = input.gender?.trim();
+    const sex = input.sex?.trim();
 
     if (
       input.birthday !== undefined &&
@@ -45,9 +46,8 @@ export const saveStudentPersonal = Effect.fn("students.saveStudentPersonal")(
       validated.fieldErrors["birthday"] = "enter_valid_birthday";
     }
 
-    if (gender !== undefined && (gender === "" || gender.length > 50)) {
-      validated.fieldErrors["gender"] =
-        gender === "" ? "enter_gender" : "keep_gender_short";
+    if (sex !== undefined && !isValidSex(sex)) {
+      validated.fieldErrors["sex"] = sex === "" ? "enter_sex" : "invalid_sex";
     }
 
     if (Object.keys(validated.fieldErrors).length > 0) {
@@ -66,7 +66,7 @@ export const saveStudentPersonal = Effect.fn("students.saveStudentPersonal")(
           actorId: input.actor.userId,
           actorRole: input.actor.role,
           birthday: input.birthday,
-          gender,
+          sex,
           address: validated.value.address,
           bio: validated.value.bio,
           phoneNumber: validated.value.phoneNumber,

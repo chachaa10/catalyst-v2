@@ -134,7 +134,8 @@ const studentProfileFieldCopy: Record<ProfileFieldErrorReason, string> = {
   enter_surname: "Enter the surname.",
   enter_the_reason: "Enter the reason for the correction.",
   enter_the_source: "Enter the school record source.",
-  enter_gender: "Enter your gender.",
+  enter_sex: "Enter your sex.",
+  invalid_sex: "Choose Male or Female.",
   enter_valid_birthday: "Enter a valid birthday in YYYY-MM-DD format.",
   enter_valid_email_address: "Enter a valid email address.",
   enter_valid_phone_number: "Enter a valid phone number. Use 7 to 15 digits.",
@@ -145,7 +146,6 @@ const studentProfileFieldCopy: Record<ProfileFieldErrorReason, string> = {
   keep_bio_short: "Keep the bio to 500 characters or fewer.",
   keep_extension_name_short:
     "Keep the extension name to 30 characters or fewer.",
-  keep_gender_short: "Keep the gender to 50 characters or fewer.",
   keep_given_name_short: "Keep the given name to 100 characters or fewer.",
   keep_middle_name_short: "Keep the middle name to 100 characters or fewer.",
   keep_postal_code_short: "Keep the postal code to 10 characters or fewer.",

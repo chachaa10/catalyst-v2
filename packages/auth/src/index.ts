@@ -675,7 +675,7 @@ export const createAuth = (env: AuthConfig, database: Database) => {
           required: false,
           type: "string",
         },
-        gender: {
+        sex: {
           input: false,
           required: false,
           type: "string",

@@ -24,7 +24,7 @@ export const correctionRequestFormSchema = Schema.Struct({
     Schema.String.pipe(Schema.check(Schema.isMaxLength(100)))
   ),
   extensionName: Schema.String.pipe(Schema.check(Schema.isMaxLength(100))),
-  gender: Schema.String.pipe(Schema.check(Schema.isMaxLength(100))),
+  sex: Schema.String.pipe(Schema.check(Schema.isMaxLength(100))),
   givenName: Schema.String.pipe(Schema.check(Schema.isMaxLength(400))),
   middleName: Schema.String.pipe(Schema.check(Schema.isMaxLength(400))),
   reason: longText,

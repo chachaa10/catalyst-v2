@@ -524,7 +524,7 @@ describe("Activation and onboarding", () => {
     });
   });
 
-  it("requires missing birthday and gender before leaving the onboarding personal step", async () => {
+  it("requires missing birthday and sex before leaving the onboarding personal step", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { institutionId } = await seedAdmin(db);
       const user = await seedPendingStudent(db, institutionId);
@@ -568,7 +568,7 @@ describe("Activation and onboarding", () => {
       }).toStrictEqual({
         fieldErrors: {
           birthday: "Enter your birthday.",
-          gender: "Enter your gender.",
+          sex: "Enter your sex.",
         },
         status: 400,
       });
@@ -601,7 +601,7 @@ describe("Activation and onboarding", () => {
       const form = new FormData();
 
       form.set("birthday", "2999-01-01");
-      form.set("gender", "Female");
+      form.set("sex", "Female");
       form.set("phoneNumber", "09171234567");
 
       const outcome = await saveOnboardingPersonalFromForm({
@@ -621,6 +621,83 @@ describe("Activation and onboarding", () => {
       }).toStrictEqual({
         birthday: "Enter a valid birthday in YYYY-MM-DD format.",
         status: 400,
+      });
+    });
+  });
+
+  it("accepts only Male or Female for onboarding sex", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { institutionId } = await seedAdmin(db);
+      const user = await seedPendingStudent(db, institutionId);
+
+      await db.orm.public.User.where({ id: user.id }).updateFirst({
+        status: "active",
+      });
+
+      const institution = await db.orm.public.Institution.where({
+        id: BigInt(institutionId),
+      }).firstOrThrow();
+
+      const actor = {
+        assignmentId: user.slug,
+        role: "student",
+        scopeId: institution.slug,
+        scopeType: "institution",
+        userId: String(user.id),
+      } as const;
+
+      configureHarness(db, run);
+
+      const invalid = new FormData();
+
+      invalid.set("birthday", "2003-04-05");
+      invalid.set("phoneNumber", "09171234567");
+      invalid.set("sex", "Other");
+
+      const rejected = await saveOnboardingPersonalFromForm({
+        actor,
+        formData: invalid,
+      });
+
+      expect(rejected.ok).toBeFalsy();
+
+      if (rejected.ok) {
+        throw new Error("Expected an invalid sex value to fail.");
+      }
+
+      expect({
+        sex: rejected.failure.fieldErrors?.["sex"],
+        status: rejected.status,
+      }).toStrictEqual({
+        sex: "Choose Male or Female.",
+        status: 400,
+      });
+
+      const valid = new FormData();
+
+      valid.set("birthday", "2003-04-05");
+      valid.set("phoneNumber", "09171234567");
+      valid.set("sex", "Male");
+
+      const accepted = await saveOnboardingPersonalFromForm({
+        actor,
+        formData: valid,
+      });
+
+      expect(accepted.ok).toBeTruthy();
+
+      const profile = await readOnboardingPage({ actor });
+
+      if (profile.kind !== "ready") {
+        throw new Error("Expected the onboarding page to be ready.");
+      }
+
+      expect({
+        birthday: profile.value.birthday,
+        sex: profile.value.sex,
+      }).toStrictEqual({
+        birthday: "2003-04-05",
+        sex: "Male",
       });
     });
   });
@@ -651,7 +728,7 @@ describe("Activation and onboarding", () => {
       const first = new FormData();
 
       first.set("birthday", "2003-04-05");
-      first.set("gender", "Female");
+      first.set("sex", "Female");
       first.set("phoneNumber", "09171234567");
 
       const saved = await saveOnboardingPersonalFromForm({
@@ -662,7 +739,7 @@ describe("Activation and onboarding", () => {
       const attempt = new FormData();
 
       attempt.set("birthday", "2001-01-01");
-      attempt.set("gender", "Male");
+      attempt.set("sex", "Male");
       attempt.set("phoneNumber", "09171234567");
 
       const changed = await saveOnboardingPersonalFromForm({
@@ -684,10 +761,10 @@ describe("Activation and onboarding", () => {
 
       expect({
         birthday: profile.value.birthday,
-        gender: profile.value.gender,
+        sex: profile.value.sex,
       }).toStrictEqual({
         birthday: "2003-04-05",
-        gender: "Female",
+        sex: "Female",
       });
 
       const protectedAttempt = new FormData();

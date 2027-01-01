@@ -1,7 +1,7 @@
 import { Data } from "effect";
 
 export type ProfileFieldErrorReason =
-  | "enter_gender"
+  | "enter_sex"
   | "bytes_mismatch"
   | "file_empty"
   | "choose_50_skills_or_fewer"
@@ -23,7 +23,7 @@ export type ProfileFieldErrorReason =
   | "keep_address_short"
   | "keep_bio_short"
   | "keep_extension_name_short"
-  | "keep_gender_short"
+  | "invalid_sex"
   | "keep_given_name_short"
   | "keep_middle_name_short"
   | "keep_postal_code_short"
@@ -50,6 +50,11 @@ export const correctionStatuses = [
 
 export type CorrectionStatus = (typeof correctionStatuses)[number];
 
+export const profileSexValues = ["Male", "Female"] as const;
+
+export const isValidSex = (value: string) =>
+  profileSexValues.some((option) => option === value);
+
 export const profileProtectedFields = [
   "studentId",
   "givenName",
@@ -57,7 +62,7 @@ export const profileProtectedFields = [
   "surname",
   "extensionName",
   "birthday",
-  "gender",
+  "sex",
   "email",
 ] as const;
 
@@ -154,7 +159,7 @@ export interface StudentProfileSnapshot {
     birthday: string | null;
     email: string;
     extensionName: string | null;
-    gender: string | null;
+    sex: string | null;
     givenName: string;
     image: string | null;
     middleName: string | null;
@@ -187,7 +192,7 @@ export interface StudentProfileView {
   corrections: AccountCorrectionRow[];
   enrollmentStatus: string | null;
   extensionName: string;
-  gender: string | null;
+  sex: string | null;
   givenName: string;
   institutionName: string | null;
   legalName: string;
@@ -232,7 +237,7 @@ export interface CorrectionCurrentValues {
   birthday: string;
   email: string;
   extensionName: string;
-  gender: string;
+  sex: string;
   givenName: string;
   middleName: string;
   studentId: string;
@@ -482,10 +487,8 @@ const emailReason = (raw: string) => {
     : ("enter_valid_email_address" satisfies ProfileFieldErrorReason);
 };
 
-const genderReason = (raw: string) =>
-  raw.length > 50
-    ? ("keep_gender_short" satisfies ProfileFieldErrorReason)
-    : null;
+const sexReason = (raw: string) =>
+  isValidSex(raw) ? null : ("invalid_sex" satisfies ProfileFieldErrorReason);
 
 const verifyProtectedValue = (field: ProfileProtectedField, raw: string) => {
   if (field === "studentId") {
@@ -516,8 +519,8 @@ const verifyProtectedValue = (field: ProfileProtectedField, raw: string) => {
     return emailReason(raw);
   }
 
-  if (field === "gender") {
-    return genderReason(raw);
+  if (field === "sex") {
+    return sexReason(raw);
   }
 
   return null;
@@ -935,7 +938,7 @@ export const buildProfileView = (
     ...enrollmentIdentityFields(enrollment),
     ...enrollmentTermFields(enrollment),
     extensionName: account.extensionName ?? "",
-    gender: emptyToNull(account.gender),
+    sex: emptyToNull(account.sex),
     givenName: account.givenName,
     legalName: legalNameOf(account),
     middleName: account.middleName ?? "",
@@ -972,7 +975,7 @@ export const correctionCurrentValues = (snapshot: StudentProfileSnapshot) => ({
   birthday: snapshot.account.birthday ?? "",
   email: snapshot.account.email,
   extensionName: snapshot.account.extensionName ?? "",
-  gender: snapshot.account.gender ?? "",
+  sex: snapshot.account.sex ?? "",
   givenName: snapshot.account.givenName,
   middleName: snapshot.account.middleName ?? "",
   studentId: snapshot.profile.studentId,

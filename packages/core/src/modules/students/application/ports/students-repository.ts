@@ -94,7 +94,7 @@ export interface CreateAccountsOutcome extends AuditEvents {
 
 export interface SaveStudentPersonalInput {
   birthday?: string | undefined;
-  gender?: string | undefined;
+  sex?: string | undefined;
   actorId: string;
   actorRole: string;
   address: string | null;

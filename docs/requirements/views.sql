@@ -402,7 +402,7 @@ WHERE u.archived_at IS NULL
 ORDER BY u.role ASC, u.name ASC;
 
 COMMENT ON VIEW vw_user_admin_roster IS
-  'Admin-only account roster: display name, email, role, status and security flags for every non-archived user. Deliberately excludes protected identity fields (birthday/gender/address/phone) and all credential material.';
+  'Admin-only account roster: display name, email, role, status and security flags for every non-archived user. Deliberately excludes protected identity fields (birthday/sex/address/phone) and all credential material.';
 
 -- purpose: Privacy requests awaiting handling (pending/under_review), oldest first.
 -- sources: privacy_requests, users

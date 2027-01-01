@@ -150,7 +150,7 @@
 								)}
 							>
 								Ask Admin to correct protected account fields such as your legal name,
-								birthday, gender or account email.
+								birthday, sex or account email.
 							</p>
 						</div>
 						{#if selectedType === "correction"}

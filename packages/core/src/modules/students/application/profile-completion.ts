@@ -1,6 +1,7 @@
 import {
   onboardingSummaryOf,
   ProfileValidationError,
+  isValidSex,
 } from "@core/modules/students/domain/profile";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
@@ -33,8 +34,12 @@ export const completeStudentOnboarding = Effect.fn(
     fieldErrors["birthday"] = "enter_valid_birthday";
   }
 
-  if ((snapshot.account.gender ?? "").trim() === "") {
-    fieldErrors["gender"] = "enter_gender";
+  const sex = (snapshot.account.sex ?? "").trim();
+
+  if (sex === "") {
+    fieldErrors["sex"] = "enter_sex";
+  } else if (!isValidSex(sex)) {
+    fieldErrors["sex"] = "invalid_sex";
   }
 
   if (summary.phoneNumber.length === 0) {

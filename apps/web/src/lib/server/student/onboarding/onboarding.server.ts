@@ -31,9 +31,9 @@ const onboardingFieldErrorCopy = new Map<string, string>([
     "enter_valid_phone_number",
     "Enter a valid phone number. Use 7 to 15 digits.",
   ],
-  ["enter_gender", "Enter your gender."],
+  ["enter_sex", "Enter your sex."],
+  ["invalid_sex", "Choose Male or Female."],
   ["keep_address_short", "Keep the address to 400 characters or fewer."],
-  ["keep_gender_short", "Keep the gender to 50 characters or fewer."],
   ["keep_postal_code_short", "Keep the postal code to 10 characters or fewer."],
 ]);
 
@@ -86,10 +86,10 @@ export const saveOnboardingPersonalFromForm = async (input: {
     }
 
     if (
-      (current.value.gender ?? "").trim() === "" &&
-      formValue(input.formData, "gender").trim() === ""
+      (current.value.sex ?? "").trim() === "" &&
+      formValue(input.formData, "sex").trim() === ""
     ) {
-      fieldErrors["gender"] = "Enter your gender.";
+      fieldErrors["sex"] = "Enter your sex.";
     }
 
     const [first] = Object.values(fieldErrors);

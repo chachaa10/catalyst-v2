@@ -362,7 +362,7 @@ const prefillOfUser = (userInput: {
   birthday: Date | string | null;
   email: string;
   extensionName: string | null;
-  gender: string | null;
+  sex: string | null;
   givenName: string;
   middleName: string | null;
   role: "admin" | "auditor" | "company_representative" | "student" | "adviser";
@@ -390,7 +390,7 @@ const prefillOfUser = (userInput: {
             ? (user.staffProfile?.employeeId ?? "")
             : "",
         extensionName: user.extensionName ?? "",
-        gender: student ? (user.gender ?? "") : "",
+        sex: student ? (user.sex ?? "") : "",
         givenName: user.givenName,
         middleName: user.middleName ?? "",
         studentId: student ? (user.studentProfile?.studentId ?? "") : "",
@@ -983,7 +983,7 @@ const readCorrectionPrefillImpl = async (
       "birthday",
       "email",
       "extensionName",
-      "gender",
+      "sex",
       "givenName",
       "middleName",
       "role",
@@ -1043,7 +1043,7 @@ const readNewRequestOptionsImpl = async (
           "birthday",
           "email",
           "extensionName",
-          "gender",
+          "sex",
           "givenName",
           "middleName",
           "role",
@@ -1894,7 +1894,7 @@ interface CorrectionUser {
   readonly birthday: Date | string | null;
   readonly email: string;
   readonly extensionName: string | null;
-  readonly gender: string | null;
+  readonly sex: string | null;
   readonly givenName: string;
   readonly id: bigint;
   readonly middleName: string | null;
@@ -2029,7 +2029,7 @@ const identityValues = (user: CorrectionUser) => ({
   middleName: user.middleName ?? "",
   extensionName: user.extensionName ?? "",
   birthday: dateOnlyOrNull(user.birthday) ?? "",
-  gender: user.gender ?? "",
+  sex: user.sex ?? "",
   email: user.email,
 });
 
@@ -2046,7 +2046,7 @@ const updateCorrectionUser = async (
     birthday: values.birthday.length > 0 ? values.birthday : null,
     extensionName: values.extensionName || null,
     givenName: values.givenName,
-    gender: values.gender || null,
+    sex: values.sex || null,
     middleName: values.middleName || null,
     name: fullName,
     surname: values.surname,

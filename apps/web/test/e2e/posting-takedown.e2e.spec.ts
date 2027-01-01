@@ -55,7 +55,7 @@ const seedPostingTakedownFixture = async () => {
     birthday: "2003-04-05",
     email: "takedown.representative@catalyst.seed",
     emailVerified: true,
-    gender: "Female",
+    sex: "Female",
     givenName: "Takedown",
     institutionId: seeded.institution.id,
     mustChangePassword: false,

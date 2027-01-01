@@ -76,9 +76,9 @@
 					</div>
 					<div class="rounded-lg bg-muted/40 px-3 py-2.5">
 						<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-							Gender
+							Sex
 						</dt>
-						<dd class="mt-1 text-sm">{profile.gender ?? "Not set"}</dd>
+						<dd class="mt-1 text-sm">{profile.sex ?? "Not set"}</dd>
 					</div>
 					<div class="rounded-lg bg-muted/40 px-3 py-2.5 sm:col-span-2">
 						<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">

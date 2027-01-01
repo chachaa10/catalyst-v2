@@ -6,7 +6,7 @@ export const protectedFieldLabels: ProtectedFieldLabels = {
   birthday: "Birthday",
   email: "Email",
   extensionName: "Extension name",
-  gender: "Gender",
+  sex: "Sex",
   givenName: "Given name",
   middleName: "Middle name",
   studentId: "Student ID",

@@ -16,7 +16,7 @@ All three rounds are confirmed. Audit IDs below are distinct from [BSIS form dec
 | D4 | A | Provision the sole Admin at deployment. Controlled handover replaces Admin invitations. | [Accounts](WORKFLOW_LIFECYCLES.md) |
 | D5 | A | Validate and freeze the threshold, required hours and applicable cap together before term start. | [Rules](BUSINESS_RULES.md) |
 | D6 | A | Activation link, permanent password, sign-in and required MFA. No initial temporary password. | [Accounts](WORKFLOW_LIFECYCLES.md) |
-| D7 | A | Student fills missing birthday and gender once. Require phone. Protect identity changes afterward. | [Accounts](WORKFLOW_LIFECYCLES.md) |
+| D7 | A | Student fills missing birthday and sex once. Require phone. Protect identity changes afterward. | [Accounts](WORKFLOW_LIFECYCLES.md) |
 | D8 | A | Require section for each new enrollment. Repair legacy omissions separately. | [Rules](BUSINESS_RULES.md) |
 | D9 | A | Reject graduation while required OJT is incomplete, including imports. | [Rules](BUSINESS_RULES.md) |
 | D10 | C | Verified Week 1 establishes official start and deployment. | [Lifecycle](WORKFLOW_LIFECYCLES.md) |

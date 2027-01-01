@@ -112,7 +112,7 @@ export const prefillUserRowSchema = Schema.Struct({
   birthday: Schema.NullOr(Schema.Date),
   email: Schema.String,
   extensionName: Schema.NullOr(Schema.String),
-  gender: Schema.NullOr(Schema.String),
+  sex: Schema.NullOr(Schema.String),
   givenName: Schema.String,
   middleName: Schema.NullOr(Schema.String),
   role: userRoleSchema,

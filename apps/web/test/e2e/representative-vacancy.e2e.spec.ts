@@ -33,7 +33,7 @@ const createRepresentative = async (
       birthday: "1990-04-05",
       email,
       emailVerified: true,
-      gender: "Female",
+      sex: "Female",
       givenName: key,
       institutionId: seeded.institution.id,
       mustChangePassword: false,

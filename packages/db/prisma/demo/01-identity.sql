@@ -1,4 +1,4 @@
-INSERT INTO users (slug, name, email, email_verified, image, role, banned, ban_reason, ban_expires, two_factor_enabled, must_change_password, given_name, middle_name, surname, extension_name, birthday, gender, phone_number, address, postal_code, terms_policy_id, institution_id, status, archived_at, archived_by_id, archive_reason, created_at, updated_at)
+INSERT INTO users (slug, name, email, email_verified, image, role, banned, ban_reason, ban_expires, two_factor_enabled, must_change_password, given_name, middle_name, surname, extension_name, birthday, sex, phone_number, address, postal_code, terms_policy_id, institution_id, status, archived_at, archived_by_id, archive_reason, created_at, updated_at)
 SELECT
   src.slug,
   src.given_name || ' ' || src.surname,
@@ -16,7 +16,7 @@ SELECT
   src.surname,
   NULL,
   DATE '2004-01-01' + (((src.i * 53) % 1460)::integer),
-  src.gender,
+  src.sex,
   '090' || (1000000 + (((src.i * 7919) - 1) % 9000000))::text,
   ((src.i * 13) % 900 + 1)::text || ' ' || (ARRAY['Mabini Street','Rizal Street','Del Pilar Street','Magsaysay Street','Luna Street','Bonifacio Street','Aguinaldo Street','Quezon Street','Lopez Jaena Street','Jacinto Street']::text[])[(((src.i * 11) - 1) % 10) + 1] || ', ' || (ARRAY['Bocaue','Marilao','Balagtas','Guiguinto','Bulakan','Pandi']::text[])[(((src.i * 5) - 1) % 6) + 1] || ', Bulacan',
   (ARRAY['3023','3020','3018','3022','3019','3024']::text[])[(((src.i * 5) - 1) % 6) + 1],
@@ -32,7 +32,7 @@ FROM (
   SELECT
     g.i,
     'demo10-student-' || g.i::text AS slug,
-    CASE WHEN g.i % 2 = 1 THEN 'Male' ELSE 'Female' END AS gender,
+    CASE WHEN g.i % 2 = 1 THEN 'Male' ELSE 'Female' END AS sex,
     CASE WHEN g.i % 2 = 1 THEN (ARRAY['Juan','Jose','Pedro','Antonio','Manuel','Francisco','Rafael','Miguel','Luis','Carlos','Ramon','Fernando','Eduardo','Ricardo','Roberto','Vicente','Mario','Renato','Ernesto','Alfredo','Sergio','Oscar','Ruben','Dante','Romulo','Teodoro','Mariano','Rodrigo','Enrique','Jaime','Alberto','Cesar','Felix','Emiliano','Rogelio','Salvador','Arturo','Bernardo','Leopoldo','Gonzalo','Paolo','Carlo','Marco','Enzo','Vince','Joshua','Gabriel','Daniel','Samuel','Adrian']::text[])[(((((g.i - 1) / 2) % 50) * 37) % 50) + 1] ELSE (ARRAY['Maria','Ana','Rosa','Cristina','Isabel','Carmen','Gloria','Lourdes','Mercedes','Teresita','Corazon','Remedios','Margarita','Josefina','Rosario','Aurora','Victoria','Angelica','Beatrice','Cecilia','Dolores','Elena','Felicia','Grace','Hannah','Irene','Jasmine','Katrina','Kristine','Liza','Lorena','Lucille','Maricel','Marian','Marissa','May','Michelle','Nicole','Patricia','Pia','Rafaela','Rachel','Rachelle','Regina','Rina','Rita','Sarah','Sofia','Teresa','Vanessa']::text[])[(((((g.i - 1) / 2) % 50) * 37) % 50) + 1] END AS given_name,
     (ARRAY['Santos','Reyes','Cruz','Garcia','Mendoza','Torres','Flores','Ramos','Aquino','Navarro','Salazar','Mercado','Aguilar','Cortez','Santiago','Velasco','Corpuz','Domingo','Marquez','Soriano','Villanueva','Fernandez','Castillo','Pascual','Alvarez','Lim','Ong','Tan','Gonzales','Bautista','Ocampo','Dela Cruz','Dela Rosa','Del Rosario','Herrera','Medina','Hernandez','Gutierrez','Castro','Romero','Molina','Padilla','Aguinaldo','Miranda','Fuentes','Rosales','Silva','Evangelista','Trinidad','Tolentino']::text[])[(((((g.i - 1) / 2) / 50) * 17 + (((g.i - 1) / 2) % 50) * 11) % 50) + 1] AS surname
   FROM generate_series(1, 500) AS g(i)
@@ -40,7 +40,7 @@ FROM (
 JOIN institutions inst ON inst.slug = 'main'
 ON CONFLICT DO NOTHING;
 
-INSERT INTO users (slug, name, email, email_verified, image, role, banned, ban_reason, ban_expires, two_factor_enabled, must_change_password, given_name, middle_name, surname, extension_name, birthday, gender, phone_number, address, postal_code, terms_policy_id, institution_id, status, archived_at, archived_by_id, archive_reason, created_at, updated_at)
+INSERT INTO users (slug, name, email, email_verified, image, role, banned, ban_reason, ban_expires, two_factor_enabled, must_change_password, given_name, middle_name, surname, extension_name, birthday, sex, phone_number, address, postal_code, terms_policy_id, institution_id, status, archived_at, archived_by_id, archive_reason, created_at, updated_at)
 SELECT
   src.slug,
   src.given_name || ' ' || src.surname,
@@ -58,7 +58,7 @@ SELECT
   src.surname,
   NULL,
   DATE '1985-06-15' + (((src.i * 181) % 3000)::integer),
-  src.gender,
+  src.sex,
   '091' || (1000000 + (((src.i * 104729) - 1) % 9000000))::text,
   ((src.i * 29) % 900 + 1)::text || ' ' || (ARRAY['Mabini Street','Rizal Street','Del Pilar Street','Magsaysay Street','Luna Street','Bonifacio Street','Aguinaldo Street','Quezon Street','Lopez Jaena Street','Jacinto Street']::text[])[(((src.i * 7) - 1) % 10) + 1] || ', ' || (ARRAY['Bocaue','Marilao','Balagtas','Guiguinto','Bulakan','Pandi']::text[])[(((src.i * 5) - 1) % 6) + 1] || ', Bulacan',
   (ARRAY['3023','3020','3018','3022','3019','3024']::text[])[(((src.i * 5) - 1) % 6) + 1],
@@ -74,7 +74,7 @@ FROM (
   SELECT
     g.i,
     'demo10-adviser-' || g.i::text AS slug,
-    CASE WHEN g.i % 2 = 1 THEN 'Male' ELSE 'Female' END AS gender,
+    CASE WHEN g.i % 2 = 1 THEN 'Male' ELSE 'Female' END AS sex,
     CASE WHEN g.i % 2 = 1 THEN (ARRAY['Juan','Jose','Pedro','Antonio','Manuel','Francisco','Rafael','Miguel','Luis','Carlos','Ramon','Fernando','Eduardo','Ricardo','Roberto','Vicente','Mario','Renato','Ernesto','Alfredo','Sergio','Oscar','Ruben','Dante','Romulo','Teodoro','Mariano','Rodrigo','Enrique','Jaime','Alberto','Cesar','Felix','Emiliano','Rogelio','Salvador','Arturo','Bernardo','Leopoldo','Gonzalo','Paolo','Carlo','Marco','Enzo','Vince','Joshua','Gabriel','Daniel','Samuel','Adrian']::text[])[(((((g.i - 1) / 2) % 50) * 37) % 50) + 1] ELSE (ARRAY['Maria','Ana','Rosa','Cristina','Isabel','Carmen','Gloria','Lourdes','Mercedes','Teresita','Corazon','Remedios','Margarita','Josefina','Rosario','Aurora','Victoria','Angelica','Beatrice','Cecilia','Dolores','Elena','Felicia','Grace','Hannah','Irene','Jasmine','Katrina','Kristine','Liza','Lorena','Lucille','Maricel','Marian','Marissa','May','Michelle','Nicole','Patricia','Pia','Rafaela','Rachel','Rachelle','Regina','Rina','Rita','Sarah','Sofia','Teresa','Vanessa']::text[])[(((((g.i - 1) / 2) % 50) * 37) % 50) + 1] END AS given_name,
     (ARRAY['Santos','Reyes','Cruz','Garcia','Mendoza','Torres','Flores','Ramos','Aquino','Navarro','Salazar','Mercado','Aguilar','Cortez','Santiago','Velasco','Corpuz','Domingo','Marquez','Soriano','Villanueva','Fernandez','Castillo','Pascual','Alvarez','Lim','Ong','Tan','Gonzales','Bautista','Ocampo','Dela Cruz','Dela Rosa','Del Rosario','Herrera','Medina','Hernandez','Gutierrez','Castro','Romero','Molina','Padilla','Aguinaldo','Miranda','Fuentes','Rosales','Silva','Evangelista','Trinidad','Tolentino']::text[])[(((((g.i - 1) / 2) % 50) * 11 + 3) % 50) + 1] AS surname
   FROM generate_series(1, 10) AS g(i)
@@ -82,7 +82,7 @@ FROM (
 JOIN institutions inst ON inst.slug = 'main'
 ON CONFLICT DO NOTHING;
 
-INSERT INTO users (slug, name, email, email_verified, image, role, banned, ban_reason, ban_expires, two_factor_enabled, must_change_password, given_name, middle_name, surname, extension_name, birthday, gender, phone_number, address, postal_code, terms_policy_id, institution_id, status, archived_at, archived_by_id, archive_reason, created_at, updated_at)
+INSERT INTO users (slug, name, email, email_verified, image, role, banned, ban_reason, ban_expires, two_factor_enabled, must_change_password, given_name, middle_name, surname, extension_name, birthday, sex, phone_number, address, postal_code, terms_policy_id, institution_id, status, archived_at, archived_by_id, archive_reason, created_at, updated_at)
 SELECT
   src.slug,
   src.given_name || ' ' || src.surname,
@@ -100,7 +100,7 @@ SELECT
   src.surname,
   NULL,
   DATE '1988-01-01' + (((src.i * 211) % 4000)::integer),
-  src.gender,
+  src.sex,
   '092' || (1000000 + (((src.i * 15485863) - 1) % 9000000))::text,
   ((src.i * 31) % 900 + 1)::text || ' ' || (ARRAY['Mabini Street','Rizal Street','Del Pilar Street','Magsaysay Street','Luna Street','Bonifacio Street','Aguinaldo Street','Quezon Street','Lopez Jaena Street','Jacinto Street']::text[])[(((src.i * 13) - 1) % 10) + 1] || ', ' || (ARRAY['Bocaue','Marilao','Balagtas','Guiguinto','Bulakan','Pandi']::text[])[(((src.i * 5) - 1) % 6) + 1] || ', Bulacan',
   (ARRAY['3023','3020','3018','3022','3019','3024']::text[])[(((src.i * 5) - 1) % 6) + 1],
@@ -116,7 +116,7 @@ FROM (
   SELECT
     g.i,
     'demo10-employer-' || g.i::text AS slug,
-    CASE WHEN g.i % 2 = 1 THEN 'Male' ELSE 'Female' END AS gender,
+    CASE WHEN g.i % 2 = 1 THEN 'Male' ELSE 'Female' END AS sex,
     CASE WHEN g.i % 2 = 1 THEN (ARRAY['Juan','Jose','Pedro','Antonio','Manuel','Francisco','Rafael','Miguel','Luis','Carlos','Ramon','Fernando','Eduardo','Ricardo','Roberto','Vicente','Mario','Renato','Ernesto','Alfredo','Sergio','Oscar','Ruben','Dante','Romulo','Teodoro','Mariano','Rodrigo','Enrique','Jaime','Alberto','Cesar','Felix','Emiliano','Rogelio','Salvador','Arturo','Bernardo','Leopoldo','Gonzalo','Paolo','Carlo','Marco','Enzo','Vince','Joshua','Gabriel','Daniel','Samuel','Adrian']::text[])[(((((g.i - 1) / 2) % 50) * 37) % 50) + 1] ELSE (ARRAY['Maria','Ana','Rosa','Cristina','Isabel','Carmen','Gloria','Lourdes','Mercedes','Teresita','Corazon','Remedios','Margarita','Josefina','Rosario','Aurora','Victoria','Angelica','Beatrice','Cecilia','Dolores','Elena','Felicia','Grace','Hannah','Irene','Jasmine','Katrina','Kristine','Liza','Lorena','Lucille','Maricel','Marian','Marissa','May','Michelle','Nicole','Patricia','Pia','Rafaela','Rachel','Rachelle','Regina','Rina','Rita','Sarah','Sofia','Teresa','Vanessa']::text[])[(((((g.i - 1) / 2) % 50) * 37) % 50) + 1] END AS given_name,
     (ARRAY['Santos','Reyes','Cruz','Garcia','Mendoza','Torres','Flores','Ramos','Aquino','Navarro','Salazar','Mercado','Aguilar','Cortez','Santiago','Velasco','Corpuz','Domingo','Marquez','Soriano','Villanueva','Fernandez','Castillo','Pascual','Alvarez','Lim','Ong','Tan','Gonzales','Bautista','Ocampo','Dela Cruz','Dela Rosa','Del Rosario','Herrera','Medina','Hernandez','Gutierrez','Castro','Romero','Molina','Padilla','Aguinaldo','Miranda','Fuentes','Rosales','Silva','Evangelista','Trinidad','Tolentino']::text[])[(((((g.i - 1) / 2) % 50) * 11 + 7) % 50) + 1] AS surname
   FROM generate_series(1, 60) AS g(i)

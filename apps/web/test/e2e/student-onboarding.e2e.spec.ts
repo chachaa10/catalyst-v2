@@ -70,7 +70,7 @@ test("student deep links require missing identity details after policy acceptanc
 
   await db.orm.public.User.where({ id: student.id }).updateFirst({
     birthday: null,
-    gender: null,
+    sex: null,
     phoneNumber: null,
   });
 
@@ -101,7 +101,8 @@ test("student deep links require missing identity details after policy acceptanc
   await page.goto("/student/onboarding?step=personal");
   await page.waitForLoadState("networkidle");
   await page.getByLabel("Birthday", { exact: true }).fill("2003-04-05");
-  await page.getByLabel("Gender", { exact: true }).fill("Female");
+  await page.getByRole("combobox", { name: "Sex", exact: true }).click();
+  await page.getByRole("option", { name: "Female", exact: true }).click();
   await page
     .locator('form[action*="savePersonal"] button[type="submit"]')
     .click();
@@ -115,19 +116,19 @@ test("student deep links require missing identity details after policy acceptanc
   await expect(page).toHaveURL(/step=preferences/u);
   await page.goto("/student/onboarding?step=personal");
   await expect(page.locator('input[name="birthday"]')).toHaveCount(0);
-  await expect(page.locator('input[name="gender"]')).toHaveCount(0);
+  await expect(page.locator('input[name="sex"]')).toHaveCount(0);
 
   const saved = await db.orm.public.User.where({ id: student.id })
-    .select("birthday", "gender", "phoneNumber")
+    .select("birthday", "sex", "phoneNumber")
     .firstOrThrow();
 
   expect({
     birthday: saved.birthday,
-    gender: saved.gender,
+    sex: saved.sex,
     phoneNumber: saved.phoneNumber,
   }).toStrictEqual({
     birthday: "2003-04-05",
-    gender: "Female",
+    sex: "Female",
     phoneNumber: "09171234567",
   });
   await db.close();
@@ -214,7 +215,7 @@ test("a newer current policy forces an active student to reaccept before private
     birthday: "2003-04-05",
     email: STALE_EMAIL,
     emailVerified: true,
-    gender: "Female",
+    sex: "Female",
     givenName: "Stale",
     institutionId: institution.id,
     mustChangePassword: false,

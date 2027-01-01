@@ -55,7 +55,7 @@ test("Auditor compares possible duplicates and confirms a duplicate without merg
     birthday: "2003-04-05",
     email: repEmail,
     emailVerified: true,
-    gender: "Female",
+    sex: "Female",
     givenName: "Duplicate",
     institutionId: seeded.institution.id,
     mustChangePassword: false,
