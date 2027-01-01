@@ -26,7 +26,6 @@
 
 	const homeHref = resolve(toAppPath("/"));
 	const loginHref = resolve(toAppPath("/login"));
-	const signupHref = resolve(toAppPath("/sign-up/company-representative"));
 	const privacyHref = resolve(toAppPath("/privacy"));
 	const termsHref = resolve(toAppPath("/terms-and-conditions"));
 
@@ -132,13 +131,6 @@
 
 			<div class="landing-top-actions">
 				<a class="landing-top-signin" href={loginHref}>Sign in</a>
-				<Button
-					href="/sign-up/company-representative"
-					variant="ghost"
-					class="landing-btn landing-btn-gold landing-btn-sm landing-top-company"
-				>
-					Create company account
-				</Button>
 			</div>
 		</header>
 
@@ -249,16 +241,8 @@
 							{/each}
 						</ol>
 						<div class="landing-track-foot">
-							<Button
-								href="/login"
-								variant="ghost"
-								class="landing-btn landing-btn-gold"
-							>
-								Sign in to Catalyst
-								<HugeiconsIcon icon={ArrowRight01Icon} class="size-4" aria-hidden="true" />
-							</Button>
 							<p class="landing-track-note">
-								Use the activation link issued by La Concepcion College.
+								Activation links are issued by La Concepcion College.
 							</p>
 						</div>
 					</article>
@@ -286,15 +270,8 @@
 							{/each}
 						</ol>
 						<div class="landing-track-foot">
-							<Button
-								href="/sign-up/company-representative"
-								variant="ghost"
-								class="landing-btn landing-btn-gold"
-							>
-								Create company account
-							</Button>
 							<p class="landing-track-note">
-								Already registered? <a href={loginHref}>Sign in</a>
+								Company accounts use a work email and school verification.
 							</p>
 						</div>
 					</article>
@@ -334,47 +311,6 @@
 			</div>
 		</section>
 
-		<section class="landing-close" aria-labelledby="landing-close-title">
-			<svg
-				class="landing-close-art"
-				viewBox="0 0 640 260"
-				preserveAspectRatio="xMaxYMax slice"
-				aria-hidden="true"
-				focusable="false"
-			>
-				<path d="M40 260V228H120V196H200V164H280V132H360V100H440V68H520V36H600V4H640" fill="none" stroke="#74a4c5" stroke-opacity=".28" stroke-width="1.5" />
-				<path d="M0 220C120 220 200 170 280 164S430 100 520 68S600 36 640 10" fill="none" stroke="#74a4c5" stroke-opacity=".22" stroke-width="1.5" />
-				<path d="M120 260V228H200V196H280V164H360V132H440V100H520V68H600V36H640" fill="none" stroke="#74a4c5" stroke-opacity=".16" stroke-width="1.4" stroke-dasharray="3 9" />
-				<path d="M584 44Q588 64 608 68Q588 72 584 92Q580 72 560 68Q580 64 584 44Z" fill="#f4bd62" opacity=".8" />
-				<circle cx="474" cy="112" r="3" fill="#f4bd62" opacity=".65" />
-			</svg>
-			<div class="landing-close-inner">
-				<div>
-					<h2 id="landing-close-title">Ready for the next step?</h2>
-					<p>
-						Sign in to explore verified OJT, or register your company to post internships
-						for school review.
-					</p>
-				</div>
-				<div class="landing-ctas">
-					<Button
-						href="/login"
-						variant="ghost"
-						class="landing-btn landing-btn-gold landing-btn-lg"
-					>
-						Sign in to explore OJT
-						<HugeiconsIcon icon={ArrowRight01Icon} class="size-4" aria-hidden="true" />
-					</Button>
-					<Button
-						href="/sign-up/company-representative"
-						variant="ghost"
-						class="landing-btn landing-btn-outline landing-btn-lg"
-					>
-						Create company account
-					</Button>
-				</div>
-			</div>
-		</section>
 	</main>
 
 	<footer class="landing-footer">
@@ -413,8 +349,6 @@
 						<li><a href="#students">Students</a></li>
 						<li><a href="#companies">Companies</a></li>
 						<li><a href="#how-it-works">How it works</a></li>
-						<li><a href={loginHref}>Sign in</a></li>
-						<li><a href={signupHref}>Create company account</a></li>
 					</ul>
 				</nav>
 

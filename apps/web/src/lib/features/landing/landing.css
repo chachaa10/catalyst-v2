@@ -182,12 +182,6 @@
     background-color 0.2s ease,
     border-color 0.2s ease;
 }
-.landing .landing-btn-sm {
-  height: 38px;
-  padding: 0 16px;
-  font-size: 13.5px;
-  border-radius: 9px;
-}
 .landing .landing-btn-lg {
   height: 46px;
   padding: 0 22px;
@@ -231,16 +225,6 @@
   border-color: rgba(255, 255, 255, 0.55);
   transform: translateY(-2px);
 }
-.landing .landing-btn-cobalt {
-  background: #2b47f5;
-  color: #fff;
-}
-.landing .landing-btn-cobalt:hover {
-  background: #3d57ff;
-  transform: translateY(-2px);
-  box-shadow: 0 10px 26px rgba(43, 71, 245, 0.28);
-}
-
 .landing-hero {
   position: relative;
   min-height: max(900px, 100svh);
@@ -711,13 +695,7 @@
   font-size: 12px;
   line-height: 1.45;
   color: #a9c0d5;
-  max-width: 250px;
-}
-.landing-track-note a {
-  color: #fff;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  max-width: 420px;
 }
 
 .landing-record {
@@ -804,53 +782,6 @@
   line-height: 1.45;
   color: #526478;
   margin-top: 3px;
-}
-
-.landing-close {
-  position: relative;
-  background: #0b2033;
-  padding: 88px 64px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  overflow: hidden;
-}
-.landing-close-art {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 640px;
-  height: 260px;
-  pointer-events: none;
-  opacity: 0.9;
-}
-.landing-close-inner {
-  position: relative;
-  z-index: 1;
-  max-width: 1312px;
-  margin: 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 40px;
-  flex-wrap: wrap;
-}
-.landing-close h2 {
-  font-family: "IBM Plex Serif", serif;
-  font-size: clamp(34px, 3.6vw, 48px);
-  line-height: 1.04;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  color: #fff;
-}
-.landing-close p {
-  font-size: 15.5px;
-  line-height: 1.55;
-  color: #c4d5e5;
-  margin-top: 12px;
-  max-width: 540px;
-}
-.landing-close .landing-ctas {
-  margin-top: 0;
-  animation: none;
 }
 
 .landing-footer {
@@ -1064,12 +995,6 @@
     gap: 32px;
     padding: 36px 28px;
   }
-  .landing-close {
-    padding: 64px 28px;
-  }
-  .landing-close .landing-ctas {
-    margin-top: 8px;
-  }
   .landing-footer {
     padding: 48px 28px 24px;
   }
@@ -1099,9 +1024,6 @@
 @media (max-width: 640px) {
   .landing-topbar {
     padding: 14px 20px;
-  }
-  .landing-top-company {
-    display: none;
   }
   .landing-hero-body {
     padding: 34px 20px 0;
@@ -1141,9 +1063,6 @@
     align-items: flex-start;
     flex-direction: column;
   }
-  .landing-track-foot .landing-btn {
-    width: 100%;
-  }
   .landing-record {
     padding: 0 20px 56px;
   }
@@ -1153,17 +1072,6 @@
   }
   .landing-record-list {
     grid-template-columns: 1fr;
-  }
-  .landing-close {
-    padding: 56px 20px;
-  }
-  .landing-close-inner {
-    gap: 26px;
-  }
-  .landing-close-art {
-    width: 420px;
-    height: 180px;
-    opacity: 0.5;
   }
   .landing-footer {
     padding: 44px 20px 22px;
