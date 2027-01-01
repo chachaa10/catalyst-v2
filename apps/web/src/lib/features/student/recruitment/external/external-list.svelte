@@ -61,7 +61,6 @@
 			</Button>
 		{/if}
 	</PageHeader>
-<Button variant="outline" href={resolve(toAppPath('/student/authority'))}>Propose a company correction</Button>
 
 	{#if data.kind === "error"}
 		<FeedbackState
