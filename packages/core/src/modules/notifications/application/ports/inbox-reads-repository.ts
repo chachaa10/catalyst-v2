@@ -8,6 +8,15 @@ import { Context } from "effect";
 
 import type { RepositoryEffect } from "./repository-effect";
 
+export interface InboxSubjectLookupRequest {
+  readonly actorId: string;
+  readonly now?: Date;
+  readonly purpose?: "inbox" | "inquiry";
+  readonly subjectId: string | null;
+  readonly subjectSlug: string | null;
+  readonly subjectType: string;
+}
+
 export interface InboxReadsRepositoryContract {
   readonly findInboxAttachment: (input: {
     fileId: string;
@@ -33,6 +42,14 @@ export interface InboxReadsRepositoryContract {
     subjectId: string;
     subjectType: string;
   }) => RepositoryEffect<{ slug: string; status: string } | null>;
+  readonly findInboxThreadsForSubjects: (input: {
+    actorId: string;
+    subjects: readonly {
+      audienceId: string;
+      subjectId: string;
+      subjectType: string;
+    }[];
+  }) => RepositoryEffect<({ slug: string; status: string } | null)[]>;
   readonly listInboxCandidates: (input: {
     userId: string;
   }) => RepositoryEffect<InboxThreadCandidateRecord[]>;
@@ -50,6 +67,9 @@ export interface InboxReadsRepositoryContract {
     subjectSlug: string | null;
     subjectType: string;
   }) => RepositoryEffect<InboxSubjectResolution>;
+  readonly resolveInboxSubjects: (input: {
+    requests: readonly InboxSubjectLookupRequest[];
+  }) => RepositoryEffect<InboxSubjectResolution[]>;
 }
 
 export class InboxReadsRepository extends Context.Service<

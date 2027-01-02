@@ -530,6 +530,173 @@ describe("production-active notifications defects", () => {
     });
   });
 
+  it("batches unread counts and order across several announcement threads", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { studentActor, adviser } = await seedStudentContext(db);
+      const firstAnnouncement = await db.orm.public.Announcement.where({
+        slug: "inbox-announcement",
+      }).firstOrThrow();
+
+      await db.orm.public.Announcement.create({
+        authorId: firstAnnouncement.authorId,
+        body: "Second announcement body",
+        programId: firstAnnouncement.programId,
+        publishAt: new Date("2026-05-02T00:00:00.000Z"),
+        scopeType: "program",
+        slug: "inbox-announcement-two",
+        status: "published",
+        termId: firstAnnouncement.termId,
+        title: "Second announcement",
+      });
+
+      const firstStart = await run(
+        startAnnouncementInquiry({
+          actor: studentActor,
+          announcementSlug: "inbox-announcement",
+          body: "First question",
+          messageNonce: "inbox-first-question",
+          now: new Date("2026-06-01T09:00:00.000Z"),
+        })
+      );
+      const secondStart = await run(
+        startAnnouncementInquiry({
+          actor: studentActor,
+          announcementSlug: "inbox-announcement-two",
+          body: "Second question",
+          messageNonce: "inbox-second-question",
+          now: new Date("2026-06-01T10:00:00.000Z"),
+        })
+      );
+
+      expect([firstStart.kind, secondStart.kind]).toStrictEqual([
+        "thread",
+        "thread",
+      ]);
+
+      if (firstStart.kind !== "thread" || secondStart.kind !== "thread") {
+        return;
+      }
+
+      await run(
+        sendInboxMessage({
+          actor: adviser,
+          attachments: [],
+          body: "Answer to the second question",
+          nonce: "inbox-second-answer",
+          now: new Date("2026-06-01T11:00:00.000Z"),
+          threadSlug: secondStart.value.slug,
+        })
+      );
+
+      const list = await run(
+        readInboxList({
+          actor: studentActor,
+          category: null,
+          search: null,
+          view: null,
+        })
+      );
+      const unread = await run(
+        readInboxList({
+          actor: studentActor,
+          category: null,
+          search: null,
+          view: "unread",
+        })
+      );
+
+      expect(
+        list.items.map((item) => ({
+          slug: item.slug,
+          unreadCount: item.unreadCount,
+        }))
+      ).toStrictEqual([
+        { slug: secondStart.value.slug, unreadCount: 1 },
+        { slug: firstStart.value.slug, unreadCount: 0 },
+      ]);
+      expect(unread.items.map((item) => item.slug)).toStrictEqual([
+        secondStart.value.slug,
+      ]);
+    });
+  });
+
+  it("batches existing thread lookups with the same audience rules", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { studentActor, adviser } = await seedStudentContext(db);
+      const started = await run(
+        startInquiry(studentActor, new Date("2026-06-01T09:00:00.000Z"))
+      );
+
+      expect(started.kind).toBe("thread");
+
+      if (started.kind !== "thread") {
+        return;
+      }
+
+      const announcement = await db.orm.public.Announcement.where({
+        slug: "inbox-announcement",
+      }).firstOrThrow();
+      const weeklyThread = await db.orm.public.CommunicationThread.create({
+        createdById: BigInt(studentActor.userId),
+        slug: "inbox-weekly-thread",
+        subjectId: 999n,
+        subjectSlug: "inbox-weekly-report",
+        subjectType: "weekly_report",
+        threadParticipants: (relation) =>
+          relation.create([
+            { userId: BigInt(studentActor.userId) },
+            { userId: BigInt(adviser.userId) },
+          ]),
+      });
+      const announcementInput = {
+        audienceId: adviser.userId,
+        subjectId: String(announcement.id),
+        subjectType: "announcement",
+      };
+      const weeklyInput = {
+        audienceId: adviser.userId,
+        subjectId: "999",
+        subjectType: "weekly_report",
+      };
+
+      const outcome = await run(
+        Effect.gen(function* lookupThreads() {
+          const reads = yield* InboxReadsRepository;
+          const batched = yield* reads.findInboxThreadsForSubjects({
+            actorId: studentActor.userId,
+            subjects: [
+              announcementInput,
+              weeklyInput,
+              { ...weeklyInput, audienceId: "999999" },
+              { ...weeklyInput, subjectId: "998" },
+            ],
+          });
+          const singleAnnouncement = yield* reads.findInboxThreadBySubject({
+            ...announcementInput,
+            userId: studentActor.userId,
+          });
+          const singleWeekly = yield* reads.findInboxThreadBySubject({
+            ...weeklyInput,
+            userId: studentActor.userId,
+          });
+
+          return { batched, singleAnnouncement, singleWeekly };
+        })
+      );
+
+      expect(outcome).toStrictEqual({
+        batched: [
+          { slug: started.value.slug, status: "open" },
+          { slug: weeklyThread.slug, status: "open" },
+          null,
+          null,
+        ],
+        singleAnnouncement: { slug: started.value.slug, status: "open" },
+        singleWeekly: { slug: weeklyThread.slug, status: "open" },
+      });
+    });
+  });
+
   it("returns every student notification beyond 500 rows", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { studentActor } = await seedStudentContext(db);
