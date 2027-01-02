@@ -40,6 +40,7 @@ import {
   latestProofStatus,
   latestReviewerId,
   membershipFor,
+  representativeFactsSelect,
   representativeSubmissionStatus,
   resolveRecruitmentSubject,
 } from "./prisma-recruitment-review-guards.js";
@@ -53,12 +54,15 @@ import {
   actorIdentityRowSchema,
   companyDocumentVersionRowSchema,
   companyFactsSchema,
+  companyListDocumentRowSchema,
+  companyReviewerBatchRowSchema,
   fileRowSchema,
   idRowSchema,
   nameRowSchema,
   representativeCreatedSchema,
   representativeFactsSchema,
   slugRowSchema,
+  userIdNameRowSchema,
 } from "./verification-row-schemas";
 
 const decode = <A, E>(schema: Schema.Codec<A, E>, row: E) =>
@@ -564,80 +568,319 @@ const applySubmission = async (
   return company.slug;
 };
 
-const companyRowsFor = async (
+type ListDocumentRow = Schema.Schema.Type<typeof companyListDocumentRowSchema>;
+
+const ownedReferencesFor = async (
+  db: DatabaseClient,
+  companyManagerId: string | null | undefined
+) => {
+  const assignments = await db.orm.public.VerificationRequest.select(
+    "reference"
+  )
+    .where({
+      ownerId: BigInt(companyManagerId ?? 0),
+      completedAt: null,
+    })
+    .all();
+
+  return new Set(assignments.map((entry) => entry.reference));
+};
+
+const listCompaniesFor = async (
   db: DatabaseClient,
   companyId: string | null | undefined
 ) => {
-  const companyRows = await db.orm.public.Company.select(...companyFactsSelect)
+  if (companyId === null) {
+    return [];
+  }
+
+  const rows = await db.orm.public.Company.select(...companyFactsSelect)
     .where({ archivedAt: null })
-    .with(
-      (q) =>
-        companyId !== undefined &&
-        companyId !== "" &&
-        q.where({ slug: companyId })
+    .with((q) =>
+      companyId === undefined || companyId === ""
+        ? undefined
+        : q.where({ slug: companyId })
     )
     .orderBy((c) => c.createdAt.asc())
     .all();
 
-  const companies = companyRows.map((row) => decode(companyFactsSchema, row));
-
-  return await Promise.all(
-    companies.map(async (company) => await companyRow(db, company))
-  );
+  return rows.map((row) => decode(companyFactsSchema, row));
 };
 
-const representativeRowsFor = async (
+const listCompaniesByIdsFor = async (
+  db: DatabaseClient,
+  companyIds: readonly bigint[]
+) => {
+  if (companyIds.length === 0) {
+    return [];
+  }
+
+  const rows = await db.orm.public.Company.select(...companyFactsSelect)
+    .where((c) => c.id.in([...companyIds]))
+    .all();
+
+  return rows.map((row) => decode(companyFactsSchema, row));
+};
+
+const listRepresentativesFor = async (
   db: DatabaseClient,
   companyId: string | null | undefined
 ) => {
-  const slug = companyId;
-
-  const representativeRows = await db.orm.public.CompanyRepresentative.select(
-    "companyId",
-    "createdAt",
-    "email",
-    "fullName",
-    "id",
-    "isAuthorizedRepresentative",
-    "slug",
-    "status",
-    "updatedAt",
-    "userId"
+  const rows = await db.orm.public.CompanyRepresentative.select(
+    ...representativeFactsSelect
   )
-    .with(
-      (q) =>
-        slug !== null &&
-        slug !== undefined &&
-        slug !== "" &&
-        q.where((r) => r.company.some((c) => c.slug.eq(slug)))
+    .with((q) =>
+      companyId !== null && companyId !== undefined && companyId !== ""
+        ? q.where((r) => r.company.some((c) => c.slug.eq(companyId)))
+        : undefined
     )
     .orderBy((r) => r.createdAt.asc())
     .all();
 
-  const representatives = representativeRows.map((row) =>
-    decode(representativeFactsSchema, row)
+  return rows.map((row) => decode(representativeFactsSchema, row));
+};
+
+const latestDocumentsFor = async (
+  db: DatabaseClient,
+  companyIds: readonly bigint[]
+) => {
+  const latest = new Map<
+    string,
+    Partial<Record<ListDocumentRow["documentType"], ListDocumentRow>>
+  >();
+
+  if (companyIds.length === 0) {
+    return latest;
+  }
+
+  const rows = await db.orm.public.CompanyDocument.select(
+    "companyId",
+    "createdAt",
+    "documentType",
+    "reviewFeedback",
+    "status",
+    "updatedAt",
+    "versionNo"
+  )
+    .where((d) => d.companyId.in([...companyIds]))
+    .where((d) => d.documentType.in(["registration", "proof_of_authority"]))
+    .orderBy((d) => d.versionNo.desc())
+    .all();
+
+  for (const row of rows) {
+    const document = decode(companyListDocumentRowSchema, row);
+    const key = String(document.companyId);
+    const existing = latest.get(key) ?? {};
+
+    if (existing[document.documentType] === undefined) {
+      existing[document.documentType] = document;
+      latest.set(key, existing);
+    }
+  }
+
+  return latest;
+};
+
+const latestReviewerIdsFor = async (
+  db: DatabaseClient,
+  companyIds: readonly bigint[]
+) => {
+  const latest = new Map<string, bigint>();
+
+  if (companyIds.length === 0) {
+    return latest;
+  }
+
+  const rows = await db.orm.public.CompanyVerificationReview.select(
+    "companyId",
+    "reviewerId"
+  )
+    .where((r) => r.companyId.in([...companyIds]))
+    .orderBy((r) => r.createdAt.desc())
+    .all();
+
+  for (const row of rows) {
+    const review = decode(companyReviewerBatchRowSchema, row);
+    const key = String(review.companyId);
+
+    if (!latest.has(key)) {
+      latest.set(key, review.reviewerId);
+    }
+  }
+
+  return latest;
+};
+
+const reviewerNamesFor = async (
+  db: DatabaseClient,
+  reviewerIds: readonly bigint[]
+) => {
+  const unique = [
+    ...new Map(reviewerIds.map((id) => [String(id), id])).values(),
+  ];
+
+  if (unique.length === 0) {
+    return new Map<string, string>();
+  }
+
+  const rows = await db.orm.public.User.select("id", "name")
+    .where((u) => u.id.in(unique))
+    .all();
+
+  return new Map(
+    rows
+      .map((row) => decode(userIdNameRowSchema, row))
+      .map((row) => [String(row.id), row.name])
+  );
+};
+
+const listRowsFor = async (
+  db: DatabaseClient,
+  query: {
+    actorRole: string;
+    company_managerId?: string | null;
+    companyId?: string | null;
+    openOnly: boolean;
+  }
+) => {
+  const owned =
+    query.actorRole === "auditor"
+      ? await ownedReferencesFor(db, query.company_managerId)
+      : null;
+
+  if (owned !== null && owned.size === 0) {
+    return [];
+  }
+
+  const [allCompanies, allRepresentatives] = await Promise.all([
+    listCompaniesFor(db, query.companyId),
+    listRepresentativesFor(db, query.companyId),
+  ]);
+
+  const companies =
+    owned === null
+      ? allCompanies
+      : allCompanies.filter((company) => owned.has(company.slug));
+
+  const representatives =
+    owned === null
+      ? allRepresentatives
+      : allRepresentatives.filter((representative) =>
+          owned.has(representative.slug)
+        );
+
+  const companyById = new Map(
+    companies.map((company) => [String(company.id), company])
   );
 
-  const rows = await Promise.all(
-    representatives.map(async (representative) => {
-      const companyRecord = await db.orm.public.Company.select(
-        ...companyFactsSelect
-      )
-        .where({ id: representative.companyId })
-        .first();
+  const representativeCompanyIds = [
+    ...new Map(
+      representatives.map((representative) => [
+        String(representative.companyId),
+        representative.companyId,
+      ])
+    ).values(),
+  ];
 
-      const company =
-        companyRecord === null
-          ? null
-          : decode(companyFactsSchema, companyRecord);
-
-      return company === null
-        ? []
-        : [await representativeRow(db, representative, company)];
-    })
+  const missingCompanyIds = representativeCompanyIds.filter(
+    (companyId) => !companyById.has(String(companyId))
   );
 
-  return rows.flat();
+  const documentCompanyIds = [
+    ...new Map(
+      [
+        ...companies.map((company) => company.id),
+        ...representativeCompanyIds,
+      ].map((companyId) => [String(companyId), companyId])
+    ).values(),
+  ];
+
+  const [representativeCompanies, documents, reviewerIds] = await Promise.all([
+    listCompaniesByIdsFor(db, missingCompanyIds),
+    latestDocumentsFor(db, documentCompanyIds),
+    latestReviewerIdsFor(
+      db,
+      companies.map((company) => company.id)
+    ),
+  ]);
+
+  for (const company of representativeCompanies) {
+    companyById.set(String(company.id), company);
+  }
+
+  const names = await reviewerNamesFor(db, [...reviewerIds.values()]);
+
+  const companyRows = companies.map((company) => {
+    const latestDoc = documents.get(String(company.id))?.registration ?? null;
+    const reviewerId = reviewerIds.get(String(company.id)) ?? null;
+
+    return {
+      company_managerId: reviewerId === null ? null : String(reviewerId),
+      company_managerName:
+        reviewerId === null ? null : (names.get(String(reviewerId)) ?? null),
+      closedAt: companyClosed(company) ? company.updatedAt.toISOString() : null,
+      companyId: company.slug,
+      companyName: company.registeredName,
+      conflicted: false,
+      createdAt: company.createdAt.toISOString(),
+      decisionReason: company.statusReason,
+      id: company.slug,
+      kind: "company_registration",
+      latestRevision: latestDoc?.versionNo ?? null,
+      latestStatus: companySubmissionStatus(company),
+      membershipId: null,
+      registrationNumber: company.registrationNumber,
+      submittedAt:
+        latestDoc === null ? null : latestDoc.createdAt.toISOString(),
+    } satisfies RecruitmentReviewRow;
+  });
+
+  const representativeRows = representatives.flatMap((representative) => {
+    const company = companyById.get(String(representative.companyId));
+
+    if (company === undefined) {
+      return [];
+    }
+
+    const proof = documents.get(String(company.id))?.proof_of_authority ?? null;
+
+    const status = representativeSubmissionStatus(
+      representative,
+      proof?.status ?? null
+    );
+
+    const closed = status === "approved" || status === "rejected";
+
+    return [
+      {
+        company_managerId: null,
+        company_managerName: null,
+        closedAt: closed ? representative.updatedAt.toISOString() : null,
+        companyId: company.slug,
+        companyName: company.registeredName,
+        conflicted: false,
+        createdAt: representative.createdAt.toISOString(),
+        decisionReason: proof?.reviewFeedback ?? null,
+        id: representative.slug,
+        kind: "representative_authority",
+        latestRevision: proof?.versionNo ?? null,
+        latestStatus: status,
+        membershipId: representative.slug,
+        registrationNumber: company.registrationNumber,
+        submittedAt: proof === null ? null : proof.updatedAt.toISOString(),
+      } satisfies RecruitmentReviewRow,
+    ];
+  });
+
+  const rows = [...companyRows, ...representativeRows].toSorted((a, b) =>
+    a.createdAt.localeCompare(b.createdAt)
+  );
+
+  if (query.actorRole === "auditor") {
+    return rows.filter((row) => owned?.has(row.id) ?? false);
+  }
+
+  return query.openOnly ? rows.filter((row) => row.closedAt === null) : rows;
 };
 
 const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
@@ -796,37 +1039,7 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
       Effect.tryPromise({
         catch: (cause) =>
           asVerificationError(cause, "could_not_read_the_requests"),
-        try: async () => {
-          const companyRows = await companyRowsFor(db, query.companyId);
-
-          const representativeRows = await representativeRowsFor(
-            db,
-            query.companyId
-          );
-
-          const rows = [...companyRows, ...representativeRows].toSorted(
-            (a, b) => a.createdAt.localeCompare(b.createdAt)
-          );
-
-          if (query.actorRole === "auditor") {
-            const assignments = await db.orm.public.VerificationRequest.select(
-              "reference"
-            )
-              .where({
-                ownerId: BigInt(query.company_managerId ?? 0),
-                completedAt: null,
-              })
-              .all();
-
-            const owned = new Set(assignments.map((entry) => entry.reference));
-
-            return rows.filter((row) => owned.has(row.id));
-          }
-
-          return query.openOnly
-            ? rows.filter((row) => row.closedAt === null)
-            : rows;
-        },
+        try: async () => await listRowsFor(db, query),
       }),
 
     readClearance: (input: {

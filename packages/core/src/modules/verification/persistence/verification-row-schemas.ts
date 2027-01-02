@@ -80,6 +80,21 @@ export const companyDocumentVersionRowSchema = Schema.Struct({
   versionNo: Schema.Finite,
 });
 
+export const companyListDocumentRowSchema = Schema.Struct({
+  companyId: Schema.BigInt,
+  createdAt: Schema.Date,
+  documentType: Schema.Literals(["registration", "proof_of_authority"]),
+  reviewFeedback: Schema.NullOr(Schema.String),
+  status: companyDocumentStatusSchema,
+  updatedAt: Schema.Date,
+  versionNo: Schema.Finite,
+});
+
+export const companyReviewerBatchRowSchema = Schema.Struct({
+  companyId: Schema.BigInt,
+  reviewerId: Schema.BigInt,
+});
+
 export const latestCompanyDocumentSchema = Schema.Struct({
   createdAt: Schema.Date,
   reviewFeedback: Schema.NullOr(Schema.String),
