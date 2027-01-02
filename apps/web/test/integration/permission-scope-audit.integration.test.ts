@@ -384,6 +384,23 @@ const seedAnnouncement = async (
     yearLevel: 4,
   });
 
+const timeRecord = (
+  placement: { id: bigint; slug: string; studentId: bigint },
+  slug: string,
+  renderedMinutes: number | null,
+  status: "approved" | "submitted" | "rejected" | "draft" | "voided"
+) => ({
+  breakMinutes: 0,
+  placementId: placement.id,
+  renderedMinutes,
+  slug: `${placement.slug}-${slug}`,
+  status,
+  studentId: placement.studentId,
+  timeIn: new Date("2026-11-02T00:00:00.000Z"),
+  timeOut: new Date("2026-11-02T08:00:00.000Z"),
+  workDate: "2026-11-02",
+});
+
 const makeRequirement = async (
   db: Database,
   base: BaseSeed,
@@ -1136,6 +1153,166 @@ describe("permission scope audit for placements and requirements", () => {
         wrongProgramDenied: "NOT_FOUND",
         wrongProgramDeniedForOwnScope: "NOT_FOUND",
         wrongSectionProgramDenied: "NOT_FOUND",
+      });
+    });
+  });
+
+  it("sums approved narrative minutes with carry-over across queue and history placements", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+
+      const first = await makePlacement(db, base, {
+        adviserId: base.activeAdviserId,
+        slug: "queue-minutes-first",
+      });
+
+      const second = await makePlacement(db, base, {
+        adviserId: base.activeAdviserId,
+        slug: "queue-minutes-second",
+      });
+
+      await db.orm.public.Placement.where({ id: first.id }).updateFirst({
+        carryOverMinutes: 30,
+      });
+      await db.orm.public.Placement.where({ id: second.id }).updateFirst({
+        carryOverMinutes: 15,
+      });
+
+      await db.orm.public.TimeRecord.createAll([
+        timeRecord(first, "approved-a", 60, "approved"),
+        timeRecord(first, "approved-b", 90, "approved"),
+        timeRecord(first, "approved-null", null, "approved"),
+        timeRecord(first, "submitted", 500, "submitted"),
+        timeRecord(first, "rejected", 400, "rejected"),
+        timeRecord(first, "draft", 300, "draft"),
+        timeRecord(second, "approved", 120, "approved"),
+        timeRecord(second, "voided", 50, "voided"),
+      ]);
+
+      const requirement = await db.orm.public.Requirement.create({
+        allowedFileFormats: "pdf",
+        createdById: base.adminId,
+        isCurrent: true,
+        isRequired: false,
+        name: "Narrative queue minutes",
+        scopeProgramId: base.programId,
+        scopeSectionId: base.sectionId,
+        scopeTermId: base.termId,
+        scopeYearLevel: 4,
+        slug: "narrative-report-minutes",
+        stage: "completion",
+        submissionMode: "digital",
+        versionNo: 1,
+      });
+
+      const narrative = async (
+        placement: { id: bigint; slug: string; studentId: bigint },
+        slug: string,
+        status: "submitted" | "under_review" | "approved",
+        submittedAt: string
+      ) => {
+        const file = await makeFile(db, {
+          slug: `${slug}-file`,
+          uploaderId: placement.studentId,
+        });
+
+        const submittedDate = new Date(submittedAt);
+
+        const submission = await db.orm.public.DocumentSubmission.create({
+          createdAt: submittedDate,
+          placementId: placement.id,
+          requirementId: requirement.id,
+          slug,
+          status,
+          studentId: placement.studentId,
+          submittedAt: submittedDate,
+        });
+
+        await db.orm.public.DocumentSubmissionVersion.create({
+          fileId: file.id,
+          slug: `${slug}-v1`,
+          submissionId: submission.id,
+          uploadedById: placement.studentId,
+          versionNo: 1,
+        });
+      };
+
+      await narrative(
+        first,
+        "narrative-first-late",
+        "submitted",
+        "2026-11-10T00:00:00.000Z"
+      );
+      await narrative(
+        first,
+        "narrative-first-early",
+        "under_review",
+        "2026-11-09T00:00:00.000Z"
+      );
+      await narrative(
+        first,
+        "narrative-first-approved",
+        "approved",
+        "2026-11-08T00:00:00.000Z"
+      );
+      await narrative(
+        second,
+        "narrative-second",
+        "submitted",
+        "2026-11-11T00:00:00.000Z"
+      );
+
+      const queue = await run(readAdviserQueue({ actor: base.activeAdviser }));
+
+      const history = await run(
+        listNarrativeHistory({
+          actor: base.activeAdviser,
+          placementId: first.slug,
+        })
+      );
+
+      expect({
+        history: history.map((row) => ({
+          id: row.id,
+          recordedMinutes: row.recordedMinutes,
+        })),
+        queue: queue.narratives.map((row) => ({
+          id: row.id,
+          placementId: row.placementId,
+          recordedMinutes: row.recordedMinutes,
+        })),
+      }).toStrictEqual({
+        history: [
+          {
+            id: "narrative-first-approved",
+            recordedMinutes: 180,
+          },
+          {
+            id: "narrative-first-early",
+            recordedMinutes: 180,
+          },
+          {
+            id: "narrative-first-late",
+            recordedMinutes: 180,
+          },
+        ],
+        queue: [
+          {
+            id: "narrative-first-early",
+            placementId: first.slug,
+            recordedMinutes: 180,
+          },
+          {
+            id: "narrative-first-late",
+            placementId: first.slug,
+            recordedMinutes: 180,
+          },
+          {
+            id: "narrative-second",
+            placementId: second.slug,
+            recordedMinutes: 135,
+          },
+        ],
       });
     });
   });
