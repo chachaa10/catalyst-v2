@@ -46,7 +46,6 @@ import type {
   EnrollmentStatus,
   ImportCommitRow,
   ImportSaveRow,
-  NewStudentAccount,
   PlacementState,
   SaveStudentRecord,
   StudentAccountCandidate,
@@ -857,61 +856,6 @@ const resolveStudentUserId = async (db: DatabaseClient, slug: string) => {
   return user === null
     ? Result.succeed(null)
     : Result.map(decodeRowResult(idRowSchema, user), (decoded) => decoded.id);
-};
-
-const createAccount = async (
-  tx: TransactionClient,
-  actorId: string,
-  actorRole: string,
-  account: NewStudentAccount
-) => {
-  const user = await tx.orm.public.User.where((x) =>
-    and(
-      x.archivedAt.eq(null),
-      x.banned.eq(false),
-      x.status.eq("pending_activation"),
-      x.accounts.none(),
-      x.role.eq("student"),
-      x.slug.eq(account.profileId)
-    )
-  )
-    .select("id", "slug")
-    .first();
-
-  if (user === null) {
-    throw new Error("Student not found.");
-  }
-
-  const decodedUserResult = decodeRowResult(idSlugRowSchema, user);
-
-  if (Result.isFailure(decodedUserResult)) {
-    return Result.fail(decodedUserResult.failure);
-  }
-
-  const decodedUser = decodedUserResult.success;
-
-  await tx.orm.public.Job.create({
-    jobType: "email_notification",
-    subjectType: "activation",
-    nextAttemptAt: account.releaseAt,
-    subjectId: decodedUser.id,
-    idempotencyKey: `activation:${String(decodedUser.id)}`,
-  });
-
-  return Result.succeed({
-    auditEvents: [
-      {
-        action: "account.created",
-        actorId,
-        actorRole,
-        metadata: { studentId: account.studentId },
-        outcome: "done",
-        targetId: decodedUser.slug,
-        targetType: "user",
-      },
-    ] satisfies AuditInput[],
-    userId: String(decodedUser.id),
-  });
 };
 
 const asStudentError = (cause: unknown, reason: StudentDatabaseReason) =>
@@ -3033,42 +2977,85 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
 
     createAccounts: (input) =>
       Effect.gen(function* createAccountsEffect() {
-        const results = yield* Effect.tryPromise({
+        if (input.accounts.length === 0) {
+          return { accounts: [], auditEvents: [] };
+        }
+
+        const profileIds = [
+          ...new Set(input.accounts.map((account) => account.profileId)),
+        ];
+
+        const result = yield* Effect.tryPromise({
           catch: () => studentDatabaseError("could_not_create_the_accounts"),
-          try: async () =>
-            await Promise.all(
-              input.accounts.map(async (account) => {
-                const userIdResult = await createAccount(
-                  db,
-                  input.actorId,
-                  input.actorRole,
-                  account
-                );
+          try: async () => {
+            const users = await db.orm.public.User.where((x) =>
+              and(
+                x.archivedAt.eq(null),
+                x.banned.eq(false),
+                x.status.eq("pending_activation"),
+                x.accounts.none(),
+                x.role.eq("student"),
+                x.slug.in(profileIds)
+              )
+            )
+              .select("id", "slug")
+              .all();
 
-                if (Result.isFailure(userIdResult)) {
-                  return Result.fail(userIdResult.failure);
-                }
+            const decodedUsers = Result.all(
+              users.map((row) => decodeRowResult(idSlugRowSchema, row))
+            );
 
-                return Result.succeed({
-                  auditEvents: userIdResult.success.auditEvents,
-                  profileId: account.profileId,
-                  userId: userIdResult.success.userId,
-                });
-              })
-            ),
+            if (Result.isFailure(decodedUsers)) {
+              return Result.fail(decodedUsers.failure);
+            }
+
+            const userBySlug = new Map(
+              decodedUsers.success.map((user) => [user.slug, user])
+            );
+
+            const rows = input.accounts.map((account) => {
+              const user = userBySlug.get(account.profileId);
+
+              if (user === undefined) {
+                throw new Error("Student not found.");
+              }
+
+              return { account, user };
+            });
+
+            await db.orm.public.Job.createAll(
+              rows.map(({ account, user }) => ({
+                idempotencyKey: `activation:${String(user.id)}`,
+                jobType: "email_notification" as const,
+                nextAttemptAt: account.releaseAt,
+                subjectId: user.id,
+                subjectType: "activation" as const,
+              }))
+            );
+
+            return Result.succeed(rows);
+          },
         });
 
-        const outcomes = yield* decode(
-          "could_not_create_the_accounts",
-          Result.all(results)
-        );
+        const rows = yield* decode("could_not_create_the_accounts", result);
 
         return {
-          accounts: outcomes.map((outcome) => ({
-            profileId: outcome.profileId,
-            userId: outcome.userId,
+          accounts: rows.map(({ account, user }) => ({
+            profileId: account.profileId,
+            userId: String(user.id),
           })),
-          auditEvents: outcomes.flatMap((outcome) => outcome.auditEvents),
+          auditEvents: rows.map(
+            ({ account, user }) =>
+              ({
+                action: "account.created",
+                actorId: input.actorId,
+                actorRole: input.actorRole,
+                metadata: { studentId: account.studentId },
+                outcome: "done",
+                targetId: user.slug,
+                targetType: "user",
+              }) satisfies AuditInput
+          ),
         };
       }),
 
