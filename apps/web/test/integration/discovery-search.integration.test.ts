@@ -1,5 +1,6 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
+  countSavedSearchPreviews,
   createSavedSearch,
   defaultDiscoveryCriteria,
   discoverPostings,
@@ -459,6 +460,105 @@ describe("discovery search integration", () => {
       expect(rerun.activeSavedSearch?.name).toBe("Marketing roles");
       expect(rerun.search.mode).toBe("postgres");
       expect(slugsOf(rerun)).toStrictEqual(["marketing-intern"]);
+    });
+  });
+
+  it("counts saved search previews in one batch with the same live counts", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor } = await seedSearchFixture(db);
+
+      const saved = await Promise.all([
+        run(
+          createSavedSearch({
+            actor,
+            criteria: { ...defaultDiscoveryCriteria, tab: "all" },
+            name: "All roles",
+          })
+        ),
+        run(
+          createSavedSearch({
+            actor,
+            criteria: {
+              ...defaultDiscoveryCriteria,
+              q: "marketing",
+              tab: "all",
+            },
+            name: "Marketing roles",
+          })
+        ),
+        run(
+          createSavedSearch({
+            actor,
+            criteria: {
+              ...defaultDiscoveryCriteria,
+              q: "nonexistent zzzzz",
+              tab: "recommended",
+            },
+            name: "Empty search",
+          })
+        ),
+        run(
+          createSavedSearch({
+            actor,
+            criteria: {
+              ...defaultDiscoveryCriteria,
+              location: "Bocaue, Bulacan",
+              skills: ["communication"],
+              tab: "all",
+            },
+            name: "Communication roles in Bocaue",
+          })
+        ),
+        run(
+          createSavedSearch({
+            actor,
+            criteria: {
+              ...defaultDiscoveryCriteria,
+              closing: "30",
+              eligibility: "eligible",
+              tab: "recommended",
+            },
+            name: "Eligible closing soon",
+          })
+        ),
+        run(
+          createSavedSearch({
+            actor,
+            criteria: {
+              ...defaultDiscoveryCriteria,
+              program: "bsis",
+              tab: "all",
+            },
+            name: "BSIS roles",
+          })
+        ),
+      ]);
+
+      const criteria = saved.map((search) => search.criteria);
+      const counts = await run(countSavedSearchPreviews({ actor, criteria }));
+
+      const expected = await Promise.all(
+        criteria.map(async (searchCriteria) => {
+          const result = await run(
+            discoverPostings({
+              actor,
+              query: {
+                ...searchCriteria,
+                page: 1,
+                posting: null,
+                savedSearch: null,
+              },
+            })
+          );
+
+          return result.resultCount;
+        })
+      );
+
+      expect(counts).toStrictEqual(expected);
+      await expect(
+        run(countSavedSearchPreviews({ actor, criteria: [] }))
+      ).resolves.toStrictEqual([]);
     });
   });
 

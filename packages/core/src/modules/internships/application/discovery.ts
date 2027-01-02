@@ -176,6 +176,57 @@ const currentTime = Effect.gen(function* currentTimeEffect() {
   return DateTime.toDateUtc(now);
 });
 
+const matchDiscoveryPostings = Effect.fn("internships.matchDiscoveryPostings")(
+  function* matchDiscoveryPostings(input: {
+    criteria: DiscoveryCriteria;
+    state: {
+      readonly todayKey: string;
+      readonly visible: readonly DiscoveredPosting[];
+    };
+  }) {
+    const repository = yield* InternshipsRepository;
+    const searchQuery = normalizeDiscoverySearchQuery(input.criteria.q);
+    const searchEnabled = !discoverySearchQueryIsEmpty(searchQuery);
+
+    const searchOutcome = searchEnabled
+      ? yield* repository.searchDiscoveryPostingIds({ query: searchQuery })
+      : null;
+
+    const searchUsed =
+      searchOutcome !== null && searchOutcome.kind === "matched";
+
+    const candidateIds = searchUsed ? new Set(searchOutcome.postingIds) : null;
+
+    const candidateItems =
+      candidateIds === null
+        ? input.state.visible
+        : input.state.visible.filter((item) => candidateIds.has(item.id));
+
+    const filterCriteria =
+      candidateIds === null ? input.criteria : { ...input.criteria, q: "" };
+
+    let searchMode: DiscoverySearchMetadata["mode"] = "empty";
+
+    if (searchEnabled) {
+      searchMode = searchUsed ? "postgres" : "fallback";
+    }
+
+    const searchMetadata = {
+      candidateCount: searchUsed ? searchOutcome.postingIds.length : null,
+      durationMs: searchOutcome?.durationMs ?? 0,
+      mode: searchMode,
+    } satisfies DiscoverySearchMetadata;
+
+    const filtered = filterDiscoveredPostings(
+      candidateItems,
+      filterCriteria,
+      input.state.todayKey
+    );
+
+    return { filtered, searchMetadata };
+  }
+);
+
 export const discoverPostings = Effect.fn("internships.discoverPostings")(
   function* discoverPostings(input: { actor: Actor; query: DiscoveryQuery }) {
     yield* requireStudent(input.actor);
@@ -198,43 +249,11 @@ export const discoverPostings = Effect.fn("internships.discoverPostings")(
       requestedTab === "companies" ? "all" : requestedTab;
 
     const criteria = criteriaFromQuery(input.query, activeTab);
-    const searchQuery = normalizeDiscoverySearchQuery(criteria.q);
-    const searchEnabled = !discoverySearchQueryIsEmpty(searchQuery);
 
-    const searchOutcome = searchEnabled
-      ? yield* repository.searchDiscoveryPostingIds({ query: searchQuery })
-      : null;
-
-    const searchUsed =
-      searchOutcome !== null && searchOutcome.kind === "matched";
-
-    const candidateIds = searchUsed ? new Set(searchOutcome.postingIds) : null;
-
-    const candidateItems =
-      candidateIds === null
-        ? state.visible
-        : state.visible.filter((item) => candidateIds.has(item.id));
-
-    const filterCriteria =
-      candidateIds === null ? criteria : { ...criteria, q: "" };
-
-    let searchMode: DiscoverySearchMetadata["mode"] = "empty";
-
-    if (searchEnabled) {
-      searchMode = searchUsed ? "postgres" : "fallback";
-    }
-
-    const searchMetadata = {
-      candidateCount: searchUsed ? searchOutcome.postingIds.length : null,
-      durationMs: searchOutcome?.durationMs ?? 0,
-      mode: searchMode,
-    } satisfies DiscoverySearchMetadata;
-
-    const filtered = filterDiscoveredPostings(
-      candidateItems,
-      filterCriteria,
-      state.todayKey
-    );
+    const { filtered, searchMetadata } = yield* matchDiscoveryPostings({
+      criteria,
+      state,
+    });
 
     const sorted = sortDiscoveredPostings(
       filtered,
@@ -281,6 +300,37 @@ export const discoverPostings = Effect.fn("internships.discoverPostings")(
     } satisfies DiscoveryResult;
   }
 );
+
+export const countSavedSearchPreviews = Effect.fn(
+  "internships.countSavedSearchPreviews"
+)(function* countSavedSearchPreviews(input: {
+  actor: Actor;
+  criteria: readonly DiscoveryCriteria[];
+}) {
+  yield* requireStudent(input.actor);
+  yield* authorizeInternship({
+    action: "read",
+    actor: input.actor,
+    resource: "posting",
+    targetType: "posting",
+  });
+
+  if (input.criteria.length === 0) {
+    return [];
+  }
+
+  const now = yield* currentTime;
+  const state = yield* loadDiscoveryState({ actor: input.actor, now });
+
+  return yield* Effect.forEach(
+    input.criteria,
+    (criteria) =>
+      matchDiscoveryPostings({ criteria, state }).pipe(
+        Effect.map(({ filtered }) => filtered.length)
+      ),
+    { concurrency: 1 }
+  );
+});
 
 export const getDiscoveryPosting = Effect.fn("internships.getDiscoveryPosting")(
   function* getDiscoveryPosting(input: { actor: Actor; postingId: string }) {
