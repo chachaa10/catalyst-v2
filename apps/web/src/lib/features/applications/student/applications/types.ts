@@ -26,9 +26,14 @@ export type ApplicationsPageData =
   | {
       counts: ApplicationsCounts;
       drafts: StudentApplicationDraft[];
+      draftsCount: number;
       items: StudentApplicationListItem[];
       kind: "ready";
+      page: number;
+      pageCount: number;
+      size: number;
       tab: ApplicationTab;
+      total: number;
     };
 
 export type ApplicationDetailPageData =

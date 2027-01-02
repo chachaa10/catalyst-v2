@@ -1,4 +1,8 @@
 import type {
+  StudentApplicationTab,
+  StudentApplicationsPage,
+} from "@core/modules/applications/domain/application";
+import type {
   ApplicationOutcome,
   ApplicationStatus,
   EmployerBulkReviewStatus,
@@ -1858,6 +1862,89 @@ export const listStudentApplications = Effect.fn(
       });
 
       return yield* repository.listStudentApplications({ actor: input.actor });
+    })
+  );
+});
+
+export const getStudentApplicationsPage = Effect.fn(
+  "applications.getStudentApplicationsPage"
+)(function* getStudentApplicationsPage(input: {
+  actor: Actor;
+  page: number;
+  size: number;
+  tab: StudentApplicationTab;
+}) {
+  yield* requireStudentAccount(input.actor);
+  yield* authorizeApplication({
+    action: "read",
+    actor: input.actor,
+    resource: "application",
+    targetType: "application",
+  });
+  const applicationPort = yield* StudentApplicationPort;
+  const submissionPort = yield* ApplicationSubmissionPort;
+  const { tab } = input;
+
+  return yield* inApplicationTransaction(
+    "read_your_applications",
+    Effect.gen(function* getStudentApplicationsPageEffect() {
+      const now = yield* DateTime.nowAsDate;
+
+      yield* expireDueOffersInTransaction({
+        actorId: null,
+        actorRole: "system",
+        now,
+        reason: "read_your_applications",
+      });
+
+      const applicationPage =
+        yield* applicationPort.listStudentApplicationsPage({
+          actor: input.actor,
+          page: input.page,
+          size: input.size,
+          tab,
+        });
+
+      if (tab === "drafts") {
+        const draftsPage =
+          yield* submissionPort.listStudentApplicationDraftsPage({
+            actor: input.actor,
+            page: input.page,
+            size: input.size,
+          });
+
+        return {
+          counts: {
+            ...applicationPage.counts,
+            drafts: draftsPage.total,
+          },
+          drafts: draftsPage.items,
+          items: [],
+          page: draftsPage.page,
+          pageCount: draftsPage.pageCount,
+          size: draftsPage.size,
+          tab,
+          total: draftsPage.total,
+        } satisfies StudentApplicationsPage;
+      }
+
+      const draftsCount = yield* submissionPort.countStudentApplicationDrafts({
+        actor: input.actor,
+      });
+
+      return {
+        counts: {
+          ...applicationPage.counts,
+          drafts: draftsCount,
+        },
+        drafts: [],
+        items: applicationPage.items,
+        page: applicationPage.page,
+        pageCount: applicationPage.pageCount,
+        size: applicationPage.size,
+        tab,
+        total: applicationPage.total,
+      } satisfies StudentApplicationsPage;
     })
   );
 });

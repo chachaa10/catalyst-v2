@@ -487,6 +487,54 @@ export type StudentInterviewSummary = Partial<InterviewRoundSummary> &
     | "scheduledAt"
   >;
 
+export type StudentApplicationTab =
+  | "all"
+  | "drafts"
+  | "active"
+  | "interviews"
+  | "offers"
+  | "history";
+
+export interface StudentApplicationStatusCounts {
+  active: number;
+  all: number;
+  history: number;
+  interviews: number;
+  offers: number;
+}
+
+export interface StudentApplicationCounts extends StudentApplicationStatusCounts {
+  drafts: number;
+}
+
+export interface StudentApplicationListPage {
+  counts: StudentApplicationStatusCounts;
+  items: StudentApplicationListItem[];
+  page: number;
+  pageCount: number;
+  size: number;
+  total: number;
+}
+
+export interface StudentApplicationDraftPage {
+  items: StudentApplicationDraft[];
+  page: number;
+  pageCount: number;
+  size: number;
+  total: number;
+}
+
+export interface StudentApplicationsPage {
+  counts: StudentApplicationCounts;
+  drafts: StudentApplicationDraft[];
+  items: StudentApplicationListItem[];
+  page: number;
+  pageCount: number;
+  size: number;
+  tab: StudentApplicationTab;
+  total: number;
+}
+
 export interface StudentApplicationListItem {
   applicationId: string;
   attemptNumber: number;
