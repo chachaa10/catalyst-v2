@@ -230,7 +230,10 @@ export type {
 
 export { StudentNoticesRepository } from "./application/ports/student-notices-repository";
 
-export type { StudentNoticesRepositoryContract } from "./application/ports/student-notices-repository";
+export type {
+  StudentNoticeSubjectLookup,
+  StudentNoticesRepositoryContract,
+} from "./application/ports/student-notices-repository";
 
 export type {
   AdminNoticeInput,
