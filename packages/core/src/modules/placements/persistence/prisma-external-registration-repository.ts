@@ -64,6 +64,7 @@ import { Effect, Predicate, Result, Schema } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
 import {
+  adviserScopedAssignmentSchema,
   adviserScopeAssignmentSchema,
   cleanupCompanyRowSchema,
   competingApplicationRowSchema,
@@ -724,6 +725,88 @@ const adviserScopeScore = (assignment: {
   (assignment.sectionId === null ? 0 : 4) +
   (assignment.programId === null ? 0 : 2) +
   (assignment.yearLevel === null ? 0 : 1);
+
+interface AdviserScope {
+  programId: bigint;
+  sectionId: bigint | null;
+  termId: bigint;
+  yearLevel: number;
+}
+
+const adviserMatchesScope = (
+  assignment: {
+    readonly programId: bigint | null;
+    readonly sectionId: bigint | null;
+    readonly termId: bigint;
+    readonly yearLevel: number | null;
+  },
+  scope: AdviserScope
+) =>
+  assignment.termId === scope.termId &&
+  assignment.programId === scope.programId &&
+  (assignment.sectionId === null ||
+    (scope.sectionId !== null && assignment.sectionId === scope.sectionId)) &&
+  (assignment.yearLevel === null || assignment.yearLevel === scope.yearLevel);
+
+const adviserIdsForScopes = async (
+  client: TransactionClient,
+  scopes: readonly AdviserScope[]
+) => {
+  if (scopes.length === 0) {
+    return Result.succeed<(bigint | null)[]>([]);
+  }
+
+  const termIds = [...new Set(scopes.map((scope) => scope.termId))];
+  const programIds = [...new Set(scopes.map((scope) => scope.programId))];
+
+  const assignmentRows = await client.orm.public.AdviserAssignment.select(
+    "adviserId",
+    "programId",
+    "sectionId",
+    "termId",
+    "yearLevel"
+  )
+    .orderBy((assignment) => assignment.createdAt.desc())
+    .where((assignment) =>
+      and(
+        assignment.status.eq("active"),
+        assignment.termId.in(termIds),
+        assignment.programId.in(programIds),
+        assignment.adviser.some((adviser) =>
+          and(
+            adviser.role.eq("adviser"),
+            adviser.status.eq("active"),
+            adviser.archivedAt.eq(null),
+            adviser.banned.eq(false)
+          )
+        )
+      )
+    )
+    .all();
+
+  const relevantRows = assignmentRows.filter((row) =>
+    scopes.some((scope) => adviserMatchesScope(row, scope))
+  );
+
+  const decodedResult = Result.all(
+    relevantRows.map((row) =>
+      decodeRowResult(adviserScopedAssignmentSchema, row)
+    )
+  );
+
+  return Result.map(decodedResult, (assignments) =>
+    scopes.map((scope) => {
+      const matching = assignments.filter((assignment) =>
+        adviserMatchesScope(assignment, scope)
+      );
+      const ordered = matching.toSorted(
+        (left, right) => adviserScopeScore(right) - adviserScopeScore(left)
+      );
+
+      return ordered[0]?.adviserId ?? null;
+    })
+  );
+};
 
 const adviserIdForScope = async (
   client: TransactionClient,
@@ -2626,18 +2709,37 @@ const assignedReviews = async (
   requests: Awaited<ReturnType<typeof reviewCandidates>>
 ) => {
   const rows = [];
+  const scopePositions: number[] = [];
+  const scopes: AdviserScope[] = [];
 
-  const candidates = await Promise.all(
-    requests.map(async (row) => ({
-      row,
-      assigned:
-        row.enrollment === null
-          ? null
-          : await adviserIdForScope(db, row.enrollment),
-    }))
-  );
+  requests.forEach((row, index) => {
+    if (row.enrollment !== null) {
+      scopePositions.push(index);
+      scopes.push({
+        programId: row.enrollment.programId,
+        sectionId: row.enrollment.sectionId,
+        termId: row.enrollment.termId,
+        yearLevel: row.enrollment.yearLevel,
+      });
+    }
+  });
 
-  for (const { row, assigned } of candidates) {
+  const assignedResult = await adviserIdsForScopes(db, scopes);
+
+  if (Result.isFailure(assignedResult)) {
+    return Result.fail(assignedResult.failure);
+  }
+
+  const assignedByRequest = new Map<number, bigint | null>();
+
+  scopePositions.forEach((requestIndex, scopeIndex) => {
+    assignedByRequest.set(
+      requestIndex,
+      assignedResult.success[scopeIndex] ?? null
+    );
+  });
+
+  for (const [index, row] of requests.entries()) {
     if (
       !row.enrollment ||
       row.student === null ||
@@ -2653,15 +2755,13 @@ const assignedReviews = async (
       continue;
     }
 
+    const assigned = assignedByRequest.get(index) ?? null;
+
     if (assigned === null) {
       continue;
     }
 
-    if (Result.isFailure(assigned)) {
-      return Result.fail(assigned.failure);
-    }
-
-    if (assigned.success === adviserId) {
+    if (assigned === adviserId) {
       rows.push({
         slug: row.slug,
         student: row.student.name,

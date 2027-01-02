@@ -976,6 +976,14 @@ export const adviserScopeAssignmentSchema = Schema.Struct({
   yearLevel: Schema.NullOr(Schema.Finite),
 });
 
+export const adviserScopedAssignmentSchema = Schema.Struct({
+  adviserId: Schema.BigInt,
+  programId: Schema.NullOr(Schema.BigInt),
+  sectionId: Schema.NullOr(Schema.BigInt),
+  termId: Schema.BigInt,
+  yearLevel: Schema.NullOr(Schema.Finite),
+});
+
 export const simpleRoleStatusRowSchema = Schema.Struct({
   archivedAt: Schema.NullOr(Schema.Date),
   banned: Schema.Boolean,
