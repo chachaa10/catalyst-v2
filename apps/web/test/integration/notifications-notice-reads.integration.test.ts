@@ -12,6 +12,24 @@ import { closeTestDatabase, seedAdmin, withTestDatabase } from "./harness";
 
 const bulkBase = Date.parse("2026-05-01T00:00:00.000Z");
 
+interface BulkNoticeJob {
+  attempts: number;
+  completedAt?: Date;
+  createdAt: Date;
+  idempotencyKey: string;
+  jobType: "email_notification" | "file_scan";
+  lastError?: string;
+  payload: {
+    recipientEmail: string;
+    template: string;
+    variables: Record<string, string>;
+  };
+  status: "pending" | "processing" | "retry" | "completed" | "failed";
+  subjectId: bigint;
+  subjectSlug: string;
+  subjectType: string;
+}
+
 const jobsForBulkNotice = (
   notification: { id: bigint; slug: string },
   index: number
@@ -33,14 +51,16 @@ const jobsForBulkNotice = (
     subjectType: "notification",
   };
 
+  const jobs: BulkNoticeJob[] = [];
+
   if (index % 4 === 0) {
-    return [
+    jobs.push(
       {
         ...baseJob,
         completedAt: new Date(createdAt.getTime() + 500),
         createdAt,
         idempotencyKey: `bulk-${index}-old`,
-        status: "completed" as const,
+        status: "completed",
       },
       {
         ...baseJob,
@@ -48,19 +68,17 @@ const jobsForBulkNotice = (
         createdAt: new Date(createdAt.getTime() + 1000),
         idempotencyKey: `bulk-${index}-new`,
         lastError: `failed ${index}`,
-        status: "failed" as const,
-      },
-    ];
-  }
-
-  if (index % 4 === 1) {
-    return [
+        status: "failed",
+      }
+    );
+  } else if (index % 4 === 1) {
+    jobs.push(
       {
         ...baseJob,
         createdAt,
         idempotencyKey: `bulk-${index}-old`,
         lastError: `old failed ${index}`,
-        status: "failed" as const,
+        status: "failed",
       },
       {
         ...baseJob,
@@ -68,37 +86,29 @@ const jobsForBulkNotice = (
         completedAt: new Date(createdAt.getTime() + 1500),
         createdAt: new Date(createdAt.getTime() + 1000),
         idempotencyKey: `bulk-${index}-new`,
-        status: "completed" as const,
-      },
-    ];
-  }
-
-  if (index % 4 === 2) {
+        status: "completed",
+      }
+    );
+  } else if (index % 4 === 2) {
     const statuses = ["pending", "retry", "processing"] as const;
 
-    return [
-      {
-        ...baseJob,
-        createdAt,
-        idempotencyKey: `bulk-${index}-single`,
-        status: statuses[index % 3] ?? "pending",
-      },
-    ];
+    jobs.push({
+      ...baseJob,
+      createdAt,
+      idempotencyKey: `bulk-${index}-single`,
+      status: statuses[index % 3] ?? "pending",
+    });
+  } else if (index % 8 === 3) {
+    jobs.push({
+      ...baseJob,
+      createdAt,
+      idempotencyKey: `bulk-${index}-wrong-type`,
+      jobType: "file_scan",
+      status: "failed",
+    });
   }
 
-  if (index % 8 === 3) {
-    return [
-      {
-        ...baseJob,
-        createdAt,
-        idempotencyKey: `bulk-${index}-wrong-type`,
-        jobType: "file_scan" as const,
-        status: "failed" as const,
-      },
-    ];
-  }
-
-  return [];
+  return jobs;
 };
 
 const noticeSummary = (row: NotificationRow | undefined) =>
@@ -211,6 +221,12 @@ describe("notice reads SQL pushdown", () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
       const adminId = BigInt(actor.userId);
+      const { scopeId } = actor;
+
+      if (scopeId === null) {
+        throw new Error("Seeded admin has no institution scope");
+      }
+
       const base = Date.parse("2026-06-01T12:00:00.000Z");
 
       const createNotice = async (input: {
@@ -307,7 +323,7 @@ describe("notice reads SQL pushdown", () => {
       const student = await db.orm.public.User.create({
         email: "read-student@test.local",
         givenName: "Rita",
-        institutionId: BigInt(actor.scopeId),
+        institutionId: BigInt(scopeId),
         name: "Rita Reader",
         role: "student",
         slug: "read-student",
@@ -318,7 +334,7 @@ describe("notice reads SQL pushdown", () => {
       const studentActor: Actor = {
         assignmentId: student.slug,
         role: "student",
-        scopeId: actor.scopeId,
+        scopeId,
         scopeType: "institution",
         userId: String(student.id),
       };
