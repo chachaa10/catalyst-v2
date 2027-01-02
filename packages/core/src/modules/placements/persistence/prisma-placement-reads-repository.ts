@@ -604,6 +604,7 @@ const listAdviserPlacementsFor: (
   const rows = await db.orm.public.Placement.select(
     "carryOverMinutes",
     "confirmedAt",
+    "id",
     "officialStartDate",
     "requiredHoursSnapshot",
     "slug",
@@ -629,10 +630,18 @@ const listAdviserPlacementsFor: (
         )
         .select("status")
     )
-    .include("timeRecords", (timeRecord) =>
-      timeRecord.where({ status: "approved" }).select("renderedMinutes")
-    )
     .all();
+
+  const approvedResult = await approvedMinutesByPlacement(
+    db,
+    rows.map((row) => row.id)
+  );
+
+  if (Result.isFailure(approvedResult)) {
+    return Result.fail(approvedResult.failure);
+  }
+
+  const approvedByPlacement = approvedResult.success;
 
   return Result.all(
     rows.map((rowInput) =>
@@ -650,7 +659,7 @@ const listAdviserPlacementsFor: (
             companyName: row.company.registeredName,
             hours: {
               recordedMinutes:
-                row.carryOverMinutes + approvedSum(row.timeRecords),
+                row.carryOverMinutes + (approvedByPlacement.get(row.id) ?? 0),
               targetMinutes: row.requiredHoursSnapshot * 60,
             },
             id: row.slug,

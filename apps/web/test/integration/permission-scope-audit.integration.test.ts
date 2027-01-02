@@ -1316,4 +1316,92 @@ describe("permission scope audit for placements and requirements", () => {
       });
     });
   });
+
+  it("sums approved placement minutes in SQL with the same adviser placement fields", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+
+      const first = await makePlacement(db, base, {
+        adviserId: base.activeAdviserId,
+        slug: "placement-minutes-first",
+      });
+
+      const second = await makePlacement(db, base, {
+        adviserId: base.activeAdviserId,
+        slug: "placement-minutes-second",
+      });
+
+      await db.orm.public.Placement.where({ id: first.id }).updateFirst({
+        carryOverMinutes: 30,
+      });
+      await db.orm.public.Placement.where({ id: second.id }).updateFirst({
+        carryOverMinutes: 15,
+      });
+
+      await db.orm.public.TimeRecord.createAll([
+        timeRecord(first, "approved-a", 60, "approved"),
+        timeRecord(first, "approved-b", 90, "approved"),
+        timeRecord(first, "approved-null", null, "approved"),
+        timeRecord(first, "submitted", 500, "submitted"),
+        timeRecord(first, "rejected", 400, "rejected"),
+        timeRecord(first, "draft", 300, "draft"),
+        timeRecord(second, "approved", 120, "approved"),
+        timeRecord(second, "voided", 50, "voided"),
+      ]);
+
+      await db.orm.public.WeeklyReport.create({
+        placementId: first.id,
+        slug: "placement-minutes-war",
+        status: "submitted",
+        studentId: first.studentId,
+        submittedAt: new Date("2026-11-12T00:00:00.000Z"),
+        summary: "",
+        weekEndDate: "2026-11-15",
+        weekStartDate: "2026-11-09",
+      });
+
+      const rows = await run(
+        listAdviserPlacements({ actor: base.activeAdviser })
+      );
+
+      const summary = rows
+        .map((row) => ({
+          companyName: row.companyName,
+          hours: row.hours,
+          id: row.id,
+          narrativeStatus: row.narrativeStatus,
+          programCode: row.programCode,
+          sectionCourseCode: row.sectionCourseCode,
+          status: row.status,
+          studentName: row.studentName,
+          warInReview: row.warInReview,
+        }))
+        .toSorted((left, right) => left.id.localeCompare(right.id));
+
+      expect(summary).toStrictEqual([
+        {
+          companyName: "Scope Audit Host",
+          hours: { recordedMinutes: 180, targetMinutes: 29_160 },
+          id: first.slug,
+          narrativeStatus: "none",
+          programCode: "BSIS",
+          sectionCourseCode: "BSIS 4-A",
+          status: "active",
+          studentName: "Mika placement-minutes-first",
+          warInReview: 1,
+        },
+        {
+          companyName: "Scope Audit Host",
+          hours: { recordedMinutes: 135, targetMinutes: 29_160 },
+          id: second.slug,
+          narrativeStatus: "none",
+          programCode: "BSIS",
+          sectionCourseCode: "BSIS 4-A",
+          status: "active",
+          studentName: "Mika placement-minutes-second",
+          warInReview: 0,
+        },
+      ]);
+    });
+  });
 });

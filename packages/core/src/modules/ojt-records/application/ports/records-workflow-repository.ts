@@ -201,6 +201,8 @@ export interface RecordsWorkflowRepositoryContract {
   }) => Effect.Effect<NarrativeRow[], OjtRecordsError>;
   readonly listWarQueue: (input: {
     actor: Actor;
+    limit?: number;
+    offset?: number;
   }) => Effect.Effect<WarQueueRow[], OjtRecordsError>;
   readonly listWarReports: (input: {
     actorId: string;

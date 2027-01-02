@@ -2543,4 +2543,71 @@ describe("OJT records through the ojt-records facade", () => {
       });
     });
   });
+
+  it("paginates the adviser war queue with stable order and unchanged row fields", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+      const student = await makeStudent(db, base);
+
+      const placement = await makePlacement(db, base, student, {
+        officialStartDate: "2026-08-16",
+        slug: "war-queue-pagination",
+      });
+
+      const total = 25;
+      const start = new Date("2026-09-07T00:00:00.000Z");
+
+      await db.orm.public.WeeklyReport.createAll(
+        Array.from({ length: total }, (...[, index]) => {
+          const weekStart = new Date(start);
+          weekStart.setUTCDate(weekStart.getUTCDate() + index * 7);
+          const weekEnd = new Date(weekStart);
+          weekEnd.setUTCDate(weekEnd.getUTCDate() + 6);
+          const submittedAt = new Date(weekEnd);
+          submittedAt.setUTCDate(submittedAt.getUTCDate() + 1);
+
+          return {
+            placementId: placement.id,
+            slug: `war-page-${String(index + 1).padStart(2, "0")}`,
+            status: "submitted" as const,
+            studentId: student.id,
+            submittedAt,
+            summary: "",
+            weekEndDate: weekEnd.toISOString().slice(0, 10),
+            weekStartDate: weekStart.toISOString().slice(0, 10),
+          };
+        })
+      );
+
+      const actor = base.adviser;
+      const full = await run(listWarQueue({ actor }));
+      const first = await run(listWarQueue({ actor, limit: 10, offset: 0 }));
+      const second = await run(listWarQueue({ actor, limit: 10, offset: 10 }));
+      const third = await run(listWarQueue({ actor, limit: 10, offset: 20 }));
+      const beyond = await run(listWarQueue({ actor, limit: 10, offset: 30 }));
+
+      const studentFirst = await run(
+        listWarQueue({ actor: student.actor, limit: 10, offset: 0 })
+      );
+
+      expect({
+        beyond: beyond.length,
+        fullIds: full.map((row) => row.id),
+        first,
+        secondIds: second.map((row) => row.id),
+        studentIds: studentFirst.map((row) => row.id),
+        thirdIds: third.map((row) => row.id),
+      }).toStrictEqual({
+        beyond: 0,
+        fullIds: full.map((row) => row.id),
+        first: full.slice(0, 10),
+        secondIds: full.slice(10, 20).map((row) => row.id),
+        studentIds: full.slice(0, 10).map((row) => row.id),
+        thirdIds: full.slice(20).map((row) => row.id),
+      });
+      expect(full).toHaveLength(total);
+      expect(second).toHaveLength(10);
+      expect(third).toHaveLength(5);
+    });
+  });
 });
