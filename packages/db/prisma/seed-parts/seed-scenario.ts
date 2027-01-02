@@ -1,31 +1,10 @@
-import { createHash, randomBytes, scrypt } from "node:crypto";
-import type { ScryptOptions } from "node:crypto";
-import { promisify } from "node:util";
+import { createHash } from "node:crypto";
 
 import { deriveDisplayName } from "@db/index";
 import type { Database } from "@db/index";
 import type { JsonValue } from "@prisma/orm-framework/contract/types";
 import { and, not, or } from "@prisma/orm-postgres/orm-client";
 import { Effect } from "effect";
-
-const scryptAsync = promisify<string, string, number, ScryptOptions, Buffer>(
-  scrypt
-);
-
-const hashPassword = async (password: string) => {
-  const salt = randomBytes(16).toString("hex");
-
-  const derived = await scryptAsync(password.normalize("NFKC"), salt, 64, {
-    N: 16_384,
-    maxmem: 128 * 16_384 * 16 * 2,
-    p: 1,
-    r: 16,
-  });
-
-  return `${salt}:${derived.toString("hex")}`;
-};
-
-const SEED_PASSWORD = "Qwert1234";
 
 const ignoreLog = (message: string) => message.length;
 
@@ -222,6 +201,7 @@ const weekSummary = (
 
 export const seedScenario = async (
   prisma: Database,
+  passwordHash: string,
   log: (message: string) => void = ignoreLog
 ) => {
   log("Scenario: seeding accounts and companies.");
@@ -301,8 +281,6 @@ export const seedScenario = async (
   const skillBySlug = new Map<string, (typeof skills)[number]>(
     skills.map((skill) => [String(skill.slug), skill])
   );
-
-  const passwordHash = await hashPassword(SEED_PASSWORD);
 
   const createUser = async (data: {
     birthday?: string;
@@ -4597,7 +4575,8 @@ export const seedScenario = async (
     })
   );
 
-  const [orientation, , warReminder] = announcements;
+  const orientation = announcements.at(0);
+  const warReminder = announcements.at(2);
 
   if (orientation !== undefined) {
     await Promise.all(

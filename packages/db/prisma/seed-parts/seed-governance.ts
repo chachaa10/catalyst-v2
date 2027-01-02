@@ -3,6 +3,7 @@ import type { Database } from "@db/index";
 import type { JsonValue } from "@prisma/orm-framework/contract/types";
 
 export interface SeedGovernanceOptions {
+  adminEmail?: string;
   adminPasswordHash?: string;
   deployedAdmin?: { email: string; id: bigint; slug: string };
 
@@ -125,12 +126,15 @@ export const seedGovernance = async (
     surname: DEFAULT_ADMIN.surname,
   });
 
+  const adminEmail =
+    options.adminEmail?.trim().toLowerCase() ?? DEFAULT_ADMIN.email;
+
   const admin =
     options.deployedAdmin ??
     (await prisma.orm.public.User.upsert({
       create: {
         slug: DEFAULT_ADMIN.slug,
-        email: DEFAULT_ADMIN.email,
+        email: adminEmail,
         emailVerified: true,
         name: adminName,
         givenName: DEFAULT_ADMIN.givenName,
@@ -143,7 +147,7 @@ export const seedGovernance = async (
         }),
       },
       update: {
-        email: DEFAULT_ADMIN.email,
+        email: adminEmail,
         emailVerified: true,
         name: adminName,
         givenName: DEFAULT_ADMIN.givenName,

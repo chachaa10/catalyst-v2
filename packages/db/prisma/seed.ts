@@ -1,6 +1,7 @@
 import { createPrismaClient, pointsToLocalDatabase } from "@db/index";
 import { Cause, Data, Effect, Exit } from "effect";
 
+import { promptSeedCredentials } from "./seed-parts/seed-credentials";
 import { runDevelopmentSeed } from "./seed-parts/seed-development";
 import { isLocalVolumeDatabase } from "./seed-parts/seed-volume";
 
@@ -43,6 +44,7 @@ if (args.has("--check-target")) {
 
 const size = args.has("--minimum") ? "minimum" : "many";
 const volumeTarget = isLocalVolumeDatabase(connectionString);
+const credentials = await promptSeedCredentials();
 const db = createPrismaClient({ DATABASE_URL: connectionString });
 
 const log = (message: string) => {
@@ -50,6 +52,7 @@ const log = (message: string) => {
 };
 
 const program = runDevelopmentSeed({
+  credentials,
   db,
   fail: seedFailed,
   log,

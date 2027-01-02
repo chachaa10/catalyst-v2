@@ -1,24 +1,19 @@
-import { randomBytes } from "node:crypto";
-
 import { dev } from "$app/env";
-import { createDevSession, devLoginUsers } from "@catalyst-v2/core/identity";
+import { devLoginUsers } from "@catalyst-v2/core/identity";
 import { redirect } from "@sveltejs/kit";
-import type { Cookies } from "@sveltejs/kit";
-import { makeSignature } from "better-auth/crypto";
 
 import {
   DEV_ACCOUNT_ORDER,
   devLoginAvailable,
   devRoleAlias,
 } from "#lib/server/dev-login.server.ts";
+import { establishDevSession } from "#lib/server/dev-session.server.ts";
 import { roleHomeFor } from "#lib/server/role-guard.ts";
 import { settle } from "#lib/settle.ts";
 import { ENV } from "@/env.server";
 import { db } from "@/services";
 
 import type { RequestHandler } from "./$types";
-
-const SESSION_TTL_SECONDS = 24 * 60 * 60;
 
 const plain = (status: number, message: string) =>
   new Response(message, {
@@ -148,43 +143,6 @@ const targetForParams = async (
   return entry === undefined ? null : await resolveAccount(entry.slug);
 };
 
-const establishSession = async (cookies: Cookies, userId: string) => {
-  const token = randomBytes(32).toString("hex");
-  const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
-
-  const created = await settle(async () => {
-    await createDevSession(db, { expiresAt, token, userId });
-  });
-
-  if (!created.ok) {
-    return plain(503, "Could not create the development session. Try again.");
-  }
-
-  const signature = await settle(
-    async () => await makeSignature(token, ENV.BETTER_AUTH_SECRET)
-  );
-
-  if (!signature.ok) {
-    return plain(503, "Could not sign the development session. Try again.");
-  }
-
-  const secure = (ENV.BETTER_AUTH_URL ?? "").startsWith("https://");
-
-  cookies.set(
-    secure ? "__Secure-better-auth.session_token" : "better-auth.session_token",
-    `${token}.${signature.value}`,
-    {
-      httpOnly: true,
-      maxAge: SESSION_TTL_SECONDS,
-      path: "/",
-      sameSite: "lax",
-      secure,
-    }
-  );
-
-  return null;
-};
-
 export const GET: RequestHandler = async ({ cookies, url }) => {
   if (!devLoginAvailable(dev, ENV.APP_ENV)) {
     return plain(404, "Agent sign-in is not available.");
@@ -221,10 +179,14 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
     return plain(403, "This development account is not email verified.");
   }
 
-  const sessionFailure = await establishSession(cookies, target.id);
+  const established = await establishDevSession({
+    cookies,
+    database: db,
+    userId: target.id,
+  });
 
-  if (sessionFailure !== null) {
-    return sessionFailure;
+  if (!established) {
+    return plain(503, "Could not create the development session. Try again.");
   }
 
   return redirect(

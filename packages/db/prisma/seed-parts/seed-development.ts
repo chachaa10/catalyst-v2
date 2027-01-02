@@ -1,14 +1,12 @@
-import { randomBytes, scrypt } from "node:crypto";
-import type { ScryptOptions } from "node:crypto";
-import { promisify } from "node:util";
-
 import { deriveDisplayName } from "@db/index";
 import type { Database } from "@db/index";
 import { Effect } from "effect";
 
 import { seedAcademics, seedInstitutionAndPrograms } from "./seed-academics";
+import type { SeedCredentials } from "./seed-credentials";
 import { seedGovernance } from "./seed-governance";
 import { logMinimumSeedData } from "./seed-log";
+import { hashSeedPassword } from "./seed-password";
 import {
   seedRequirements,
   seedSkillAliases,
@@ -30,40 +28,26 @@ export type SeedSize = "minimum" | "many";
 
 type Fail<E> = (cause: unknown) => E;
 
-const SEED_PASSWORD = "Qwert1234";
-
 const SYSTEM_ADVISER = {
   slug: "seed-adviser",
   email: "adviser@catalyst.seed",
 } as const;
 
-const scryptAsync = promisify<string, string, number, ScryptOptions, Buffer>(
-  scrypt
-);
-
-const hashPassword = async (password: string) => {
-  const salt = randomBytes(16).toString("hex");
-
-  const derived = await scryptAsync(password.normalize("NFKC"), salt, 64, {
-    N: 16_384,
-    maxmem: 128 * 16_384 * 16 * 2,
-    p: 1,
-    r: 16,
-  });
-
-  return `${salt}:${derived.toString("hex")}`;
-};
-
-const seedMinimum = async (db: Database, log: (message: string) => void) => {
+const seedMinimum = async (
+  db: Database,
+  log: (message: string) => void,
+  credentials: SeedCredentials
+) => {
   const startedAt = performance.now();
   log("Seeding minimum development data (reference data, idempotent)");
 
-  const configuredHash = process.env["SEED_ADMIN_PASSWORD_HASH"];
+  const adminPasswordHash = await hashSeedPassword(credentials.adminPassword);
 
-  const adminPasswordHash =
-    configuredHash ?? (await hashPassword(SEED_PASSWORD));
-
-  await seedGovernance(db, { adminPasswordHash, skipPolicies: true });
+  await seedGovernance(db, {
+    adminEmail: credentials.adminEmail,
+    adminPasswordHash,
+    skipPolicies: true,
+  });
   log("Development Admin seeded.");
   log("Feature flags: AI flags seeded disabled");
   log("System settings: canonical inventory upserted");
@@ -101,16 +85,20 @@ const seedMinimum = async (db: Database, log: (message: string) => void) => {
   log(`Minimum development data is ready in ${seconds}s`);
 };
 
-const seedManyBase = async (db: Database, log: (message: string) => void) => {
+const seedManyBase = async (
+  db: Database,
+  log: (message: string) => void,
+  credentials: SeedCredentials
+) => {
   const startedAt = performance.now();
   log("Seeding development database (reference data, idempotent)");
 
-  const configuredHash = process.env["SEED_ADMIN_PASSWORD_HASH"];
+  const adminPasswordHash = await hashSeedPassword(credentials.adminPassword);
 
-  const adminPasswordHash =
-    configuredHash ?? (await hashPassword(SEED_PASSWORD));
-
-  await seedGovernance(db, { adminPasswordHash });
+  await seedGovernance(db, {
+    adminEmail: credentials.adminEmail,
+    adminPasswordHash,
+  });
   log("Development Admin and policies seeded.");
 
   log("Feature flags: AI flags seeded disabled");
@@ -155,7 +143,7 @@ const seedManyBase = async (db: Database, log: (message: string) => void) => {
   const aliases = await seedSkillAliases(db);
   log(`Skill search aliases: ${aliases.length} upserted`);
 
-  const scenario = await seedScenario(db, log);
+  const scenario = await seedScenario(db, adminPasswordHash, log);
   log(
     `Development scenario: adviser ${scenario.adviser.slug}, auditor ${scenario.auditor.slug}, employer ${scenario.employer.slug}, students ${scenario.student.slug} to ${scenario.student6.slug}, company ${scenario.company.slug}, posting ${scenario.posting.slug}`
   );
@@ -165,6 +153,7 @@ const seedManyBase = async (db: Database, log: (message: string) => void) => {
 };
 
 export const runDevelopmentSeed = <E>(options: {
+  credentials: SeedCredentials;
   db: Database;
   fail: Fail<E>;
   log: (message: string) => void;
@@ -172,7 +161,7 @@ export const runDevelopmentSeed = <E>(options: {
   volumeTarget: boolean;
 }) =>
   Effect.gen(function* seedDevelopment() {
-    const { db, fail, log, size, volumeTarget } = options;
+    const { credentials, db, fail, log, size, volumeTarget } = options;
 
     yield* Effect.tryPromise({
       catch: fail,
@@ -186,7 +175,7 @@ export const runDevelopmentSeed = <E>(options: {
       yield* Effect.tryPromise({
         catch: fail,
         try: async () => {
-          await seedMinimum(db, log);
+          await seedMinimum(db, log, credentials);
         },
       });
 
@@ -196,7 +185,7 @@ export const runDevelopmentSeed = <E>(options: {
     const seedBase = Effect.tryPromise({
       catch: fail,
       try: async () => {
-        await seedManyBase(db, log);
+        await seedManyBase(db, log, credentials);
       },
     });
 

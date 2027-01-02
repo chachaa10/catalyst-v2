@@ -8,11 +8,11 @@ updated_at: 2027-01-01T02:48:36+08:00
 
 Local accounts come from the [seed entry point](../../packages/db/prisma/seed.ts) and the [scenario seed](../../packages/db/prisma/seed-parts/seed-scenario.ts). Do not use these accounts on a deployed app.
 
-The scenario seed and the development admin use the local seed password `Qwert1234`. The value lives in `SEED_PASSWORD` in both files. Read the value there if it changes. Do not look for these accounts in environment files.
+Every seed command prompts for the seed Admin email and password. The scenario accounts use the same password. The password prompt is hidden in an interactive terminal. Never commit seed credentials.
 
 ## Seed accounts
 
-- Admin: `catalyst.jobportal@gmail.com`. The seed creates a credential only in development. See [deployment and handover](../plans/legacy-identity-inventory.md) for production. See `seedGovernance` in [seed-governance.ts](../../packages/db/prisma/seed-parts/seed-governance.ts).
+- Admin: the email and password entered when running the seed. The default email is `catalyst.jobportal@gmail.com`. The seed creates a credential only in development. See [deployment and handover](../plans/legacy-identity-inventory.md) for production. See `seedGovernance` in [seed-governance.ts](../../packages/db/prisma/seed-parts/seed-governance.ts).
 - Adviser: `adviser1@example.com`.
 - Auditor: `auditor1@example.com`.
 - Company representatives: `employer1@example.com` to `employer5@example.com`. `employer1@example.com` is the primary demo representative at Primera Digital Solutions Inc.
@@ -20,7 +20,7 @@ The scenario seed and the development admin use the local seed password `Qwert12
 
 The system adviser (`adviser@catalyst.seed`) has no credential. Do not try to sign in with that account.
 
-In development, `/login` shows a Development quick sign-in panel. Pick a role and a seeded account, then press Sign in as selected account. The panel is hidden outside development. The server completes the seeded account MFA challenge automatically in development.
+In development, `/login` shows a Development quick sign-in panel. Pick a role and a seeded account, then press Sign in as selected account. The panel is hidden outside development. The server creates the development session directly without the seed password.
 
 ### Agent quick login
 
@@ -40,7 +40,7 @@ Use `account` to choose a specific seeded account. It accepts the seed slug, ema
 
 ## Browser check
 
-Sign in at `/login` with a seed account from the list above. Company Representative registration currently lives at `/sign-up/company-representative`. Password recovery lives at `/forgot-password` and `/reset-password`.
+Sign in at `/login` with a seed account from the list above and the password entered during seeding. Company Representative registration currently lives at `/sign-up/company-representative`. Password recovery lives at `/forgot-password` and `/reset-password`.
 
 Use the [local setup](../../README.md#getting-started) to start and seed the app. Read the active port from the dev server output or `apps/web/.evlog/logs/dev.log`. `bun run dev` starts the full stack and writes that log.
 
