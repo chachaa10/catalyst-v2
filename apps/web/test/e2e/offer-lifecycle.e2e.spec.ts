@@ -1,9 +1,9 @@
 import { createPrismaClient } from "@catalyst-v2/db";
-import { expect, test } from "@playwright/test";
 
 import { or } from "../orm-client";
 import { seedApplicationE2eFixture } from "./application-submission.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 import { createSignedSessionCookie } from "./session.fixture";
 
 for (const source of ["external", "internal"]) {

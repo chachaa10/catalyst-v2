@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { gotoSettled, signInAsAdmin } from "./admin.fixture";
+import { expect, test } from "./rate-limit.fixture";
 
 test("admin follows the failed notices bell to the notices section", async ({
   page,

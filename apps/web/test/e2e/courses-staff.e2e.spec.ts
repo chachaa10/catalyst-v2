@@ -1,7 +1,7 @@
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { E2E_PROGRAM_NAME, gotoSettled, signInAsAdmin } from "./admin.fixture";
+import { expect, test } from "./rate-limit.fixture";
 
 const editButton = (page: Page) =>
   page.getByRole("button", { name: `Edit ${E2E_PROGRAM_NAME}`, exact: true });

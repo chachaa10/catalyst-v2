@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { createPrismaClient } from "@catalyst-v2/db";
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { gotoSettled, signInAsAdviser, signInWithMfa } from "./admin.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 import {
   STUDENT_WORK_RECORDS_COMPANY,
   seedStudentWorkRecordsFixture,

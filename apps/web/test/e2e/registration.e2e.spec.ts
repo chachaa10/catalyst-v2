@@ -1,11 +1,11 @@
 import { fileURLToPath } from "node:url";
 
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { signInWithMfa } from "./admin.fixture";
 import { AUTH_ROLE_USERS, seedAuthRolesFixture } from "./auth-roles.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 
 const declareAuthentic = async (page: Page) => {
   const declare = page.locator("#declare");

@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 import { createPrismaClient } from "@catalyst-v2/db";
-import { expect, test } from "@playwright/test";
 import { hashPassword } from "better-auth/crypto";
 
 import { signInWithMfa } from "./admin.fixture";
 import { AUTH_ROLE_USERS, seedAuthRolesFixture } from "./auth-roles.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 
 const evidenceFile = fileURLToPath(
   new URL("../registration-1.jpg", import.meta.url)

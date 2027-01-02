@@ -1,4 +1,3 @@
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import {
@@ -8,6 +7,7 @@ import {
 } from "./admin-operations.fixture";
 import { gotoSettled, signInAsAdmin } from "./admin.fixture";
 import { e2eDatabaseUrl } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 import { useSeededAdminSession } from "./session.fixture";
 
 const inviteeEmail = "ops.invitee.e2e@example.com";

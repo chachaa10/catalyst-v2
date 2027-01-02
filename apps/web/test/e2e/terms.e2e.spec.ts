@@ -1,4 +1,3 @@
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { seedUpcomingTerm, withE2eDatabase } from "./academic-term.fixture";
@@ -8,6 +7,7 @@ import {
   gotoSettled,
   signInAsAdmin,
 } from "./admin.fixture";
+import { expect, test } from "./rate-limit.fixture";
 
 const chooseOption = async (
   page: Page,

@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { signInAsAdviser } from "./admin.fixture";
+import { expect, test } from "./rate-limit.fixture";
 
 test("adviser sees assigned cohort limits and cannot change a started term", async ({
   page,

@@ -1,4 +1,3 @@
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import {
@@ -11,6 +10,7 @@ import {
   signInAsAdmin,
   signInWith,
 } from "./admin.fixture";
+import { expect, test } from "./rate-limit.fixture";
 
 const IMPORT_STUDENT_ID = "99331002";
 const IMPORT_STUDENT_EMAIL = "import.probe.e2e@example.com";

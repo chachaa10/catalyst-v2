@@ -2,9 +2,9 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { createAuth } from "@catalyst-v2/auth";
 import { createPrismaClient } from "@catalyst-v2/db";
-import { expect, test } from "@playwright/test";
 
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 
 const ACTIVATION_EMAIL = "activation.e2e.student@catalyst.seed";
 const ACTIVATION_PASSWORD = "ActivationStudent1234!";

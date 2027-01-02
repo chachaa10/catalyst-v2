@@ -1,4 +1,3 @@
-import { expect, test } from "@playwright/test";
 import type { Locator } from "@playwright/test";
 
 import {
@@ -8,6 +7,7 @@ import {
   gotoSettled,
   signInAsAdmin,
 } from "./admin.fixture";
+import { expect, test } from "./rate-limit.fixture";
 
 const expectIconOnly = async (trigger: Locator) => {
   await expect(trigger).toBeVisible();
