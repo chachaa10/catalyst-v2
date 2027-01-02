@@ -2,6 +2,7 @@ import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { ReportingError } from "@core/modules/reporting/application/reporting-errors";
 import type {
   ArchiveFilter,
+  ArchivePagination,
   ArchiveRestore,
   ArchivePage,
   ArchiveRecord,
@@ -128,7 +129,8 @@ export interface ReportingRepositoryContract {
     input: ArchiveRestore
   ) => Effect.Effect<AuditInput | null, ReportingError>;
   readonly listArchive: (
-    filter: ArchiveFilter
+    filter: ArchiveFilter,
+    pagination?: ArchivePagination
   ) => Effect.Effect<ArchivePage, ReportingError>;
   readonly listCompanyEngagement: (
     filter: ReportFilter

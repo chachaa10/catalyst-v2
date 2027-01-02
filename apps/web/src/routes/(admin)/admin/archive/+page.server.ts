@@ -11,7 +11,7 @@ import { Schema, Result } from "effect";
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import {
   pageOf,
-  pageSlice,
+  pageWindow,
   paramOf,
   readOf,
   sizeOf,
@@ -51,15 +51,24 @@ export const load = (async ({ parent, url }) => {
   const pageSize = sizeOf(url.searchParams.get("size"));
 
   const deferred = (async () => {
-    const result = await runServerEffect(listArchive({ actor, filter }));
+    const result = await runServerEffect(
+      listArchive({
+        actor,
+        filter,
+        pagination: { page: pageNumber, size: pageSize },
+      })
+    );
 
     const read: ReadResult<typeof result.value> = result.ok
       ? { ok: true, value: result.value }
       : readOf(result);
 
-    const rows = result.ok ? result.value.rows : [];
-
-    const sliced = pageSlice(rows, pageNumber, pageSize);
+    const sliced = result.ok
+      ? {
+          ...pageWindow(result.value.rowCount, pageNumber, pageSize),
+          rows: result.value.rows,
+        }
+      : { ...pageWindow(0, pageNumber, pageSize), rows: [] };
 
     const recordResult =
       recordId && archiveTypes.some((value) => value === recordType)
