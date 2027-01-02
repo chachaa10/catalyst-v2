@@ -1,6 +1,7 @@
 import { deriveDisplayName } from "@db/index";
 import type { Database } from "@db/index";
 import type { JsonValue } from "@prisma/orm-framework/contract/types";
+import { and } from "@prisma/orm-postgres/orm-client";
 
 export interface SeedGovernanceOptions {
   adminEmail?: string;
@@ -218,6 +219,56 @@ export const seedGovernance = async (
   }
 
   await policyChain;
+
+  const [termsPolicy, privacyPolicy] = await Promise.all([
+    prisma.orm.public.PolicyDocument.where((policy) =>
+      and(
+        policy.archivedAt.eq(null),
+        policy.effectiveAt.lte(new Date()),
+        policy.isCurrent.eq(true),
+        policy.policyType.eq("terms_and_conditions")
+      )
+    )
+      .orderBy([
+        (policy) => policy.effectiveAt.desc(),
+        (policy) => policy.createdAt.desc(),
+        (policy) => policy.version.desc(),
+      ])
+      .first(),
+    prisma.orm.public.PolicyDocument.where((policy) =>
+      and(
+        policy.archivedAt.eq(null),
+        policy.effectiveAt.lte(new Date()),
+        policy.isCurrent.eq(true),
+        policy.policyType.eq("data_privacy_notice")
+      )
+    )
+      .orderBy([
+        (policy) => policy.effectiveAt.desc(),
+        (policy) => policy.createdAt.desc(),
+        (policy) => policy.version.desc(),
+      ])
+      .first(),
+  ]);
+
+  if (termsPolicy !== null && privacyPolicy !== null) {
+    await prisma.orm.public.PolicyAcceptance.upsert({
+      create: {
+        acceptedAt: POLICY_EFFECTIVE_AT,
+        ipAddress: "127.0.0.1",
+        privacyPolicyId: privacyPolicy.id,
+        termsPolicyId: termsPolicy.id,
+        userId: admin.id,
+        userAgent: "Catalyst seed setup",
+      },
+      update: {},
+      conflictOn: ["userId", "termsPolicyId", "privacyPolicyId"],
+    });
+
+    await prisma.orm.public.User.where({ id: admin.id }).updateFirst({
+      termsPolicyId: termsPolicy.id,
+    });
+  }
 
   await Promise.all(
     FEATURE_FLAGS.map(
