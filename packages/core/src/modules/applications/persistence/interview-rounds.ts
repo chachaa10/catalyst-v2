@@ -910,21 +910,151 @@ export const loadInterviewRecordsForApplication = async (
   return Result.succeed(decoded.success.get(String(applicationId)) ?? []);
 };
 
-export const overlapWarningsForRound = async (
-  client: InterviewTransactionClient,
-  input: {
-    companyId: bigint;
-    durationMinutes: number;
-    roundId: bigint;
-    startsAt: Date;
-    studentId: bigint;
-  }
-) => {
-  const windowStart = new Date(input.startsAt.getTime() - 480 * 60_000);
+export interface InterviewOverlapSubject {
+  readonly companyId: bigint;
+  readonly durationMinutes: number;
+  readonly roundId: bigint;
+  readonly startsAt: Date;
+  readonly studentId: bigint;
+}
 
-  const windowEnd = new Date(
-    input.startsAt.getTime() + input.durationMinutes * 60_000
+const noOverlapWarnings = () => ({
+  representativeConflict: false,
+  studentConflict: false,
+});
+
+interface OverlapCandidate {
+  readonly application?: {
+    readonly posting?: { readonly companyId: bigint } | null;
+    readonly studentId: bigint;
+  } | null;
+  readonly durationMinutes: number;
+  readonly id: bigint;
+  readonly startsAt: Date;
+}
+
+const overlapScanWindowFor = (inputs: readonly InterviewOverlapSubject[]) => {
+  let startMs = Number.POSITIVE_INFINITY;
+  let endMs = Number.NEGATIVE_INFINITY;
+
+  for (const input of inputs) {
+    startMs = Math.min(startMs, input.startsAt.getTime() - 480 * 60_000);
+    endMs = Math.max(
+      endMs,
+      input.startsAt.getTime() + input.durationMinutes * 60_000
+    );
+  }
+
+  return { endMs, startMs };
+};
+
+const firstCandidateIndexAtOrAfter = (
+  candidates: readonly OverlapCandidate[],
+  startMs: number
+) => {
+  let low = 0;
+  let high = candidates.length;
+
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const candidate = candidates[middle];
+
+    if (candidate !== undefined && candidate.startsAt.getTime() < startMs) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+
+  return low;
+};
+
+const overlapMatchFor = (
+  subject: InterviewOverlapSubject,
+  candidate: OverlapCandidate
+) => {
+  if (candidate.id === subject.roundId) {
+    return null;
+  }
+
+  const companyMatched =
+    candidate.application?.posting?.companyId === subject.companyId;
+
+  const studentMatched = candidate.application?.studentId === subject.studentId;
+
+  if (!companyMatched && !studentMatched) {
+    return null;
+  }
+
+  const overlaps = intervalsOverlap({
+    leftDurationMinutes: subject.durationMinutes,
+    leftStartsAt: subject.startsAt,
+    rightDurationMinutes: candidate.durationMinutes,
+    rightStartsAt: candidate.startsAt,
+  });
+
+  return overlaps ? { companyMatched, studentMatched } : null;
+};
+
+const overlapWarningsForSubject = (
+  subject: InterviewOverlapSubject,
+  sortedCandidates: readonly OverlapCandidate[]
+) => {
+  const windowStart = subject.startsAt.getTime() - 480 * 60_000;
+
+  const windowEnd =
+    subject.startsAt.getTime() + subject.durationMinutes * 60_000;
+
+  const startIndex = firstCandidateIndexAtOrAfter(
+    sortedCandidates,
+    windowStart
   );
+
+  let representativeConflict = false;
+  let studentConflict = false;
+
+  for (let index = startIndex; index < sortedCandidates.length; index += 1) {
+    const candidate = sortedCandidates[index];
+
+    if (candidate === undefined || candidate.startsAt.getTime() >= windowEnd) {
+      break;
+    }
+
+    const match = overlapMatchFor(subject, candidate);
+
+    if (match === null) {
+      continue;
+    }
+
+    if (match.companyMatched) {
+      representativeConflict = true;
+    }
+
+    if (match.studentMatched) {
+      studentConflict = true;
+    }
+
+    if (representativeConflict && studentConflict) {
+      break;
+    }
+  }
+
+  return { representativeConflict, studentConflict };
+};
+
+export const overlapWarningsForRounds = async (
+  client: InterviewTransactionClient,
+  inputs: readonly InterviewOverlapSubject[]
+) => {
+  const warnings = new Map<string, InterviewRoundWarnings>();
+
+  if (inputs.length === 0) {
+    return warnings;
+  }
+
+  const companyIds = [...new Set(inputs.map((input) => input.companyId))];
+  const studentIds = [...new Set(inputs.map((input) => input.studentId))];
+  const { endMs, startMs } = overlapScanWindowFor(inputs);
 
   const candidates = await client.orm.public.InterviewRound.select(
     "durationMinutes",
@@ -937,47 +1067,57 @@ export const overlapWarningsForRound = async (
         .include("posting", (posting) => posting.select("companyId"))
     )
     .where({ cancelledAt: null })
-    .where((x) => x.id.neq(input.roundId))
-    .where((x) => and(x.startsAt.gte(windowStart), x.startsAt.lt(windowEnd)))
+    .where((x) =>
+      and(x.startsAt.gte(new Date(startMs)), x.startsAt.lt(new Date(endMs)))
+    )
     .where((x) =>
       x.application.some((application) =>
         or(
           application.posting.some((posting) =>
-            posting.companyId.eq(input.companyId)
+            posting.companyId.in(companyIds)
           ),
-          application.studentId.eq(input.studentId)
+          application.studentId.in(studentIds)
         )
       )
     )
     .orderBy((x) => x.id.asc())
     .all();
 
-  let representativeConflict = false;
-  let studentConflict = false;
+  const sortedCandidates = candidates.toSorted(
+    (left, right) => left.startsAt.getTime() - right.startsAt.getTime()
+  );
 
-  for (const candidate of candidates) {
-    const overlaps = intervalsOverlap({
-      leftDurationMinutes: input.durationMinutes,
-      leftStartsAt: input.startsAt,
-      rightDurationMinutes: candidate.durationMinutes,
-      rightStartsAt: candidate.startsAt,
-    });
-
-    if (!overlaps) {
-      continue;
-    }
-
-    if (candidate.application?.posting?.companyId === input.companyId) {
-      representativeConflict = true;
-    }
-
-    if (candidate.application?.studentId === input.studentId) {
-      studentConflict = true;
-    }
+  for (const input of inputs) {
+    warnings.set(
+      String(input.roundId),
+      overlapWarningsForSubject(input, sortedCandidates)
+    );
   }
 
-  return { representativeConflict, studentConflict };
+  return warnings;
 };
+
+export const overlapWarningsForRound = async (
+  client: InterviewTransactionClient,
+  input: InterviewOverlapSubject
+) => {
+  const warnings = await overlapWarningsForRounds(client, [input]);
+
+  return warnings.get(String(input.roundId)) ?? noOverlapWarnings();
+};
+
+export const interviewSummariesWithWarnings = (
+  records: readonly InterviewRoundRecord[],
+  warningsByRoundId: ReadonlyMap<string, InterviewRoundWarnings>
+) =>
+  records.map((record) =>
+    interviewSummaryOf(
+      record,
+      record.cancelledAt === null
+        ? (warningsByRoundId.get(String(record.id)) ?? noOverlapWarnings())
+        : noOverlapWarnings()
+    )
+  );
 
 export const summariesWithWarnings = async (
   client: InterviewTransactionClient,
@@ -989,28 +1129,22 @@ export const summariesWithWarnings = async (
     };
     records: readonly InterviewRoundRecord[];
   }
-) =>
-  await Effect.runPromise(
-    Effect.forEach(
-      input.records,
-      (record) =>
-        Effect.promise(async () => {
-          const warnings =
-            record.cancelledAt === null
-              ? await overlapWarningsForRound(client, {
-                  companyId: input.application.posting.companyId,
-                  durationMinutes: record.durationMinutes,
-                  roundId: record.id,
-                  startsAt: record.startsAt,
-                  studentId: input.application.studentId,
-                })
-              : { representativeConflict: false, studentConflict: false };
-
-          return interviewSummaryOf(record, warnings);
-        }),
-      { concurrency: "unbounded" }
-    )
+) => {
+  const warnings = await overlapWarningsForRounds(
+    client,
+    input.records
+      .filter((record) => record.cancelledAt === null)
+      .map((record) => ({
+        companyId: input.application.posting.companyId,
+        durationMinutes: record.durationMinutes,
+        roundId: record.id,
+        startsAt: record.startsAt,
+        studentId: input.application.studentId,
+      }))
   );
+
+  return interviewSummariesWithWarnings(input.records, warnings);
+};
 
 export const primaryInterviewSummaryFor = (
   records: readonly InterviewRoundRecord[],

@@ -11,6 +11,7 @@ import type {
   StudentApplyContext,
   StudentInterviewSummary,
   StudentOfferRow,
+  StudentReapplyState,
 } from "@core/modules/applications/domain/application";
 import { requirementDocumentIdFor } from "@core/modules/applications/domain/application-checklist";
 import {
@@ -56,10 +57,15 @@ import { metadataOf, nestedRecord, stringField } from "./application-values";
 import { attemptContextFor } from "./employer-application-reads";
 import type { AttemptContext } from "./employer-application-reads";
 import {
+  interviewSummariesWithWarnings,
   interviewSummaryOf,
   loadInterviewRecordsForApplications,
+  overlapWarningsForRounds,
   primaryInterviewSummaryFor,
-  summariesWithWarnings,
+} from "./interview-rounds";
+import type {
+  InterviewOverlapSubject,
+  InterviewRoundRecord,
 } from "./interview-rounds";
 import {
   endorsementRequiredFor,
@@ -251,53 +257,74 @@ type EnrollmentFacts = Schema.Schema.Type<typeof enrollmentRecordSchema> | null;
 
 type PlacementFacts = Schema.Schema.Type<typeof placementSummarySchema> | null;
 
-const reapplyStateFor = async (
+const reapplyStatesFor = async (
   client: TransactionClient,
   input: {
     enrollment: EnrollmentFacts;
     now: Date;
     placement: PlacementFacts;
-    record: StudentApplicationRecord;
+    records: readonly StudentApplicationRecord[];
     studentId: bigint;
   }
 ) => {
-  const outcome = reapplyEligibilityOutcomeFor({
-    enrollment: input.enrollment,
-    now: input.now,
-    ongoingPlacement: input.placement !== null,
-    posting: input.record.posting,
-    recordStatus: input.record.status,
-  });
+  const states = new Map<string, StudentReapplyState>();
+  const needsAvailability: StudentApplicationRecord[] = [];
 
-  if (outcome.kind === "not_applicable") {
-    return notApplicableReapplyStateFor();
+  for (const record of input.records) {
+    const outcome = reapplyEligibilityOutcomeFor({
+      enrollment: input.enrollment,
+      now: input.now,
+      ongoingPlacement: input.placement !== null,
+      posting: record.posting,
+      recordStatus: record.status,
+    });
+
+    if (outcome.kind === "not_applicable") {
+      states.set(String(record.id), notApplicableReapplyStateFor());
+    } else if (outcome.kind === "denied") {
+      states.set(String(record.id), {
+        allowed: false,
+        href: null,
+        label: "Reapply",
+        reason: outcome.reason,
+      });
+    } else {
+      needsAvailability.push(record);
+    }
   }
 
-  if (outcome.kind === "denied") {
-    return {
-      allowed: false,
-      href: null,
-      label: "Reapply",
-      reason: outcome.reason,
-    };
+  if (needsAvailability.length === 0) {
+    return states;
   }
 
-  const existing = await client.orm.public.Application.select("id")
-    .where({
-      postingId: input.record.posting.id,
-      studentId: input.studentId,
-    })
+  const postingIds = [
+    ...new Set(needsAvailability.map((record) => record.posting.id)),
+  ];
+
+  const existing = await client.orm.public.Application.select("postingId")
+    .where({ studentId: input.studentId })
+    .where((x) => x.postingId.in(postingIds))
     .where((x) => x.status.in([...ongoingApplicationStatuses]))
-    .first();
+    .all();
 
-  return reapplyAvailabilityOutcomeFor({
-    existingApplication: existing !== null,
-    postingSlug: input.record.posting.slug,
-  });
+  const existingPostingIds = new Set(
+    existing.map((row) => String(row.postingId))
+  );
+
+  for (const record of needsAvailability) {
+    states.set(
+      String(record.id),
+      reapplyAvailabilityOutcomeFor({
+        existingApplication: existingPostingIds.has(String(record.posting.id)),
+        postingSlug: record.posting.slug,
+      })
+    );
+  }
+
+  return states;
 };
 
-const toListBase = async (
-  client: TransactionClient,
+const toListBase = (
   record: StudentApplicationRecord,
   interviews: Map<
     string,
@@ -308,11 +335,9 @@ const toListBase = async (
   >,
   input: {
     attemptNumber: number;
-    enrollment: EnrollmentFacts;
     now: Date;
-    placement: PlacementFacts;
     previousAttempts: readonly ApplicationAttemptSummary[];
-    studentId: bigint;
+    reapply: StudentReapplyState;
   }
 ) => {
   const interview = interviews.get(record.slug)?.primary ?? null;
@@ -320,20 +345,12 @@ const toListBase = async (
   const postingVisible =
     postingOpenProblemFor({ now: input.now, posting: record.posting }) === null;
 
-  const reapply = await reapplyStateFor(client, {
-    enrollment: input.enrollment,
-    now: input.now,
-    placement: input.placement,
-    record,
-    studentId: input.studentId,
-  });
-
   return toStudentApplicationListItem({
     attemptNumber: input.attemptNumber,
     interview,
     postingVisible,
     previousAttempts: input.previousAttempts,
-    reapply,
+    reapply: input.reapply,
     record,
   });
 };
@@ -389,21 +406,12 @@ interface InterviewListData {
   primary: StudentInterviewSummary | null;
 }
 
-const interviewListDataFor = async (
-  client: TransactionClient,
-  record: StudentApplicationRecord,
-  rounds: Parameters<typeof summariesWithWarnings>[1]["records"],
+const interviewListDataFor = (
+  rounds: readonly InterviewRoundRecord[],
+  warningsByRoundId: Parameters<typeof interviewSummariesWithWarnings>[1],
   now: Date
 ) => {
-  const interviews = await summariesWithWarnings(client, {
-    application: {
-      id: record.id,
-      posting: { companyId: record.posting.companyId },
-      studentId: record.studentId,
-    },
-    records: rounds,
-  });
-
+  const interviews = interviewSummariesWithWarnings(rounds, warningsByRoundId);
   const primaryRecord = primaryInterviewSummaryFor(rounds, now);
 
   const primary =
@@ -497,27 +505,37 @@ const interviewsForRecords = async (
     return Result.fail(loaded.failure);
   }
 
-  const resolved = await Promise.all(
-    filtered.map(async (record) => {
-      const rounds = loaded.success.get(String(record.id)) ?? [];
+  const subjects: InterviewOverlapSubject[] = [];
 
-      return {
-        data:
-          rounds.length === 0
-            ? null
-            : await interviewListDataFor(client, record, rounds, now),
-        slug: record.slug,
-      };
-    })
-  );
+  for (const record of filtered) {
+    const rounds = loaded.success.get(String(record.id)) ?? [];
+
+    for (const round of rounds) {
+      if (round.cancelledAt !== null) {
+        continue;
+      }
+
+      subjects.push({
+        companyId: record.posting.companyId,
+        durationMinutes: round.durationMinutes,
+        roundId: round.id,
+        startsAt: round.startsAt,
+        studentId: record.studentId,
+      });
+    }
+  }
+
+  const warnings = await overlapWarningsForRounds(client, subjects);
 
   const missingSlugs: string[] = [];
 
-  for (const entry of resolved) {
-    if (entry.data === null) {
-      missingSlugs.push(entry.slug);
+  for (const record of filtered) {
+    const rounds = loaded.success.get(String(record.id)) ?? [];
+
+    if (rounds.length === 0) {
+      missingSlugs.push(record.slug);
     } else {
-      result.set(entry.slug, entry.data);
+      result.set(record.slug, interviewListDataFor(rounds, warnings, now));
     }
   }
 
@@ -589,23 +607,28 @@ export const loadStudentApplicationList = async (
 
   const contexts = attemptContextsFor(records);
 
-  const bases = await Promise.all(
-    records.map(async (record) => {
-      const context = contexts.get(record.slug) ?? {
-        attemptNumber: 1,
-        previousAttempts: [],
-      };
+  const reapplyStates = await reapplyStatesFor(client, {
+    enrollment,
+    now,
+    placement,
+    records,
+    studentId,
+  });
 
-      return await toListBase(client, record, interviews, {
-        attemptNumber: context.attemptNumber,
-        enrollment,
-        now,
-        placement,
-        previousAttempts: context.previousAttempts,
-        studentId,
-      });
-    })
-  );
+  const bases = records.map((record) => {
+    const context = contexts.get(record.slug) ?? {
+      attemptNumber: 1,
+      previousAttempts: [],
+    };
+
+    return toListBase(record, interviews, {
+      attemptNumber: context.attemptNumber,
+      now,
+      previousAttempts: context.previousAttempts,
+      reapply:
+        reapplyStates.get(String(record.id)) ?? notApplicableReapplyStateFor(),
+    });
+  });
 
   return Result.all(bases);
 };
@@ -717,17 +740,23 @@ export const loadStudentApplicationDetail = async (
     return Result.fail(attemptContext.failure);
   }
 
-  const decodedBase = await toListBase(
-    client,
+  const reapplyStates = await reapplyStatesFor(client, {
+    enrollment,
+    now,
+    placement,
+    records: [record],
+    studentId,
+  });
+
+  const decodedBase = toListBase(
     record,
     new Map([[record.slug, interviewData]]),
     {
       attemptNumber: attemptContext.success.attemptNumber,
-      enrollment,
       now,
-      placement,
       previousAttempts: attemptContext.success.previousAttempts,
-      studentId,
+      reapply:
+        reapplyStates.get(String(record.id)) ?? notApplicableReapplyStateFor(),
     }
   );
 
