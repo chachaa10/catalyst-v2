@@ -1,6 +1,9 @@
-import { or } from "@catalyst-v2/db";
+import { and, or } from "@catalyst-v2/db";
 import { notificationNotFoundError } from "@core/modules/notifications/application/notification-errors";
-import type { StudentNoticesRepositoryContract } from "@core/modules/notifications/application/ports/student-notices-repository";
+import type {
+  StudentNoticeSubjectLookup,
+  StudentNoticesRepositoryContract,
+} from "@core/modules/notifications/application/ports/student-notices-repository";
 import {
   normalizeNoticeSubjectType,
   studentNoticeRecordPath,
@@ -397,6 +400,297 @@ const resolveNoticeRecordHrefImpl = (
     },
   });
 
+const foundSlugsEffect = (
+  slugs: readonly string[],
+  run: () => Promise<{ slug: string }[]>
+) =>
+  slugs.length === 0
+    ? Effect.succeed(new Set<string>())
+    : Effect.tryPromise({
+        catch: (cause) =>
+          asNotificationError(cause, "check_notification_record"),
+        try: async () => {
+          const rows = await run();
+
+          return new Set(rows.map((row) => row.slug));
+        },
+      });
+
+const resolveNoticeRecordHrefsImpl = (
+  db: DatabaseClient,
+  input: {
+    actorId: string;
+    subjects: readonly StudentNoticeSubjectLookup[];
+  }
+) =>
+  Effect.gen(function* resolveNoticeRecordHrefsEffect() {
+    const actorId = toBigIntId(input.actorId);
+
+    const normalized = input.subjects.map((subject) => ({
+      normalizedType: normalizeNoticeSubjectType(subject.subjectType),
+      slug: subject.subjectSlug?.trim() ?? "",
+      subjectType: subject.subjectType,
+    }));
+
+    if (actorId === null || normalized.length === 0) {
+      return normalized.map(() => null);
+    }
+
+    const slugsByType = new Map<string, Set<string>>();
+
+    for (const entry of normalized) {
+      if (entry.slug.length === 0) {
+        continue;
+      }
+
+      const existing = slugsByType.get(entry.normalizedType);
+
+      if (existing === undefined) {
+        slugsByType.set(entry.normalizedType, new Set([entry.slug]));
+      } else {
+        existing.add(entry.slug);
+      }
+    }
+
+    const slugsFor = (...types: string[]) => {
+      const slugs = new Set<string>();
+
+      for (const type of types) {
+        for (const slug of slugsByType.get(type) ?? []) {
+          slugs.add(slug);
+        }
+      }
+
+      return [...slugs];
+    };
+
+    const placementSlugs = slugsFor("placement");
+    const weeklyReportSlugs = slugsFor("weekly_report");
+
+    const externalPlacementSlugs = slugsFor(
+      "external_placement",
+      "external_placement_request"
+    );
+
+    const companyComplaintSlugs = slugsFor("company_complaint");
+
+    const accountCorrectionSlugs = slugsFor(
+      "account_correction",
+      "account_correction_request"
+    );
+
+    const announcementSlugs = slugsFor("announcement");
+    const applicationSlugs = slugsFor("application", "internship_application");
+    const offerSlugs = slugsFor("offer");
+    const requirementSlugs = slugsFor("requirement");
+    const submissionSlugs = slugsFor("requirement", "document_submission");
+    const placementRequestSlugs = slugsFor("placement_request");
+    const timeRecordSlugs = slugsFor("time_record");
+
+    const [
+      placementFound,
+      weeklyReportFound,
+      externalPlacementFound,
+      companyComplaintFound,
+      accountCorrectionFound,
+      announcementFound,
+      applicationFound,
+      offerFound,
+      activeRequirementFound,
+      documentSubmissionFound,
+      placementRequestFound,
+      timeRecordFound,
+    ] = yield* Effect.all(
+      [
+        foundSlugsEffect(
+          placementSlugs,
+          async () =>
+            await db.orm.public.Placement.where((row) =>
+              and(row.slug.in(placementSlugs), row.studentId.eq(actorId))
+            )
+              .select("slug")
+              .all()
+        ),
+        foundSlugsEffect(
+          weeklyReportSlugs,
+          async () =>
+            await db.orm.public.WeeklyReport.where((row) =>
+              and(row.slug.in(weeklyReportSlugs), row.studentId.eq(actorId))
+            )
+              .select("slug")
+              .all()
+        ),
+        foundSlugsEffect(
+          externalPlacementSlugs,
+          async () =>
+            await db.orm.public.ExternalPlacementRequest.where((row) =>
+              and(
+                row.slug.in(externalPlacementSlugs),
+                row.studentId.eq(actorId)
+              )
+            )
+              .select("slug")
+              .all()
+        ),
+        foundSlugsEffect(
+          companyComplaintSlugs,
+          async () =>
+            await db.orm.public.CompanyComplaint.where((row) =>
+              and(
+                row.slug.in(companyComplaintSlugs),
+                row.complainantId.eq(actorId)
+              )
+            )
+              .select("slug")
+              .all()
+        ),
+        foundSlugsEffect(
+          accountCorrectionSlugs,
+          async () =>
+            await db.orm.public.AccountCorrectionRequest.where((row) =>
+              and(
+                row.slug.in(accountCorrectionSlugs),
+                or(row.requesterId.eq(actorId), row.targetUserId.eq(actorId))
+              )
+            )
+              .select("slug")
+              .all()
+        ),
+        foundSlugsEffect(
+          announcementSlugs,
+          async () =>
+            await db.orm.public.Announcement.where((row) =>
+              and(
+                row.slug.in(announcementSlugs),
+                or(
+                  row.status.in(["published", "archived"]),
+                  row.audienceResolved.eq(false),
+                  row.announcementReceipts.some((receipt) =>
+                    receipt.userId.eq(actorId)
+                  )
+                )
+              )
+            )
+              .select("slug")
+              .all()
+        ),
+        foundSlugsEffect(
+          applicationSlugs,
+          async () =>
+            await db.orm.public.Application.where((row) =>
+              and(row.slug.in(applicationSlugs), row.studentId.eq(actorId))
+            )
+              .select("slug")
+              .all()
+        ),
+        foundSlugsEffect(
+          offerSlugs,
+          async () =>
+            await db.orm.public.Offer.where((row) =>
+              and(
+                row.slug.in(offerSlugs),
+                row.application.some((application) =>
+                  application.studentId.eq(actorId)
+                )
+              )
+            )
+              .select("slug")
+              .all()
+        ),
+        foundSlugsEffect(
+          requirementSlugs,
+          async () =>
+            await db.orm.public.Requirement.where((row) =>
+              and(row.slug.in(requirementSlugs), row.status.eq("active"))
+            )
+              .select("slug")
+              .all()
+        ),
+        foundSlugsEffect(
+          submissionSlugs,
+          async () =>
+            await db.orm.public.DocumentSubmission.where((row) =>
+              and(
+                row.slug.in(submissionSlugs),
+                or(
+                  row.placement.some((placement) =>
+                    placement.studentId.eq(actorId)
+                  ),
+                  row.studentId.eq(actorId)
+                )
+              )
+            )
+              .select("slug")
+              .all()
+        ),
+        foundSlugsEffect(
+          placementRequestSlugs,
+          async () =>
+            await db.orm.public.PlacementChangeRequest.where((row) =>
+              and(
+                row.slug.in(placementRequestSlugs),
+                or(
+                  row.placement.some((placement) =>
+                    placement.studentId.eq(actorId)
+                  ),
+                  row.requestedById.eq(actorId)
+                )
+              )
+            )
+              .select("slug")
+              .all()
+        ),
+        foundSlugsEffect(
+          timeRecordSlugs,
+          async () =>
+            await db.orm.public.TimeRecord.where((row) =>
+              and(row.slug.in(timeRecordSlugs), row.studentId.eq(actorId))
+            )
+              .select("slug")
+              .all()
+        ),
+      ],
+      { concurrency: "unbounded" }
+    );
+
+    const requirementFound = new Set([
+      ...activeRequirementFound,
+      ...documentSubmissionFound,
+    ]);
+
+    const foundByType = new Map<string, ReadonlySet<string>>([
+      ["placement", placementFound],
+      ["weekly_report", weeklyReportFound],
+      ["external_placement", externalPlacementFound],
+      ["external_placement_request", externalPlacementFound],
+      ["company_complaint", companyComplaintFound],
+      ["account_correction", accountCorrectionFound],
+      ["account_correction_request", accountCorrectionFound],
+      ["announcement", announcementFound],
+      ["application", applicationFound],
+      ["internship_application", applicationFound],
+      ["offer", offerFound],
+      ["requirement", requirementFound],
+      ["document_submission", documentSubmissionFound],
+      ["placement_request", placementRequestFound],
+      ["time_record", timeRecordFound],
+    ]);
+
+    return normalized.map((entry) => {
+      if (entry.slug.length === 0) {
+        return null;
+      }
+
+      const found = foundByType.get(entry.normalizedType);
+
+      if (found === undefined || !found.has(entry.slug)) {
+        return null;
+      }
+
+      return studentNoticeRecordPath(entry.subjectType, entry.slug);
+    });
+  });
+
 export const createPrismaStudentNoticesRepository = () =>
   ({
     listStudentNotifications: (input) =>
@@ -407,4 +701,6 @@ export const createPrismaStudentNoticesRepository = () =>
       withActiveDatabase((db) => markStudentNotificationsReadImpl(db, input)),
     resolveNoticeRecordHref: (input) =>
       withActiveDatabase((db) => resolveNoticeRecordHrefImpl(db, input)),
+    resolveNoticeRecordHrefs: (input) =>
+      withActiveDatabase((db) => resolveNoticeRecordHrefsImpl(db, input)),
   }) satisfies StudentNoticesRepositoryContract;

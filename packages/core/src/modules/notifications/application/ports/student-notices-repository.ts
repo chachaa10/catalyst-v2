@@ -3,6 +3,11 @@ import { Context } from "effect";
 
 import type { RepositoryEffect } from "./repository-effect";
 
+export interface StudentNoticeSubjectLookup {
+  readonly subjectSlug: string | null;
+  readonly subjectType: string | null;
+}
+
 export interface StudentNoticesRepositoryContract {
   readonly listStudentNotifications: (input: {
     userId: string;
@@ -25,6 +30,10 @@ export interface StudentNoticesRepositoryContract {
     subjectSlug: string | null;
     subjectType: string | null;
   }) => RepositoryEffect<string | null>;
+  readonly resolveNoticeRecordHrefs: (input: {
+    actorId: string;
+    subjects: readonly StudentNoticeSubjectLookup[];
+  }) => RepositoryEffect<readonly (string | null)[]>;
 }
 
 export class StudentNoticesRepository extends Context.Service<

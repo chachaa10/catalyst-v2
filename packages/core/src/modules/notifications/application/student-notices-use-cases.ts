@@ -116,30 +116,32 @@ export const listStudentNotices = Effect.fn("notifications.listStudentNotices")(
       normalizeNoticeDate(input.to)
     );
 
-    const items: StudentNoticeItemView[] = [];
+    const filtered = records.filter((record) =>
+      studentNoticeInFilter({
+        bounds,
+        category,
+        record,
+        search,
+        view,
+      })
+    );
 
-    for (const record of records) {
-      if (
-        !studentNoticeInFilter({
-          bounds,
-          category,
-          record,
-          search,
-          view,
-        })
-      ) {
-        continue;
-      }
+    const hrefs =
+      filtered.length === 0
+        ? []
+        : yield* repository.resolveNoticeRecordHrefs({
+            actorId: input.actor.userId,
+            subjects: filtered.map((record) => ({
+              subjectSlug: record.subjectSlug,
+              subjectType: record.subjectType,
+            })),
+          });
 
+    const items: StudentNoticeItemView[] = filtered.map((record, index) => {
       const categoryKey = studentNoticeCategoryForType(record.notificationType);
+      const recordHref = hrefs[index] ?? null;
 
-      const recordHref = yield* repository.resolveNoticeRecordHref({
-        actorId: input.actor.userId,
-        subjectSlug: record.subjectSlug,
-        subjectType: record.subjectType,
-      });
-
-      items.push({
+      return {
         body: record.body,
         categoryKey,
         categoryLabel: studentNoticeCategoryLabel(categoryKey),
@@ -153,8 +155,8 @@ export const listStudentNotices = Effect.fn("notifications.listStudentNotices")(
         subjectSlug: record.subjectSlug,
         subjectType: record.subjectType,
         title: record.title,
-      });
-    }
+      };
+    });
 
     return { items, unreadCount } satisfies StudentNoticeListView;
   }
