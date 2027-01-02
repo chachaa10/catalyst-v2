@@ -1404,4 +1404,149 @@ describe("permission scope audit for placements and requirements", () => {
       ]);
     });
   });
+
+  it("bounds adviser queue previews while keeping total counts and order", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+
+      const first = await makePlacement(db, base, {
+        adviserId: base.activeAdviserId,
+        slug: "queue-bounds-first",
+      });
+      const second = await makePlacement(db, base, {
+        adviserId: base.activeAdviserId,
+        slug: "queue-bounds-second",
+      });
+
+      const requirement = await db.orm.public.Requirement.create({
+        allowedFileFormats: "pdf",
+        createdById: base.adminId,
+        isCurrent: true,
+        isRequired: false,
+        name: "Narrative queue bounds",
+        scopeProgramId: base.programId,
+        scopeSectionId: base.sectionId,
+        scopeTermId: base.termId,
+        scopeYearLevel: 4,
+        slug: "narrative-report-queue-bounds",
+        stage: "completion",
+        submissionMode: "digital",
+        versionNo: 1,
+      });
+
+      const addNarrative = async (
+        placement: { id: bigint; slug: string; studentId: bigint },
+        slug: string,
+        status: "submitted" | "under_review",
+        submittedAt: string
+      ) => {
+        const file = await makeFile(db, {
+          slug: `${slug}-file`,
+          uploaderId: placement.studentId,
+        });
+        const date = new Date(submittedAt);
+        const submission = await db.orm.public.DocumentSubmission.create({
+          createdAt: date,
+          placementId: placement.id,
+          requirementId: requirement.id,
+          slug,
+          status,
+          studentId: placement.studentId,
+          submittedAt: date,
+        });
+
+        await db.orm.public.DocumentSubmissionVersion.create({
+          fileId: file.id,
+          slug: `${slug}-v1`,
+          submissionId: submission.id,
+          uploadedById: placement.studentId,
+          versionNo: 1,
+        });
+      };
+
+      await addNarrative(
+        first,
+        "bounds-narrative-1",
+        "submitted",
+        "2026-11-10T00:00:00.000Z"
+      );
+      await addNarrative(
+        second,
+        "bounds-narrative-2",
+        "under_review",
+        "2026-11-09T00:00:00.000Z"
+      );
+      await addNarrative(
+        first,
+        "bounds-narrative-3",
+        "submitted",
+        "2026-11-11T00:00:00.000Z"
+      );
+
+      const addReport = async (
+        placement: { id: bigint; slug: string; studentId: bigint },
+        slug: string,
+        index: number
+      ) => {
+        const weekStart = new Date("2026-09-07T00:00:00.000Z");
+        weekStart.setUTCDate(weekStart.getUTCDate() + index * 7);
+        const weekEnd = new Date(weekStart);
+        weekEnd.setUTCDate(weekEnd.getUTCDate() + 6);
+
+        await db.orm.public.WeeklyReport.create({
+          placementId: placement.id,
+          slug,
+          status: "submitted",
+          studentId: placement.studentId,
+          submittedAt: weekEnd,
+          summary: "",
+          weekEndDate: weekEnd.toISOString().slice(0, 10),
+          weekStartDate: weekStart.toISOString().slice(0, 10),
+        });
+      };
+
+      await addReport(first, "bounds-war-1", 0);
+      await addReport(second, "bounds-war-2", 1);
+      await addReport(first, "bounds-war-3", 2);
+      await addReport(second, "bounds-war-4", 3);
+
+      const full = await run(readAdviserQueue({ actor: base.activeAdviser }));
+      const limited = await run(
+        readAdviserQueue({ actor: base.activeAdviser, limit: 2 })
+      );
+      const wide = await run(
+        readAdviserQueue({ actor: base.activeAdviser, limit: 10 })
+      );
+
+      expect({
+        fullCounts: full.counts,
+        fullWar: full.war.map((row) => row.id),
+        limited,
+        limitedCounts: limited.counts,
+        wideCounts: wide.counts,
+        wideWar: wide.war.map((row) => row.id),
+      }).toStrictEqual({
+        fullCounts: { narratives: 3, war: 4 },
+        fullWar: [
+          "bounds-war-1",
+          "bounds-war-2",
+          "bounds-war-3",
+          "bounds-war-4",
+        ],
+        limited: {
+          counts: { narratives: 3, war: 4 },
+          narratives: full.narratives.slice(0, 2),
+          war: full.war.slice(0, 2),
+        },
+        limitedCounts: { narratives: 3, war: 4 },
+        wideCounts: { narratives: 3, war: 4 },
+        wideWar: [
+          "bounds-war-1",
+          "bounds-war-2",
+          "bounds-war-3",
+          "bounds-war-4",
+        ],
+      });
+    });
+  });
 });

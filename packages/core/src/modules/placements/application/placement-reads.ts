@@ -321,7 +321,7 @@ export const readAdviserPlacement = Effect.fn(
 });
 
 export const readAdviserQueue = Effect.fn("placements.readAdviserQueue")(
-  function* readAdviserQueue(input: { actor: Actor }) {
+  function* readAdviserQueue(input: { actor: Actor; limit?: number }) {
     yield* authorize({
       action: "read",
       actor: input.actor,
@@ -343,13 +343,11 @@ export const readAdviserQueue = Effect.fn("placements.readAdviserQueue")(
 
     const queue = yield* repository.listAdviserQueue({
       adviserId: input.actor.userId,
+      ...(input.limit === undefined ? {} : { limit: input.limit }),
     });
 
     return {
-      counts: {
-        narratives: queue.narratives.length,
-        war: queue.war.length,
-      },
+      counts: queue.counts,
       narratives: queue.narratives,
       war: redactWarWeeks(queue.war, input.actor.role),
     };

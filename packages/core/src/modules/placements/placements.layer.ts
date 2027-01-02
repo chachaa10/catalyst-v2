@@ -133,6 +133,7 @@ const PlacementReadsRepositoryLive = Layer.succeed(
             Effect.map(
               (queue) =>
                 ({
+                  counts: queue.counts,
                   narratives: queue.narratives.map(withNarrativeStatus),
                   war: queue.war.map(withWarStatus),
                 }) satisfies AdviserQueueRead
