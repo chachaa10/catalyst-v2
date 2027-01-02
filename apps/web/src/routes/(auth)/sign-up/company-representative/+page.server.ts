@@ -4,7 +4,6 @@ import {
   acknowledgeTerms,
   deleteUser,
   hasUserWithEmail,
-  termsAcknowledgement,
   userSlugById,
 } from "@catalyst-v2/core/identity";
 import { registerEmployer } from "@catalyst-v2/core/organizations";
@@ -17,6 +16,10 @@ import { signUpSchema } from "#lib/auth/forms.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { appErrorMessage, appErrorStatus } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import {
+  invalidateRequestTerms,
+  loadRequestTerms,
+} from "#lib/server/request-identity.server.ts";
 import { settle } from "#lib/settle.ts";
 import { auth, db } from "@/services";
 
@@ -54,13 +57,13 @@ const recordSignupTerms = async (input: {
     return;
   }
 
-  const state = await runServerEffect(termsAcknowledgement(input.userId));
+  const state = await loadRequestTerms(input.userId);
 
   if (!state.ok || state.value.hold === null) {
     return;
   }
 
-  await runServerEffect(
+  const acknowledged = await runServerEffect(
     acknowledgeTerms({
       actor: {
         assignmentId: user.value,
@@ -73,6 +76,10 @@ const recordSignupTerms = async (input: {
       token: state.value.hold.token,
     })
   );
+
+  if (acknowledged.ok) {
+    invalidateRequestTerms(input.userId);
+  }
 };
 
 const signupFieldErrors = (input: SignUpInput) => ({

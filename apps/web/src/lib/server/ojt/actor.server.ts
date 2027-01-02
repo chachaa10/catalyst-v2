@@ -1,9 +1,8 @@
 import type { Session } from "@catalyst-v2/auth";
 import type { Role } from "@catalyst-v2/core/identity";
-import { getActor } from "@catalyst-v2/core/identity";
 import { error } from "@sveltejs/kit";
 
-import { runtime } from "@/lib/server/runtime.server.js";
+import { loadRequestActor } from "@/lib/server/request-identity.server.js";
 
 export const actorForRequest = async (session: Session | null, role: Role) => {
   if (!session) {
@@ -14,7 +13,13 @@ export const actorForRequest = async (session: Session | null, role: Role) => {
     error(403, "Verify your email address first.");
   }
 
-  const actor = await runtime.runPromise(getActor({ userId: session.user.id }));
+  const loaded = await loadRequestActor(session.user.id);
+
+  if (!loaded.ok) {
+    throw loaded.error;
+  }
+
+  const actor = loaded.value;
 
   if (!actor) {
     error(403, "This account holds no role.");

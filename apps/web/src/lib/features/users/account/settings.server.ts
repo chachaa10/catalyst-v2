@@ -1,6 +1,10 @@
-import { getActor, updateDisplayName } from "@catalyst-v2/core/identity";
+import { updateDisplayName } from "@catalyst-v2/core/identity";
 
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import {
+  loadRequestActor,
+  resolveRequestSession,
+} from "#lib/server/request-identity.server.ts";
 import { settle } from "#lib/settle.ts";
 import { auth } from "@/services";
 
@@ -46,7 +50,11 @@ export const saveDisplayNameFromForm = async (input: {
   }
 
   const loaded = await settle(
-    async () => await auth.api.getSession({ headers: input.headers })
+    async () =>
+      await resolveRequestSession(
+        input.headers,
+        async () => await auth.api.getSession({ headers: input.headers })
+      )
   );
 
   if (!loaded.ok) {
@@ -78,9 +86,7 @@ export const saveDisplayNameFromForm = async (input: {
     return unchanged(name);
   }
 
-  const loadedActor = await runServerEffect(
-    getActor({ userId: current.user.id })
-  );
+  const loadedActor = await loadRequestActor(current.user.id);
 
   if (!loadedActor.ok) {
     console.error("[account-profile] actor lookup failed", loadedActor.error);

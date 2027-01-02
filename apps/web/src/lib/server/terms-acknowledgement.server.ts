@@ -1,8 +1,12 @@
 import { getRequestEvent } from "$app/server";
-import { acknowledgeTerms, getActor } from "@catalyst-v2/core/identity";
+import { acknowledgeTerms } from "@catalyst-v2/core/identity";
 import { AppError } from "@catalyst-v2/core/shared/errors";
 
 import { runServerEffect } from "./effect-result.server";
+import {
+  invalidateRequestTerms,
+  loadRequestActor,
+} from "./request-identity.server";
 import { roleHomeFor } from "./role-guard";
 
 export type TermsAcknowledgementResult =
@@ -32,9 +36,7 @@ export const acknowledgeTermsRequest: (
     return failure("INTERNAL", termsAcknowledgementInternalMessage);
   }
 
-  const actorResult = await runServerEffect(
-    getActor({ userId: session.user.id })
-  );
+  const actorResult = await loadRequestActor(session.user.id);
 
   if (!actorResult.ok || actorResult.value === null) {
     return failure("INTERNAL", termsAcknowledgementInternalMessage);
@@ -66,6 +68,8 @@ export const acknowledgeTermsRequest: (
 
     return failure("INTERNAL", termsAcknowledgementInternalMessage);
   }
+
+  invalidateRequestTerms(actor.userId);
 
   return { ok: true, redirect: roleHomeFor(actor.role) };
 };
