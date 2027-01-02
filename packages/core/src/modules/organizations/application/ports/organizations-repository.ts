@@ -41,6 +41,14 @@ export interface CompanyRow {
   status: CompanyStatus;
 }
 
+export interface PageRows<T> {
+  readonly page: number;
+  readonly pageCount: number;
+  readonly rows: readonly T[];
+  readonly size: number;
+  readonly total: number;
+}
+
 export interface CompanyDetail extends CompanyRow {
   address: string;
   contactEmail: string;
@@ -258,6 +266,15 @@ export interface OrganizationsRepositoryPort {
     today: Date;
   }) => RepositoryEffect<CompanyDirectoryRow[]>;
 
+  readonly listCompanyLifecyclePage: (input: {
+    institutionId: string | null;
+    page: number;
+    search: string;
+    size: number;
+    status?: CompanyLifecycleState;
+    today: Date;
+  }) => RepositoryEffect<PageRows<CompanyDirectoryRow>>;
+
   readonly restoreCompany: (input: {
     actorId: string;
     actorRole: string;
@@ -311,6 +328,15 @@ export interface OrganizationsRepositoryPort {
     status?: CompanyStatus;
     viewer: CompanyViewer;
   }) => RepositoryEffect<CompanyRow[]>;
+
+  readonly listCompaniesPage: (query: {
+    companyId?: string;
+    page: number;
+    search: string;
+    size: number;
+    status?: CompanyStatus;
+    viewer: CompanyViewer;
+  }) => RepositoryEffect<PageRows<CompanyRow>>;
   readonly listMemberships: (query: {
     companyId?: string;
     search: string;

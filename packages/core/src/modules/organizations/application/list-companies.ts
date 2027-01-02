@@ -4,13 +4,20 @@ import { Effect } from "effect";
 
 import { authorizeOrganizations } from "./authorize";
 import { OrganizationsRepository } from "./ports/organizations-repository";
+import type {
+  CompanyRow,
+  OrganizationsRepositoryPort,
+  PageRows,
+} from "./ports/organizations-repository";
 
-export const listCompanies = Effect.fn("organizations.listCompanies")(
-  function* listCompanies(input: {
-    actor: Actor;
-    search: string;
-    status?: CompanyStatus;
-  }) {
+interface ListCompaniesInput {
+  actor: Actor;
+  search: string;
+  status?: CompanyStatus;
+}
+
+const prepareListCompanies = Effect.fn("organizations.prepareListCompanies")(
+  function* prepareListCompanies(input: ListCompaniesInput) {
     const companyId =
       input.actor.scopeType === "company"
         ? (input.actor.scopeId ?? undefined)
@@ -31,12 +38,10 @@ export const listCompanies = Effect.fn("organizations.listCompanies")(
       input.actor.role === "company_representative" &&
       (companyId === undefined || companyId.length === 0)
     ) {
-      return [];
+      return null;
     }
 
-    const repository = yield* OrganizationsRepository;
-
-    const query: Parameters<typeof repository.listCompanies>[0] = {
+    const query: Parameters<OrganizationsRepositoryPort["listCompanies"]>[0] = {
       search: input.search,
       viewer: { role: input.actor.role, userId: input.actor.userId },
     };
@@ -49,6 +54,46 @@ export const listCompanies = Effect.fn("organizations.listCompanies")(
       query.status = input.status;
     }
 
+    return query;
+  }
+);
+
+export const listCompanies = Effect.fn("organizations.listCompanies")(
+  function* listCompanies(input: ListCompaniesInput) {
+    const query = yield* prepareListCompanies(input);
+
+    if (query === null) {
+      return [];
+    }
+
+    const repository = yield* OrganizationsRepository;
+
     return yield* repository.listCompanies(query);
+  }
+);
+
+export const listCompaniesPage = Effect.fn("organizations.listCompaniesPage")(
+  function* listCompaniesPage(
+    input: ListCompaniesInput & { page: number; size: number }
+  ) {
+    const query = yield* prepareListCompanies(input);
+
+    if (query === null) {
+      return {
+        page: 1,
+        pageCount: 1,
+        rows: [],
+        size: input.size,
+        total: 0,
+      } satisfies PageRows<CompanyRow>;
+    }
+
+    const repository = yield* OrganizationsRepository;
+
+    return yield* repository.listCompaniesPage({
+      ...query,
+      page: input.page,
+      size: input.size,
+    });
   }
 );
