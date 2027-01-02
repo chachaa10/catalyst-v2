@@ -2,6 +2,7 @@
 	import type { SubmitFunction } from "$app/forms";
 	import type { PefStep } from "@catalyst-v2/core/ojt-records";
 	import { enhance } from "$app/forms";
+	import PageHeader from "#lib/components/shared/page-header.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -51,11 +52,10 @@
 	const available = $derived(report.eligible && !report.closed);
 </script>
 
-<div class="mx-auto grid w-full max-w-3xl gap-5">
-	<div class="flex flex-wrap items-center justify-between gap-3">
-		<h1 class="text-2xl font-semibold">Performance evaluation</h1>
+<div class="flex flex-col gap-5">
+	<PageHeader title="Performance evaluation">
 		<Button href={back} variant="outline">Back to placement</Button>
-	</div>
+	</PageHeader>
 	{#if adviser}<p class="font-medium">{report.studentName}</p>{/if}
 	{#if form?.message}<p role="status" class="text-sm font-medium">
 			{form.message}
@@ -63,7 +63,7 @@
 	{#if form?.error}<p role="alert" class="text-sm text-destructive">
 			{form.error}
 		</p>{/if}
-	<section class="grid gap-4 rounded-xl border bg-card p-5">
+	<section class="grid gap-4 rounded-xl border border-border bg-card p-5 shadow-sm">
 		<h2 class="text-lg font-semibold">Performance Evaluation Form (PEF)</h2>
 		{#if report.score !== null}<p class="text-xl font-semibold">
 				{report.score} out of 100

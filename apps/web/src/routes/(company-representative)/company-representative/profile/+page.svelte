@@ -24,7 +24,7 @@
 	<title>Profile · Company Representative · Catalyst</title>
 </svelte:head>
 
-<div class="mx-auto flex w-full max-w-3xl flex-col gap-6">
+<div class="flex flex-col gap-6">
 	<PageHeader title="Profile" />
 
 	<ProfileSettings

@@ -1,124 +1,144 @@
 <script lang="ts">
-import { enhance } from "$app/forms";
-import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
-import { Button } from "#lib/components/ui/button/index.js";
-import { Input } from "#lib/components/ui/input/index.js";
-import { Label } from "#lib/components/ui/label/index.js";
-import * as NativeSelect from "#lib/components/ui/native-select/index.js";
-import { Textarea } from "#lib/components/ui/textarea/index.js";
-import type { BroadcastRow } from "@catalyst-v2/core/placements";
-import EmailOptions from "#lib/features/broadcast-email.svelte";
-import { settle } from "#lib/settle.ts";
+	import { enhance } from "$app/forms";
+	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import { Label } from "#lib/components/ui/label/index.js";
+	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
+	import { Textarea } from "#lib/components/ui/textarea/index.js";
+	import type { BroadcastRow } from "@catalyst-v2/core/placements";
+	import EmailOptions from "#lib/features/broadcast-email.svelte";
+	import { settle } from "#lib/settle.ts";
 
-interface Option {
-	id: string;
-	label: string;
-}
-
-type AudienceOption = Option;
-
-interface FilterOptions {
-	programs: Option[];
-	sections: {
+	interface Option {
 		id: string;
 		label: string;
-		programId: string;
-		termId: string;
-		yearLevel: number;
-	}[];
-	terms: Option[];
-}
+	}
 
-interface Props {
-	archived: BroadcastRow[];
-	audiences: AudienceOption[];
-	drafts: BroadcastRow[];
-	filterOptions: FilterOptions;
-	form: null | { message?: string; problem?: string };
-	posts: BroadcastRow[];
-	scheduled: BroadcastRow[];
-}
+	type AudienceOption = Option;
 
-let { archived, audiences, drafts, filterOptions, form, posts, scheduled }: Props = $props();
+	interface FilterOptions {
+		programs: Option[];
+		sections: {
+			id: string;
+			label: string;
+			programId: string;
+			termId: string;
+			yearLevel: number;
+		}[];
+		terms: Option[];
+	}
 
-let busy = $state(false);
-let editing = $state<BroadcastRow | null>(null);
-let title = $state("");
-let body = $state("");
-let important = $state(false);
-let audience = $state("school");
-let publishAt = $state("");
-let termId = $state("");
-let programId = $state("");
-let sectionId = $state("");
-let yearLevel = $state("");
+	interface Props {
+		archived: BroadcastRow[];
+		audiences: AudienceOption[];
+		drafts: BroadcastRow[];
+		filterOptions: FilterOptions;
+		form: null | { message?: string; problem?: string };
+		posts: BroadcastRow[];
+		scheduled: BroadcastRow[];
+	}
 
-const visibleSections = $derived(
-	filterOptions.sections.filter(
-		(section) =>
-			(termId === "" || section.termId === termId) &&
-			(programId === "" || section.programId === programId) &&
-			(yearLevel === "" || String(section.yearLevel) === yearLevel)
-	)
-);
+	let { archived, audiences, drafts, filterOptions, form, posts, scheduled }: Props = $props();
 
-const isEditingPublished = $derived(editing !== null && editing.status === "published");
+	let busy = $state(false);
+	let editing = $state<BroadcastRow | null>(null);
+	let title = $state("");
+	let body = $state("");
+	let important = $state(false);
+	let audience = $state("school");
+	let publishAt = $state("");
+	let termId = $state("");
+	let programId = $state("");
+	let sectionId = $state("");
+	let yearLevel = $state("");
 
-const startEdit = (row: BroadcastRow) => {
-	editing = row;
-	({ audience, body, important, title } = row);
-	publishAt = "";
-	termId = row.termId ?? "";
-	programId = row.programId ?? "";
-	sectionId = row.sectionId ?? "";
-	yearLevel = row.yearLevel === null ? "" : String(row.yearLevel);
-};
+	const visibleSections = $derived(
+		filterOptions.sections.filter(
+			(section) =>
+				(termId === "" || section.termId === termId) &&
+				(programId === "" || section.programId === programId) &&
+				(yearLevel === "" || String(section.yearLevel) === yearLevel)
+		)
+	);
 
-const stopEditing = () => {
-	editing = null;
-	title = "";
-	body = "";
-	important = false;
-	audience = "school";
-	publishAt = "";
-	termId = "";
-	programId = "";
-	sectionId = "";
-	yearLevel = "";
-};
+	const isEditingPublished = $derived(editing !== null && editing.status === "published");
 
-const submitForm = () => {
-	busy = true;
-
-	return async ({ result, update }: { result: { type: string }; update: (options?: { reset?: boolean }) => Promise<void> }) => {
-		const outcome = await settle(() => update({ reset: result.type === "success" }));
-		busy = false;
-
-		if (!outcome.ok) {
-			throw outcome.error;
-		}
-
-		if (result.type === "success") {
-			stopEditing();
-		}
+	const startEdit = (row: BroadcastRow) => {
+		editing = row;
+		({ audience, body, important, title } = row);
+		publishAt = "";
+		termId = row.termId ?? "";
+		programId = row.programId ?? "";
+		sectionId = row.sectionId ?? "";
+		yearLevel = row.yearLevel === null ? "" : String(row.yearLevel);
 	};
-};
+
+	const stopEditing = () => {
+		editing = null;
+		title = "";
+		body = "";
+		important = false;
+		audience = "school";
+		publishAt = "";
+		termId = "";
+		programId = "";
+		sectionId = "";
+		yearLevel = "";
+	};
+
+	const submitForm = () => {
+		busy = true;
+
+		return async ({ result, update }: { result: { type: string }; update: (options?: { reset?: boolean }) => Promise<void> }) => {
+			const outcome = await settle(() => update({ reset: result.type === "success" }));
+			busy = false;
+
+			if (!outcome.ok) {
+				throw outcome.error;
+			}
+
+			if (result.type === "success") {
+				stopEditing();
+			}
+		};
+	};
 </script>
 
-<div class="mx-auto grid max-w-3xl gap-6 p-5">
-	<h1 class="text-2xl font-semibold">Announcements</h1>
-	{#if form?.problem}<p role="alert" class="text-destructive">{form.problem}</p>{:else if form?.message}<p role="status">{form.message}</p>{/if}
-	{#if audiences.length === 0}<p>No active program assignment is available.</p>{/if}
+<div class="flex w-full max-w-3xl flex-col gap-4">
+	{#if form?.problem}
+		<p
+			role="alert"
+			class="rounded-xl border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3 text-sm text-state-danger-ink"
+		>
+			{form.problem}
+		</p>
+	{:else if form?.message}
+		<p
+			role="status"
+			class="rounded-xl border border-state-success-ink/30 bg-state-success-soft px-4 py-3 text-sm text-state-success-ink"
+		>
+			{form.message}
+		</p>
+	{/if}
+
+	{#if audiences.length === 0}
+		<p class="rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
+			No active program assignment is available.
+		</p>
+	{/if}
 
 	{#if audiences.length > 0}
 		<form
-			class="grid gap-3 rounded-xl border bg-card p-5"
+			class="grid gap-3 rounded-xl border border-border bg-card p-5 shadow-sm"
 			method="POST"
 			action="?/publish"
 			enctype="multipart/form-data"
 			use:enhance={submitForm}
 		>
-			<h2 class="font-semibold">{editing ? "Edit announcement" : "Publish announcement"}</h2>
+			<h2 class="text-lg leading-6 font-semibold">
+				{editing ? "Edit announcement" : "Publish announcement"}
+			</h2>
 			{#if editing}<input type="hidden" name="slug" value={editing.slug} />{/if}
 
 			{#if isEditingPublished}
@@ -190,8 +210,16 @@ const submitForm = () => {
 
 			<div class="grid gap-1">
 				<Label for="announcement-attachments">Attachments (optional)</Label>
-				<Input id="announcement-attachments" type="file" name="attachments" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.jpg,.jpeg,.png" />
-				<p class="text-xs text-muted-foreground">Up to 5 files, 10 MB each. PDF, Office files, CSV, text, JPEG, PNG.</p>
+				<Input
+					id="announcement-attachments"
+					type="file"
+					name="attachments"
+					multiple
+					accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.jpg,.jpeg,.png"
+				/>
+				<p class="text-xs text-muted-foreground">
+					Up to 5 files, 10 MB each. PDF, Office files, CSV, text, JPEG, PNG.
+				</p>
 			</div>
 
 			{#if editing && editing.files.length > 0}
@@ -229,75 +257,115 @@ const submitForm = () => {
 
 	<EmailOptions />
 
-	<section aria-label="Published announcements">
-	<h2 class="text-lg font-semibold">Published announcements</h2>
-	{#each posts as post (post.slug)}
-		<article class="grid gap-2 border-t py-4">
-			<h3 class="font-semibold">{post.title}{post.important ? " · Important" : ""}{post.edited ? " · Edited" : ""}</h3>
-			<p class="text-xs text-muted-foreground">{post.audienceLabel} · {new Date(post.publishAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</p>
-			<p class="whitespace-pre-wrap">{post.body}</p>
-			{#if post.files.length > 0}
-				<ul class="list-inside list-disc text-sm text-muted-foreground">
-					{#each post.files as file (file.fileSlug)}<li>{file.fileName}</li>{/each}
-				</ul>
-			{/if}
-			<div class="flex flex-wrap gap-2">
-				<Button variant="outline" onclick={() => startEdit(post)}>Edit</Button>
-				<ConfirmDialog
-					action="?/archive"
-					description="The announcement moves to the Archive and leaves the published list."
-					fields={{ slug: post.slug }}
-					label="Archive"
-					reasonLabel="Reason"
-					reasonRequired
-					submitLabel="Archive announcement"
-					title="Archive this announcement?"
-					triggerVariant="outline"
-				/>
-			</div>
-		</article>
-	{:else}<p>No published announcements yet.</p>{/each}
+	<section aria-label="Published announcements" class="flex flex-col gap-3">
+		<h2 class="text-lg leading-6 font-semibold">Published announcements</h2>
+		{#if posts.length === 0}
+			<p class="rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
+				No published announcements yet.
+			</p>
+		{:else}
+			<ul class="flex flex-col gap-3">
+				{#each posts as post (post.slug)}
+					<li>
+						<article class="grid gap-2 rounded-xl border border-border bg-card p-4 shadow-sm">
+							<h3 class="text-base leading-6 font-semibold">
+								{post.title}{post.important ? " · Important" : ""}{post.edited ? " · Edited" : ""}
+							</h3>
+							<p class="text-xs text-muted-foreground">
+								{post.audienceLabel} · {new Date(post.publishAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}
+							</p>
+							<p class="whitespace-pre-wrap">{post.body}</p>
+							{#if post.files.length > 0}
+								<ul class="list-inside list-disc text-sm text-muted-foreground">
+									{#each post.files as file (file.fileSlug)}<li>{file.fileName}</li>{/each}
+								</ul>
+							{/if}
+							<div class="flex flex-wrap gap-2">
+								<Button variant="outline" onclick={() => startEdit(post)}>Edit</Button>
+								<ConfirmDialog
+									action="?/archive"
+									description="The announcement moves to the Archive and leaves the published list."
+									fields={{ slug: post.slug }}
+									label="Archive"
+									reasonLabel="Reason"
+									reasonRequired
+									submitLabel="Archive announcement"
+									title="Archive this announcement?"
+									triggerVariant="outline"
+								/>
+							</div>
+						</article>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 	</section>
 
 	{#if scheduled.length > 0}
-		<section aria-label="Scheduled announcements">
-		<h2 class="text-lg font-semibold">Scheduled announcements</h2>
-		{#each scheduled as item (item.slug)}
-			<article class="grid gap-2 border-t py-4">
-				<h3 class="font-semibold">{item.title}{item.important ? " · Important" : ""}</h3>
-				<p class="text-xs text-muted-foreground">{item.audienceLabel} · {new Date(item.publishAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</p>
-				<p class="whitespace-pre-wrap">{item.body}</p>
-				<div><Button variant="outline" onclick={() => startEdit(item)}>Edit scheduled</Button></div>
-			</article>
-		{/each}
+		<section aria-label="Scheduled announcements" class="flex flex-col gap-3">
+			<h2 class="text-lg leading-6 font-semibold">Scheduled announcements</h2>
+			<ul class="flex flex-col gap-3">
+				{#each scheduled as item (item.slug)}
+					<li>
+						<article class="grid gap-2 rounded-xl border border-border bg-card p-4 shadow-sm">
+							<h3 class="text-base leading-6 font-semibold">
+								{item.title}{item.important ? " · Important" : ""}
+							</h3>
+							<p class="text-xs text-muted-foreground">
+								{item.audienceLabel} · {new Date(item.publishAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}
+							</p>
+							<p class="whitespace-pre-wrap">{item.body}</p>
+							<div>
+								<Button variant="outline" onclick={() => startEdit(item)}>Edit scheduled</Button>
+							</div>
+						</article>
+					</li>
+				{/each}
+			</ul>
 		</section>
 	{/if}
 
 	{#if drafts.length > 0}
-		<section aria-label="Drafts">
-		<h2 class="text-lg font-semibold">Drafts</h2>
-		{#each drafts as item (item.slug)}
-			<article class="grid gap-2 border-t py-4">
-				<h3 class="font-semibold">{item.title}</h3>
-				<p class="text-xs text-muted-foreground">{item.audienceLabel} · Draft</p>
-				<p class="whitespace-pre-wrap">{item.body}</p>
-				<div><Button variant="outline" onclick={() => startEdit(item)}>Edit draft</Button></div>
-			</article>
-		{/each}
+		<section aria-label="Drafts" class="flex flex-col gap-3">
+			<h2 class="text-lg leading-6 font-semibold">Drafts</h2>
+			<ul class="flex flex-col gap-3">
+				{#each drafts as item (item.slug)}
+					<li>
+						<article class="grid gap-2 rounded-xl border border-border bg-card p-4 shadow-sm">
+							<h3 class="text-base leading-6 font-semibold">{item.title}</h3>
+							<p class="text-xs text-muted-foreground">{item.audienceLabel} · Draft</p>
+							<p class="whitespace-pre-wrap">{item.body}</p>
+							<div>
+								<Button variant="outline" onclick={() => startEdit(item)}>Edit draft</Button>
+							</div>
+						</article>
+					</li>
+				{/each}
+			</ul>
 		</section>
 	{/if}
 
 	{#if archived.length > 0}
-		<section aria-label="Archived announcements">
-		<h2 class="text-lg font-semibold">Archived announcements</h2>
-		{#each archived as item (item.slug)}
-			<article class="grid gap-1 border-t py-4">
-				<h3 class="font-semibold">{item.title}</h3>
-				<p class="text-xs text-muted-foreground">{item.audienceLabel} · Archived {item.archivedAt ? new Date(item.archivedAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" }) : ""}</p>
-				<p class="whitespace-pre-wrap">{item.body}</p>
-				{#if item.archiveReason}<p class="text-xs text-muted-foreground">Reason: {item.archiveReason}</p>{/if}
-			</article>
-		{/each}
+		<section aria-label="Archived announcements" class="flex flex-col gap-3">
+			<h2 class="text-lg leading-6 font-semibold">Archived announcements</h2>
+			<ul class="flex flex-col gap-3">
+				{#each archived as item (item.slug)}
+					<li>
+						<article class="grid gap-2 rounded-xl border border-border bg-card p-4 shadow-sm">
+							<h3 class="text-base leading-6 font-semibold">{item.title}</h3>
+							<p class="text-xs text-muted-foreground">
+								{item.audienceLabel} · Archived {item.archivedAt
+									? new Date(item.archivedAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })
+									: ""}
+							</p>
+							<p class="whitespace-pre-wrap">{item.body}</p>
+							{#if item.archiveReason}
+								<p class="text-xs text-muted-foreground">Reason: {item.archiveReason}</p>
+							{/if}
+						</article>
+					</li>
+				{/each}
+			</ul>
 		</section>
 	{/if}
 </div>

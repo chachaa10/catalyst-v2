@@ -6,7 +6,6 @@
  import {settle} from "#lib/settle.ts";
  import type {loadCorrections} from "#lib/server/correction-review.server.ts";
  import FeedbackState from "#lib/components/shared/feedback-state.svelte";
- import PageHeader from "#lib/components/shared/page-header.svelte";
 
 
  interface Props {
@@ -17,8 +16,7 @@
  let {queue,form}:Props=$props();
  let pending=$state("");
 </script>
-<div class="mx-auto flex w-full max-w-3xl flex-col gap-5">
-<PageHeader title="Account corrections" description="Review proposed changes against the account holder’s records." />
+<div class="flex flex-col gap-4">
 {#if form?.error}
 <FeedbackState kind="error" title="The decision could not be recorded" description={form.error} />
 {:else if form?.message}
@@ -28,7 +26,7 @@
 <FeedbackState kind="error" title="Could not load corrections" description={queue.message} />
 {:else}
 {#each queue.value as item (item.slug)}
-<section class="grid gap-4 rounded-xl border bg-card p-5">
+<section class="grid gap-4 rounded-xl border border-border bg-card p-5 shadow-sm">
 <h2 class="text-lg font-semibold">{item.name}</h2>
 <p class="text-sm text-muted-foreground">{item.reason}</p>
 <dl class="grid gap-2">

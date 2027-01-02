@@ -13,6 +13,7 @@
 	import UserRoundIcon from "@hugeicons/core-free-icons/UserRoundIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import AdminSettingsNav from "#lib/features/admin/components/admin-settings-nav.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { formatStatus } from "#lib/features/admin/format.ts";
 	import ConfirmDialog from "#lib/components/shared/confirm-dialog.svelte";
@@ -76,8 +77,9 @@
 	<title>Security · Admin · Catalyst</title>
 </svelte:head>
 
-<div class="flex max-w-3xl flex-col gap-6">
+<div class="flex flex-col gap-4">
 	<PageHeader title="Security" description="Change the password for the signed-in admin account." />
+	<AdminSettingsNav active="security" />
 
 	{#if form?.error}
 		<p

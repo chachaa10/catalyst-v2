@@ -25,7 +25,7 @@
 	<title>Account security · Auditor · Catalyst</title>
 </svelte:head>
 
-<div class="mx-auto flex w-full max-w-3xl flex-col gap-6">
+<div class="flex flex-col gap-6">
 	<PageHeader
 		title="Account security"
 		description="Review your sign-in email, verification, email verification codes and active sessions. Change your password and sign out sessions you no longer use."

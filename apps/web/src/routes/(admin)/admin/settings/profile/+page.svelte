@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import FormField from "#lib/components/shared/form-field.svelte";
+	import PageHeader from "#lib/features/admin/components/admin-page-header.svelte";
+	import AdminSettingsNav from "#lib/features/admin/components/admin-settings-nav.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
-	import { accountPathsFor, roleLabels } from "#lib/navigation/work-nav.ts";
+	import { roleLabels } from "#lib/navigation/work-nav.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import type { PageData } from "./$types";
@@ -24,7 +26,6 @@
 
 	let { data, form }: Props = $props();
 	const loaded = $derived(await data.deferred);
-	const paths = accountPathsFor("admin");
 	let busy = $state(false);
 </script>
 
@@ -32,12 +33,12 @@
 	<title>Profile · Admin · Catalyst</title>
 </svelte:head>
 
-<div class="flex max-w-3xl flex-col gap-5">
-	<nav aria-label="Account settings" class="flex flex-wrap gap-2">
-		<Button href={paths.profile} variant="default">Profile</Button>
-		<Button href={paths.security} variant="outline">Account security</Button>
-		<Button href="/admin/settings/email" variant="outline">Email configuration</Button>
-	</nav>
+<div class="flex flex-col gap-4">
+	<PageHeader
+		title="Profile"
+		description="Review your protected account details and update your contact number."
+	/>
+	<AdminSettingsNav active="profile" />
 
 	{#if form?.message}
 		<div class="rounded-xl border border-state-success-ink/30 bg-state-success-soft px-4 py-3 text-sm text-state-success-ink" role="status">

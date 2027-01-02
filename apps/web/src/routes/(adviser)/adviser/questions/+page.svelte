@@ -12,7 +12,7 @@
 	let busy = $state(false);
 </script>
 <svelte:head><title>Student questions</title></svelte:head>
-<div class="mx-auto flex max-w-3xl flex-col gap-5">
+<div class="flex flex-col gap-5">
 	<Button href={resolve(toAppPath("/adviser"))} variant="link" class="self-start px-0">Adviser home</Button>
 	<PageHeader title="Student questions" />
 	{#if data.thread}
