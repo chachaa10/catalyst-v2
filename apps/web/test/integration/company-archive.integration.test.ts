@@ -42,6 +42,7 @@ import {
   seedAdmin,
   withTestDatabase,
 } from "./harness";
+import type { TestSuite } from "./harness";
 import { truncateTestDatabase } from "./truncate";
 
 const day = 86_400_000;
@@ -301,6 +302,79 @@ const createVerificationRequest = async (
     reference: input.reference,
     revision: 1,
   });
+};
+
+interface ReportPreview {
+  columns: string[];
+  page: number;
+  pageCount: number;
+  rows: string[][];
+  title: string;
+  total: number;
+}
+
+const eachSequential = async <T>(
+  items: readonly T[],
+  visit: (item: T) => Promise<void>,
+  index = 0
+) => {
+  const item = items[index];
+
+  if (item === undefined) {
+    return;
+  }
+
+  await visit(item);
+  await eachSequential(items, visit, index + 1);
+};
+
+const reportPagesOf = async (
+  run: TestSuite["run"],
+  input: Parameters<typeof previewCompanyReport>[0]
+) => {
+  const pages: ReportPreview[] = [];
+
+  const readPage = async (page: number) => {
+    const result = await run(previewCompanyReport({ ...input, page }));
+
+    pages.push(result);
+
+    if (page < result.pageCount) {
+      await readPage(page + 1);
+    }
+  };
+
+  await readPage(1);
+
+  return pages;
+};
+
+const assertPreviewMatchesExport = async (
+  run: TestSuite["run"],
+  input: Parameters<typeof previewCompanyReport>[0]
+) => {
+  const pages = await reportPagesOf(run, input);
+  const [first] = pages;
+
+  assert.ok(first);
+
+  const rows = pages.flatMap((page) => page.rows);
+  const file = await run(exportCompanyReport(input));
+  const csv = new TextDecoder().decode(file.bytes);
+
+  assert.ok(first.rows.length <= 10);
+  assert.equal(first.page, 1);
+  assert.equal(first.pageCount, Math.max(1, Math.ceil(first.total / 10)));
+  assert.equal(pages.at(-1)?.page, first.pageCount);
+  assert.equal(rows.length, first.total);
+  assert.deepEqual(
+    csv.split("\r\n"),
+    [first.columns, ...rows].map((row) =>
+      row.map((value) => `"${value}"`).join(",")
+    )
+  );
+
+  return first;
 };
 
 describe("company archive and restoration", () => {
@@ -1406,5 +1480,202 @@ describe("company archive and restoration", () => {
       },
       { fileStorage: storage }
     );
+  });
+
+  it("paginates and filters company report previews with export parity", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db, "report-pages");
+
+      const statuses = [
+        "verified",
+        "verified",
+        "verified",
+        "rejected",
+        "pending_verification",
+      ] as const;
+
+      const created = await db.orm.public.Company.createAll(
+        EffectArray.range(0, 22).map((index) => ({
+          registeredName: `Report pages ${String(index + 1).padStart(2, "0")}`,
+          slug: `report-pages-extra-${index}`,
+          institutionId: world.institution,
+          industry: index % 2 === 0 ? "Technology" : "Retail",
+          address: index % 3 === 0 ? "Manila" : "Cebu",
+          contactEmail: "hidden@example.test",
+          contactPhone: "12345",
+          source: "employer_registered" as const,
+          status: statuses[index % statuses.length],
+        }))
+      );
+
+      const representatives = created.flatMap((company, index) => {
+        if (index < 5) {
+          return [
+            {
+              companyId: company.id,
+              email: `rep-${index}@report-pages.test`,
+              fullName: `Rep ${index}`,
+              isAuthorizedRepresentative: true,
+              slug: `report-pages-rep-${index}`,
+              status: "active" as const,
+              validFrom: addDays(world.now, -2),
+            },
+          ];
+        }
+
+        if (index === 5) {
+          return [
+            {
+              companyId: company.id,
+              email: "rep-expired@report-pages.test",
+              fullName: "Expired Rep",
+              isAuthorizedRepresentative: true,
+              slug: "report-pages-rep-expired",
+              status: "active" as const,
+              validFrom: addDays(world.now, -10),
+              validTo: addDays(world.now, -1),
+            },
+          ];
+        }
+
+        if (index === 6) {
+          return [
+            {
+              companyId: company.id,
+              email: "rep-replaced@report-pages.test",
+              fullName: "Replaced Rep",
+              isAuthorizedRepresentative: true,
+              slug: "report-pages-rep-replaced",
+              status: "replaced" as const,
+              validFrom: addDays(world.now, -2),
+            },
+          ];
+        }
+
+        return [];
+      });
+
+      await db.orm.public.CompanyRepresentative.createAll(representatives);
+
+      const reportInput = {
+        actor: world.auditorActor,
+        view: "registry" as const,
+      };
+
+      const filterCases = [
+        {
+          search: "report",
+          industry: "",
+          location: "",
+          status: "",
+          presence: "",
+        },
+        {
+          search: "report pages",
+          industry: "",
+          location: "",
+          status: "verified",
+          presence: "with",
+        },
+        {
+          search: "",
+          industry: "Retail",
+          location: "Cebu",
+          status: "verified",
+          presence: "with",
+        },
+        {
+          search: "",
+          industry: "",
+          location: "",
+          status: "rejected",
+          presence: "without",
+        },
+        {
+          search: "report",
+          industry: "Technology",
+          location: "Manila",
+          status: "",
+          presence: "without",
+        },
+      ];
+
+      await eachSequential(filterCases, async (filters) => {
+        await assertPreviewMatchesExport(run, { ...reportInput, ...filters });
+      });
+
+      const views = [
+        "registry",
+        "verification",
+        "participation",
+        "postings",
+        "recruitment",
+        "compliance",
+        "moa",
+      ] as const;
+
+      await eachSequential(views, async (view) => {
+        await assertPreviewMatchesExport(run, {
+          actor: world.auditorActor,
+          industry: "Technology",
+          search: "report",
+          status: "",
+          view,
+        });
+      });
+
+      const verifiedInput = {
+        ...reportInput,
+        search: "report",
+        status: "verified",
+      };
+
+      const firstPage = await assertPreviewMatchesExport(run, verifiedInput);
+
+      const clampedLow = await run(
+        previewCompanyReport({ ...verifiedInput, page: 0 })
+      );
+
+      const clampedHigh = await run(
+        previewCompanyReport({ ...verifiedInput, page: 999 })
+      );
+
+      const lastPage = await run(
+        previewCompanyReport({
+          ...verifiedInput,
+          page: clampedHigh.pageCount,
+        })
+      );
+
+      assert.equal(clampedLow.page, 1);
+      assert.ok(firstPage.total > 10);
+      assert.ok(firstPage.pageCount > 1);
+      assert.equal(clampedHigh.page, clampedHigh.pageCount);
+      assert.deepEqual(clampedHigh.rows, lastPage.rows);
+
+      const invalidCases = [
+        { status: "draft" },
+        { status: "unknown" },
+        { presence: "maybe" },
+      ];
+
+      await eachSequential(invalidCases, async (invalid) => {
+        const preview = await run(
+          previewCompanyReport({ ...reportInput, ...invalid })
+        );
+
+        const file = await run(
+          exportCompanyReport({ ...reportInput, ...invalid })
+        );
+
+        assert.equal(preview.total, 0);
+        assert.equal(preview.page, 1);
+        assert.equal(preview.pageCount, 1);
+        assert.deepEqual(preview.rows, []);
+        assert.deepEqual(new TextDecoder().decode(file.bytes).split("\r\n"), [
+          preview.columns.map((value) => `"${value}"`).join(","),
+        ]);
+      });
+    });
   });
 });

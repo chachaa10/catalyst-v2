@@ -49,6 +49,25 @@ export interface PageRows<T> {
   readonly total: number;
 }
 
+export interface CompanyReportFact {
+  name: string;
+  industry: string;
+  location: string;
+  source: string;
+  status: string;
+  representatives: number;
+  reviews: number;
+  approved: number;
+  published: number;
+  postings: number;
+  applications: number;
+  accepted: number;
+  documents: number;
+  compliant: number;
+  agreements: number;
+  current: number;
+}
+
 export interface CompanyDetail extends CompanyRow {
   address: string;
   contactEmail: string;
@@ -237,28 +256,23 @@ export interface OrganizationsRepositoryPort {
     search: string;
     industry: string;
     location: string;
+    status: string;
+    presence: string;
     today: Date;
-  }) => RepositoryEffect<
-    | {
-        name: string;
-        industry: string;
-        location: string;
-        source: string;
-        status: string;
-        representatives: number;
-        reviews: number;
-        approved: number;
-        published: number;
-        postings: number;
-        applications: number;
-        accepted: number;
-        documents: number;
-        compliant: number;
-        agreements: number;
-        current: number;
-      }[]
-    | null
-  >;
+  }) => RepositoryEffect<CompanyReportFact[] | null>;
+
+  readonly companyReportFactsPage: (input: {
+    institution: string;
+    actorId: string;
+    search: string;
+    industry: string;
+    location: string;
+    status: string;
+    presence: string;
+    today: Date;
+    page: number;
+    size: number;
+  }) => RepositoryEffect<PageRows<CompanyReportFact> | null>;
   readonly listCompanyLifecycle: (input: {
     institutionId: string | null;
     search: string;

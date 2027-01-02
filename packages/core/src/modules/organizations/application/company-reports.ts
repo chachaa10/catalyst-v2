@@ -5,6 +5,7 @@ import { DateTime, Effect, Schema } from "effect";
 import { authorizeOrganizations } from "./authorize";
 import { organizationsForbiddenError } from "./organizations-errors";
 import { OrganizationsRepository } from "./ports/organizations-repository";
+import type { CompanyReportFact } from "./ports/organizations-repository";
 
 export const companyReportViews = {
   registry: "Company registry",
@@ -38,6 +39,8 @@ const headings = {
   moa: ["Shared agreements", "Currently covered"],
 };
 
+type ReportView = keyof typeof headings;
+
 interface Input {
   actor: Actor;
   view: string;
@@ -50,8 +53,36 @@ interface Input {
   columns?: string;
 }
 
-const readReport = Effect.fn("organizations.readCompanyReport")(
-  function* readReport(input: Input, action: "read" | "export") {
+const columnsOf = (view: ReportView) => [
+  "Company",
+  "Verification status",
+  ...headings[view],
+];
+
+const rowsOf = (view: ReportView, facts: readonly CompanyReportFact[]) =>
+  facts.map((row) => {
+    const values = {
+      registry: [row.industry, row.location, row.source.replaceAll("_", " ")],
+      verification: [row.reviews, row.approved],
+      participation: [
+        row.representatives,
+        row.representatives ? "With representative" : "Without representative",
+      ],
+      postings: [row.postings, row.published],
+      recruitment: [row.applications, row.accepted],
+      compliance: [row.documents, row.compliant],
+      moa: [row.agreements, row.current],
+    };
+
+    return [
+      row.name,
+      row.status.replaceAll("_", " "),
+      ...values[view].map(String),
+    ];
+  });
+
+const prepareReport = Effect.fn("organizations.prepareCompanyReport")(
+  function* prepareReport(input: Input, action: "read" | "export") {
     const { actor, view } = input;
 
     if (
@@ -83,56 +114,35 @@ const readReport = Effect.fn("organizations.readCompanyReport")(
     const repo = yield* OrganizationsRepository;
     const today = yield* DateTime.nowAsDate;
 
-    const facts = yield* repo.companyReportFacts({
-      actorId: actor.userId,
-      institution: actor.scopeId,
-      today,
-      search: input.search?.trim() ?? "",
-      industry: input.industry?.trim() ?? "",
-      location: input.location?.trim() ?? "",
-    });
+    return {
+      query: {
+        actorId: actor.userId,
+        institution: actor.scopeId,
+        today,
+        search: input.search?.trim() ?? "",
+        industry: input.industry?.trim() ?? "",
+        location: input.location?.trim() ?? "",
+        status: input.status ?? "",
+        presence: input.presence ?? "",
+      },
+      repo,
+      view,
+    };
+  }
+);
+
+const readReport = Effect.fn("organizations.readCompanyReport")(
+  function* readReport(input: Input, action: "read" | "export") {
+    const { query, repo, view } = yield* prepareReport(input, action);
+    const facts = yield* repo.companyReportFacts(query);
 
     if (!facts) {
       return yield* organizationsForbiddenError("action_not_allowed");
     }
 
-    const rows = facts
-      .filter(
-        (row) =>
-          ((input.status ?? "") === "" || input.status === row.status) &&
-          ((input.presence ?? "") === "" ||
-            input.presence === (row.representatives ? "with" : "without"))
-      )
-      .map((row) => {
-        const values = {
-          registry: [
-            row.industry,
-            row.location,
-            row.source.replaceAll("_", " "),
-          ],
-          verification: [row.reviews, row.approved],
-          participation: [
-            row.representatives,
-            row.representatives
-              ? "With representative"
-              : "Without representative",
-          ],
-          postings: [row.postings, row.published],
-          recruitment: [row.applications, row.accepted],
-          compliance: [row.documents, row.compliant],
-          moa: [row.agreements, row.current],
-        };
-
-        return [
-          row.name,
-          row.status.replaceAll("_", " "),
-          ...values[view].map(String),
-        ];
-      });
-
     return {
-      columns: ["Company", "Verification status", ...headings[view]],
-      rows,
+      columns: columnsOf(view),
+      rows: rowsOf(view, facts),
       title: companyReportViews[view],
     };
   }
@@ -141,17 +151,25 @@ const readReport = Effect.fn("organizations.readCompanyReport")(
 export const previewCompanyReport = Effect.fn(
   "organizations.previewCompanyReport"
 )(function* previewCompanyReport(input: Input) {
-  const report = yield* readReport(input, "read");
-  const total = report.rows.length;
-  const pageCount = Math.max(1, Math.ceil(total / 10));
-  const page = Math.max(1, Math.min(input.page ?? 1, pageCount));
+  const { query, repo, view } = yield* prepareReport(input, "read");
+
+  const page = yield* repo.companyReportFactsPage({
+    ...query,
+    page: input.page ?? 1,
+    size: 10,
+  });
+
+  if (!page) {
+    return yield* organizationsForbiddenError("action_not_allowed");
+  }
 
   return {
-    ...report,
-    page,
-    pageCount,
-    total,
-    rows: report.rows.slice((page - 1) * 10, page * 10),
+    columns: columnsOf(view),
+    page: page.page,
+    pageCount: page.pageCount,
+    rows: rowsOf(view, page.rows),
+    title: companyReportViews[view],
+    total: page.total,
   };
 });
 
