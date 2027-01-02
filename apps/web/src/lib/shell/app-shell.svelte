@@ -5,6 +5,7 @@
 
 	import PageSkeleton from "#lib/components/shared/page-skeleton.svelte";
 	import AppHeader from "./app-header.svelte";
+	import AppMain from "./app-main.svelte";
 	import AppSidebar from "./app-sidebar.svelte";
 	import { COLLAPSED_KEY, COLLAPSED_WIDTH, SIDEBAR_WIDTH } from "./constants.ts";
 	import type { AppBreadcrumb, AppNavGroup } from "./types.ts";
@@ -15,14 +16,12 @@
 		brandSubtitle: string;
 		breadcrumbs: readonly AppBreadcrumb[];
 		children: Snippet;
-		contentClass?: string | undefined;
 		contentId: string;
 		contentKey?: string | undefined;
 		dataGroup?: string | undefined;
 		entryClass?: string | undefined;
 		footer: Snippet<[boolean]>;
 		headerActions?: Snippet | undefined;
-		mainClass?: string | undefined;
 		mobileNavDescription: string;
 		mobileNavTitle: string;
 		navAriaLabel: string;
@@ -38,14 +37,12 @@
 		brandSubtitle,
 		breadcrumbs,
 		children,
-		contentClass,
 		contentId,
 		contentKey,
 		dataGroup,
 		entryClass,
 		footer,
 		headerActions,
-		mainClass = "mx-auto w-full min-w-0 max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8",
 		mobileNavDescription,
 		mobileNavTitle,
 		navAriaLabel,
@@ -115,8 +112,7 @@
 
 		{@render afterHeader?.()}
 
-		<main id={contentId} class={mainClass}>
-			{@render beforeContent?.()}
+		<AppMain {contentId} {contentKey} {entryClass} {beforeContent}>
 			{#if navigating.to}
 				<PageSkeleton label="Loading page" />
 			{:else}
@@ -133,24 +129,10 @@
 						</p>
 					{/snippet}
 					{#key page.url.pathname}
-						{#key contentKey ?? ""}
-							{#if contentClass}
-								<div class={contentClass}>
-									{#if entryClass}
-										<div class={entryClass}>{@render children()}</div>
-									{:else}
-										{@render children()}
-									{/if}
-								</div>
-							{:else if entryClass}
-								<div class={entryClass}>{@render children()}</div>
-							{:else}
-								{@render children()}
-							{/if}
-						{/key}
+						{@render children()}
 					{/key}
 				</svelte:boundary>
 			{/if}
-		</main>
+		</AppMain>
 	</div>
 </div>

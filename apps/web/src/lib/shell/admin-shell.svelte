@@ -50,7 +50,6 @@
 <AppShell
 	brandSubtitle="Admin workspace"
 	{breadcrumbs}
-	contentClass="admin-page-surface"
 	contentId="admin-content"
 	contentKey={pathname}
 	dataGroup={group}
@@ -106,7 +105,7 @@
 
 	{#snippet afterHeader()}
 		<AppFlash
-			class="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6 lg:px-8"
+			class="w-full px-4 pt-4 sm:px-6 lg:px-8"
 			{flash}
 		/>
 	{/snippet}

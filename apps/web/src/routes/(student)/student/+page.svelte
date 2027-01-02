@@ -518,7 +518,7 @@
 				Upcoming deadlines
 			</h2>
 			<ul class="mt-2 divide-y divide-border rounded-xl border border-border bg-card">
-				{#each deadlines as deadline (deadline.at + deadline.title)}
+				{#each deadlines as deadline (`${deadline.at}${deadline.title}${deadline.label}${deadline.href}`)}
 					<li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
 						<div class="min-w-0">
 							<p class="text-sm font-medium">{deadline.title}</p>

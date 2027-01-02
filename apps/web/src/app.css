@@ -862,25 +862,6 @@ body:has(.admin-shell) {
   --admin-group-soft: oklch(0.34 0.07 82);
 }
 
-.admin-shell main {
-  width: 100%;
-  min-width: 0;
-  padding: 14px 18px;
-}
-
-.admin-page-surface {
-  --admin-surface-padding: 14px;
-  --admin-surface-radius: var(--radius);
-  width: 100%;
-  min-width: 0;
-  height: auto;
-  padding: var(--admin-surface-padding);
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--admin-surface-radius);
-  box-shadow: 0 3px 14px color-mix(in srgb, var(--foreground) 7%, transparent);
-}
-
 .admin-page-entry {
   width: 100%;
   min-width: 0;
@@ -894,18 +875,8 @@ body:has(.admin-shell) {
 }
 
 .admin-page-header {
-  margin-inline: calc(var(--admin-surface-padding, 14px) * -1);
-  margin-top: calc(var(--admin-surface-padding, 14px) * -1);
-  padding-block: 16px;
-  padding-inline: var(--admin-surface-padding, 14px);
+  padding-bottom: 16px;
   border-bottom: 1px solid var(--border);
-  border-start-start-radius: calc(var(--admin-surface-radius, 14px) - 1px);
-  border-start-end-radius: calc(var(--admin-surface-radius, 14px) - 1px);
-  background: color-mix(
-    in oklch,
-    var(--admin-group-ink, var(--primary)) 5%,
-    var(--card)
-  );
 }
 
 .admin-shell .admin-page-header [data-slot="button"] {
@@ -924,23 +895,9 @@ body:has(.admin-shell) {
   }
 }
 
-.admin-page-surface [data-slot="card"] {
-  box-shadow: none;
-}
-
-.admin-page-surface [data-slot="table-header"],
-.admin-page-surface [data-slot="table-header"] [data-slot="table-head"] {
+.admin-shell [data-slot="table-header"],
+.admin-shell [data-slot="table-header"] [data-slot="table-head"] {
   background-color: color-mix(in srgb, var(--muted) 60%, transparent);
-}
-
-@media (min-width: 1024px) {
-  .admin-shell main {
-    padding: 20px;
-  }
-
-  .admin-page-surface {
-    --admin-surface-padding: 20px;
-  }
 }
 
 :where(
