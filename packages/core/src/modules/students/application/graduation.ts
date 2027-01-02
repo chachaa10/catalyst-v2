@@ -10,6 +10,29 @@ import { authorizeStudent, inStudentTransaction } from "./transaction";
 
 const officialDate = Schema.String.check(Schema.makeFilter(isValidDateOnly));
 
+export const graduationProblemForEligibility = Effect.fn(
+  "students.graduationProblemForEligibility"
+)(function* graduationProblemForEligibility(input: {
+  date: string;
+  eligible: boolean;
+}) {
+  if (!input.eligible) {
+    return "Complete the required OJT before marking the student graduated.";
+  }
+
+  const now = yield* DateTime.now;
+
+  const today = DateTime.formatIsoDate(
+    DateTime.setZoneOffset(now, 8 * 60 * 60 * 1000)
+  );
+
+  if (!Schema.is(officialDate)(input.date) || input.date > today) {
+    return "Enter a valid official graduation date in YYYY-MM-DD format, no later than today.";
+  }
+
+  return null;
+});
+
 export const graduationProblem = Effect.fn("students.graduationProblem")(
   function* graduationProblem(input: {
     profileId: string | null;
@@ -20,21 +43,10 @@ export const graduationProblem = Effect.fn("students.graduationProblem")(
     const repository = yield* StudentsRepository;
     const eligible = yield* repository.canGraduate(input);
 
-    if (!eligible) {
-      return "Complete the required OJT before marking the student graduated.";
-    }
-
-    const now = yield* DateTime.now;
-
-    const today = DateTime.formatIsoDate(
-      DateTime.setZoneOffset(now, 8 * 60 * 60 * 1000)
-    );
-
-    if (!Schema.is(officialDate)(input.date) || input.date > today) {
-      return "Enter a valid official graduation date in YYYY-MM-DD format, no later than today.";
-    }
-
-    return null;
+    return yield* graduationProblemForEligibility({
+      date: input.date,
+      eligible,
+    });
   }
 );
 

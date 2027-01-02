@@ -10,6 +10,7 @@ import type {
 import {
   csvColumns,
   importStatuses,
+  studentYearLevels,
 } from "@core/modules/students/domain/students";
 import type {
   EnrollmentStatus,
@@ -24,15 +25,17 @@ import type {
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
-import { graduationProblem } from "./graduation";
+import { graduationProblemForEligibility } from "./graduation";
 import { StudentsRepository } from "./ports/students-repository";
-import type { ActiveStudentRef, TermRef } from "./ports/students-repository";
+import type {
+  ActiveStudentRef,
+  SectionForTerm,
+  TermRef,
+} from "./ports/students-repository";
 import { studentValidationError } from "./student-errors";
 import { recordStudentAudits } from "./student-event-recording";
 import { authorizeStudent, inStudentTransaction } from "./transaction";
 import { validateProgramYear, validateStudentFields } from "./validation";
-
-type Repository = typeof StudentsRepository.Service;
 
 interface RecordRow {
   readonly cells: string[];
@@ -56,6 +59,29 @@ interface ResolvedBatch {
   readonly commitRows: ImportCommitRow[];
   readonly term: TermRef | null;
 }
+
+interface ImportLookups {
+  readonly activeStudents: ReadonlyMap<string, ActiveStudentRef>;
+  readonly emailOwners: ReadonlyMap<string, string>;
+  readonly enrollments: ReadonlyMap<string, EnrollmentStatus>;
+  readonly graduationEligible: ReadonlyMap<string, boolean>;
+  readonly programs: ReadonlyMap<string, ProgramOption>;
+  readonly sections: ReadonlyMap<string, SectionForTerm | null>;
+}
+
+const sectionLookupKey = (input: {
+  programSlug: string;
+  sectionName: string;
+  termSlug: string;
+  yearLevel: number;
+}) =>
+  `${input.termSlug}|${input.programSlug}|${input.yearLevel}|${input.sectionName}`;
+
+const graduationLookupKey = (input: {
+  profileId: string | null;
+  programId: string;
+  termId: string;
+}) => `${input.termId}|${input.programId}|${input.profileId ?? ""}`;
 
 const emptyCounts = () =>
   ({
@@ -165,14 +191,14 @@ const identityErrors = (input: {
 };
 
 const resolveRow = (input: {
+  lookups: ImportLookups;
   record: RecordRow;
-  repository: Repository;
   seen: Set<string>;
   seenEmails: Set<string>;
   term: TermRef;
 }) =>
   Effect.gen(function* resolveRowEffect() {
-    const { record, repository, seen, seenEmails, term } = input;
+    const { lookups, record, seen, seenEmails, term } = input;
     const studentId = cell(record, 0);
     const email = cell(record, 8).toLowerCase();
     const columnCount = csvColumns.length;
@@ -212,8 +238,8 @@ const resolveRow = (input: {
 
     return yield* validateRow({
       email,
+      lookups,
       record,
-      repository,
       status,
       studentId,
       term,
@@ -222,12 +248,12 @@ const resolveRow = (input: {
 
 const lookupRow = (input: {
   email: string;
+  lookups: ImportLookups;
   record: RecordRow;
-  repository: Repository;
   studentId: string;
 }) =>
   Effect.gen(function* lookupRowEffect() {
-    const { email, record, repository, studentId } = input;
+    const { email, lookups, record, studentId } = input;
     const firstName = cell(record, 1);
     const surname = cell(record, 3);
     const yearLevel = Number(cell(record, 5));
@@ -240,7 +266,7 @@ const lookupRow = (input: {
       yearLevel,
     });
 
-    const program = yield* repository.findProgram(cell(record, 6));
+    const program = lookups.programs.get(cell(record, 6)) ?? null;
 
     if (program === null) {
       errors.push("The program is not known.");
@@ -255,10 +281,12 @@ const lookupRow = (input: {
       errors.push(parsedSection.reason);
     }
 
-    const existing = yield* repository.findActiveStudent(studentId);
+    const existing = lookups.activeStudents.get(studentId) ?? null;
 
+    const emailOwnerEmail =
+      email.length > 0 ? lookups.emailOwners.get(email) : undefined;
     const emailOwner =
-      email.length > 0 ? yield* repository.findStudentByEmail(email) : null;
+      emailOwnerEmail === undefined ? null : { id: emailOwnerEmail };
 
     errors.push(...emailOwnerErrors(emailOwner, existing));
 
@@ -288,8 +316,8 @@ const emailOwnerErrors = (
 const collectErrors = (input: {
   term: TermRef;
   email: string;
+  lookups: ImportLookups;
   record: RecordRow;
-  repository: Repository;
   status: EnrollmentStatus;
   studentId: string;
 }) =>
@@ -297,11 +325,17 @@ const collectErrors = (input: {
     const found = yield* lookupRow(input);
 
     if (input.status === "graduated" && found.program !== null) {
-      const message = yield* graduationProblem({
-        profileId: found.existing?.id ?? null,
-        programId: found.program.id,
-        termId: input.term.slug,
+      const eligible =
+        input.lookups.graduationEligible.get(
+          graduationLookupKey({
+            profileId: found.existing?.id ?? null,
+            programId: found.program.id,
+            termId: input.term.slug,
+          })
+        ) ?? false;
+      const message = yield* graduationProblemForEligibility({
         date: cell(input.record, 10),
+        eligible,
       });
 
       if (message !== null) {
@@ -398,14 +432,14 @@ const commitOutcome = (input: {
 
 const validateRow = (input: {
   email: string;
+  lookups: ImportLookups;
   record: RecordRow;
-  repository: Repository;
   status: EnrollmentStatus;
   studentId: string;
   term: TermRef;
 }) =>
   Effect.gen(function* validateRowEffect() {
-    const { email, record, repository, status, studentId, term } = input;
+    const { email, lookups, record, status, studentId, term } = input;
     const found = yield* collectErrors(input);
 
     const {
@@ -427,18 +461,18 @@ const validateRow = (input: {
       return rowOutcome(record, studentId, "invalid", errors);
     }
 
-    const section = yield* repository.findSectionForTerm({
-      programSlug: program.id,
-      sectionName: parsedSection.section.name,
-      termSlug: term.slug,
-      yearLevel,
-    });
+    const section =
+      lookups.sections.get(
+        sectionLookupKey({
+          programSlug: program.id,
+          sectionName: parsedSection.section.name,
+          termSlug: term.slug,
+          yearLevel,
+        })
+      ) ?? null;
 
     if (existing !== null) {
-      const duplicateEnrollment = yield* repository.findEnrollmentInTerm({
-        profileId: existing.id,
-        termSlug: term.slug,
-      });
+      const duplicateEnrollment = lookups.enrollments.get(existing.id) ?? null;
 
       if (duplicateEnrollment !== null && status !== "graduated") {
         return rowOutcome(record, studentId, "duplicate", [
@@ -500,6 +534,138 @@ const resolveBatch = (input: StudentImportRequest) =>
       } satisfies ResolvedBatch;
     }
 
+    const programLookups = yield* repository.findPrograms(
+      parsed.records.map((record) => cell(record, 6))
+    );
+    const programs = new Map<string, ProgramOption>();
+
+    for (const entry of programLookups) {
+      if (!programs.has(entry.code)) {
+        programs.set(entry.code, entry.program);
+      }
+    }
+
+    const activeLookups = yield* repository.findActiveStudents(
+      parsed.records.map((record) => cell(record, 0))
+    );
+    const activeStudents = new Map<string, ActiveStudentRef>();
+
+    for (const entry of activeLookups) {
+      if (!activeStudents.has(entry.studentId)) {
+        activeStudents.set(entry.studentId, entry.student);
+      }
+    }
+
+    const emailLookups = yield* repository.findStudentsByEmails(
+      parsed.records.map((record) => cell(record, 8).toLowerCase())
+    );
+    const emailOwners = new Map<string, string>();
+
+    for (const entry of emailLookups) {
+      if (!emailOwners.has(entry.email)) {
+        emailOwners.set(entry.email, entry.id);
+      }
+    }
+
+    const sectionQueries: {
+      programSlug: string;
+      sectionName: string;
+      termSlug: string;
+      yearLevel: number;
+    }[] = [];
+    const graduationQueries = new Map<
+      string,
+      {
+        profileId: string | null;
+        programId: string;
+        termId: string;
+      }
+    >();
+    const existingProfileIds: string[] = [];
+
+    for (const record of parsed.records) {
+      const studentId = cell(record, 0);
+      const existing = activeStudents.get(studentId);
+
+      if (existing !== undefined) {
+        existingProfileIds.push(existing.id);
+      }
+
+      const program = programs.get(cell(record, 6));
+
+      if (program === undefined) {
+        continue;
+      }
+
+      const parsedSection = parseSectionValue(cell(record, 7), program);
+      const yearLevel = Number(cell(record, 5));
+
+      if (
+        parsedSection.ok &&
+        studentYearLevels.some((level) => level === yearLevel)
+      ) {
+        sectionQueries.push({
+          programSlug: program.id,
+          sectionName: parsedSection.section.name,
+          termSlug: term.slug,
+          yearLevel,
+        });
+      }
+
+      if (parseStatus(record) === "graduated") {
+        const query = {
+          profileId: existing?.id ?? null,
+          programId: program.id,
+          termId: term.slug,
+        };
+
+        graduationQueries.set(graduationLookupKey(query), query);
+      }
+    }
+
+    const sectionResults =
+      yield* repository.findSectionsForTermBatch(sectionQueries);
+    const sections = new Map<string, SectionForTerm | null>();
+
+    for (const [index, query] of sectionQueries.entries()) {
+      const key = sectionLookupKey(query);
+
+      if (!sections.has(key)) {
+        sections.set(key, sectionResults[index] ?? null);
+      }
+    }
+
+    const enrollmentLookups = yield* repository.findEnrollmentsInTermBatch({
+      profileIds: existingProfileIds,
+      termSlug: term.slug,
+    });
+    const enrollments = new Map<string, EnrollmentStatus>();
+
+    for (const entry of enrollmentLookups) {
+      if (!enrollments.has(entry.profileId)) {
+        enrollments.set(entry.profileId, entry.status);
+      }
+    }
+
+    const graduationQueryList = [...graduationQueries.entries()];
+    const graduationResults = yield* repository.canGraduateBatch(
+      graduationQueryList.map((entry) => entry[1])
+    );
+    const graduationEligible = new Map<string, boolean>();
+
+    for (const [index, entry] of graduationQueryList.entries()) {
+      graduationEligible.set(entry[0], graduationResults[index] ?? false);
+    }
+
+    const lookups: ImportLookups = {
+      activeStudents,
+      emailOwners,
+      enrollments,
+      graduationEligible,
+      programs,
+      sections,
+    };
+
     const seen = new Set<string>();
     const seenEmails = new Set<string>();
     const rows: ImportRowResult[] = [];
@@ -508,8 +674,8 @@ const resolveBatch = (input: StudentImportRequest) =>
 
     for (const record of parsed.records) {
       const resolved = yield* resolveRow({
+        lookups,
         record,
-        repository,
         seen,
         seenEmails,
         term,

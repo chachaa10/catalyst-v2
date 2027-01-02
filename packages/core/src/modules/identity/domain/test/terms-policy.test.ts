@@ -38,23 +38,25 @@ const fakeDatabase = Schema.decodeUnknownSync(isDatabase)({
     await run(fakeDatabase),
 });
 
+const auditRow = {
+  action: "identity.terms.accept",
+  actorId: null,
+  actorName: null,
+  actorRole: "student",
+  archivedAt: null,
+  createdAt: new Date(0),
+  id: "audit-1",
+  metadata: null,
+  outcome: "done",
+  reason: null,
+  requestId: null,
+  targetId: null,
+  targetType: "user",
+} as const;
+
 const auditRepository = AuditRepository.of({
-  append: () =>
-    Effect.succeed({
-      action: "identity.terms.accept",
-      actorId: null,
-      actorName: null,
-      actorRole: "student",
-      archivedAt: null,
-      createdAt: new Date(0),
-      id: "audit-1",
-      metadata: null,
-      outcome: "done",
-      reason: null,
-      requestId: null,
-      targetId: null,
-      targetType: "user",
-    }),
+  append: () => Effect.succeed(auditRow),
+  appendMany: () => Effect.succeed([]),
   archiveBefore: () => Effect.succeed(0),
   forTarget: () => Effect.succeed([]),
   list: () => Effect.succeed({ rows: [], total: 0 }),

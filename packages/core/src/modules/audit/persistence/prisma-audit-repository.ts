@@ -33,9 +33,9 @@ const auditDataFor = (input: AuditInput) => {
 
   const previousValues = Schema.is(auditMetadataSchema)(input.previousValues)
     ? input.previousValues
-    : undefined;
+    : null;
 
-  const data = {
+  return {
     action: input.action,
     actorId: toBigIntId(input.actorId),
     actorRole: input.actorRole,
@@ -43,15 +43,10 @@ const auditDataFor = (input: AuditInput) => {
     entitySlug: numericTarget === null ? targetId : null,
     entityType: input.targetType,
     newValues: { ...metadata, outcome: input.outcome },
+    previousValues,
     reason: trimReason(input.reason),
     requestId: parseRequestId(input.requestId),
   };
-
-  if (previousValues !== undefined) {
-    return { ...data, previousValues };
-  }
-
-  return data;
 };
 
 const uuidPattern =
@@ -143,7 +138,7 @@ const decodeRow = (
 
 const decodeRows = (
   rows: readonly AuditLogRowInput[],
-  reason: "read_audit_target" | "read_audit_trail"
+  reason: "append_audit_row" | "read_audit_target" | "read_audit_trail"
 ) =>
   Effect.gen(function* decodeAuditRows() {
     const decoded: AuditRowSource[] = [];
@@ -329,6 +324,36 @@ export const createPrismaAuditRepository = () =>
             },
             actorName
           );
+        })
+      ),
+
+    appendMany: (inputs) =>
+      withActiveDatabase((db) =>
+        Effect.gen(function* appendManyAudit() {
+          if (inputs.length === 0) {
+            return [];
+          }
+
+          const { created, names } = yield* Effect.tryPromise({
+            catch: (cause) => auditDatabaseError("append_audit_row", cause),
+            try: async () => {
+              const createdRows = await db.orm.public.AuditLog.createAll(
+                inputs.map(auditDataFor)
+              );
+
+              return {
+                created: createdRows,
+                names: await actorNamesFor(
+                  db,
+                  createdRows.map((row) => row.actorId)
+                ),
+              };
+            },
+          });
+
+          const decoded = yield* decodeRows(created, "append_audit_row");
+
+          return decoded.map((row) => toAuditRow(row, nameFor(row, names)));
         })
       ),
 

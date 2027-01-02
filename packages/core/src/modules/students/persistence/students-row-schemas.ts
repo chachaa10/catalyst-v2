@@ -127,6 +127,12 @@ export const programRefRowSchema = Schema.Struct({
   institutionId: Schema.NullOr(Schema.BigInt),
 });
 
+export const programRefWithSlugRowSchema = Schema.Struct({
+  id: Schema.BigInt,
+  institutionId: Schema.NullOr(Schema.BigInt),
+  slug: Schema.String,
+});
+
 export const existingStudentRowSchema = Schema.Struct({
   email: Schema.String,
   id: Schema.BigInt,
@@ -233,6 +239,27 @@ export const activeStudentRowSchema = Schema.Struct({
     slug: Schema.String,
     surname: Schema.String,
   }),
+});
+
+export const activeStudentWithIdRowSchema = Schema.Struct({
+  studentId: Schema.String,
+  user: Schema.Struct({
+    email: Schema.String,
+    givenName: Schema.String,
+    id: Schema.BigInt,
+    slug: Schema.String,
+    surname: Schema.String,
+  }),
+});
+
+export const studentEmailRowSchema = Schema.Struct({
+  email: Schema.String,
+  slug: Schema.String,
+});
+
+export const enrollmentStatusWithStudentRowSchema = Schema.Struct({
+  status: enrollmentStatusSchema,
+  studentId: Schema.BigInt,
 });
 
 export const accountCandidateRowSchema = Schema.Struct({
