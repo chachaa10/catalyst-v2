@@ -11,6 +11,9 @@ import type { Effect } from "effect";
 
 export interface AuditRepositoryContract {
   readonly append: (input: AuditInput) => Effect.Effect<AuditRow, AuditError>;
+  readonly appendMany: (
+    inputs: readonly AuditInput[]
+  ) => Effect.Effect<AuditRow[], AuditError>;
   readonly list: (
     filter: AuditFilter & {
       adminVisibility?: AdminAuditVisibility;

@@ -1090,4 +1090,82 @@ describe("3.2 atomic enrollment imports", () => {
       });
     });
   });
+
+  it("imports a large batch with one lookup set and one audit set", async () => {
+    await withTestDatabase(async (suite) => {
+      const { actor, term } = await setup(suite);
+      const rows = Array.from({ length: 40 }, (...[, index]) => {
+        const suffix = String(index + 1).padStart(4, "0");
+
+        return row({
+          email: `batch.${suffix}@test.local`,
+          firstName: `First${suffix}`,
+          studentId: `2027${suffix}`,
+          surname: `Last${suffix}`,
+        });
+      });
+      const csv = [header, ...rows].join("\n");
+      const preview = await suite.run(
+        previewStudentImport({
+          actor,
+          content: csv,
+          format: "csv",
+          termCode: term.code,
+        })
+      );
+      const before = await totals(suite);
+      const committed = await suite.run(
+        importStudents({
+          actor,
+          confirmSections: true,
+          content: csv,
+          format: "csv",
+          previewDigest: preview.digest,
+          termCode: term.code,
+        })
+      );
+      const after = await totals(suite);
+      const [importAudits, accountAudits] = await Promise.all([
+        suite.db.orm.public.AuditLog.where({
+          action: "student.import_create",
+        }).all(),
+        suite.db.orm.public.AuditLog.where({ action: "account.created" }).all(),
+      ]);
+
+      expect({
+        activationJobs: committed.activationJobs,
+        classifications: preview.classifications,
+        committed: committed.committed,
+        created: committed.created,
+        delta: {
+          audits: after.audits - before.audits,
+          enrollments: after.enrollments - before.enrollments,
+          jobs: after.jobs - before.jobs,
+          users: after.users - before.users,
+        },
+        auditCounts: {
+          account: accountAudits.length,
+          import: importAudits.length,
+        },
+      }).toStrictEqual({
+        activationJobs: 40,
+        auditCounts: { account: 40, import: 40 },
+        classifications: {
+          duplicate: 0,
+          invalid: 0,
+          missing_section: 0,
+          new: 40,
+          returning: 0,
+        },
+        committed: true,
+        created: 40,
+        delta: {
+          audits: 80,
+          enrollments: 40,
+          jobs: 40,
+          users: 40,
+        },
+      });
+    });
+  });
 });

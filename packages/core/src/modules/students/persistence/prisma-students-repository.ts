@@ -65,9 +65,11 @@ import { Effect, Result, Schema } from "effect";
 import {
   accountCandidateRowSchema,
   activeStudentRowSchema,
+  activeStudentWithIdRowSchema,
   correctionRowSchema,
   createdCorrectionRowSchema,
   enrollmentStatusRowSchema,
+  enrollmentStatusWithStudentRowSchema,
   existingStudentRowSchema,
   idRowSchema,
   idSlugRowSchema,
@@ -80,6 +82,7 @@ import {
   profileSnapshotRowSchema,
   programOptionRowSchema,
   programRefRowSchema,
+  programRefWithSlugRowSchema,
   resumeFileRowSchema,
   sectionCourseOptionRowSchema,
   settingValueRowSchema,
@@ -87,6 +90,7 @@ import {
   skillRowSchema,
   skillsUserRowSchema,
   slugRowSchema,
+  studentEmailRowSchema,
   studentRecordSchema,
   userImageRowSchema,
   userImageSlugRowSchema,
@@ -2100,6 +2104,51 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
         );
       }),
 
+    findPrograms: (codes) =>
+      Effect.gen(function* findProgramsEffect() {
+        const unique = [...new Set(codes.map((code) => code.trim()))].filter(
+          (code) => code.length > 0
+        );
+
+        if (unique.length === 0) {
+          return [];
+        }
+
+        const rows = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_program"),
+          try: async () =>
+            await db.orm.public.Program.where((x) =>
+              and(
+                x.archivedAt.eq(null),
+                or(
+                  ...unique.flatMap((code) => [
+                    x.abbreviation.eq(code),
+                    x.slug.eq(code),
+                  ])
+                )
+              )
+            )
+              .select("abbreviation", "name", "ojtStartYear", "slug")
+              .all(),
+        });
+
+        const decoded = yield* decode(
+          "could_not_read_the_program",
+          Result.all(rows.map(toProgramOption))
+        );
+
+        return unique.flatMap((code) => {
+          const index = rows.findIndex(
+            (row) => row.abbreviation === code || row.slug === code
+          );
+          const program = decoded[index];
+
+          return index === -1 || program === undefined
+            ? []
+            : [{ code, program }];
+        });
+      }),
+
     findSectionCourse: (input) =>
       Effect.gen(function* findSectionCourseEffect() {
         const row = yield* Effect.tryPromise({
@@ -2206,6 +2255,71 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
         );
       }),
 
+    findSectionsForTermBatch: (inputs) =>
+      Effect.gen(function* findSectionsForTermBatchEffect() {
+        if (inputs.length === 0) {
+          return [];
+        }
+
+        const termSlugs = [...new Set(inputs.map((input) => input.termSlug))];
+        const programSlugs = [
+          ...new Set(inputs.map((input) => input.programSlug)),
+        ];
+        const yearLevels = [...new Set(inputs.map((input) => input.yearLevel))];
+
+        const rows = yield* Effect.tryPromise({
+          catch: () =>
+            studentDatabaseError("could_not_read_the_section_course"),
+          try: async () =>
+            await db.orm.public.Section.where((x) =>
+              and(
+                x.archivedAt.eq(null),
+                x.status.eq("active"),
+                x.program.some((r) => r.slug.in(programSlugs)),
+                x.term.some((r) =>
+                  and(r.archivedAt.eq(null), r.slug.in(termSlugs))
+                ),
+                x.yearLevel.in(yearLevels)
+              )
+            )
+              .select("generatedName", "sectionIdentifier", "slug", "yearLevel")
+              .include("program", (r) => r.select("slug"))
+              .include("term", (r) => r.select("slug"))
+              .all(),
+        });
+
+        const decoded = yield* decode(
+          "could_not_read_the_section_course",
+          Result.all(
+            rows.map((row) =>
+              Result.map(
+                decodeRowResult(sectionForTermRowSchema, row),
+                (item) => ({
+                  generatedName: item.generatedName,
+                  id: item.slug,
+                  programId: item.program.slug,
+                  sectionIdentifier: item.sectionIdentifier,
+                  termId: item.term.slug,
+                  yearLevel: item.yearLevel,
+                })
+              )
+            )
+          )
+        );
+
+        return inputs.map(
+          (input) =>
+            decoded.find(
+              (section) =>
+                section.programId === input.programSlug &&
+                section.termId === input.termSlug &&
+                section.yearLevel === input.yearLevel &&
+                (section.generatedName === input.sectionName ||
+                  section.sectionIdentifier === input.sectionName)
+            ) ?? null
+        );
+      }),
+
     canGraduate: (input) =>
       Effect.tryPromise({
         catch: () => studentDatabaseError("could_not_read_the_placements"),
@@ -2277,6 +2391,125 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
           );
         },
       }),
+    canGraduateBatch: (inputs) =>
+      Effect.gen(function* canGraduateBatchEffect() {
+        if (inputs.length === 0) {
+          return [];
+        }
+
+        const programSlugs = [
+          ...new Set(inputs.map((input) => input.programId)),
+        ];
+        const termSlugs = [...new Set(inputs.map((input) => input.termId))];
+        const profileSlugs = [
+          ...new Set(
+            inputs.flatMap((input) =>
+              input.profileId === null ? [] : [input.profileId]
+            )
+          ),
+        ];
+
+        const { programs, cohortRows, students } = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_placements"),
+          try: async () => {
+            const [programRows, cohortSettings, studentRows] =
+              await Promise.all([
+                db.orm.public.Program.where((x) => x.slug.in(programSlugs))
+                  .select("id", "requiredHoursDefault", "slug")
+                  .all(),
+                db.orm.public.ProgramCohortSettings.where((x) =>
+                  and(
+                    x.program.some((r) => r.slug.in(programSlugs)),
+                    x.term.some((r) => r.slug.in(termSlugs))
+                  )
+                )
+                  .select("requiredHours")
+                  .include("program", (r) => r.select("slug"))
+                  .include("term", (r) => r.select("slug"))
+                  .all(),
+                profileSlugs.length === 0
+                  ? Promise.resolve([])
+                  : await db.orm.public.User.where((x) =>
+                      and(
+                        x.archivedAt.eq(null),
+                        x.role.eq("student"),
+                        x.slug.in(profileSlugs)
+                      )
+                    )
+                      .select("slug")
+                      .include("placementsStudent", (r) =>
+                        r
+                          .where((x) =>
+                            and(
+                              x.requiredHoursSnapshot.gt(0),
+                              not(x.status.in(["cancelled", "terminated"]))
+                            )
+                          )
+                          .select(
+                            "status",
+                            "completedAt",
+                            "officialCompletionDate",
+                            "programId"
+                          )
+                      )
+                      .all(),
+              ]);
+
+            return {
+              cohortRows: cohortSettings,
+              programs: programRows,
+              students: studentRows,
+            };
+          },
+        });
+
+        const programBySlug = new Map<string, (typeof programs)[number]>(
+          programs.map((program) => [String(program.slug), program])
+        );
+        const studentBySlug = new Map<string, (typeof students)[number]>(
+          students.map((student) => [String(student.slug), student])
+        );
+
+        return inputs.map((input) => {
+          const program = programBySlug.get(input.programId);
+
+          if (program === undefined) {
+            return false;
+          }
+
+          const setting = cohortRows.find(
+            (row) =>
+              row.program?.slug === input.programId &&
+              row.term?.slug === input.termId
+          );
+          const required =
+            (setting?.requiredHours ?? program.requiredHoursDefault) !== 0;
+
+          if (input.profileId === null) {
+            return !required;
+          }
+
+          const student = studentBySlug.get(input.profileId);
+
+          if (student === undefined) {
+            return false;
+          }
+
+          const placements = student.placementsStudent;
+
+          return (
+            placements.every(
+              (row) =>
+                row.status === "completed" &&
+                row.completedAt !== null &&
+                row.officialCompletionDate !== null
+            ) &&
+            (!required ||
+              placements.some((row) => row.programId === program.id))
+          );
+        });
+      }),
+
     findEnrollmentInTerm: (input) =>
       Effect.gen(function* findEnrollmentInTermEffect() {
         const userIdResult = yield* Effect.tryPromise({
@@ -2376,6 +2609,151 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
         );
       }),
 
+    findEnrollmentsInTermBatch: (input) =>
+      Effect.gen(function* findEnrollmentsInTermBatchEffect() {
+        const uniqueProfileIds = [...new Set(input.profileIds)];
+
+        if (uniqueProfileIds.length === 0) {
+          return [];
+        }
+
+        const users = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_student"),
+          try: async () =>
+            await db.orm.public.User.where((x) =>
+              and(
+                x.archivedAt.eq(null),
+                x.role.eq("student"),
+                x.slug.in(uniqueProfileIds)
+              )
+            )
+              .select("id", "slug")
+              .all(),
+        });
+
+        const decodedUsers = yield* decode(
+          "could_not_read_the_student",
+          Result.all(users.map((row) => decodeRowResult(idSlugRowSchema, row)))
+        );
+
+        if (decodedUsers.length === 0) {
+          return [];
+        }
+
+        const profileByUserId = new Map(
+          decodedUsers.map((user) => [String(user.id), user.slug])
+        );
+        const userIds = decodedUsers.map((user) => user.id);
+
+        const rows = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_student"),
+          try: async () =>
+            await db.orm.public.Enrollment.where((x) =>
+              and(
+                x.studentId.in(userIds),
+                x.term.some((r) => r.slug.eq(input.termSlug))
+              )
+            )
+              .select("status", "studentId")
+              .all(),
+        });
+
+        const decoded = yield* decode(
+          "could_not_read_the_student",
+          Result.all(
+            rows.map((row) =>
+              decodeRowResult(enrollmentStatusWithStudentRowSchema, row)
+            )
+          )
+        );
+
+        return decoded.flatMap((row) => {
+          const profileId = profileByUserId.get(String(row.studentId));
+
+          return profileId === undefined
+            ? []
+            : [{ profileId, status: row.status }];
+        });
+      }),
+
+    findActiveStudents: (studentIds) =>
+      Effect.gen(function* findActiveStudentsEffect() {
+        const unique = [...new Set(studentIds)].filter(
+          (studentId) => studentId.length > 0
+        );
+
+        if (unique.length === 0) {
+          return [];
+        }
+
+        const rows = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_student"),
+          try: async () =>
+            await db.orm.public.StudentProfile.where((x) =>
+              and(
+                x.studentId.in(unique),
+                x.user.some((r) =>
+                  and(r.archivedAt.eq(null), r.role.eq("student"))
+                )
+              )
+            )
+              .select("studentId")
+              .include("user", (r) =>
+                r.select("email", "givenName", "id", "slug", "surname")
+              )
+              .all(),
+        });
+
+        const decoded = yield* decode(
+          "could_not_read_the_student",
+          Result.all(
+            rows.map((row) =>
+              decodeRowResult(activeStudentWithIdRowSchema, row)
+            )
+          )
+        );
+
+        return decoded.map((row) => ({
+          student: {
+            email: row.user.email,
+            firstName: row.user.givenName,
+            id: row.user.slug,
+            surname: row.user.surname,
+            userId: String(row.user.id),
+          },
+          studentId: row.studentId,
+        }));
+      }),
+
+    findStudentsByEmails: (emails) =>
+      Effect.gen(function* findStudentsByEmailsEffect() {
+        const unique = [...new Set(emails.filter((email) => email.length > 0))];
+
+        if (unique.length === 0) {
+          return [];
+        }
+
+        const rows = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_student"),
+          try: async () =>
+            await db.orm.public.User.where((x) => x.email.in(unique))
+              .select("email", "slug")
+              .all(),
+        });
+
+        const decoded = yield* decode(
+          "could_not_read_the_student",
+          Result.all(
+            rows.map((row) => decodeRowResult(studentEmailRowSchema, row))
+          )
+        );
+
+        return decoded.map((row) => ({
+          email: row.email,
+          id: row.slug,
+        }));
+      }),
+
     countLivePlacements: (profileId) =>
       Effect.gen(function* countLivePlacementsEffect() {
         const result = yield* Effect.tryPromise({
@@ -2436,88 +2814,16 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
       }),
 
     saveImportBatch: (input) =>
-      Effect.gen(function* saveImportBatchEffect() {
-        const pendingSections = new Map<
-          string,
-          {
-            newSection: NonNullable<ImportCommitRow["newSection"]>;
-            programId: string;
-            termId: string;
-            yearLevel: number;
-          }
-        >();
+      withActiveDatabase((tx) =>
+        Effect.gen(function* saveImportBatchEffect() {
+          const outcome = yield* Effect.tryPromise({
+            catch: saveStudentError("could_not_save_the_import_rows"),
+            try: async () => await saveImportBatchTx(tx, input),
+          });
 
-        for (const row of input.rows) {
-          const key = sectionKeyOf(row);
-
-          if (row.newSection !== null && !pendingSections.has(key)) {
-            pendingSections.set(key, {
-              newSection: row.newSection,
-              programId: row.programId,
-              termId: row.termId,
-              yearLevel: row.yearLevel,
-            });
-          }
-        }
-
-        const createdSections = yield* Effect.forEach(
-          [...pendingSections.entries()],
-          ([key, section]) =>
-            createImportSection({
-              actorBigInt: toBigIntId(input.actorId),
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              key,
-              section,
-            }),
-          { discard: false }
-        );
-
-        const sectionSlugs = new Map(
-          createdSections.map((entry) => [entry.key, entry.slug])
-        );
-
-        const outcomes = yield* Effect.forEach(
-          input.rows,
-          (row) =>
-            Effect.gen(function* commitRowEffect() {
-              const sectionSlug =
-                row.newSection === null
-                  ? row.sectionId
-                  : sectionSlugs.get(sectionKeyOf(row));
-
-              if (sectionSlug === undefined) {
-                return yield* studentDatabaseError(
-                  "could_not_save_the_import_rows",
-                  new Error("Enrollment section not found.")
-                );
-              }
-
-              return yield* commitImportRow({
-                actorId: input.actorId,
-                actorRole: input.actorRole,
-                releaseAt: input.releaseAt,
-                row,
-                sectionSlug,
-              });
-            }),
-          { discard: false }
-        );
-
-        return {
-          activationJobs: outcomes.reduce(
-            (total, outcome) => total + outcome.activationJob,
-            0
-          ),
-          auditEvents: [
-            ...createdSections.map((entry) => entry.auditEvent),
-            ...outcomes.flatMap((outcome) => outcome.auditEvents),
-          ],
-          sectionsCreated: createdSections.map(
-            (entry) => entry.section.generatedName
-          ),
-        } satisfies ImportBatchOutcome;
-      }),
+          return yield* decode("could_not_save_the_import_rows", outcome);
+        })
+      ),
 
     saveImportRows: (input) =>
       Effect.gen(function* saveImportRowsEffect() {
@@ -2850,18 +3156,30 @@ export const createPrismaStudentsRepository = () => {
       runOnRepository((repo) => repo.getStudent(id, viewer)),
     listOptions: runOnRepository((repo) => repo.listOptions),
     findProgram: (code) => runOnRepository((repo) => repo.findProgram(code)),
+    findPrograms: (codes) =>
+      runOnRepository((repo) => repo.findPrograms(codes)),
     findSectionCourse: (input) =>
       runOnRepository((repo) => repo.findSectionCourse(input)),
     findTerm: (code) => runOnRepository((repo) => repo.findTerm(code)),
     findSectionForTerm: (input) =>
       runOnRepository((repo) => repo.findSectionForTerm(input)),
+    findSectionsForTermBatch: (inputs) =>
+      runOnRepository((repo) => repo.findSectionsForTermBatch(inputs)),
     canGraduate: (input) => runOnRepository((repo) => repo.canGraduate(input)),
+    canGraduateBatch: (inputs) =>
+      runOnRepository((repo) => repo.canGraduateBatch(inputs)),
     findEnrollmentInTerm: (input) =>
       runOnRepository((repo) => repo.findEnrollmentInTerm(input)),
+    findEnrollmentsInTermBatch: (input) =>
+      runOnRepository((repo) => repo.findEnrollmentsInTermBatch(input)),
     findActiveStudent: (studentId) =>
       runOnRepository((repo) => repo.findActiveStudent(studentId)),
+    findActiveStudents: (studentIds) =>
+      runOnRepository((repo) => repo.findActiveStudents(studentIds)),
     findStudentByEmail: (email) =>
       runOnRepository((repo) => repo.findStudentByEmail(email)),
+    findStudentsByEmails: (emails) =>
+      runOnRepository((repo) => repo.findStudentsByEmails(emails)),
     countLivePlacements: (profileId) =>
       runOnRepository((repo) => repo.countLivePlacements(profileId)),
     saveStudent: (record) =>
@@ -2915,211 +3233,405 @@ const saveImportRow = async (
 const sectionKeyOf = (row: ImportCommitRow) =>
   `${row.termId}|${row.programId}|${row.newSection?.generatedName ?? ""}`;
 
-const createImportSection = (input: {
-  actorBigInt: bigint | null;
-  actorId: string;
-  actorRole: string;
-  key: string;
-  section: {
-    newSection: NonNullable<ImportCommitRow["newSection"]>;
-    programId: string;
-    termId: string;
-    yearLevel: number;
-  };
-}) =>
-  withActiveDatabase((tx) =>
-    Effect.tryPromise({
-      catch: saveStudentError("could_not_save_the_import_rows"),
-      try: async () => {
-        const program = await tx.orm.public.Program.where((x) =>
-          x.slug.eq(input.section.programId)
-        )
-          .select("id")
-          .first();
-
-        const term = await tx.orm.public.AcademicTerm.where((x) =>
-          x.slug.eq(input.section.termId)
-        )
-          .select("id")
-          .first();
-
-        if (program === null || term === null) {
-          throw new Error("Enrollment reference not found.");
-        }
-
-        const created = await tx.orm.public.Section.select("slug").create({
-          createdById: input.actorBigInt,
-          generatedName: input.section.newSection.generatedName,
-          programId: program.id,
-          sectionIdentifier: input.section.newSection.letter,
-          slug: randomUUID(),
-          termId: term.id,
-          yearLevel: input.section.yearLevel,
-        });
-
-        return {
-          auditEvent: {
-            action: "section.create",
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            metadata: {
-              generatedName: input.section.newSection.generatedName,
-            },
-            outcome: "done",
-            targetId: String(created.slug),
-            targetType: "section",
-          } satisfies AuditInput,
-          key: input.key,
-          section: input.section.newSection,
-          slug: created.slug,
-        };
-      },
-    })
-  );
-
-const commitImportRowTx = async (
+const saveImportBatchTx = async (
   tx: TransactionClient,
   input: {
     actorId: string;
     actorRole: string;
     releaseAt: Date | null;
-    row: ImportCommitRow;
-    sectionSlug: string;
+    rows: ImportCommitRow[];
   }
-) => {
-  const { row, sectionSlug } = input;
+): Promise<Result.Result<ImportBatchOutcome, RowDecodeError>> => {
+  if (input.rows.length === 0) {
+    return Result.succeed({
+      activationJobs: 0,
+      auditEvents: [],
+      sectionsCreated: [],
+    });
+  }
 
-  const decodedRefs = await resolveEnrollmentRefs(
-    tx,
-    row.programId,
-    sectionSlug,
-    row.termId
+  const pendingSections = new Map<
+    string,
+    {
+      newSection: NonNullable<ImportCommitRow["newSection"]>;
+      programId: string;
+      termId: string;
+      yearLevel: number;
+    }
+  >();
+
+  for (const row of input.rows) {
+    const key = sectionKeyOf(row);
+
+    if (row.newSection !== null && !pendingSections.has(key)) {
+      pendingSections.set(key, {
+        newSection: row.newSection,
+        programId: row.programId,
+        termId: row.termId,
+        yearLevel: row.yearLevel,
+      });
+    }
+  }
+
+  const programSlugs = [...new Set(input.rows.map((row) => row.programId))];
+  const termSlugs = [...new Set(input.rows.map((row) => row.termId))];
+
+  const programRows = await tx.orm.public.Program.where((x) =>
+    x.slug.in(programSlugs)
+  )
+    .select("id", "institutionId", "slug")
+    .all();
+  const decodedPrograms = Result.all(
+    programRows.map((row) => decodeRowResult(programRefWithSlugRowSchema, row))
   );
 
-  if (Result.isFailure(decodedRefs)) {
-    return Result.fail<RowDecodeError>(decodedRefs.failure);
+  if (Result.isFailure(decodedPrograms)) {
+    return Result.fail(decodedPrograms.failure);
   }
 
-  const refs = decodedRefs.success;
-  const creating = row.existingProfileId === null;
+  const termRows = await tx.orm.public.AcademicTerm.where((x) =>
+    x.slug.in(termSlugs)
+  )
+    .select("id", "slug")
+    .all();
+  const decodedTerms = Result.all(
+    termRows.map((row) => decodeRowResult(idSlugRowSchema, row))
+  );
 
-  const name = fullName({
-    extensionName: row.extensionName.trim() || null,
-    givenName: row.firstName.trim(),
-    middleName: row.middleName.trim() || null,
-    surname: row.surname.trim(),
-  });
+  if (Result.isFailure(decodedTerms)) {
+    return Result.fail(decodedTerms.failure);
+  }
 
-  let userId: bigint;
-  let profileSlug: string;
-  const auditEvents: AuditInput[] = [];
-  let activationJob = 0;
+  const programBySlug = new Map(
+    decodedPrograms.success.map((program) => [program.slug, program])
+  );
+  const termBySlug = new Map(
+    decodedTerms.success.map((term) => [term.slug, term])
+  );
 
-  if (creating) {
-    const created = await tx.orm.public.User.select("id", "slug").create({
-      email: trimmedEmailOr(row.email.trim(), placeholderEmail(row.studentId)),
-      extensionName: row.extensionName.trim() || null,
-      givenName: row.firstName.trim(),
-      institutionId: refs.institutionId,
-      middleName: row.middleName.trim() || null,
-      mustChangePassword: true,
-      name,
-      role: "student",
+  const createdSections: {
+    auditEvent: AuditInput;
+    key: string;
+    section: NonNullable<ImportCommitRow["newSection"]>;
+    slug: string;
+  }[] = [];
+  const sectionSlugsByKey = new Map<string, string>();
+  const actorBigInt = toBigIntId(input.actorId);
+
+  for (const [key, section] of pendingSections) {
+    const program = programBySlug.get(section.programId);
+    const term = termBySlug.get(section.termId);
+
+    if (program === undefined || term === undefined) {
+      throw new Error("Enrollment reference not found.");
+    }
+
+    const created = await tx.orm.public.Section.select("id", "slug").create({
+      createdById: actorBigInt,
+      generatedName: section.newSection.generatedName,
+      programId: program.id,
+      sectionIdentifier: section.newSection.letter,
       slug: randomUUID(),
-      status: "pending_activation",
-      surname: row.surname.trim(),
+      termId: term.id,
+      yearLevel: section.yearLevel,
     });
-
     const decoded = decodeRowResult(idSlugRowSchema, created);
 
     if (Result.isFailure(decoded)) {
-      return Result.fail<RowDecodeError>(decoded.failure);
+      return Result.fail(decoded.failure);
     }
 
-    userId = decoded.success.id;
-    profileSlug = decoded.success.slug;
-    await tx.orm.public.StudentProfile.create({
-      studentId: row.studentId,
-      userId,
+    sectionSlugsByKey.set(key, decoded.success.slug);
+    createdSections.push({
+      auditEvent: {
+        action: "section.create",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        metadata: {
+          generatedName: section.newSection.generatedName,
+        },
+        outcome: "done",
+        targetId: String(decoded.success.slug),
+        targetType: "section",
+      },
+      key,
+      section: section.newSection,
+      slug: decoded.success.slug,
     });
-    await tx.orm.public.Job.create({
-      idempotencyKey: `activation:${String(userId)}`,
-      jobType: "email_notification",
-      nextAttemptAt: input.releaseAt,
-      subjectId: userId,
-      subjectType: "activation",
-    });
-    activationJob = 1;
-    auditEvents.push({
-      action: "account.created",
-      actorId: input.actorId,
-      actorRole: input.actorRole,
-      metadata: { studentId: row.studentId },
-      outcome: "done",
-      targetId: profileSlug,
-      targetType: "user",
-    });
-  } else {
-    const existing = await tx.orm.public.User.where((x) =>
-      and(
-        x.archivedAt.eq(null),
-        x.role.eq("student"),
-        x.slug.eq(row.existingProfileId ?? "")
+  }
+
+  const existingSlugs = [
+    ...new Set(
+      input.rows.flatMap((row) =>
+        row.existingProfileId === null ? [] : [row.existingProfileId]
       )
+    ),
+  ];
+  const existingBySlug = new Map<string, { id: bigint; slug: string }>();
+
+  if (existingSlugs.length > 0) {
+    const existingRows = await tx.orm.public.User.where((x) =>
+      and(x.archivedAt.eq(null), x.role.eq("student"), x.slug.in(existingSlugs))
     )
       .select("id", "slug")
-      .first();
+      .all();
+    const decodedExisting = Result.all(
+      existingRows.map((row) => decodeRowResult(idSlugRowSchema, row))
+    );
 
-    if (existing === null) {
+    if (Result.isFailure(decodedExisting)) {
+      return Result.fail(decodedExisting.failure);
+    }
+
+    for (const existing of decodedExisting.success) {
+      if (!existingBySlug.has(existing.slug)) {
+        existingBySlug.set(existing.slug, existing);
+      }
+    }
+  }
+
+  const rowTargets = input.rows.map((row) => {
+    const sectionSlug =
+      row.newSection === null
+        ? row.sectionId
+        : sectionSlugsByKey.get(sectionKeyOf(row));
+
+    if (sectionSlug === undefined) {
+      throw new Error("Enrollment section not found.");
+    }
+
+    const existing =
+      row.existingProfileId === null
+        ? null
+        : existingBySlug.get(row.existingProfileId);
+
+    if (row.existingProfileId !== null && existing === undefined) {
       throw new Error("Student not found.");
     }
 
-    const decoded = decodeRowResult(idSlugRowSchema, existing);
-
-    if (Result.isFailure(decoded)) {
-      return Result.fail<RowDecodeError>(decoded.failure);
-    }
-
-    userId = decoded.success.id;
-    profileSlug = decoded.success.slug;
-  }
-
-  await upsertEnrollment(
-    tx,
-    userId,
-    refs,
-    row.yearLevel,
-    row.status,
-    row.graduationDate,
-    false
-  );
-  auditEvents.push({
-    action: creating ? "student.import_create" : "student.import_update",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    metadata: { line: String(row.line), studentId: row.studentId },
-    outcome: "done",
-    targetId: profileSlug,
-    targetType: "user",
+    return {
+      existing: existing ?? null,
+      row,
+      sectionSlug,
+    };
   });
 
-  return Result.succeed({ activationJob, auditEvents });
-};
-
-const commitImportRow = (input: {
-  actorId: string;
-  actorRole: string;
-  releaseAt: Date | null;
-  row: ImportCommitRow;
-  sectionSlug: string;
-}) =>
-  withActiveDatabase((tx) =>
-    Effect.tryPromise({
-      catch: saveStudentError("could_not_save_the_import_rows"),
-      try: async () => await commitImportRowTx(tx, input),
-    }).pipe(
-      Effect.flatMap((result) =>
-        decode("could_not_save_the_import_rows", result)
-      )
-    )
+  const allSectionSlugs = [
+    ...new Set(rowTargets.map((target) => target.sectionSlug)),
+  ];
+  const sectionRows = await tx.orm.public.Section.where((x) =>
+    x.slug.in(allSectionSlugs)
+  )
+    .select("id", "slug")
+    .all();
+  const decodedSections = Result.all(
+    sectionRows.map((row) => decodeRowResult(idSlugRowSchema, row))
   );
+
+  if (Result.isFailure(decodedSections)) {
+    return Result.fail(decodedSections.failure);
+  }
+
+  const sectionIdBySlug = new Map(
+    decodedSections.success.map((section) => [section.slug, section.id])
+  );
+
+  interface PreparedImportRow {
+    readonly creating: boolean;
+    readonly newUserSlug: string | null;
+    readonly profileSlug: string;
+    readonly refs: EnrollmentRefs;
+    readonly row: ImportCommitRow;
+    readonly userId: bigint | null;
+  }
+
+  const preparedRows = rowTargets.map((target) => {
+    const { existing, row, sectionSlug } = target;
+    const program = programBySlug.get(row.programId);
+    const term = termBySlug.get(row.termId);
+    const sectionId = sectionIdBySlug.get(sectionSlug);
+
+    if (
+      program === undefined ||
+      term === undefined ||
+      sectionId === undefined
+    ) {
+      throw new Error("Enrollment reference not found.");
+    }
+
+    const refs: EnrollmentRefs = {
+      institutionId: program.institutionId,
+      programId: program.id,
+      sectionId,
+      termId: term.id,
+    };
+
+    if (existing !== null) {
+      return {
+        creating: false,
+        newUserSlug: null,
+        profileSlug: existing.slug,
+        refs,
+        row,
+        userId: existing.id,
+      } satisfies PreparedImportRow;
+    }
+
+    const newUserSlug = randomUUID();
+
+    return {
+      creating: true,
+      newUserSlug,
+      profileSlug: newUserSlug,
+      refs,
+      row,
+      userId: null,
+    } satisfies PreparedImportRow;
+  });
+
+  const creatingRows = preparedRows.filter((prepared) => prepared.creating);
+  const createdUserIdBySlug = new Map<string, bigint>();
+
+  if (creatingRows.length > 0) {
+    const userInputs = creatingRows.map((prepared) => {
+      const { row } = prepared;
+
+      return {
+        email: trimmedEmailOr(
+          row.email.trim(),
+          placeholderEmail(row.studentId)
+        ),
+        extensionName: row.extensionName.trim() || null,
+        givenName: row.firstName.trim(),
+        institutionId: prepared.refs.institutionId,
+        middleName: row.middleName.trim() || null,
+        mustChangePassword: true,
+        name: fullName({
+          extensionName: row.extensionName.trim() || null,
+          givenName: row.firstName.trim(),
+          middleName: row.middleName.trim() || null,
+          surname: row.surname.trim(),
+        }),
+        role: "student" as const,
+        slug: prepared.newUserSlug ?? "",
+        status: "pending_activation" as const,
+        surname: row.surname.trim(),
+      };
+    });
+
+    const createdUsers = await tx.orm.public.User.createAll(userInputs);
+    const decodedCreatedUsers = Result.all(
+      createdUsers.map((row) => decodeRowResult(idSlugRowSchema, row))
+    );
+
+    if (Result.isFailure(decodedCreatedUsers)) {
+      return Result.fail(decodedCreatedUsers.failure);
+    }
+
+    for (const user of decodedCreatedUsers.success) {
+      createdUserIdBySlug.set(user.slug, user.id);
+    }
+
+    const usersWithIds = creatingRows.map((prepared) => {
+      const userId =
+        prepared.newUserSlug === null
+          ? undefined
+          : createdUserIdBySlug.get(prepared.newUserSlug);
+
+      if (userId === undefined) {
+        throw new Error("Enrollment reference not found.");
+      }
+
+      return { prepared, userId };
+    });
+
+    await tx.orm.public.StudentProfile.createAll(
+      usersWithIds.map(({ prepared, userId }) => ({
+        studentId: prepared.row.studentId,
+        userId,
+      }))
+    );
+    await tx.orm.public.Job.createAll(
+      usersWithIds.map(({ userId }) => ({
+        idempotencyKey: `activation:${String(userId)}`,
+        jobType: "email_notification" as const,
+        nextAttemptAt: input.releaseAt,
+        subjectId: userId,
+        subjectType: "activation",
+      }))
+    );
+  }
+
+  const resolvedRows: PreparedImportRow[] = preparedRows.map((prepared) => {
+    if (prepared.userId !== null) {
+      return prepared;
+    }
+
+    const userId =
+      prepared.newUserSlug === null
+        ? undefined
+        : createdUserIdBySlug.get(prepared.newUserSlug);
+
+    if (userId === undefined) {
+      throw new Error("Enrollment reference not found.");
+    }
+
+    return { ...prepared, userId };
+  });
+
+  for (const prepared of resolvedRows) {
+    if (prepared.userId === null) {
+      throw new Error("Enrollment reference not found.");
+    }
+
+    await upsertEnrollment(
+      tx,
+      prepared.userId,
+      prepared.refs,
+      prepared.row.yearLevel,
+      prepared.row.status,
+      prepared.row.graduationDate,
+      false
+    );
+  }
+
+  const auditEvents: AuditInput[] = createdSections.map(
+    (entry) => entry.auditEvent
+  );
+
+  for (const prepared of resolvedRows) {
+    const { row } = prepared;
+
+    if (prepared.creating) {
+      auditEvents.push({
+        action: "account.created",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        metadata: { studentId: row.studentId },
+        outcome: "done",
+        targetId: prepared.profileSlug,
+        targetType: "user",
+      });
+    }
+
+    auditEvents.push({
+      action: prepared.creating
+        ? "student.import_create"
+        : "student.import_update",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      metadata: { line: String(row.line), studentId: row.studentId },
+      outcome: "done",
+      targetId: prepared.profileSlug,
+      targetType: "user",
+    });
+  }
+
+  return Result.succeed({
+    activationJobs: creatingRows.length,
+    auditEvents,
+    sectionsCreated: createdSections.map(
+      (entry) => entry.section.generatedName
+    ),
+  });
+};

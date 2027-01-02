@@ -21,7 +21,11 @@ export type {
 
 export { auditForTarget, listAudit } from "./application/read-audit";
 
-export { recordAuditEvent, recordSensitiveRead } from "./application/recording";
+export {
+  recordAuditEvent,
+  recordAuditEvents,
+  recordSensitiveRead,
+} from "./application/recording";
 
 export type { SensitiveReadInput } from "./application/recording";
 

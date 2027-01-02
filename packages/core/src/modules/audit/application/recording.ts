@@ -16,6 +16,18 @@ export const recordAuditEvent = Effect.fn("audit.recordAuditEvent")(
   }
 );
 
+export const recordAuditEvents = Effect.fn("audit.recordAuditEvents")(
+  function* recordAuditEvents(inputs: readonly AuditInput[]) {
+    if (inputs.length === 0) {
+      return [];
+    }
+
+    const repository = yield* AuditRepository;
+
+    return yield* repository.appendMany(inputs);
+  }
+);
+
 export interface SensitiveReadInput {
   actor: Actor;
   read: AuditSensitiveRead;

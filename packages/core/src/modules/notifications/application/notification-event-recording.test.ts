@@ -58,6 +58,7 @@ const repositoryWith = (
 ) =>
   AuditRepository.of({
     append,
+    appendMany: (inputs) => Effect.forEach(inputs, append, { concurrency: 1 }),
     archiveBefore: () => Effect.succeed(0),
     forTarget: () => Effect.succeed([]),
     list: () => Effect.succeed({ rows: [], total: 0 }),

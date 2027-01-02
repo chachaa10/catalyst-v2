@@ -68,6 +68,39 @@ export interface SectionForTerm {
   readonly yearLevel: number;
 }
 
+export interface ImportProgramLookup {
+  readonly code: string;
+  readonly program: ProgramOption;
+}
+
+export interface ImportActiveStudentLookup {
+  readonly student: ActiveStudentRef;
+  readonly studentId: string;
+}
+
+export interface ImportEmailOwnerLookup {
+  readonly email: string;
+  readonly id: string;
+}
+
+export interface SectionForTermLookup {
+  readonly programSlug: string;
+  readonly sectionName: string;
+  readonly termSlug: string;
+  readonly yearLevel: number;
+}
+
+export interface EnrollmentInTermLookup {
+  readonly profileId: string;
+  readonly status: EnrollmentStatus;
+}
+
+export interface GraduationEligibilityInput {
+  readonly profileId: string | null;
+  readonly programId: string;
+  readonly termId: string;
+}
+
 export interface ImportBatchOutcome extends AuditEvents {
   readonly activationJobs: number;
   readonly sectionsCreated: string[];
@@ -181,6 +214,9 @@ export interface StudentsRepositoryPort {
   readonly findProgram: (
     code: string
   ) => Effect.Effect<ProgramOption | null, StudentError>;
+  readonly findPrograms: (
+    codes: readonly string[]
+  ) => Effect.Effect<ImportProgramLookup[], StudentError>;
   readonly findSectionCourse: (
     input: FindSectionCourseInput
   ) => Effect.Effect<SectionCourseOption | null, StudentError>;
@@ -193,21 +229,37 @@ export interface StudentsRepositoryPort {
     termSlug: string;
     yearLevel: number;
   }) => Effect.Effect<SectionForTerm | null, StudentError>;
+  readonly findSectionsForTermBatch: (
+    inputs: readonly SectionForTermLookup[]
+  ) => Effect.Effect<(SectionForTerm | null)[], StudentError>;
   readonly canGraduate: (input: {
     profileId: string | null;
     programId: string;
     termId: string;
   }) => Effect.Effect<boolean, StudentError>;
+  readonly canGraduateBatch: (
+    inputs: readonly GraduationEligibilityInput[]
+  ) => Effect.Effect<boolean[], StudentError>;
   readonly findEnrollmentInTerm: (input: {
     profileId: string;
     termSlug: string;
   }) => Effect.Effect<{ status: EnrollmentStatus } | null, StudentError>;
+  readonly findEnrollmentsInTermBatch: (input: {
+    profileIds: readonly string[];
+    termSlug: string;
+  }) => Effect.Effect<EnrollmentInTermLookup[], StudentError>;
   readonly findActiveStudent: (
     studentId: string
   ) => Effect.Effect<ActiveStudentRef | null, StudentError>;
+  readonly findActiveStudents: (
+    studentIds: readonly string[]
+  ) => Effect.Effect<ImportActiveStudentLookup[], StudentError>;
   readonly findStudentByEmail: (
     email: string
   ) => Effect.Effect<{ id: string } | null, StudentError>;
+  readonly findStudentsByEmails: (
+    emails: readonly string[]
+  ) => Effect.Effect<ImportEmailOwnerLookup[], StudentError>;
   readonly countLivePlacements: (
     profileId: string
   ) => Effect.Effect<number, StudentError>;
