@@ -1,8 +1,7 @@
-import {
+import type {
   DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
-  S3Client,
 } from "@aws-sdk/client-s3";
 import { FileStorage, fileStorageError } from "@catalyst-v2/core/documents";
 import type {
@@ -55,6 +54,8 @@ export interface S3SendClient {
   readonly send: (command: S3Command) => Promise<S3Response>;
 }
 
+const loadS3 = () => import("@aws-sdk/client-s3");
+
 const failureOf = (cause: unknown) =>
   fileStorageError({
     cause,
@@ -103,15 +104,20 @@ export const createR2ObjectStore = (client: S3SendClient, bucket: string) => {
   const store = {
     deleteObject: (key: string) =>
       runS3(async () => {
+        const { DeleteObjectCommand } = await loadS3();
+
         await client.send(
           new DeleteObjectCommand({ Bucket: bucket, Key: key })
         );
       }),
     getObject: (key: string) =>
-      runS3(
-        async () =>
-          await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }))
-      ).pipe(
+      runS3(async () => {
+        const { GetObjectCommand } = await loadS3();
+
+        return await client.send(
+          new GetObjectCommand({ Bucket: bucket, Key: key })
+        );
+      }).pipe(
         Effect.map((response) => {
           const body = response.Body?.transformToWebStream() ?? null;
 
@@ -124,6 +130,8 @@ export const createR2ObjectStore = (client: S3SendClient, bucket: string) => {
       ),
     putObject: (input: PutObjectInput) =>
       runS3(async () => {
+        const { PutObjectCommand } = await loadS3();
+
         await client.send(
           new PutObjectCommand({
             Body: input.bytes,
@@ -171,12 +179,14 @@ export const createR2FileStorage = ({
   };
 };
 
-export const createR2Client = (config: {
+export const createR2Client = async (config: {
   readonly accessKeyId: string;
   readonly accountId: string;
   readonly secretAccessKey: string;
-}) =>
-  new S3Client({
+}) => {
+  const { S3Client } = await loadS3();
+
+  return new S3Client({
     credentials: {
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,
@@ -186,3 +196,4 @@ export const createR2Client = (config: {
     region: "auto",
     requestChecksumCalculation: "WHEN_REQUIRED",
   });
+};

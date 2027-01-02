@@ -36,9 +36,9 @@ const downloadLink = (input: {
     )
   );
 
-const createStorage = () => {
+const createStorage = async () => {
   if (ENV.APP_ENV === "production") {
-    const client = createR2Client({
+    const client = await createR2Client({
       accessKeyId: ENV.R2_ACCESS_KEY_ID,
       accountId: ENV.R2_ACCOUNT_ID,
       secretAccessKey: ENV.R2_SECRET_ACCESS_KEY,
@@ -59,7 +59,17 @@ const createStorage = () => {
 let resolved: ReturnType<typeof createStorage> | undefined;
 
 const activeStorage = () => {
-  resolved ??= createStorage();
+  if (resolved === undefined) {
+    const pending = createStorage();
+    resolved = pending;
+    pending.catch(() => {
+      if (resolved === pending) {
+        resolved = undefined;
+      }
+    });
+
+    return pending;
+  }
 
   return resolved;
 };
@@ -67,12 +77,19 @@ const activeStorage = () => {
 export const FilesStorage = Layer.succeed(
   FileStorage,
   FileStorage.of({
-    delete: (key) => Effect.suspend(() => activeStorage().storage.delete(key)),
+    delete: (key) =>
+      Effect.promise(() => activeStorage()).pipe(
+        Effect.flatMap((storage) => storage.storage.delete(key))
+      ),
     downloadLink,
     upload: (input) =>
-      Effect.suspend(() => activeStorage().storage.upload(input)),
+      Effect.promise(() => activeStorage()).pipe(
+        Effect.flatMap((storage) => storage.storage.upload(input))
+      ),
   })
 );
 
 export const readStoredFile = (key: string) =>
-  Effect.suspend(() => activeStorage().readStoredFile(key));
+  Effect.promise(() => activeStorage()).pipe(
+    Effect.flatMap((storage) => storage.readStoredFile(key))
+  );

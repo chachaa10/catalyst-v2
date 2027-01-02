@@ -1,22 +1,21 @@
 import { Buffer } from "node:buffer";
 
 import { Effect } from "effect";
-import jpeg from "jpeg-js";
-import { PNG } from "pngjs";
 
 const maxPixels = 4_000_000;
 
 export const jpegRendition = (value: string) =>
-  Effect.try(() => {
-    const decoded = jpeg.decode(Buffer.from(value, "base64"), {
-      maxMemoryUsageInMB: 64,
-      maxResolutionInMP: 4,
-      tolerantDecoding: false,
-      useTArray: true,
-    });
+  Effect.tryPromise({
+    try: async () => {
+      const { decode, encode } = await import("jpeg-js");
+      const decoded = decode(Buffer.from(value, "base64"), {
+        maxMemoryUsageInMB: 64,
+        maxResolutionInMP: 4,
+        tolerantDecoding: false,
+        useTArray: true,
+      });
 
-    return jpeg
-      .encode(
+      return encode(
         {
           data: Buffer.from(decoded.data),
           height: decoded.height,
@@ -24,7 +23,9 @@ export const jpegRendition = (value: string) =>
         },
         80
       )
-      .data.toString("base64");
+        .data.toString("base64");
+    },
+    catch: (error) => error,
   }).pipe(Effect.orElseSucceed(() => ""));
 
 const isPng = (bytes: Buffer) =>
@@ -39,22 +40,26 @@ const isPng = (bytes: Buffer) =>
   bytes[7] === 10;
 
 const pngRendition = (bytes: Buffer) =>
-  Effect.try(() => {
-    if (!isPng(bytes)) {
-      return "";
-    }
+  Effect.tryPromise({
+    try: async () => {
+      if (!isPng(bytes)) {
+        return "";
+      }
 
-    const width = bytes.readUInt32BE(16);
-    const height = bytes.readUInt32BE(20);
+      const width = bytes.readUInt32BE(16);
+      const height = bytes.readUInt32BE(20);
 
-    if (width < 1 || height < 1 || width * height > maxPixels) {
-      return "";
-    }
+      if (width < 1 || height < 1 || width * height > maxPixels) {
+        return "";
+      }
 
-    const image = PNG.sync.read(bytes);
+      const [{ PNG }, { encode }] = await Promise.all([
+        import("pngjs"),
+        import("jpeg-js"),
+      ]);
+      const image = PNG.sync.read(bytes);
 
-    return jpeg
-      .encode(
+      return encode(
         {
           data: Buffer.from(image.data),
           height: image.height,
@@ -62,7 +67,9 @@ const pngRendition = (bytes: Buffer) =>
         },
         80
       )
-      .data.toString("base64");
+        .data.toString("base64");
+    },
+    catch: (error) => error,
   }).pipe(Effect.orElseSucceed(() => ""));
 
 export const evidenceRendition = (
