@@ -293,7 +293,7 @@
 				</section>
 
 				{#if terminalStatus}
-					<Alert.Root id="feedback" class="scroll-mt-24">
+					<Alert.Root id="feedback" class="scroll-mt-6 sm:scroll-mt-8">
 						<Alert.Title>{terminalRequirementTitle(detail.statusKey)}</Alert.Title>
 						<Alert.Description>
 							<p>{terminalRequirementNotice(detail.statusKey)}</p>
@@ -338,7 +338,7 @@
 					<Alert.Root
 						id="feedback"
 						variant={detail.statusKey === "approved" ? "default" : "destructive"}
-						class="scroll-mt-24"
+						class="scroll-mt-6 sm:scroll-mt-8"
 					>
 						<Alert.Title>{feedbackTitle}</Alert.Title>
 						<Alert.Description>

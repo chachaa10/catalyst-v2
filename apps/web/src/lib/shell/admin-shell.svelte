@@ -59,7 +59,7 @@
 	navAriaLabel="Admin sections"
 	navigation={navigation}
 	{roleLabel}
-	shellClass="admin-shell min-h-screen"
+	shellClass="admin-shell"
 	sidebarAriaLabel="Admin"
 >
 	{#snippet footer(collapsed)}

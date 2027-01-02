@@ -54,7 +54,7 @@
 {#if showPanel}
 	<section
 		id="submit"
-		class="flex scroll-mt-24 flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"
+		class="flex scroll-mt-6 flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:scroll-mt-8 sm:p-5"
 		aria-labelledby="requirement-submit-heading"
 	>
 		<div>

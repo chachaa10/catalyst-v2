@@ -49,7 +49,16 @@ for (const user of allUsers) {
     await expect
       .poll(
         async () =>
-          await page.evaluate(() => document.documentElement.scrollWidth)
+          await page.evaluate(() => {
+            const scroller = document.querySelector(
+              "[data-slot='layout-scroll']"
+            );
+
+            return Math.max(
+              document.documentElement.scrollWidth,
+              scroller?.scrollWidth ?? 0
+            );
+          })
       )
       .toBe(320);
     await page.setViewportSize({ width: 1280, height: 800 });
