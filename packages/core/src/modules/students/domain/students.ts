@@ -172,6 +172,20 @@ export interface StudentRow {
   yearLevel: number;
 }
 
+export interface StudentPage {
+  page: number;
+  pageCount: number;
+  rows: StudentRow[];
+  size: number;
+  total: number;
+}
+
+export interface StudentListInput {
+  page: number;
+  search: string;
+  size: number;
+}
+
 export interface StudentDetail extends StudentRow {
   graduationDate: string | null;
   enrollmentStatus: EnrollmentStatus;

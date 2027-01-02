@@ -52,7 +52,9 @@ import type {
   StudentAccountCandidate,
   StudentDetail,
   StudentIdentityCorrection,
+  StudentListInput,
   StudentOptions,
+  StudentPage,
   StudentRow,
 } from "@core/modules/students/domain/students";
 import { toBigIntId } from "@core/shared/keys";
@@ -185,7 +187,7 @@ const studentSelect = (q: Database["orm"]["public"]["User"]) =>
         .include("section", (section) =>
           section.select("generatedName", "sectionIdentifier", "slug")
         )
-        .orderBy([(x) => x.enrolledAt.desc()])
+        .orderBy([(x) => x.enrolledAt.desc(), (x) => x.id.desc()])
         .limit(1)
     )
     .include("placementsStudent", (r) =>
@@ -1931,6 +1933,12 @@ const profilePhotoGrantFor = async (
   });
 };
 
+const escapeLikeValue = (value: string) =>
+  value.replaceAll(/[\\%_]/gu, (character) => `\\${character}`);
+
+const searchPatternOf = (search: string) =>
+  `%${escapeLikeValue(search.trim())}%`;
+
 const createStudentsRepositoryFor = (db: DatabaseClient) =>
   ({
     missingDates: Effect.tryPromise({
@@ -2008,6 +2016,108 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
           "could_not_read_the_students",
           Result.all(rows.map(toStudent))
         );
+      }),
+
+    listStudentsPage: (viewer, input: StudentListInput) =>
+      Effect.gen(function* listStudentsPageEffect() {
+        const search = input.search.trim();
+
+        const pageResult = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_students"),
+          try: async () => {
+            const pattern = searchPatternOf(search);
+
+            const scoped = db.orm.public.User.where(
+              await baseWhere(db, viewer)
+            ).with(
+              (q) =>
+                search.length > 0 &&
+                q.where((user, { fns }) => {
+                  const nameText =
+                    fns.raw`btrim(concat_ws(' ', nullif(btrim(${user.givenName}), ''), nullif(btrim(${user.middleName}), ''), nullif(btrim(${user.surname}), ''), nullif(btrim(${user.extensionName}), '')))`.returns(
+                      "pg/text@1"
+                    );
+
+                  const latestEnrollmentMatch = fns.raw`coalesce(
+                        (
+                          select case
+                            when program.abbreviation ilike ${pattern}
+                              or coalesce(section.generated_name, 'Not assigned') ilike ${pattern}
+                            then 1 else 0 end
+                          from public.enrollments enrollment
+                          join public.programs program on program.id = enrollment.program_id
+                          left join public.sections section on section.id = enrollment.section_id
+                          where enrollment.student_id = ${user.id}
+                          order by enrollment.enrolled_at desc, enrollment.id desc
+                          limit 1
+                        ),
+                        case when 'Not assigned' ilike ${pattern} then 1 else 0 end
+                      ) = 1`.returns("pg/bool@1");
+
+                  return or(
+                    fns.ilike(nameText, pattern),
+                    user.studentProfile.some((profile) =>
+                      profile.studentId.ilike(pattern)
+                    ),
+                    and(
+                      not(user.email.like(`%${PLACEHOLDER_DOMAIN}`)),
+                      user.email.ilike(pattern)
+                    ),
+                    latestEnrollmentMatch
+                  );
+                })
+            );
+
+            const counted = await scoped.aggregate((aggregate) => ({
+              total: aggregate.count(),
+            }));
+
+            const { total } = counted;
+            const pageCount = Math.max(1, Math.ceil(total / input.size));
+            const page = Math.min(input.page, pageCount);
+
+            const rows =
+              total === 0
+                ? []
+                : await scoped
+                    .with(studentSelect)
+                    .orderBy([
+                      (user) => user.surname.asc(),
+                      (user) => user.givenName.asc(),
+                      (user) => user.id.asc(),
+                    ])
+                    .offset((page - 1) * input.size)
+                    .limit(input.size)
+                    .all();
+
+            return {
+              page,
+              pageCount,
+              rows,
+              size: input.size,
+              total,
+            } satisfies {
+              page: number;
+              pageCount: number;
+              rows: StudentRecord[];
+              size: number;
+              total: number;
+            };
+          },
+        });
+
+        const decoded = yield* decode(
+          "could_not_read_the_students",
+          Result.all(pageResult.rows.map(toStudent))
+        );
+
+        return {
+          page: pageResult.page,
+          pageCount: pageResult.pageCount,
+          rows: decoded,
+          size: pageResult.size,
+          total: pageResult.total,
+        } satisfies StudentPage;
       }),
 
     getStudent: (id, viewer) =>
@@ -2846,6 +2956,8 @@ export const createPrismaStudentsRepository = () => {
       runOnRepository((repo) => repo.verifyDate(slug, date)),
     listStudents: (viewer) =>
       runOnRepository((repo) => repo.listStudents(viewer)),
+    listStudentsPage: (viewer, input) =>
+      runOnRepository((repo) => repo.listStudentsPage(viewer, input)),
     getStudent: (id, viewer) =>
       runOnRepository((repo) => repo.getStudent(id, viewer)),
     listOptions: runOnRepository((repo) => repo.listOptions),

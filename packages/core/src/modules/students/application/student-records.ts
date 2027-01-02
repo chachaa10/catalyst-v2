@@ -58,6 +58,37 @@ export const listStudents = Effect.fn("students.listStudents")(
   }
 );
 
+export const listStudentsPage = Effect.fn("students.listStudentsPage")(
+  function* listStudentsPage(input: {
+    actor: Actor;
+    page: number;
+    search: string;
+    size: number;
+  }) {
+    yield* authorizeStudent({
+      action: "read",
+      actor: input.actor,
+      resource: "student",
+      targetType: "student",
+    });
+    const repository = yield* StudentsRepository;
+
+    const page = Number.isFinite(input.page)
+      ? Math.max(1, Math.trunc(input.page))
+      : 1;
+
+    const size = Number.isFinite(input.size)
+      ? Math.min(100, Math.max(1, Math.trunc(input.size)))
+      : 20;
+
+    return yield* repository.listStudentsPage(viewerOf(input.actor), {
+      page,
+      search: input.search.trim(),
+      size,
+    });
+  }
+);
+
 export const getStudent = Effect.fn("students.getStudent")(
   function* getStudent(input: { actor: Actor; id: string }) {
     yield* authorizeStudent({

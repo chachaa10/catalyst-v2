@@ -22,6 +22,7 @@ import {
   importStudents,
   listStudentOptions,
   listStudents,
+  listStudentsPage,
   previewStudentImport,
   saveStudent,
 } from "@catalyst-v2/core/students";
@@ -1379,6 +1380,327 @@ describe("students through the students facade", () => {
         },
         invalid: { reason: "enter_a_valid_email", transient: false },
       });
+    });
+  });
+
+  it("searches and paginates the roster with total counts and full row fields", async () => {
+    await withTestDatabase(async (suite) => {
+      const setup = await setupPrerequisites(suite);
+
+      const create = async (input: {
+        email: string;
+        firstName: string;
+        programId: string;
+        sectionCourseId: string;
+        studentId: string;
+        surname: string;
+        yearLevel: number;
+      }) =>
+        await suite.run(
+          saveStudent({
+            actor: setup.actor,
+            email: input.email,
+            extensionName: "",
+            firstName: input.firstName,
+            id: null,
+            middleName: "",
+            programId: input.programId,
+            sectionCourseId: input.sectionCourseId,
+            status: "enrolled",
+            studentId: input.studentId,
+            surname: input.surname,
+            yearLevel: input.yearLevel,
+          })
+        );
+
+      await create({
+        email: "juan.reyes@test.local",
+        firstName: "Juan",
+        programId: setup.bsceProgram.id,
+        sectionCourseId: setup.bsceSectionCourse.id,
+        studentId: "20270001",
+        surname: "Reyes",
+        yearLevel: 3,
+      });
+
+      const maria = await create({
+        email: "maria.santos@test.local",
+        firstName: "Maria",
+        programId: setup.bsceProgram.id,
+        sectionCourseId: setup.bsceSectionCourse.id,
+        studentId: "20270002",
+        surname: "Santos",
+        yearLevel: 3,
+      });
+
+      await create({
+        email: "ana.garcia@test.local",
+        firstName: "Ana",
+        programId: setup.bsaProgram.id,
+        sectionCourseId: setup.bsaSectionCourse.id,
+        studentId: "20270003",
+        surname: "Garcia",
+        yearLevel: 4,
+      });
+
+      const firstPage = await suite.run(
+        listStudentsPage({
+          actor: setup.actor,
+          page: 1,
+          search: "",
+          size: 2,
+        })
+      );
+
+      expect({
+        page: firstPage.page,
+        pageCount: firstPage.pageCount,
+        rows: firstPage.rows.map((row) => row.studentId),
+        size: firstPage.size,
+        total: firstPage.total,
+      }).toStrictEqual({
+        page: 1,
+        pageCount: 2,
+        rows: ["20270003", "20270001"],
+        size: 2,
+        total: 3,
+      });
+
+      const allRows = await suite.run(listStudents({ actor: setup.actor }));
+      expect(firstPage.rows).toStrictEqual(
+        allRows.filter((row) => row.studentId !== "20270002")
+      );
+
+      const secondPage = await suite.run(
+        listStudentsPage({
+          actor: setup.actor,
+          page: 99,
+          search: "",
+          size: 2,
+        })
+      );
+
+      expect({
+        page: secondPage.page,
+        pageCount: secondPage.pageCount,
+        rows: secondPage.rows.map((row) => row.studentId),
+        total: secondPage.total,
+      }).toStrictEqual({
+        page: 2,
+        pageCount: 2,
+        rows: ["20270002"],
+        total: 3,
+      });
+
+      const searches: [string, string[]][] = [
+        ["juan", ["20270001"]],
+        ["MARIA SANTOS", ["20270002"]],
+        ["20270003", ["20270003"]],
+        ["maria.santos@test", ["20270002"]],
+        ["bsce", ["20270001", "20270002"]],
+        ["bsa4a", ["20270003"]],
+        ["bsce3a", ["20270001", "20270002"]],
+        ["%", []],
+        ["_", []],
+        ["@students.invalid", []],
+      ];
+
+      for (const [search, expected] of searches) {
+        const result = await suite.run(
+          listStudentsPage({
+            actor: setup.actor,
+            page: 1,
+            search,
+            size: 20,
+          })
+        );
+
+        expect({
+          rows: result.rows.map((row) => row.studentId),
+          total: result.total,
+        }).toStrictEqual({ rows: expected, total: expected.length });
+      }
+
+      const empty = await suite.run(
+        listStudentsPage({
+          actor: setup.actor,
+          page: 5,
+          search: "no-such-student",
+          size: 10,
+        })
+      );
+
+      expect({
+        page: empty.page,
+        pageCount: empty.pageCount,
+        rows: empty.rows,
+        total: empty.total,
+      }).toStrictEqual({ page: 1, pageCount: 1, rows: [], total: 0 });
+
+      const latestEnrollment = await suite.run(
+        saveStudent({
+          actor: setup.actor,
+          email: "maria.santos@test.local",
+          extensionName: "",
+          firstName: "Maria",
+          id: maria.id,
+          middleName: "",
+          programId: setup.bsaProgram.id,
+          sectionCourseId: setup.bsaSectionCourse.id,
+          status: "enrolled",
+          studentId: "20270002",
+          surname: "Santos",
+          yearLevel: 4,
+        })
+      );
+
+      expect(latestEnrollment.id).toBe(maria.id);
+
+      const switched = await suite.run(
+        listStudentsPage({
+          actor: setup.actor,
+          page: 1,
+          search: "bsce",
+          size: 20,
+        })
+      );
+
+      expect(switched.rows.map((row) => row.studentId)).toStrictEqual([
+        "20270001",
+      ]);
+    });
+  });
+
+  it("keeps roster page queries scoped to the viewer role", async () => {
+    await withTestDatabase(async (suite) => {
+      const setup = await setupPrerequisites(suite);
+
+      const termStudent = await suite.run(
+        saveStudent({
+          actor: setup.actor,
+          ...baseStudent,
+          email: "term-one@test.local",
+          id: null,
+          programId: setup.bsceProgram.id,
+          sectionCourseId: setup.bsceSectionCourse.id,
+          studentId: "20271001",
+          yearLevel: 3,
+        })
+      );
+
+      const secondTerm = await suite.run(
+        createTerm({
+          actor: setup.actor,
+          endsAt: "2028-12-18",
+          semester: "first",
+          startsAt: "2028-08-16",
+          state: "planned",
+        })
+      );
+
+      const secondSection = await suite.run(
+        createSection({
+          actor: setup.actor,
+          programCode: "bsce",
+          sectionLetter: "A",
+          termCode: secondTerm.code,
+        })
+      );
+
+      const programRow = await suite.db.orm.public.Program.where((x) =>
+        x.slug.eq(setup.bsceProgram.id)
+      ).firstOrThrow();
+
+      const sectionRow = await suite.db.orm.public.Section.where((x) =>
+        x.slug.eq(secondSection.id)
+      ).firstOrThrow();
+
+      const termRow = await suite.db.orm.public.AcademicTerm.where((x) =>
+        x.slug.eq(secondTerm.id)
+      ).firstOrThrow();
+
+      const otherTermStudent = await suite.db.orm.public.User.create({
+        email: "term-two@test.local",
+        givenName: "Other",
+        institutionId: BigInt(setup.institutionId),
+        name: "Other Term Student",
+        role: "student",
+        slug: "other-term-student",
+        status: "active",
+        surname: "Student",
+      });
+
+      await suite.db.orm.public.StudentProfile.create({
+        studentId: "20281001",
+        userId: otherTermStudent.id,
+      });
+      await suite.db.orm.public.Enrollment.create({
+        programId: programRow.id,
+        sectionId: sectionRow.id,
+        slug: "other-term-enrollment",
+        studentId: otherTermStudent.id,
+        termId: termRow.id,
+        yearLevel: 3,
+      });
+
+      const adviserActor: Actor = {
+        assignmentId: setup.adviserUser.slug,
+        role: "adviser",
+        scopeId: setup.institutionId,
+        scopeType: "institution",
+        userId: String(setup.adviserUser.id),
+      };
+
+      const adviserPage = await suite.run(
+        listStudentsPage({
+          actor: adviserActor,
+          page: 1,
+          search: "",
+          size: 20,
+        })
+      );
+
+      expect({
+        rows: adviserPage.rows.map((row) => row.id),
+        total: adviserPage.total,
+      }).toStrictEqual({ rows: [termStudent.id], total: 1 });
+
+      const hiddenSearch = await suite.run(
+        listStudentsPage({
+          actor: adviserActor,
+          page: 1,
+          search: "20281001",
+          size: 20,
+        })
+      );
+
+      expect(hiddenSearch.total).toBe(0);
+
+      const detail = await suite.run(
+        getStudent({ actor: setup.actor, id: termStudent.id })
+      );
+
+      const studentActor: Actor = {
+        assignmentId: detail.id,
+        role: "student",
+        scopeId: setup.institutionId,
+        scopeType: "institution",
+        userId: detail.userId ?? "",
+      };
+
+      const ownPage = await suite.run(
+        listStudentsPage({
+          actor: studentActor,
+          page: 1,
+          search: "",
+          size: 20,
+        })
+      );
+
+      expect({
+        rows: ownPage.rows.map((row) => row.id),
+        total: ownPage.total,
+      }).toStrictEqual({ rows: [termStudent.id], total: 1 });
     });
   });
 });
