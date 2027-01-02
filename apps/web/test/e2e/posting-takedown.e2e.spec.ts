@@ -549,6 +549,7 @@ test("a representative cancels a schedule and publishes registered branches afte
       .getByRole("button", { name: "Save draft", exact: true })
       .click();
     await expect(repPage).toHaveURL(/\/postings\/branch-publication-intern-/u);
+    await repPage.waitForLoadState("networkidle");
 
     const { pathname } = new URL(repPage.url());
     const publishedSlug = pathname.slice(pathname.lastIndexOf("/") + 1);
