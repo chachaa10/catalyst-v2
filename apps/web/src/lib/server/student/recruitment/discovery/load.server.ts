@@ -1,4 +1,5 @@
 import {
+  countSavedSearchPreviews,
   defaultDiscoveryCriteria,
   discoverPostings,
   getDiscoveryPosting,
@@ -259,27 +260,20 @@ export const loadSavedPageData = async (locals: App.Locals) => {
     } satisfies SavedPageData;
   }
 
-  const searches = await Promise.all(
-    searchResult.value.map(async (search) => {
-      const preview = await runServerEffect(
-        discoverPostings({
-          actor,
-          query: {
-            ...search.criteria,
-            page: 1,
-            posting: null,
-            savedSearch: null,
-          },
-        })
-      );
-
-      return {
-        ...search,
-        liveCount: preview.ok ? preview.value.resultCount : null,
-        rerunHref: buildSavedSearchRerunHref(search.criteria, search.key),
-      } satisfies SavedSearchListItem;
+  const previewResult = await runServerEffect(
+    countSavedSearchPreviews({
+      actor,
+      criteria: searchResult.value.map((search) => search.criteria),
     })
   );
+
+  const liveCounts = previewResult.ok ? previewResult.value : null;
+
+  const searches = searchResult.value.map((search, index) => ({
+    ...search,
+    liveCount: liveCounts?.[index] ?? null,
+    rerunHref: buildSavedSearchRerunHref(search.criteria, search.key),
+  })) satisfies SavedSearchListItem[];
 
   return {
     bookmarks,

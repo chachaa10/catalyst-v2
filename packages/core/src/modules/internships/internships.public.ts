@@ -23,6 +23,7 @@ export type {
 } from "./application/internship-errors";
 
 export {
+  countSavedSearchPreviews,
   createSavedSearch,
   defaultDiscoveryCriteria,
   deleteSavedSearch,
