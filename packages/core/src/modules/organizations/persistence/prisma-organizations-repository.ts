@@ -27,11 +27,13 @@ import type {
   CompanyAccreditation,
   CompanyArchiveOutcome,
   CompanyDetail,
+  CompanyDirectoryRow,
   CompanyRestoreOutcome,
   CompanyRow,
   MembershipRow,
   NoticeEvent,
   OrganizationsRepositoryPort,
+  PageRows,
 } from "@core/modules/organizations/application/ports/organizations-repository";
 import type {
   CompanyLifecycleState,
@@ -183,6 +185,18 @@ const companyRecordSchema8 = Schema.Struct({
   website: Schema.NullOr(Schema.String),
 });
 
+const companyListRecordSchema = Schema.Struct({
+  companyRepresentatives: Schema.Finite,
+  employerUserId: Schema.NullOr(Schema.BigInt),
+  id: Schema.BigInt,
+  industry: Schema.String,
+  placements: Schema.Finite,
+  postings: Schema.Finite,
+  registeredName: Schema.String,
+  slug: Schema.String,
+  status: companyRecordSchema.fields.status,
+});
+
 const companyFragment = (db: DatabaseClient, internal: boolean) =>
   db.orm.public.Company.fragment((company) =>
     company
@@ -209,6 +223,30 @@ const companyFragment = (db: DatabaseClient, internal: boolean) =>
         representative
           .select("email", "fullName", "isAuthorizedRepresentative", "userId")
           .where({ status: "active" })
+      )
+      .include("placements", (placement) =>
+        internal
+          ? placement
+              .where({ source: "internal", externalRequestId: null })
+              .count()
+          : placement.count()
+      )
+      .include("postings", (posting) => posting.count())
+  );
+
+const companyListFragment = (db: DatabaseClient, internal: boolean) =>
+  db.orm.public.Company.fragment((company) =>
+    company
+      .select(
+        "employerUserId",
+        "id",
+        "industry",
+        "registeredName",
+        "slug",
+        "status"
+      )
+      .include("companyRepresentatives", (representative) =>
+        representative.where({ status: "active" }).count()
       )
       .include("placements", (placement) =>
         internal
@@ -247,6 +285,26 @@ const toCompanyRow = (
         industry: record.industry,
         members:
           record.companyRepresentatives.length +
+          (record.employerUserId === null ? 0 : 1),
+        name: record.registeredName,
+        postings: record.postings,
+        status: companyStatusToDomain(record.status),
+      }) satisfies CompanyRow
+  );
+
+const toCompanyListRow = (
+  recordInput: Schema.Codec.Encoded<typeof companyListRecordSchema> | null
+) =>
+  Result.map(
+    Schema.decodeUnknownResult(companyListRecordSchema)(recordInput),
+    (record) =>
+      ({
+        accreditation: accreditationFor(record.status),
+        activePlacements: record.placements,
+        id: record.slug,
+        industry: record.industry,
+        members:
+          record.companyRepresentatives +
           (record.employerUserId === null ? 0 : 1),
         name: record.registeredName,
         postings: record.postings,
@@ -334,6 +392,36 @@ const companyWhereFor = (viewer: { role: string; userId: string }) => {
 
     return x.status.eq("verified");
   };
+};
+
+interface CompanyListQuery {
+  readonly companyId?: string;
+  readonly search: string;
+  readonly status?: CompanyStatus;
+  readonly viewer: { role: string; userId: string };
+}
+
+const companyListBase = (db: DatabaseClient, query: CompanyListQuery) => {
+  const { companyId, search, status } = query;
+
+  const statuses =
+    status === undefined ? null : companyStatusToDatabase(status);
+
+  const term = search.trim();
+
+  return db.orm.public.Company.where(companyWhereFor(query.viewer))
+    .where({ archivedAt: null })
+    .with((q) =>
+      companyId === undefined ? undefined : q.where({ slug: companyId })
+    )
+    .with((q) =>
+      term === ""
+        ? undefined
+        : q.where((x) => x.registeredName.ilike(`%${term}%`))
+    )
+    .with((q) =>
+      statuses === null ? undefined : q.where((x) => x.status.in(statuses))
+    );
 };
 
 interface MembershipRecordInput {
@@ -1940,15 +2028,20 @@ const lifecycleStatusCondition =
     return and(x.archivedAt.isNull(), x.status.eq(status));
   };
 
-const listCompanyLifecycleRows = async (
+type CompanyLifecycleQuery = Pick<
+  Parameters<OrganizationsRepositoryPort["listCompanyLifecycle"]>[0],
+  "institutionId" | "search" | "status"
+>;
+
+const lifecycleCompanyBase = (
   db: DatabaseClient,
-  input: Parameters<OrganizationsRepositoryPort["listCompanyLifecycle"]>[0]
+  input: CompanyLifecycleQuery
 ) => {
   const { institutionId, search, status } = input;
   const institution = institutionId === null ? null : toBigIntId(institutionId);
   const query = search.trim();
 
-  const companies = await db.orm.public.Company.select(
+  return db.orm.public.Company.select(
     "archivedAt",
     "archiveReason",
     "id",
@@ -1978,16 +2071,23 @@ const listCompanyLifecycleRows = async (
     .with(
       (q) =>
         query !== "" && q.where((x) => x.registeredName.ilike(`%${query}%`))
-    )
-    .orderBy((x) => x.registeredName.asc())
-    .all();
+    );
+};
 
-  const activity = await recruitmentActivityFor(
-    db,
-    companies.map((company) => company.id)
-  );
-
-  return companies.map((company) => ({
+const toCompanyDirectoryRow = (
+  company: {
+    archivedAt: Date | null;
+    archiveReason: string | null;
+    id: bigint;
+    registeredName: string;
+    slug: string;
+    status: string;
+    statusReason: string | null;
+    verifiedAt: Date | null;
+  },
+  activity: Map<bigint, Date>
+) =>
+  ({
     archiveReason: company.archiveReason,
     archivedAt: company.archivedAt?.toISOString() ?? null,
     id: company.slug,
@@ -1999,7 +2099,55 @@ const listCompanyLifecycleRows = async (
     }),
     statusReason: company.statusReason,
     verifiedAt: company.verifiedAt?.toISOString() ?? null,
+  }) satisfies CompanyDirectoryRow;
+
+const listCompanyLifecycleRows = async (
+  db: DatabaseClient,
+  input: Parameters<OrganizationsRepositoryPort["listCompanyLifecycle"]>[0]
+) => {
+  const companies = await lifecycleCompanyBase(db, input)
+    .orderBy((x) => x.registeredName.asc())
+    .all();
+
+  const activity = await recruitmentActivityFor(
+    db,
+    companies.map((company) => company.id)
+  );
+
+  return companies.map((company) => toCompanyDirectoryRow(company, activity));
+};
+
+const listCompanyLifecyclePageRows = async (
+  db: DatabaseClient,
+  input: Parameters<OrganizationsRepositoryPort["listCompanyLifecyclePage"]>[0]
+) => {
+  const { page, size } = input;
+
+  const { total } = await lifecycleCompanyBase(db, input).aggregate((a) => ({
+    total: a.count(),
   }));
+
+  const pageCount = Math.max(1, Math.ceil(total / size));
+  const current = Math.min(Math.max(1, page), pageCount);
+
+  const companies = await lifecycleCompanyBase(db, input)
+    .orderBy((x) => x.registeredName.asc())
+    .limit(size)
+    .offset((current - 1) * size)
+    .all();
+
+  const activity = await recruitmentActivityFor(
+    db,
+    companies.map((company) => company.id)
+  );
+
+  return {
+    page: current,
+    pageCount,
+    rows: companies.map((company) => toCompanyDirectoryRow(company, activity)),
+    size,
+    total,
+  } satisfies PageRows<CompanyDirectoryRow>;
 };
 
 type CompanyProfileUpdateInput = Parameters<
@@ -2448,6 +2596,12 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
         try: async () => await listCompanyLifecycleRows(db, input),
       }),
 
+    listCompanyLifecyclePage: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asOrganizationsError(cause, "read_company_lifecycle"),
+        try: async () => await listCompanyLifecyclePageRows(db, input),
+      }),
+
     restoreCompany: (input) =>
       Effect.gen(function* restoreCompanyEffect() {
         const result = yield* Effect.tryPromise({
@@ -2645,35 +2799,43 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
 
     listCompanies: (query) =>
       dbResultCall("read_companies", async () => {
-        const { companyId, search, status } = query;
-
-        const statuses =
-          status === undefined ? null : companyStatusToDatabase(status);
-
-        const term = search.trim();
-
-        const rows = await db.orm.public.Company.with(
-          companyFragment(db, companyId !== undefined)
-        )
-          .where(companyWhereFor(query.viewer))
-          .where({ archivedAt: null })
-          .with((q) =>
-            companyId === undefined ? undefined : q.where({ slug: companyId })
-          )
-          .with((q) =>
-            term === ""
-              ? undefined
-              : q.where((x) => x.registeredName.ilike(`%${term}%`))
-          )
-          .with((q) =>
-            statuses === null
-              ? undefined
-              : q.where((x) => x.status.in(statuses))
-          )
+        const rows = await companyListBase(db, query)
+          .with(companyListFragment(db, query.companyId !== undefined))
           .orderBy((x) => x.registeredName.asc())
           .all();
 
-        return Result.all(rows.map((row) => toCompanyRow(row)));
+        return Result.all(rows.map((row) => toCompanyListRow(row)));
+      }),
+
+    listCompaniesPage: (query) =>
+      dbResultCall("read_companies", async () => {
+        const { page, size } = query;
+
+        const { total } = await companyListBase(db, query).aggregate((a) => ({
+          total: a.count(),
+        }));
+
+        const pageCount = Math.max(1, Math.ceil(total / size));
+        const current = Math.min(Math.max(1, page), pageCount);
+
+        const rows = await companyListBase(db, query)
+          .with(companyListFragment(db, query.companyId !== undefined))
+          .orderBy((x) => x.registeredName.asc())
+          .limit(size)
+          .offset((current - 1) * size)
+          .all();
+
+        return Result.map(
+          Result.all(rows.map((row) => toCompanyListRow(row))),
+          (values) =>
+            ({
+              page: current,
+              pageCount,
+              rows: values,
+              size,
+              total,
+            }) satisfies PageRows<CompanyRow>
+        );
       }),
 
     listMemberships: (query) =>
@@ -2957,6 +3119,8 @@ export const createPrismaOrganizationsRepository = () => {
       runOnRepository((repo) => repo.companyReportFacts(input)),
     listCompanyLifecycle: (input) =>
       runOnRepository((repo) => repo.listCompanyLifecycle(input)),
+    listCompanyLifecyclePage: (input) =>
+      runOnRepository((repo) => repo.listCompanyLifecyclePage(input)),
     restoreCompany: (input) =>
       runOnRepository((repo) => repo.restoreCompany(input)),
     completeEvidenceRestoration: (input) =>
@@ -2969,6 +3133,8 @@ export const createPrismaOrganizationsRepository = () => {
       runOnRepository((repo) => repo.getCompany(id, viewer)),
     listCompanies: (query) =>
       runOnRepository((repo) => repo.listCompanies(query)),
+    listCompaniesPage: (query) =>
+      runOnRepository((repo) => repo.listCompaniesPage(query)),
     listCompanyPlacements: (input) =>
       runOnRepository((repo) => repo.listCompanyPlacements(input)),
     listMemberships: (query) =>

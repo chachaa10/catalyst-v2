@@ -7,6 +7,7 @@
 
 	import FeedbackState from "#lib/components/shared/feedback-state.svelte";
 	import PageHeader from "#lib/components/shared/page-header.svelte";
+	import Pager from "#lib/components/shared/pager.svelte";
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import {
@@ -123,7 +124,7 @@
 				title="Could not load companies"
 				description={loaded.companies.message}
 			/>
-		{:else if loaded.companies.value.length === 0}
+		{:else if loaded.companies.value.total === 0}
 			<FeedbackState
 				kind="empty"
 				title="No companies match these filters"
@@ -131,7 +132,7 @@
 			/>
 		{:else}
 			<div class="grid gap-3">
-				{#each loaded.companies.value as company (company.id)}
+				{#each loaded.companies.value.rows as company (company.id)}
 					<Card>
 						<CardHeader>
 							<div class="flex flex-wrap items-start justify-between gap-3">
@@ -181,5 +182,13 @@
 					</Card>
 				{/each}
 			</div>
+			<Pager
+				basePath="/auditor/companies"
+				search={data.search}
+				status={data.status === "all" ? "" : data.status}
+				page={loaded.companies.value.page}
+				pageCount={loaded.companies.value.pageCount}
+				size={loaded.companies.value.size}
+			/>
 		{/if}
 	</div>

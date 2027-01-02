@@ -1,4 +1,4 @@
-import { listCompanies } from "@catalyst-v2/core/organizations";
+import { listCompaniesPage } from "@catalyst-v2/core/organizations";
 
 import {
   pageOf,
@@ -25,23 +25,39 @@ export const load = (async ({ parent, url }) => {
 
   const status = statusValue ?? "";
 
-  const input: Parameters<typeof listCompanies>[0] = { actor, search };
+  const pageNumber = pageOf(url.searchParams.get("page"));
+  const pageSize = sizeOf(url.searchParams.get("size"));
+
+  const input: Parameters<typeof listCompaniesPage>[0] = {
+    actor,
+    page: pageNumber,
+    search,
+    size: pageSize,
+  };
 
   if (statusValue !== undefined) {
     input.status = statusValue;
   }
 
-  const pageNumber = pageOf(url.searchParams.get("page"));
-  const pageSize = sizeOf(url.searchParams.get("size"));
-
   const deferred = (async () => {
-    const result = await runServerEffect(listCompanies(input));
+    const result = await runServerEffect(listCompaniesPage(input));
 
-    const rows = result.ok ? result.value : [];
+    if (result.ok) {
+      return {
+        companies: { ok: true as const, value: result.value.rows },
+        page: result.value,
+      };
+    }
 
-    const sliced = pageSlice(rows, pageNumber, pageSize);
+    const failure = readOf(result);
 
-    return { companies: readOf(result), page: sliced };
+    return {
+      companies: {
+        message: failure.ok ? "Companies did not load" : failure.message,
+        ok: false as const,
+      },
+      page: pageSlice([], pageNumber, pageSize),
+    };
   })();
 
   return {

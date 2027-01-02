@@ -37,7 +37,10 @@ export { deleteCompany } from "./application/delete-company";
 
 export { getCompanyLifecycle } from "./application/get-company-lifecycle";
 
-export { listCompanyDirectory } from "./application/list-company-directory";
+export {
+  listCompanyDirectory,
+  listCompanyDirectoryPage,
+} from "./application/list-company-directory";
 
 export { restoreCompany } from "./application/restore-company";
 
@@ -56,7 +59,7 @@ export {
 
 export { getCompany } from "./application/get-company";
 
-export { listCompanies } from "./application/list-companies";
+export { listCompanies, listCompaniesPage } from "./application/list-companies";
 
 export {
   listCompanyPlacements,
@@ -87,6 +90,7 @@ export type {
   CompanyRow,
   EmployerSignupResult,
   MembershipRow,
+  PageRows,
   RepresentativeCompanyProfile,
 } from "./application/ports/organizations-repository";
 
