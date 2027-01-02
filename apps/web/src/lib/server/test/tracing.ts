@@ -4,9 +4,13 @@ const span: Span = {
   addEvent: () => span,
   addLink: () => span,
   addLinks: () => span,
-  end: () => {},
+  end: () => {
+    span.spanContext();
+  },
   isRecording: () => false,
-  recordException: () => {},
+  recordException: () => {
+    span.spanContext();
+  },
   setAttribute: () => span,
   setAttributes: () => span,
   setStatus: () => span,
