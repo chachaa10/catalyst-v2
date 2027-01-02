@@ -702,6 +702,6 @@ export const actions = {
 
     forwardSetCookies(cookies, verified.value.headers);
 
-    return redirect(303, "/");
+    return redirect(303, "/admin");
   },
 } satisfies Actions;
