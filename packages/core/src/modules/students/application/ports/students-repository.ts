@@ -15,7 +15,9 @@ import type {
   SectionCourseOption,
   StudentAccountCandidate,
   StudentDetail,
+  StudentListInput,
   StudentOptions,
+  StudentPage,
   StudentRow,
 } from "@core/modules/students/domain/students";
 import { Context } from "effect";
@@ -206,6 +208,10 @@ export interface StudentsRepositoryPort {
   readonly listStudents: (
     viewer: StudentViewer
   ) => Effect.Effect<StudentRow[], StudentError>;
+  readonly listStudentsPage: (
+    viewer: StudentViewer,
+    input: StudentListInput
+  ) => Effect.Effect<StudentPage, StudentError>;
   readonly getStudent: (
     id: string,
     viewer: StudentViewer

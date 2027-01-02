@@ -1,9 +1,8 @@
 import {
   missingGraduationDates,
   verifyGraduationDate,
-  listStudents,
+  listStudentsPage,
 } from "@catalyst-v2/core/students";
-import type { StudentRow } from "@catalyst-v2/core/students";
 import { fail, redirect } from "@sveltejs/kit";
 
 import type { RosterStudentsPage as StudentsPage } from "#lib/features/users/roster-presentation.ts";
@@ -11,7 +10,6 @@ import {
   allOf,
   failWith,
   pageOf,
-  pageSlice,
   paramOf,
   readOf,
   sizeOf,
@@ -26,21 +24,6 @@ import { createStudentAccountsWithMail } from "#lib/server/ojt/admin-extract.ser
 import type { Actions, PageServerLoad } from "./$types";
 import { studentBatchSummary } from "./student-batch-summary.ts";
 
-const matchesSearch = (row: StudentRow, search: string) => {
-  const query = search.trim().toLowerCase();
-
-  const fields = [
-    row.name,
-    row.studentId,
-    row.email,
-    row.programCode,
-    row.sectionCode,
-    row.sectionCourse,
-  ];
-
-  return fields.some((field) => field.toLowerCase().includes(query));
-};
-
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
 
@@ -49,16 +32,12 @@ export const load = (async ({ parent, url }) => {
   const size = sizeOf(url.searchParams.get("size"));
 
   const deferred = (async () => {
-    const result = await runServerEffect(listStudents({ actor }));
-
-    const filtered = result.ok
-      ? result.value.filter((row) => matchesSearch(row, search))
-      : [];
-
-    const sliced = pageSlice(filtered, page, size);
+    const result = await runServerEffect(
+      listStudentsPage({ actor, page, search, size })
+    );
 
     const mapped: ServerEffectResult<StudentsPage> = result.ok
-      ? { ok: true, value: { ...sliced, search } }
+      ? { ok: true, value: { ...result.value, search } }
       : result;
 
     const dates = await runServerEffect(missingGraduationDates(actor));

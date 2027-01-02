@@ -127,6 +127,7 @@ export {
   getStudent,
   listStudentOptions,
   listStudents,
+  listStudentsPage,
   saveStudent,
 } from "./application/student-records";
 
@@ -161,7 +162,9 @@ export type {
   StudentDetail,
   StudentIdentityChange,
   StudentIdentityCorrectionField,
+  StudentListInput,
   StudentOptions,
+  StudentPage,
   StudentRow,
 } from "./domain/students";
 
