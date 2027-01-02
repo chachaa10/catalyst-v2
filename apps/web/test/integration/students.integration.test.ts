@@ -1216,6 +1216,191 @@ describe("students through the students facade", () => {
     });
   });
 
+  it("creates selected accounts in one batch and skips ineligible selections", async () => {
+    await withTestDatabase(async (suite) => {
+      const setup = await setupPrerequisites(suite);
+
+      const makeStudent = async (input: {
+        email: string;
+        firstName: string;
+        studentId: string;
+        surname: string;
+      }) =>
+        await suite.run(
+          saveStudent({
+            actor: setup.actor,
+            email: input.email,
+            extensionName: "",
+            firstName: input.firstName,
+            id: null,
+            middleName: "",
+            programId: setup.bsceProgram.id,
+            sectionCourseId: setup.bsceSectionCourse.id,
+            studentId: input.studentId,
+            surname: input.surname,
+            yearLevel: 3,
+          })
+        );
+
+      const noEmail = await makeStudent({
+        email: "batch.no-email@test.local",
+        firstName: "Ana",
+        studentId: "20270011",
+        surname: "Cruz",
+      });
+      const eligible = await makeStudent({
+        email: "batch.eligible@test.local",
+        firstName: "Ben",
+        studentId: "20270012",
+        surname: "Diaz",
+      });
+      const queued = await makeStudent({
+        email: "batch.queued@test.local",
+        firstName: "Cara",
+        studentId: "20270013",
+        surname: "Enriquez",
+      });
+
+      await suite.db.orm.public.User.where({ slug: noEmail.id }).updateFirst({
+        email: "20270011@students.invalid",
+      });
+
+      const users = await suite.db.orm.public.User.where((x) =>
+        x.slug.in([noEmail.id, eligible.id, queued.id])
+      )
+        .select("id", "slug")
+        .all();
+      const userIdBySlug = new Map(
+        users.map((user) => [String(user.slug), user.id])
+      );
+      const queuedUserId = userIdBySlug.get(queued.id);
+
+      if (queuedUserId === undefined) {
+        throw new Error("Missing queued student user.");
+      }
+
+      await suite.db.orm.public.Job.create({
+        idempotencyKey: `activation:${String(queuedUserId)}`,
+        jobType: "email_notification",
+        subjectId: queuedUserId,
+        subjectType: "activation",
+      });
+
+      const releaseAt = new Date(Date.now() + 86_400_000);
+      const batch = await suite.run(
+        createStudentAccounts({
+          actor: setup.actor,
+          profileIds: [
+            eligible.id,
+            eligible.id,
+            "  ",
+            noEmail.id,
+            queued.id,
+            "missing-student",
+          ],
+          releaseAt,
+        })
+      );
+
+      expect({
+        created: batch.created.map((row) => ({
+          email: row.email,
+          name: row.name,
+          profileId: row.profileId,
+          studentId: row.studentId,
+        })),
+        skipped: batch.skipped.toSorted((a, b) =>
+          a.profileId.localeCompare(b.profileId)
+        ),
+      }).toStrictEqual({
+        created: [
+          {
+            email: "batch.eligible@test.local",
+            name: "Ben Diaz",
+            profileId: eligible.id,
+            studentId: "20270012",
+          },
+        ],
+        skipped: [
+          {
+            profileId: noEmail.id,
+            reason: "The student holds no email.",
+            studentId: "20270011",
+          },
+          {
+            profileId: queued.id,
+            reason: "The account already exists.",
+            studentId: "20270013",
+          },
+        ].toSorted((a, b) => a.profileId.localeCompare(b.profileId)),
+      });
+
+      const eligibleUserId = userIdBySlug.get(eligible.id);
+
+      if (eligibleUserId === undefined) {
+        throw new Error("Missing eligible student user.");
+      }
+
+      const jobs = await suite.db.orm.public.Job.where((x) =>
+        x.subjectType.eq("activation")
+      )
+        .orderBy([(x) => x.id.asc()])
+        .all();
+      const audits = await suite.db.orm.public.AuditLog.where((x) =>
+        x.action.eq("account.created")
+      ).all();
+
+      expect({
+        audit: audits.map((audit) => ({
+          actorId: String(audit.actorId),
+          actorRole: audit.actorRole,
+          entitySlug: audit.entitySlug,
+          entityType: audit.entityType,
+          newValues: audit.newValues,
+          previousValues: audit.previousValues,
+          reason: audit.reason,
+          requestId: audit.requestId,
+        })),
+        jobs: jobs.map((job) => ({
+          idempotencyKey: job.idempotencyKey,
+          jobType: job.jobType,
+          nextAttemptAt: job.nextAttemptAt?.toISOString() ?? null,
+          subjectId: String(job.subjectId),
+          subjectType: job.subjectType,
+        })),
+      }).toStrictEqual({
+        audit: [
+          {
+            actorId: setup.actor.userId,
+            actorRole: "admin",
+            entitySlug: eligible.id,
+            entityType: "user",
+            newValues: { outcome: "done", studentId: "20270012" },
+            previousValues: null,
+            reason: null,
+            requestId: null,
+          },
+        ],
+        jobs: [
+          {
+            idempotencyKey: `activation:${String(queuedUserId)}`,
+            jobType: "email_notification",
+            nextAttemptAt: null,
+            subjectId: String(queuedUserId),
+            subjectType: "activation",
+          },
+          {
+            idempotencyKey: `activation:${String(eligibleUserId)}`,
+            jobType: "email_notification",
+            nextAttemptAt: releaseAt.toISOString(),
+            subjectId: String(eligibleUserId),
+            subjectType: "activation",
+          },
+        ],
+      });
+    });
+  });
+
   it("rejects an email owned by a non-student user", async () => {
     await withTestDatabase(async (suite) => {
       const setup = await setupPrerequisites(suite);
