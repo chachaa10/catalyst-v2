@@ -51,6 +51,16 @@ These rules are settled behavior. Apply them without asking.
 - Pass items to Select.Root so a closed trigger shows a label, not a raw value. Icon-only filter triggers carry the value in tooltip and aria-label.
 - Client Svelte code must not value-import a core server facade. Use pure `*.client` entry points for browser helpers. Type-only facade imports are fine.
 
+### Loading and streaming
+
+- Route pages use the shared pending boundary in the layout shells and the shared `PageSkeleton`. Use shadcn `Skeleton` for known layouts. Use `Spinner` inside controls and short waits.
+- Page server loads return a `deferred` promise for page-specific data. Guards, validation, redirects and HTTP error checks await before the deferred work. Page components read the value once with `const loaded = $derived(await data.deferred)`.
+- Keep deferred payloads plain and serializable. Map Effect failures to plain values inside the promise. Keep cookies, flash writes, headers, redirects and HTTP errors outside the deferred work.
+- Pages whose awaited query decides a redirect or a 4xx/5xx status keep that query awaited so response status stays correct. They use the shared navigation skeleton.
+- Skeleton wrappers carry `role="status"`, `aria-busy="true"` and an sr-only label. Use design tokens and `motion-safe:` animation.
+- Read the [loading and streaming reference](.agents/skills/catalyst-ui-ux/references/loading-and-streaming.md) for the loader, component, skeleton and test contracts.
+- Component tests use `renderAsync` from `apps/web/test/component/render-async.ts` or `@test/component/render-async.ts` because pages render after a microtask.
+
 ## Commands
 
 Use bun for every command. Run `bun run prepare:worktree` in a fresh worktree before checks, builds or tests. See `package.json` for the full script list.

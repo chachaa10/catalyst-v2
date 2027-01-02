@@ -1,6 +1,6 @@
 ---
 name: catalyst-ui-ux
-description: Design, revise and audit Catalyst interfaces for admin, adviser, Company Auditor, Company Representative and student roles. Use for the professional job-site style across the student portal, layout, tables, forms, workflows, responsive behaviour, accessibility and motion in this SvelteKit app.
+description: Design, revise and audit Catalyst interfaces for admin, adviser, Company Auditor, Company Representative and student roles. Use for the professional job-site style across the student portal, layout, tables, forms, workflows, loading and streaming states, responsive behaviour, accessibility and motion in this SvelteKit app.
 ---
 
 # Catalyst UI and UX
@@ -41,7 +41,7 @@ Limit verification and state coverage to affected branches in both modes. A mino
    - Use Hugeicons for every interface icon. Render icons with `HugeiconsIcon` from `@hugeicons/svelte`. Import each icon as a per-icon default import from `@hugeicons/core-free-icons/<IconName>` and select a name that matches the live catalog. Type a dynamically selected icon as `IconSvgElement` from `@hugeicons/svelte`. Set `aria-hidden="true"` on decorative icons. Give every icon-only button a meaningful accessible label.
    - Map rows and fields to loader facts. Show a missing fact as an em dash or `Not set`, following existing cell patterns. Keep permission checks and validation on the server.
    - In an audit, write the precise fix per finding instead of building. Name the owning file and the component or pattern to change.
-   - Read [references/tables-and-dashboards.md](references/tables-and-dashboards.md) for table and dashboard work. Read [references/forms-and-workflows.md](references/forms-and-workflows.md) for form and workflow work. Read [references/responsive-accessibility-motion-qa.md](references/responsive-accessibility-motion-qa.md) before responsive, accessibility or motion checks.
+   - Read [references/tables-and-dashboards.md](references/tables-and-dashboards.md) for table and dashboard work. Read [references/forms-and-workflows.md](references/forms-and-workflows.md) for form and workflow work. Read [references/loading-and-streaming.md](references/loading-and-streaming.md) before changing page loaders, pending UI, skeletons or streaming states. Read [references/responsive-accessibility-motion-qa.md](references/responsive-accessibility-motion-qa.md) before responsive, accessibility or motion checks.
    - Done when every visible value traces to a loader fact, every status carries text, every action respects the server gate, and every control has a visible label or an accessible name. In an audit, done when each finding names its file and fix.
 
 4. Critique, fix and verify in proportion to the change
@@ -59,5 +59,6 @@ Limit verification and state coverage to affected branches in both modes. A mino
 ## Requirements
 
 - The server gate guards restricted reads and every mutation.
+- Route pages stream page data through the shared pending boundary and `PageSkeleton`. Page loads keep guards, redirects and HTTP errors awaited outside the deferred promise. Skeleton wrappers carry `role="status"`, `aria-busy="true"` and an sr-only label.
 - Status, selection and progress carry text labels accessible to assistive technology.
 - Keyboard users reach the primary action, operate dialogs and regain focus on the trigger after a dialog closes.
