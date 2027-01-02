@@ -1,3 +1,4 @@
+import { resolve } from "$app/paths";
 import { Option, Schema } from "effect";
 
 import { toAppPath } from "#lib/navigation/app-path.js";
@@ -25,14 +26,17 @@ const fallbackMessage =
 export const acknowledgeTerms: (input: {
   readonly token: string;
 }) => Promise<TermsAcknowledgementResult> = async (input) => {
-  const response = await fetch(toAppPath("/terms-and-conditions/acknowledge"), {
-    body: JSON.stringify(input),
-    headers: {
-      accept: "application/json",
-      "content-type": "application/json",
-    },
-    method: "POST",
-  });
+  const response = await fetch(
+    resolve(toAppPath("/terms-and-conditions/acknowledge")),
+    {
+      body: JSON.stringify(input),
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json",
+      },
+      method: "POST",
+    }
+  );
 
   const payload: unknown = await response.json().catch(() => null);
 
