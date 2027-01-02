@@ -58,4 +58,23 @@ describe("program skill matches", () => {
     ]);
     expect(programJobSkills("unknown")).toStrictEqual([...generalJobSkills]);
   });
+
+  it("returns stable skill lists across repeated cached lookups", () => {
+    for (const slug of programSlugs) {
+      const first = programJobSkills(slug);
+      const second = programJobSkills(` ${slug.toUpperCase()} `);
+
+      expect(second).toStrictEqual(first);
+      expect(programJobSkills(slug)).toStrictEqual(first);
+    }
+
+    const combined = jobMatchingSkillsForPrograms(["bsa", "bsis"]);
+
+    expect(jobMatchingSkillsForPrograms([" BSa ", "BSIS"])).toStrictEqual(
+      combined
+    );
+    expect(jobMatchingSkillsForPrograms(["bsa", "bsis"])).toStrictEqual(
+      combined
+    );
+  });
 });

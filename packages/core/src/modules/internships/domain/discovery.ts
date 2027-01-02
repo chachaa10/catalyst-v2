@@ -214,18 +214,16 @@ export interface EligibilityProblem {
 }
 
 const eligibilityFacts = (
-  facts: {
-    readonly ownProgram?: string | null;
-    readonly postingPrograms?: string | null;
-    readonly startYear?: number | null;
-    readonly yearLevel?: number | null;
-  } = {}
+  ownProgram: string | null = null,
+  postingPrograms: string | null = null,
+  startYear: number | null = null,
+  yearLevel: number | null = null
 ) =>
   ({
-    ownProgram: facts.ownProgram ?? null,
-    postingPrograms: facts.postingPrograms ?? null,
-    startYear: facts.startYear ?? null,
-    yearLevel: facts.yearLevel ?? null,
+    ownProgram,
+    postingPrograms,
+    startYear,
+    yearLevel,
   }) satisfies EligibilityProblemFacts;
 
 export type MatchReasonCode =
@@ -453,7 +451,9 @@ export const philippineDateKey = (now: Date) =>
   manilaDateKeyFormatter.format(now);
 
 export const deadlineIsOpen = (deadline: string, todayKey: string) =>
-  deadline.slice(0, 10) >= todayKey;
+  todayKey.length === 10
+    ? deadline >= todayKey
+    : deadline.slice(0, 10) >= todayKey;
 
 const dayNumber = (dateKey: string) => {
   const [year = 0, month = 1, day = 1] = dateKey
@@ -467,35 +467,40 @@ const dayNumber = (dateKey: string) => {
 export const daysUntilDate = (value: string, todayKey: string) =>
   dayNumber(value) - dayNumber(todayKey);
 
-const scheduleTimeValues = (text: string) =>
-  [
-    ...text.matchAll(
-      /(?<hour>\d{1,2})(?::(?<minute>\d{2}))?\s*(?<marker>a\.?m\.?|p\.?m\.?|n\.?n\.?|noon)(?![a-z])/giu
-    ),
-  ].map((match) => {
+const scheduleTimePattern =
+  /(?<hour>\d{1,2})(?::(?<minute>\d{2}))?\s*(?<marker>a\.?m\.?|p\.?m\.?|n\.?n\.?|noon)(?![a-z])/giu;
+
+const scheduleTimeValues = (text: string) => {
+  const values: number[] = [];
+  scheduleTimePattern.lastIndex = 0;
+  let match = scheduleTimePattern.exec(text);
+
+  while (match !== null) {
     const hour = Number(match[1] ?? 0);
     const minute = Number(match[2] ?? 0);
     const marker = (match[3] ?? "AM").toUpperCase().replaceAll(".", "");
 
     if (marker === "NN" || marker === "NOON") {
-      return 12 * 60 + minute;
+      values.push(12 * 60 + minute);
+    } else {
+      const normalizedHour = marker.startsWith("P")
+        ? (hour % 12) + 12
+        : hour % 12;
+
+      values.push(normalizedHour * 60 + minute);
     }
 
-    const normalizedHour = marker.startsWith("P")
-      ? (hour % 12) + 12
-      : hour % 12;
+    match = scheduleTimePattern.exec(text);
+  }
 
-    return normalizedHour * 60 + minute;
-  });
+  return values;
+};
 
 const scheduleHalfDay: ScheduleCategory = "half_day";
 const scheduleFullDay: ScheduleCategory = "full_day";
 const scheduleOtherCategory: ScheduleCategory = "other";
 
-export const scheduleCategoryOf = (
-  schedule: string | null | undefined = ""
-) => {
-  const text = schedule ?? "";
+const scheduleCategoryFromText = (text: string) => {
   const times = scheduleTimeValues(text);
 
   if (times.length >= 2) {
@@ -526,6 +531,35 @@ export const scheduleCategoryOf = (
   return scheduleOtherCategory;
 };
 
+const scheduleCategoryCache = new Map<string, ScheduleCategory>();
+
+const scheduleCategoryCacheLimit = 1024;
+
+export const scheduleCategoryOf = (
+  schedule: string | null | undefined = ""
+) => {
+  const text = schedule ?? "";
+  const cached = scheduleCategoryCache.get(text);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const category = scheduleCategoryFromText(text);
+
+  if (scheduleCategoryCache.size >= scheduleCategoryCacheLimit) {
+    const oldest = scheduleCategoryCache.keys().next().value;
+
+    if (oldest !== undefined) {
+      scheduleCategoryCache.delete(oldest);
+    }
+  }
+
+  scheduleCategoryCache.set(text, category);
+
+  return category;
+};
+
 export const parsePreferredLocations = (value: string | null | undefined) => {
   const text = (value ?? "").trim();
 
@@ -547,333 +581,83 @@ const normalizeText = (value: string) =>
     .replaceAll(/[^a-z0-9]+/gu, " ")
     .trim();
 
+const normalizedTextCache = new Map<string, string>();
+
+const normalizedTextCacheLimit = 2048;
+
+const normalizeTextCached = (value: string) => {
+  const cached = normalizedTextCache.get(value);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const normalized = normalizeText(value);
+
+  if (normalizedTextCache.size >= normalizedTextCacheLimit) {
+    const oldest = normalizedTextCache.keys().next().value;
+
+    if (oldest !== undefined) {
+      normalizedTextCache.delete(oldest);
+    }
+  }
+
+  normalizedTextCache.set(value, normalized);
+
+  return normalized;
+};
+
 const cityOf = (value: string) => value.split(",")[0]?.trim() ?? value;
+
+const locationMatchesNormalized = (
+  place: string,
+  preferred: string,
+  preferredCity: string
+) =>
+  place.length > 0 &&
+  preferred.length > 0 &&
+  (place === preferred ||
+    place.includes(preferred) ||
+    preferred.includes(place) ||
+    (preferredCity.length >= 2 && place.includes(preferredCity)));
 
 export const locationMatchesPreference = (
   location: string,
   preference: string
 ) => {
-  const place = normalizeText(location);
-  const preferred = normalizeText(preference);
+  const place = normalizeTextCached(location);
+  const preferred = normalizeTextCached(preference);
+  const preferredCity = normalizeTextCached(cityOf(preference));
 
-  if (place.length === 0 || preferred.length === 0) {
-    return false;
-  }
-
-  const preferredCity = normalizeText(cityOf(preference));
-
-  return (
-    place === preferred ||
-    place.includes(preferred) ||
-    preferred.includes(place) ||
-    (preferredCity.length >= 2 && place.includes(preferredCity))
-  );
+  return locationMatchesNormalized(place, preferred, preferredCity);
 };
 
 const skillKey = (value: string) => value.trim().toLowerCase();
 
-const skillSlugKey = (value: string) => value.trim().toLowerCase();
+const skillSlugKeyCache = new Map<string, string>();
 
-const activeSkill = (skill: SkillRef) => skill.archived !== true;
+const skillSlugKeyCacheLimit = 2048;
 
-const activeSkills = (skills: readonly SkillRef[]) =>
-  skills.filter(activeSkill);
+const skillSlugKey = (value: string) => {
+  const cached = skillSlugKeyCache.get(value);
 
-const activeSkillKeys = (skills: readonly SkillRef[]) =>
-  new Set(activeSkills(skills).map((skill) => skillSlugKey(skill.slug)));
-
-type PostingMatchFields = Pick<
-  DiscoveryPostingRecord,
-  | "eligibleAllPrograms"
-  | "branches"
-  | "location"
-  | "preferredSkills"
-  | "programs"
-  | "requiredSkills"
->;
-
-const programMatchReason = (
-  profile: DiscoveryProfile,
-  posting: PostingMatchFields
-) => {
-  if (posting.eligibleAllPrograms) {
-    return { code: "all_programs" } satisfies MatchReason;
+  if (cached !== undefined) {
+    return cached;
   }
 
-  const { program } = profile;
+  const key = value.trim().toLowerCase();
 
-  if (
-    program !== null &&
-    posting.programs.some((candidate) => candidate.slug === program.slug)
-  ) {
-    return {
-      code: "program_match",
-      program: program.abbreviation,
-    } satisfies MatchReason;
-  }
+  if (skillSlugKeyCache.size >= skillSlugKeyCacheLimit) {
+    const oldest = skillSlugKeyCache.keys().next().value;
 
-  return null;
-};
-
-const matchedSkillNames = (
-  profileSkills: readonly SkillRef[],
-  postingSkills: readonly SkillRef[]
-) => {
-  const postingKeys = activeSkillKeys(postingSkills);
-
-  const seen = new Set<string>();
-  const names: string[] = [];
-
-  for (const skill of activeSkills(profileSkills)) {
-    const key = skillSlugKey(skill.slug);
-
-    if (postingKeys.has(key) && !seen.has(key)) {
-      seen.add(key);
-      names.push(skill.name);
+    if (oldest !== undefined) {
+      skillSlugKeyCache.delete(oldest);
     }
   }
 
-  return names;
-};
+  skillSlugKeyCache.set(value, key);
 
-const programMatchedSkillNames = (
-  profileSkills: readonly SkillRef[],
-  postingSkills: readonly SkillRef[],
-  programSkills: readonly string[]
-) => {
-  const profileKeys = activeSkillKeys(profileSkills);
-
-  const programKeys = new Set(
-    programSkills.map((skill) => skillSlugKey(skill))
-  );
-
-  const seen = new Set<string>();
-  const names: string[] = [];
-
-  for (const skill of activeSkills(postingSkills)) {
-    const key = skillSlugKey(skill.slug);
-
-    if (programKeys.has(key) && !profileKeys.has(key) && !seen.has(key)) {
-      seen.add(key);
-      names.push(skill.name);
-    }
-  }
-
-  return names;
-};
-
-const otherSkillNames = (
-  profileSkills: readonly SkillRef[],
-  postingSkills: readonly SkillRef[],
-  programSkills: readonly string[]
-) => {
-  const excludedKeys = new Set([
-    ...activeSkillKeys(profileSkills),
-    ...programSkills.map((skill) => skillSlugKey(skill)),
-  ]);
-
-  const seen = new Set<string>();
-  const names: string[] = [];
-
-  for (const skill of activeSkills(postingSkills)) {
-    const key = skillSlugKey(skill.slug);
-
-    if (!excludedKeys.has(key) && !seen.has(key)) {
-      seen.add(key);
-      names.push(skill.name);
-    }
-  }
-
-  return names;
-};
-
-const missingSkillRefs = (
-  postingSkills: readonly SkillRef[],
-  listedKeys: ReadonlySet<string>,
-  priorityKeys: ReadonlySet<string>
-) => {
-  const seen = new Set<string>();
-  const gaps: SkillRef[] = [];
-
-  for (const skill of activeSkills(postingSkills)) {
-    const key = skillSlugKey(skill.slug);
-
-    if (!listedKeys.has(key) && !seen.has(key)) {
-      seen.add(key);
-      gaps.push(skill);
-    }
-  }
-
-  return gaps.toSorted(
-    (left, right) =>
-      Number(priorityKeys.has(skillSlugKey(right.slug))) -
-      Number(priorityKeys.has(skillSlugKey(left.slug)))
-  );
-};
-
-const matchedSkillCount = (
-  matchedKeys: ReadonlySet<string>,
-  postingSkills: readonly SkillRef[]
-) =>
-  activeSkills(postingSkills).filter((skill) =>
-    matchedKeys.has(skillSlugKey(skill.slug))
-  ).length;
-
-const skillMatchScore = (
-  matchedKeys: ReadonlySet<string>,
-  requiredSkills: readonly SkillRef[],
-  preferredSkills: readonly SkillRef[]
-) => {
-  const activeRequired = activeSkills(requiredSkills);
-  const activePreferred = activeSkills(preferredSkills);
-
-  const requiredKeys = new Set(
-    activeRequired.map((skill) => skillSlugKey(skill.slug))
-  );
-
-  const preferredKeys = new Set(
-    activePreferred.map((skill) => skillSlugKey(skill.slug))
-  );
-
-  const requiredRatio =
-    requiredKeys.size === 0
-      ? 0
-      : matchedSkillCount(matchedKeys, activeRequired) / requiredKeys.size;
-
-  const preferredRatio =
-    preferredKeys.size === 0
-      ? 0
-      : matchedSkillCount(matchedKeys, activePreferred) / preferredKeys.size;
-
-  if (requiredKeys.size > 0 && preferredKeys.size > 0) {
-    return requiredRatio * 0.7 + preferredRatio * 0.3;
-  }
-
-  if (requiredKeys.size > 0) {
-    return requiredRatio;
-  }
-
-  if (preferredKeys.size > 0) {
-    return preferredRatio;
-  }
-
-  return 0;
-};
-
-export const matchPosting = (
-  profile: DiscoveryProfile,
-  posting: PostingMatchFields,
-  weights: DiscoveryMatchWeights = discoveryMatchWeights
-) => {
-  const reasons: MatchReason[] = [];
-  const programReason = programMatchReason(profile, posting);
-
-  if (programReason !== null) {
-    reasons.push(programReason);
-  }
-
-  const postingSkills = [...posting.requiredSkills, ...posting.preferredSkills];
-
-  const programSkills =
-    profile.program === null ? [] : programJobSkills(profile.program.slug);
-
-  const listedSkillKeys = activeSkillKeys(profile.skills);
-
-  const matchedSkillSlugs = new Set([
-    ...listedSkillKeys,
-    ...programSkills.map((skill) => skillSlugKey(skill)),
-  ]);
-
-  const matchedSkills = matchedSkillNames(profile.skills, postingSkills);
-
-  const programMatchedSkills = programMatchedSkillNames(
-    profile.skills,
-    postingSkills,
-    programSkills
-  );
-
-  const otherSkills = otherSkillNames(
-    profile.skills,
-    postingSkills,
-    programSkills
-  );
-
-  if (matchedSkills.length > 0) {
-    reasons.push({ code: "matched_skills", skills: matchedSkills });
-  }
-
-  if (programMatchedSkills.length > 0 && profile.program !== null) {
-    reasons.push({
-      code: "program_job_skills",
-      program: profile.program.abbreviation,
-      skills: programMatchedSkills,
-    });
-  }
-
-  if (otherSkills.length > 0) {
-    reasons.push({ code: "other_skills", skills: otherSkills });
-  }
-
-  const preferredLocation = profile.preferredLocations.find((preference) =>
-    posting.branches && posting.branches.length > 0
-      ? posting.branches.some(
-          (branch) =>
-            branch.accepting !== false &&
-            locationMatchesPreference(branch.address, preference)
-        )
-      : locationMatchesPreference(posting.location, preference)
-  );
-
-  if (preferredLocation !== undefined) {
-    reasons.push({
-      code: "preferred_location",
-      location: preferredLocation,
-    });
-  }
-
-  const prioritySkills = new Set(
-    profile.program === null
-      ? generalJobSkills
-      : programJobSkills(profile.program.slug)
-  );
-
-  const missingSkills = {
-    preferred: missingSkillRefs(
-      posting.preferredSkills,
-      listedSkillKeys,
-      prioritySkills
-    ),
-    required: missingSkillRefs(
-      posting.requiredSkills,
-      listedSkillKeys,
-      prioritySkills
-    ),
-  };
-
-  const profileProgram = profile.program;
-
-  const programMatches =
-    profileProgram !== null &&
-    (posting.eligibleAllPrograms ||
-      posting.programs.some((program) => program.slug === profileProgram.slug));
-
-  const score =
-    weights.program * (programMatches ? 1 : 0) +
-    weights.skills *
-      skillMatchScore(
-        matchedSkillSlugs,
-        posting.requiredSkills,
-        posting.preferredSkills
-      ) +
-    weights.location * (preferredLocation === undefined ? 0 : 1);
-
-  return {
-    matchedSkills,
-    missingSkills,
-    otherSkills,
-    reasons,
-    score,
-  } satisfies PostingMatching;
+  return key;
 };
 
 const ongoingApplicationStatuses = new Set([
@@ -885,16 +669,695 @@ const ongoingApplicationStatuses = new Set([
 
 const priorAttemptStatuses = new Set(["rejected", "withdrawn"]);
 
-export const eligibilityFor = (
+type PostingMatchFields = Pick<
+  DiscoveryPostingRecord,
+  | "eligibleAllPrograms"
+  | "branches"
+  | "location"
+  | "preferredSkills"
+  | "programs"
+  | "requiredSkills"
+>;
+
+interface PreparedProfileSkill {
+  readonly key: string;
+  readonly name: string;
+}
+
+interface PreparedPreference {
+  readonly normalized: string;
+  readonly normalizedCity: string;
+  readonly text: string;
+}
+
+interface PreparedProgram {
+  readonly abbreviation: string;
+  readonly ojtStartYear: number;
+  readonly slug: string;
+}
+
+interface PreparedSkillSnapshot {
+  readonly archived: boolean | undefined;
+  readonly name: string;
+  readonly slug: string;
+}
+
+interface PreparedProfile {
+  readonly activeEnrolled: boolean;
+  readonly applicationsSnapshot: readonly ApplicationAttempt[];
+  readonly bookmarkedSlugs: ReadonlySet<string>;
+  readonly bookmarkedSnapshot: readonly string[];
+  readonly hasResume: boolean;
+  readonly listedSkillKeys: ReadonlySet<string>;
+  readonly locationPreferenceCache: Map<string, string | null>;
+  readonly ongoingAppBySlug: ReadonlyMap<string, ApplicationAttempt>;
+  readonly ongoingPlacement: boolean;
+  readonly preferences: readonly PreparedPreference[];
+  readonly preferredLocationsSnapshot: readonly string[];
+  readonly priorityKeys: ReadonlySet<string>;
+  readonly priorAttemptSlugs: ReadonlySet<string>;
+  readonly programSkillKeys: ReadonlySet<string>;
+  readonly programSnapshot: PreparedProgram | null;
+  readonly skillsSnapshot: readonly PreparedSkillSnapshot[];
+  readonly uniqueProfileSkills: readonly PreparedProfileSkill[];
+  readonly yearLevel: number | null;
+}
+
+const prepareProfile = (profile: DiscoveryProfile) => {
+  const { program } = profile;
+
+  const programSnapshot =
+    program === null
+      ? null
+      : {
+          abbreviation: program.abbreviation,
+          ojtStartYear: program.ojtStartYear,
+          slug: program.slug,
+        };
+
+  const listedSkillKeys = new Set<string>();
+  const uniqueProfileSkills: PreparedProfileSkill[] = [];
+  const seenProfileSkillKeys = new Set<string>();
+  const skillsSnapshot: PreparedSkillSnapshot[] = [];
+
+  for (const skill of profile.skills) {
+    skillsSnapshot.push({
+      archived: skill.archived,
+      name: skill.name,
+      slug: skill.slug,
+    });
+
+    if (skill.archived === true) {
+      continue;
+    }
+
+    const key = skillSlugKey(skill.slug);
+
+    listedSkillKeys.add(key);
+
+    if (!seenProfileSkillKeys.has(key)) {
+      seenProfileSkillKeys.add(key);
+      uniqueProfileSkills.push({ key, name: skill.name });
+    }
+  }
+
+  const rawProgramSkills =
+    program === null ? generalJobSkills : programJobSkills(program.slug);
+
+  const priorityKeys = new Set<string>(rawProgramSkills);
+  const programSkillKeys = new Set<string>();
+
+  if (program !== null) {
+    for (const skill of rawProgramSkills) {
+      programSkillKeys.add(skillSlugKey(skill));
+    }
+  }
+
+  const preferences = profile.preferredLocations.map((preference) => ({
+    normalized: normalizeTextCached(preference),
+    normalizedCity: normalizeTextCached(cityOf(preference)),
+    text: preference,
+  }));
+
+  const bookmarkedSlugs = new Set(profile.bookmarkedPostingSlugs);
+  const bookmarkedSnapshot = [...profile.bookmarkedPostingSlugs];
+  const ongoingAppBySlug = new Map<string, ApplicationAttempt>();
+  const priorAttemptSlugs = new Set<string>();
+
+  const applicationsSnapshot = profile.applications.map((application) => {
+    if (
+      ongoingApplicationStatuses.has(application.status) &&
+      !ongoingAppBySlug.has(application.postingSlug)
+    ) {
+      ongoingAppBySlug.set(application.postingSlug, application);
+    }
+
+    if (priorAttemptStatuses.has(application.status)) {
+      priorAttemptSlugs.add(application.postingSlug);
+    }
+
+    return {
+      postingSlug: application.postingSlug,
+      slug: application.slug,
+      status: application.status,
+    };
+  });
+
+  return {
+    activeEnrolled: profile.activeEnrolled,
+    applicationsSnapshot,
+    bookmarkedSlugs,
+    bookmarkedSnapshot,
+    hasResume: profile.hasResume,
+    listedSkillKeys,
+    locationPreferenceCache: new Map<string, string | null>(),
+    ongoingAppBySlug,
+    ongoingPlacement: profile.ongoingPlacement,
+    preferences,
+    preferredLocationsSnapshot: [...profile.preferredLocations],
+    priorityKeys,
+    priorAttemptSlugs,
+    programSkillKeys,
+    programSnapshot,
+    skillsSnapshot,
+    uniqueProfileSkills,
+    yearLevel: profile.yearLevel,
+  } satisfies PreparedProfile;
+};
+
+const programMatchesSnapshot = (
+  program: ProgramRef | null,
+  programSnapshot: PreparedProgram | null
+) => {
+  if (program === null) {
+    return programSnapshot === null;
+  }
+
+  return (
+    programSnapshot !== null &&
+    program.abbreviation === programSnapshot.abbreviation &&
+    program.ojtStartYear === programSnapshot.ojtStartYear &&
+    program.slug === programSnapshot.slug
+  );
+};
+
+const skillsMatchSnapshot = (
+  skills: readonly SkillRef[],
+  snapshots: readonly PreparedSkillSnapshot[]
+) => {
+  if (skills.length !== snapshots.length) {
+    return false;
+  }
+
+  for (let index = 0; index < snapshots.length; index += 1) {
+    const skill = skills[index];
+    const saved = snapshots[index];
+
+    if (
+      skill === undefined ||
+      saved === undefined ||
+      skill.archived !== saved.archived ||
+      skill.name !== saved.name ||
+      skill.slug !== saved.slug
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const stringsMatchSnapshot = (
+  values: readonly string[],
+  snapshots: readonly string[]
+) => {
+  if (values.length !== snapshots.length) {
+    return false;
+  }
+
+  for (let index = 0; index < snapshots.length; index += 1) {
+    if (values[index] !== snapshots[index]) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const applicationsMatchSnapshot = (
+  applications: readonly ApplicationAttempt[],
+  snapshots: readonly ApplicationAttempt[]
+) => {
+  if (applications.length !== snapshots.length) {
+    return false;
+  }
+
+  for (let index = 0; index < snapshots.length; index += 1) {
+    const application = applications[index];
+    const saved = snapshots[index];
+
+    if (
+      application === undefined ||
+      saved === undefined ||
+      application.postingSlug !== saved.postingSlug ||
+      application.slug !== saved.slug ||
+      application.status !== saved.status
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const profileMatchesPrepared = (
   profile: DiscoveryProfile,
+  prepared: PreparedProfile
+) => {
+  if (
+    profile.activeEnrolled !== prepared.activeEnrolled ||
+    profile.hasResume !== prepared.hasResume ||
+    profile.ongoingPlacement !== prepared.ongoingPlacement ||
+    profile.yearLevel !== prepared.yearLevel
+  ) {
+    return false;
+  }
+
+  if (!programMatchesSnapshot(profile.program, prepared.programSnapshot)) {
+    return false;
+  }
+
+  return (
+    skillsMatchSnapshot(profile.skills, prepared.skillsSnapshot) &&
+    stringsMatchSnapshot(
+      profile.preferredLocations,
+      prepared.preferredLocationsSnapshot
+    ) &&
+    stringsMatchSnapshot(
+      profile.bookmarkedPostingSlugs,
+      prepared.bookmarkedSnapshot
+    ) &&
+    applicationsMatchSnapshot(
+      profile.applications,
+      prepared.applicationsSnapshot
+    )
+  );
+};
+
+const preparedProfiles = new WeakMap<DiscoveryProfile, PreparedProfile>();
+
+const preparedProfileOf = (profile: DiscoveryProfile) => {
+  const cached = preparedProfiles.get(profile);
+
+  if (cached !== undefined && profileMatchesPrepared(profile, cached)) {
+    return cached;
+  }
+
+  const prepared = prepareProfile(profile);
+
+  preparedProfiles.set(profile, prepared);
+
+  return prepared;
+};
+
+const matchPreference = (
+  place: string,
+  preferences: readonly PreparedPreference[]
+) => {
+  for (const preference of preferences) {
+    if (
+      locationMatchesNormalized(
+        place,
+        preference.normalized,
+        preference.normalizedCity
+      )
+    ) {
+      return preference.text;
+    }
+  }
+
+  return null;
+};
+
+const branchPreferredLocation = (
+  preferences: readonly PreparedPreference[],
+  branches: NonNullable<PostingMatchFields["branches"]>
+) => {
+  const normalizedBranches = branches.map((branch) =>
+    branch.accepting === false ? null : normalizeTextCached(branch.address)
+  );
+
+  for (const preference of preferences) {
+    for (const place of normalizedBranches) {
+      if (
+        place !== null &&
+        locationMatchesNormalized(
+          place,
+          preference.normalized,
+          preference.normalizedCity
+        )
+      ) {
+        return preference.text;
+      }
+    }
+  }
+
+  return null;
+};
+
+const preferredLocationOf = (
+  prepared: PreparedProfile,
+  posting: Pick<PostingMatchFields, "branches" | "location">
+) => {
+  const { preferences } = prepared;
+
+  if (preferences.length === 0) {
+    return null;
+  }
+
+  const { branches } = posting;
+
+  if (branches && branches.length > 0) {
+    return branchPreferredLocation(preferences, branches);
+  }
+
+  const place = normalizeTextCached(posting.location);
+  const cached = prepared.locationPreferenceCache.get(place);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const matched = matchPreference(place, preferences);
+
+  prepared.locationPreferenceCache.set(place, matched);
+
+  return matched;
+};
+
+const postingHasProgram = (programs: readonly ProgramRef[], slug: string) => {
+  for (const program of programs) {
+    if (program.slug === slug) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+interface SkillScanContext {
+  readonly derivedSeenKeys: string[];
+  readonly listedSkillKeys: ReadonlySet<string>;
+  readonly otherNames: string[];
+  readonly priorityKeys: ReadonlySet<string>;
+  readonly programMatchedNames: string[];
+  readonly programSkillKeys: ReadonlySet<string>;
+}
+
+const addDerivedSkill = (
+  key: string,
+  name: string,
+  programSkill: boolean,
+  context: SkillScanContext
+) => {
+  if (context.derivedSeenKeys.includes(key)) {
+    return;
+  }
+
+  context.derivedSeenKeys.push(key);
+
+  if (programSkill) {
+    context.programMatchedNames.push(name);
+  } else {
+    context.otherNames.push(name);
+  }
+};
+
+const recordMissingSkill = (
+  key: string,
+  skill: SkillRef,
+  priorityKeys: ReadonlySet<string>,
+  missingPriority: SkillRef[],
+  missingOther: SkillRef[]
+) => {
+  if (priorityKeys.has(key)) {
+    missingPriority.push(skill);
+  } else {
+    missingOther.push(skill);
+  }
+};
+
+const scanPostingSkills = (
+  skills: readonly SkillRef[],
+  context: SkillScanContext
+) => {
+  const uniqueKeys: string[] = [];
+  const missingPriority: SkillRef[] = [];
+  const missingOther: SkillRef[] = [];
+  let matchedCount = 0;
+
+  for (const skill of skills) {
+    if (skill.archived === true) {
+      continue;
+    }
+
+    const key = skillSlugKey(skill.slug);
+    const newKey = !uniqueKeys.includes(key);
+
+    if (newKey) {
+      uniqueKeys.push(key);
+    }
+
+    const listed = context.listedSkillKeys.has(key);
+    const programSkill = context.programSkillKeys.has(key);
+
+    if (listed || programSkill) {
+      matchedCount += 1;
+    }
+
+    if (listed) {
+      continue;
+    }
+
+    addDerivedSkill(key, skill.name, programSkill, context);
+
+    if (newKey) {
+      recordMissingSkill(
+        key,
+        skill,
+        context.priorityKeys,
+        missingPriority,
+        missingOther
+      );
+    }
+  }
+
+  return {
+    matchedCount,
+    missingOther,
+    missingPriority,
+    uniqueKeys,
+  };
+};
+
+const programMatchState = (
+  prepared: PreparedProfile,
+  posting: PostingMatchFields
+) => {
+  const { programSnapshot } = prepared;
+  const allPrograms = posting.eligibleAllPrograms;
+
+  const slugMatch =
+    programSnapshot !== null &&
+    !allPrograms &&
+    postingHasProgram(posting.programs, programSnapshot.slug);
+
+  const programMatches = programSnapshot !== null && (allPrograms || slugMatch);
+  let programReason: MatchReason | null = null;
+
+  if (allPrograms) {
+    programReason = { code: "all_programs" };
+  } else if (programSnapshot !== null && slugMatch) {
+    programReason = {
+      code: "program_match",
+      program: programSnapshot.abbreviation,
+    };
+  }
+
+  return { programMatches, programReason };
+};
+
+const combineMissingSkills = (
+  priority: readonly SkillRef[],
+  other: readonly SkillRef[]
+) => {
+  if (priority.length === 0) {
+    return other;
+  }
+
+  if (other.length === 0) {
+    return priority;
+  }
+
+  return [...priority, ...other];
+};
+
+const matchSkillScore = (
+  requiredCount: number,
+  requiredMatched: number,
+  preferredCount: number,
+  preferredMatched: number
+) => {
+  const requiredRatio =
+    requiredCount === 0 ? 0 : requiredMatched / requiredCount;
+
+  const preferredRatio =
+    preferredCount === 0 ? 0 : preferredMatched / preferredCount;
+
+  if (requiredCount > 0 && preferredCount > 0) {
+    return requiredRatio * 0.7 + preferredRatio * 0.3;
+  }
+
+  if (requiredCount > 0) {
+    return requiredRatio;
+  }
+
+  if (preferredCount > 0) {
+    return preferredRatio;
+  }
+
+  return 0;
+};
+
+const matchPostingPrepared = (
+  prepared: PreparedProfile,
+  posting: PostingMatchFields,
+  weights: DiscoveryMatchWeights
+) => {
+  const reasons: MatchReason[] = [];
+
+  const { listedSkillKeys, priorityKeys, programSkillKeys, programSnapshot } =
+    prepared;
+
+  const { programMatches, programReason } = programMatchState(
+    prepared,
+    posting
+  );
+
+  if (programReason !== null) {
+    reasons.push(programReason);
+  }
+
+  const programMatchedNames: string[] = [];
+  const otherNames: string[] = [];
+
+  const context = {
+    derivedSeenKeys: [],
+    listedSkillKeys,
+    otherNames,
+    priorityKeys,
+    programMatchedNames,
+    programSkillKeys,
+  } satisfies SkillScanContext;
+
+  const requiredScan = scanPostingSkills(posting.requiredSkills, context);
+  const preferredScan = scanPostingSkills(posting.preferredSkills, context);
+  const matchedSkills: string[] = [];
+
+  for (const skill of prepared.uniqueProfileSkills) {
+    if (
+      requiredScan.uniqueKeys.includes(skill.key) ||
+      preferredScan.uniqueKeys.includes(skill.key)
+    ) {
+      matchedSkills.push(skill.name);
+    }
+  }
+
+  if (matchedSkills.length > 0) {
+    reasons.push({ code: "matched_skills", skills: matchedSkills });
+  }
+
+  if (programMatchedNames.length > 0 && programSnapshot !== null) {
+    reasons.push({
+      code: "program_job_skills",
+      program: programSnapshot.abbreviation,
+      skills: programMatchedNames,
+    });
+  }
+
+  if (otherNames.length > 0) {
+    reasons.push({ code: "other_skills", skills: otherNames });
+  }
+
+  const preferredLocation = preferredLocationOf(prepared, posting);
+
+  if (preferredLocation !== null) {
+    reasons.push({
+      code: "preferred_location",
+      location: preferredLocation,
+    });
+  }
+
+  const missingPreferred = combineMissingSkills(
+    preferredScan.missingPriority,
+    preferredScan.missingOther
+  );
+
+  const missingRequired = combineMissingSkills(
+    requiredScan.missingPriority,
+    requiredScan.missingOther
+  );
+
+  const skillScore = matchSkillScore(
+    requiredScan.uniqueKeys.length,
+    requiredScan.matchedCount,
+    preferredScan.uniqueKeys.length,
+    preferredScan.matchedCount
+  );
+
+  const score =
+    weights.program * (programMatches ? 1 : 0) +
+    weights.skills * skillScore +
+    weights.location * (preferredLocation === null ? 0 : 1);
+
+  return {
+    matchedSkills,
+    missingSkills: {
+      preferred: missingPreferred,
+      required: missingRequired,
+    },
+    otherSkills: otherNames,
+    reasons,
+    score,
+  } satisfies PostingMatching;
+};
+
+export const matchPosting = (
+  profile: DiscoveryProfile,
+  posting: PostingMatchFields,
+  weights: DiscoveryMatchWeights = discoveryMatchWeights
+) => matchPostingPrepared(preparedProfileOf(profile), posting, weights);
+
+const programMatchesPosting = (
+  programSnapshot: PreparedProgram | null,
+  posting: Pick<DiscoveryPostingRecord, "eligibleAllPrograms" | "programs">
+) =>
+  posting.eligibleAllPrograms ||
+  (programSnapshot !== null &&
+    postingHasProgram(posting.programs, programSnapshot.slug));
+
+const postingProgramLabels = (programs: readonly ProgramRef[]) => {
+  let labels = "";
+  let first = true;
+
+  for (const program of programs) {
+    if (first) {
+      labels = program.abbreviation;
+      first = false;
+    } else {
+      labels = `${labels}, ${program.abbreviation}`;
+    }
+  }
+
+  return labels;
+};
+
+const eligibilityStartYear = (
+  programSnapshot: PreparedProgram | null,
+  programs: readonly ProgramRef[]
+) => programSnapshot?.ojtStartYear ?? programs[0]?.ojtStartYear ?? 0;
+
+const eligibilityForPrepared = (
+  prepared: PreparedProfile,
   posting: Pick<
     DiscoveryPostingRecord,
     "allowReapply" | "eligibleAllPrograms" | "programs" | "slug"
   >
 ) => {
   const problems: EligibilityProblem[] = [];
+  const { programSnapshot } = prepared;
 
-  if (!profile.activeEnrolled) {
+  if (!prepared.activeEnrolled) {
     problems.push({
       actionHref: "/student/requests",
       code: "not_enrolled",
@@ -902,47 +1365,34 @@ export const eligibilityFor = (
     });
   }
 
-  const profileProgram = profile.program;
-
-  const programMatches =
-    posting.eligibleAllPrograms ||
-    (profileProgram !== null &&
-      posting.programs.some((program) => program.slug === profileProgram.slug));
-
-  if (!programMatches) {
-    const postingPrograms = posting.programs
-      .map((program) => program.abbreviation)
-      .join(", ");
+  if (!programMatchesPosting(programSnapshot, posting)) {
+    const postingPrograms = postingProgramLabels(posting.programs);
 
     problems.push({
       actionHref: "/student/postings?tab=all",
       code: "program_mismatch",
-      facts: eligibilityFacts({
-        ownProgram: profile.program?.abbreviation ?? null,
-        postingPrograms,
-      }),
+      facts: eligibilityFacts(
+        programSnapshot?.abbreviation ?? null,
+        postingPrograms
+      ),
     });
   }
 
-  const startYear =
-    profile.program?.ojtStartYear ?? posting.programs[0]?.ojtStartYear ?? 0;
+  const startYear = eligibilityStartYear(programSnapshot, posting.programs);
 
   if (
     startYear > 0 &&
-    profile.yearLevel !== null &&
-    profile.yearLevel < startYear
+    prepared.yearLevel !== null &&
+    prepared.yearLevel < startYear
   ) {
     problems.push({
       actionHref: "/student/requests",
       code: "below_start_year",
-      facts: eligibilityFacts({
-        startYear,
-        yearLevel: profile.yearLevel,
-      }),
+      facts: eligibilityFacts(null, null, startYear, prepared.yearLevel),
     });
   }
 
-  if (profile.ongoingPlacement) {
+  if (prepared.ongoingPlacement) {
     problems.push({
       actionHref: "/student/placement",
       code: "ongoing_placement",
@@ -950,11 +1400,7 @@ export const eligibilityFor = (
     });
   }
 
-  const ongoingApplication = profile.applications.find(
-    (application) =>
-      application.postingSlug === posting.slug &&
-      ongoingApplicationStatuses.has(application.status)
-  );
+  const ongoingApplication = prepared.ongoingAppBySlug.get(posting.slug);
 
   if (ongoingApplication !== undefined) {
     problems.push({
@@ -964,11 +1410,7 @@ export const eligibilityFor = (
     });
   }
 
-  const priorAttempt = profile.applications.some(
-    (application) =>
-      application.postingSlug === posting.slug &&
-      priorAttemptStatuses.has(application.status)
-  );
+  const priorAttempt = prepared.priorAttemptSlugs.has(posting.slug);
 
   if (!posting.allowReapply && priorAttempt) {
     problems.push({
@@ -978,7 +1420,7 @@ export const eligibilityFor = (
     });
   }
 
-  if (!profile.hasResume) {
+  if (!prepared.hasResume) {
     problems.push({
       actionHref: "/student/documents",
       code: "missing_resume",
@@ -989,34 +1431,67 @@ export const eligibilityFor = (
   return {
     eligible: problems.length === 0,
     problems,
-  };
+  } satisfies PostingEligibility;
 };
+
+export const eligibilityFor = (
+  profile: DiscoveryProfile,
+  posting: Pick<
+    DiscoveryPostingRecord,
+    "allowReapply" | "eligibleAllPrograms" | "programs" | "slug"
+  >
+) => eligibilityForPrepared(preparedProfileOf(profile), posting);
 
 export const profileIsSufficient = (profile: DiscoveryProfile) =>
   profile.program !== null &&
   (profile.skills.length > 0 || profile.preferredLocations.length > 0);
+
+const visibleTextPattern = /\S/u;
 
 export const toDiscoveredPosting = (
   record: DiscoveryPostingRecord,
   profile: DiscoveryProfile,
   weights: DiscoveryMatchWeights = discoveryMatchWeights
 ) => {
-  const allowanceContext = [
-    record.description,
-    record.responsibilities ?? "",
-    record.qualifications ?? "",
-    record.schedule ?? "",
-  ]
-    .filter((part) => part.trim().length > 0)
-    .join(" ");
+  const prepared = preparedProfileOf(profile);
+  const { description } = record;
+  const responsibilities = record.responsibilities ?? "";
+  const qualifications = record.qualifications ?? "";
+  const schedule = record.schedule ?? "";
+  let allowanceContext = "";
+
+  if (visibleTextPattern.test(description)) {
+    allowanceContext = description;
+  }
+
+  if (visibleTextPattern.test(responsibilities)) {
+    allowanceContext =
+      allowanceContext.length === 0
+        ? responsibilities
+        : `${allowanceContext} ${responsibilities}`;
+  }
+
+  if (visibleTextPattern.test(qualifications)) {
+    allowanceContext =
+      allowanceContext.length === 0
+        ? qualifications
+        : `${allowanceContext} ${qualifications}`;
+  }
+
+  if (visibleTextPattern.test(schedule)) {
+    allowanceContext =
+      allowanceContext.length === 0
+        ? schedule
+        : `${allowanceContext} ${schedule}`;
+  }
 
   return {
     ...record,
     allowanceContext,
     documents: discoveryDocuments,
-    eligibility: eligibilityFor(profile, record),
-    matching: matchPosting(profile, record, weights),
-    saved: profile.bookmarkedPostingSlugs.includes(record.slug),
+    eligibility: eligibilityForPrepared(prepared, record),
+    matching: matchPostingPrepared(prepared, record, weights),
+    saved: prepared.bookmarkedSlugs.has(record.slug),
     scheduleCategory: scheduleCategoryOf(record.schedule),
   } satisfies DiscoveredPosting;
 };
@@ -1030,7 +1505,9 @@ export const postingIsVisible = (
 ) =>
   record.accepting ??
   (record.company.verified &&
-    deadlineIsOpen(record.deadline, todayKey) &&
+    (todayKey.length === 10
+      ? record.deadline >= todayKey
+      : record.deadline.slice(0, 10) >= todayKey) &&
     record.remainingSlots > 0);
 
 const matchesKeyword = (item: DiscoveredPosting, keyword: string) => {
@@ -1128,6 +1605,20 @@ export const filterDiscoveredPostings = (
   const selectedSkills = new Set(query.skills.map(skillKey));
   const closingLimit = query.closing === "any" ? null : Number(query.closing);
 
+  const broadQuery =
+    keyword.length === 0 &&
+    location.length === 0 &&
+    selectedSkills.size === 0 &&
+    (industry.length === 0 || industry === "all") &&
+    (query.program === "all" || query.program.length === 0) &&
+    query.allowance === "all" &&
+    closingLimit === null &&
+    query.eligibility === "all";
+
+  if (broadQuery) {
+    return items.filter((item) => postingIsVisible(item, todayKey));
+  }
+
   return items.filter(
     (item) =>
       postingIsVisible(item, todayKey) &&
@@ -1145,53 +1636,95 @@ export const filterDiscoveredPostings = (
 const publishedValue = (item: DiscoveredPosting) =>
   item.publishedAt === null ? -Infinity : Date.parse(item.publishedAt);
 
-const compareSort = (
-  left: DiscoveredPosting,
-  right: DiscoveredPosting,
-  sort: DiscoverySort
+const compareDeadline = (left: DiscoveredPosting, right: DiscoveredPosting) =>
+  left.deadline === right.deadline
+    ? 0
+    : left.deadline.localeCompare(right.deadline);
+
+const sortByMatch = (
+  items: readonly DiscoveredPosting[],
+  tab: DiscoveryTab
 ) => {
-  if (sort === "newest") {
-    return (
-      publishedValue(right) - publishedValue(left) ||
-      left.deadline.localeCompare(right.deadline)
-    );
-  }
+  const ranked = items.map((item) => ({
+    deadline: item.deadline,
+    eligible: tab === "recommended" && item.eligibility.eligible ? 1 : 0,
+    item,
+    score: item.matching.score,
+    slug: item.slug,
+  }));
 
-  if (sort === "closing") {
-    return left.deadline.localeCompare(right.deadline);
-  }
-
-  if (sort === "slots") {
-    return (
-      right.remainingSlots - left.remainingSlots ||
-      left.deadline.localeCompare(right.deadline)
-    );
-  }
-
-  return (
-    right.matching.score - left.matching.score ||
-    left.deadline.localeCompare(right.deadline) ||
-    left.slug.localeCompare(right.slug)
+  ranked.sort(
+    (left, right) =>
+      right.eligible - left.eligible ||
+      right.score - left.score ||
+      (left.deadline === right.deadline
+        ? 0
+        : left.deadline.localeCompare(right.deadline)) ||
+      (left.slug === right.slug ? 0 : left.slug.localeCompare(right.slug))
   );
+
+  return ranked.map((entry) => entry.item);
 };
 
 export const sortDiscoveredPostings = (
   items: readonly DiscoveredPosting[],
   sort: DiscoverySort,
   tab: DiscoveryTab
-) =>
-  items.toSorted((left, right) => {
-    if (tab === "recommended") {
-      const eligibleDiff =
-        Number(right.eligibility.eligible) - Number(left.eligibility.eligible);
-
-      if (eligibleDiff !== 0) {
-        return eligibleDiff;
-      }
+) => {
+  if (tab === "recommended") {
+    if (sort === "newest") {
+      return items.toSorted(
+        (left, right) =>
+          Number(right.eligibility.eligible) -
+            Number(left.eligibility.eligible) ||
+          publishedValue(right) - publishedValue(left) ||
+          compareDeadline(left, right)
+      );
     }
 
-    return compareSort(left, right, sort);
-  });
+    if (sort === "closing") {
+      return items.toSorted(
+        (left, right) =>
+          Number(right.eligibility.eligible) -
+            Number(left.eligibility.eligible) || compareDeadline(left, right)
+      );
+    }
+
+    if (sort === "slots") {
+      return items.toSorted(
+        (left, right) =>
+          Number(right.eligibility.eligible) -
+            Number(left.eligibility.eligible) ||
+          right.remainingSlots - left.remainingSlots ||
+          compareDeadline(left, right)
+      );
+    }
+
+    return sortByMatch(items, tab);
+  }
+
+  if (sort === "newest") {
+    return items.toSorted(
+      (left, right) =>
+        publishedValue(right) - publishedValue(left) ||
+        compareDeadline(left, right)
+    );
+  }
+
+  if (sort === "closing") {
+    return items.toSorted((left, right) => compareDeadline(left, right));
+  }
+
+  if (sort === "slots") {
+    return items.toSorted(
+      (left, right) =>
+        right.remainingSlots - left.remainingSlots ||
+        compareDeadline(left, right)
+    );
+  }
+
+  return sortByMatch(items, tab);
+};
 
 export const defaultTabFor = (profileSufficient: boolean) =>
   profileSufficient ? "recommended" : "all";
