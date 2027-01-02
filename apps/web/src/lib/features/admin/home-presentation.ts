@@ -1,10 +1,13 @@
 import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
+import BookUserIcon from "@hugeicons/core-free-icons/BookUserIcon";
 import Briefcase01Icon from "@hugeicons/core-free-icons/Briefcase01Icon";
 import Building02Icon from "@hugeicons/core-free-icons/Building02Icon";
 import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
+import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
 import Compass01Icon from "@hugeicons/core-free-icons/Compass01Icon";
 import InboxIcon from "@hugeicons/core-free-icons/InboxIcon";
 import KeyRoundIcon from "@hugeicons/core-free-icons/KeyRoundIcon";
+import Mail01Icon from "@hugeicons/core-free-icons/Mail01Icon";
 import MailXIcon from "@hugeicons/core-free-icons/MailXIcon";
 import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
 import TriangleAlertIcon from "@hugeicons/core-free-icons/TriangleAlertIcon";
@@ -80,6 +83,34 @@ export interface QueueVisual {
 }
 
 const queueVisuals = new Map<string, QueueVisual>([
+  [
+    "programs",
+    {
+      className: "bg-state-info-soft text-state-info-ink",
+      icon: BookUserIcon,
+    },
+  ],
+  [
+    "corrections",
+    {
+      className: "bg-state-warning-soft text-state-warning-ink",
+      icon: Clock01Icon,
+    },
+  ],
+  [
+    "activations",
+    {
+      className: "bg-state-info-soft text-state-info-ink",
+      icon: Mail01Icon,
+    },
+  ],
+  [
+    "alerts",
+    {
+      className: "bg-state-danger-soft text-state-danger-ink",
+      icon: TriangleAlertIcon,
+    },
+  ],
   [
     "open-overrides",
     {

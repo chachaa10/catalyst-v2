@@ -1,8 +1,11 @@
 import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
+import BookUserIcon from "@hugeicons/core-free-icons/BookUserIcon";
 import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
+import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
 import Compass01Icon from "@hugeicons/core-free-icons/Compass01Icon";
 import InboxIcon from "@hugeicons/core-free-icons/InboxIcon";
 import KeyRoundIcon from "@hugeicons/core-free-icons/KeyRoundIcon";
+import Mail01Icon from "@hugeicons/core-free-icons/Mail01Icon";
 import MailXIcon from "@hugeicons/core-free-icons/MailXIcon";
 import TriangleAlertIcon from "@hugeicons/core-free-icons/TriangleAlertIcon";
 import { describe, expect, it } from "vite-plus/test";
@@ -104,6 +107,25 @@ describe("the admin queue visuals", () => {
     expect(empty.className).toBe("bg-muted text-muted-foreground");
     expect(failed.icon).toBe(MailXIcon);
     expect(failed.className).toBe("bg-state-danger-soft text-state-danger-ink");
+  });
+
+  it("maps the primary and alert queues to their visual tokens", () => {
+    expect(queueVisual("programs", 4)).toStrictEqual({
+      className: "bg-state-info-soft text-state-info-ink",
+      icon: BookUserIcon,
+    });
+    expect(queueVisual("corrections", 2)).toStrictEqual({
+      className: "bg-state-warning-soft text-state-warning-ink",
+      icon: Clock01Icon,
+    });
+    expect(queueVisual("activations", 1)).toStrictEqual({
+      className: "bg-state-info-soft text-state-info-ink",
+      icon: Mail01Icon,
+    });
+    expect(queueVisual("alerts", 1)).toStrictEqual({
+      className: "bg-state-danger-soft text-state-danger-ink",
+      icon: TriangleAlertIcon,
+    });
   });
 
   it("maps a known queue key and falls back for retired and unknown queues", () => {
