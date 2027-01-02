@@ -91,10 +91,6 @@ const FEATURE_FLAGS: readonly { flagKey: string; description: string }[] = [
 
 const SYSTEM_SETTINGS: readonly (readonly [string, JsonValue])[] = [
   ["applications.endorsement_required", true],
-  ["auth.rate_limit.max_requests", 100],
-  ["auth.rate_limit.window_seconds", 60],
-  ["auth.signin_max_requests", 30],
-  ["auth.signin_window_seconds", 60],
   ["email.daily_limit", 120],
   ["email.enabled", true],
   ["email.resend_cooldown_seconds", 60],

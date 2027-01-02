@@ -159,10 +159,10 @@ Admin may tune within policy). Keys live in `system_settings` unless noted.
   `files.max_size_bytes.resume` (5 MB), `files.max_size_bytes.document`
   (10 MB), `files.max_size_bytes.compilation` (25 MB),
   `uploads.per_user_quota_bytes` (200 MB), `uploads.enabled`.
-- Auth/email guards: `auth.rate_limit.window_seconds`,
-  `auth.rate_limit.max_requests`, `auth.signin_window_seconds`,
-  `auth.signin_max_requests`, `email.resend_cooldown_seconds`,
-  `email.resend_max_per_hour`, `email.enabled`.
+- Auth/email guards: `email.resend_cooldown_seconds`,
+  `email.resend_max_per_hour`, `email.enabled`. Request rate limits are
+  code constants in `packages/db/src/rate-limit.ts` and are not system
+  settings.
 - Worker/provider: `worker.batch_size`, `worker.max_attempts`,
   `worker.backoff_base_seconds`, `provider.timeout_seconds`.
 - Pagination/hours/notifications: `pagination.default_page_size` (20),

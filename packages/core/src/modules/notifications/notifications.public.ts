@@ -62,6 +62,7 @@ export {
   listOwnNotices,
   markNoticesRead,
   readNoticeCounts,
+  readNoticeRecipientEmail,
   retryNotice,
 } from "./application/notices";
 

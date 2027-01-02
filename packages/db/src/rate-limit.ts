@@ -17,15 +17,153 @@ export interface RateLimitState {
 export interface RateLimitDatabase {
   readonly raw: DatabaseClient["raw"];
   readonly query: DatabaseClient["query"];
+  readonly execute: DatabaseClient["execute"];
+}
+
+export interface ConcurrencyLimit {
+  readonly leaseMs: number;
+  readonly max: number;
+}
+
+export interface ConcurrencyLease {
+  readonly expiresAt: number;
+  readonly key: string;
 }
 
 export const RATE_LIMITS = {
   ai: { max: 6, window: 60 },
   api: { max: 100, window: 60 },
-  auth: { max: 10, window: 60 },
+  auth: { max: 30, window: 60 },
+  bulkEmail: { max: 30, window: 3600 },
+  changeCredentials: { max: 10, window: 60 },
+  emailPerRecipientHour: { max: 5, window: 3600 },
+  emailPerRecipientMinute: { max: 1, window: 60 },
+  emailRequest: { max: 10, window: 60 },
+  export: { max: 5, window: 600 },
+  message: { max: 30, window: 60 },
+  resendRecipient: { max: 1, window: 60 },
+  resendUser: { max: 5, window: 3600 },
+  signIn: { max: 30, window: 60 },
+  signInFailure: { max: 5, window: 900 },
+  signUp: { max: 10, window: 60 },
+  twoFactor: { max: 30, window: 60 },
+  upload: { max: 30, window: 600 },
+} as const;
+
+export const CONCURRENCY_LIMITS = {
+  export: { leaseMs: 300_000, max: 1 },
+  upload: { leaseMs: 300_000, max: 5 },
 } as const;
 
 const CLEANUP_MS = 24 * 60 * 60 * 1000;
+
+const emptyState = (rule: RateLimitRule, now: number): RateLimitState => ({
+  allowed: true,
+  count: 0,
+  limit: rule.max,
+  remaining: rule.max,
+  resetAt: now + rule.window * 1000,
+  retryAfter: 0,
+});
+
+const stateFromRow = (
+  row: { count: number; lastRequest: bigint | number },
+  rule: RateLimitRule,
+  now: number
+): RateLimitState => {
+  const windowStart = Number(row.lastRequest);
+  const resetAt = windowStart + rule.window * 1000;
+  const expired = windowStart <= now - rule.window * 1000;
+
+  if (expired) {
+    return emptyState(rule, now);
+  }
+
+  const count = Number(row.count);
+  const allowed = count < rule.max;
+
+  return {
+    allowed,
+    count,
+    limit: rule.max,
+    remaining: Math.max(0, rule.max - count),
+    resetAt,
+    retryAfter: allowed ? 0 : Math.max(1, Math.ceil((resetAt - now) / 1000)),
+  };
+};
+
+export const readRateLimit = async (
+  database: RateLimitDatabase,
+  key: string,
+  rule: RateLimitRule
+) => {
+  const now = Date.now();
+  const plan = database.raw.sql`
+    SELECT "count", "last_request" AS "lastRequest"
+    FROM "rate_limits"
+    WHERE "rate_key" = ${key}
+  `
+    .returnsRow({ count: "pg/int4@1", lastRequest: "pg/int8@1" })
+    .build();
+
+  const [row] = await database.query(plan);
+
+  return row === undefined
+    ? emptyState(rule, now)
+    : stateFromRow(row, rule, now);
+};
+
+export const clearRateLimit = async (
+  database: RateLimitDatabase,
+  key: string
+) => {
+  const plan = database.raw.sql`
+    DELETE FROM "rate_limits" WHERE "rate_key" = ${key}
+  `
+    .affectedCount()
+    .build();
+
+  await database.execute(plan);
+};
+
+export const acquireConcurrencySlot = async (
+  database: RateLimitDatabase,
+  key: string,
+  limit: ConcurrencyLimit
+) => {
+  const now = Date.now();
+
+  for (let slot = 1; slot <= limit.max; slot += 1) {
+    const slotKey = `${key}:${slot}`;
+    const expiresAt = now + limit.leaseMs;
+    const plan = database.raw.sql`
+      INSERT INTO "rate_limits" ("rate_key", "count", "last_request")
+      VALUES (${slotKey}, 1, ${expiresAt})
+      ON CONFLICT ("rate_key") DO UPDATE SET
+        "count" = 1,
+        "last_request" = ${expiresAt}
+      WHERE "rate_limits"."last_request" <= ${now}
+      RETURNING "rate_key" AS "slotKey"
+    `
+      .returnsRow({ slotKey: "pg/text@1" })
+      .build();
+
+    const [row] = await database.query(plan);
+
+    if (row !== undefined) {
+      return { expiresAt, key: slotKey } satisfies ConcurrencyLease;
+    }
+  }
+
+  return null;
+};
+
+export const releaseConcurrencySlot = async (
+  database: RateLimitDatabase,
+  lease: ConcurrencyLease
+) => {
+  await clearRateLimit(database, lease.key);
+};
 
 export const consumeRateLimit = async (
   database: RateLimitDatabase,
