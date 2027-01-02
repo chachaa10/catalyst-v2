@@ -54,7 +54,7 @@ const clientPath = vi.hoisted(
 const toastPath = vi.hoisted(() => "#lib/feedback/action-toast.ts" as const);
 
 vi.mock(import("$app/navigation"), () => ({
-  invalidateAll: async () => {
+  refreshAll: async () => {
     harness.invalidations += 1;
     await Promise.resolve();
   },
