@@ -42,6 +42,7 @@ import type {
 import { audited } from "./verification-audit";
 import {
   companyFactsSchema,
+  companyReviewerBatchRowSchema,
   latestReopenRowSchema,
   nameRowSchema,
   userIdNameRowSchema,
@@ -132,29 +133,66 @@ interface DerivedCase {
 const effectiveReviewerId = async (db: ReviewClient, company: CompanyFacts) =>
   company.assignedManagerId ?? (await latestReviewerId(db, company.id));
 
-const deriveCase = async (
+const reviewerIdsFor = async (
   db: ReviewClient,
-  company: CompanyFacts,
-  names: ReadonlyMap<string, string>
+  companies: readonly CompanyFacts[]
 ) => {
-  const reviewerId = await effectiveReviewerId(db, company);
+  const reviewerIds = new Map<string, bigint | null>();
+  const missingManagerCompanyIds: bigint[] = [];
 
-  return {
-    company,
-    reviewerId,
-    reviewerName:
-      reviewerId === null ? null : (names.get(String(reviewerId)) ?? null),
-  };
+  for (const company of companies) {
+    reviewerIds.set(String(company.id), company.assignedManagerId);
+
+    if (company.assignedManagerId === null) {
+      missingManagerCompanyIds.push(company.id);
+    }
+  }
+
+  if (missingManagerCompanyIds.length === 0) {
+    return reviewerIds;
+  }
+
+  const uniqueCompanyIds = [
+    ...new Map(
+      missingManagerCompanyIds.map((companyId) => [
+        String(companyId),
+        companyId,
+      ])
+    ).values(),
+  ];
+
+  const rows = await db.orm.public.CompanyVerificationReview.select(
+    "companyId",
+    "reviewerId"
+  )
+    .where((r) => r.companyId.in(uniqueCompanyIds))
+    .orderBy((r) => r.createdAt.desc())
+    .all();
+
+  const latest = new Map<string, bigint>();
+
+  for (const row of rows) {
+    const review = decode(companyReviewerBatchRowSchema, row);
+    const key = String(review.companyId);
+
+    if (!latest.has(key)) {
+      latest.set(key, review.reviewerId);
+    }
+  }
+
+  for (const companyId of uniqueCompanyIds) {
+    const key = String(companyId);
+
+    reviewerIds.set(key, latest.get(key) ?? null);
+  }
+
+  return reviewerIds;
 };
 
 const namesForReviewers = async (
   db: ReviewClient,
-  companies: readonly CompanyFacts[]
+  reviewerIds: readonly (bigint | null)[]
 ) => {
-  const reviewerIds = await Promise.all(
-    companies.map(async (company) => await effectiveReviewerId(db, company))
-  );
-
   const ids = new Set(
     reviewerIds.filter(
       (reviewerId): reviewerId is bigint => reviewerId !== null
@@ -173,6 +211,29 @@ const namesForReviewers = async (
     rows
       .map((row) => decode(userIdNameRowSchema, row))
       .map((row) => [String(row.id), row.name])
+  );
+};
+
+const deriveCase = (
+  company: CompanyFacts,
+  reviewerId: bigint | null,
+  names: ReadonlyMap<string, string>
+) => ({
+  company,
+  reviewerId,
+  reviewerName:
+    reviewerId === null ? null : (names.get(String(reviewerId)) ?? null),
+});
+
+const deriveCases = async (
+  db: ReviewClient,
+  companies: readonly CompanyFacts[]
+) => {
+  const reviewerIds = await reviewerIdsFor(db, companies);
+  const names = await namesForReviewers(db, [...reviewerIds.values()]);
+
+  return companies.map((company) =>
+    deriveCase(company, reviewerIds.get(String(company.id)) ?? null, names)
   );
 };
 
@@ -431,10 +492,12 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
               return null;
             }
 
-            const names = await namesForReviewers(db, [company]);
-            const derived = await deriveCase(db, company, names);
+            const [derived] = await deriveCases(db, [company]);
 
-            if (!visibleToManager(derived, input.company_managerId)) {
+            if (
+              derived === undefined ||
+              !visibleToManager(derived, input.company_managerId)
+            ) {
               return null;
             }
 
@@ -517,13 +580,7 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
               decode(companyFactsSchema, row)
             );
 
-            const names = await namesForReviewers(db, companies);
-
-            const derived = await Promise.all(
-              companies.map(
-                async (company) => await deriveCase(db, company, names)
-              )
-            );
+            const derived = await deriveCases(db, companies);
 
             return visibleCaseRows(derived, query.company_managerId, now);
           },
