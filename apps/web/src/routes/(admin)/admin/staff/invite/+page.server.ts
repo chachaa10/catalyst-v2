@@ -12,6 +12,8 @@ import { failWith, textOf } from "#lib/server/admin-load.server.ts";
 import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { deliverInvitation } from "#lib/server/invitation-delivery.server.ts";
+import { consumeEmailResendLimits } from "#lib/server/rate-limit-actions.server.ts";
+import { db } from "@/services";
 
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -26,6 +28,33 @@ export const load = (async ({ parent }) => {
   return { roles: roleItems };
 }) satisfies PageServerLoad;
 
+const resendLimitFailure = async (actorId: string, recipientEmail: string) => {
+  const limited = await runServerEffect(
+    consumeEmailResendLimits({
+      actorId,
+      database: db,
+      recipientEmail,
+    })
+  );
+
+  if (!limited.ok) {
+    return fail(503, {
+      error: "Could not check the resend limit. Try again later.",
+    });
+  }
+
+  if (!limited.value.allowed) {
+    return fail(429, {
+      error:
+        limited.value.reason === "recipient"
+          ? "Wait a minute before resending to this address."
+          : "You reached the hourly resend limit. Try again later.",
+    });
+  }
+
+  return null;
+};
+
 export const actions = {
   default: async ({ request }) => {
     const { actor } = await requireAdmin(request.headers);
@@ -37,6 +66,15 @@ export const actions = {
 
       const correctedEmail =
         textOf(formData, "correctedEmail").trim().toLowerCase() || email;
+
+      const limitFailure = await resendLimitFailure(
+        actor.userId,
+        correctedEmail
+      );
+
+      if (limitFailure !== null) {
+        return limitFailure;
+      }
 
       const reissued = await runServerEffect(
         reissueInvitation({ actor, email, correctedEmail })

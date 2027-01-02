@@ -18,6 +18,9 @@ export interface NoticeReadsRepositoryContract {
     userId: string;
     now: Date;
   }) => RepositoryEffect<number>;
+  readonly readNotificationRecipient: (input: {
+    id: string;
+  }) => RepositoryEffect<string | null>;
   readonly unreadCount: (input: { userId: string }) => RepositoryEffect<number>;
 }
 

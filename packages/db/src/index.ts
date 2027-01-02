@@ -73,8 +73,15 @@ export type { DatabaseConfig } from "./config";
 export * from "./full-name";
 
 export {
+  CONCURRENCY_LIMITS,
   RATE_LIMITS,
+  acquireConcurrencySlot,
+  clearRateLimit,
   consumeRateLimit,
+  readRateLimit,
+  releaseConcurrencySlot,
+  type ConcurrencyLease,
+  type ConcurrencyLimit,
   type RateLimitDatabase,
   type RateLimitRule,
   type RateLimitState,

@@ -5,7 +5,7 @@ import type { APIRequestContext } from "@playwright/test";
 import { emailOtpForChallenge } from "./admin.fixture";
 import type { AuthRoleUser } from "./auth-roles.fixture";
 import { baseURL, e2eDatabaseUrl } from "./env";
-import { expect, test } from "./rate-limit.fixture";
+import { expect, resetRateLimits, test } from "./rate-limit.fixture";
 import {
   seedSessionRevocationFixture,
   uploadedFileSlug,
@@ -41,6 +41,8 @@ const assertRecordAccess = async (
   deniedRecord: string,
   title: string
 ) => {
+  await resetRateLimits();
+
   const detail = await request.get(record, raw);
   expect(detail.status()).toBe(200);
   const csv = await request.get(`${record}/export?format=csv`, raw);

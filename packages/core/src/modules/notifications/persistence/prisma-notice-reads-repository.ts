@@ -11,6 +11,7 @@ import { Effect } from "effect";
 
 import {
   failedNotificationCount,
+  findNotification,
   notificationPage,
 } from "./notification-queries";
 import { notificationRowsOf } from "./notification-row-mappers";
@@ -31,6 +32,13 @@ const decode = <A>(
 
 const failedCountImpl = (db: DatabaseClient) =>
   dbCall("count_failed_notices", async () => await failedNotificationCount(db));
+
+const readNotificationRecipientImpl = (db: DatabaseClient, id: string) =>
+  dbCall("read_notices", async () => {
+    const notification = await findNotification(db, id);
+
+    return notification?.recipient.email ?? null;
+  });
 
 const listNotificationsImpl = (
   db: DatabaseClient,
@@ -123,6 +131,8 @@ export const createPrismaNoticeReadsRepository = () =>
       withActiveDatabase((db) => listNotificationsImpl(db, input)),
     markAllRead: (input) =>
       withActiveDatabase((db) => markAllReadImpl(db, input)),
+    readNotificationRecipient: (input) =>
+      withActiveDatabase((db) => readNotificationRecipientImpl(db, input.id)),
     unreadCount: (input) =>
       withActiveDatabase((db) => unreadCountImpl(db, input)),
   }) satisfies NoticeReadsRepositoryContract;

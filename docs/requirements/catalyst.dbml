@@ -642,7 +642,7 @@ Table rate_limits {
   indexes {
     (last_request) [name: 'idx_rate_limits_last_request']
   }
-  Note: 'Better Auth `rateLimit` core table (modelName: "rate_limits"), used with rateLimit.storage="database" so counters are shared across serverless instances (default in-memory storage resets per instance). Per-IP throttling of BA auth endpoints only (production global rule 100 req/60s per IP; stricter built-in rules for sign-in and two-factor paths). Catalyst app endpoints enforce their own limits server-side (system_settings keys). Tuning: raise the sign-in custom rule to ~30/min/IP for school-NAT deployments (stock public-internet rules false-lock classrooms sharing one egress IP); verify BA ipAddress/trusted-proxy config so counters key on the real client IP; purge buckets older than the window via cron (last_request index). Per-account stuffing is compensated by password policy + two_factors lockout, not by this table. Internal record: no slug; no FKs (key is a composite string).'
+  Note: 'Shared persistent rate-limit and concurrency-lease table. Better Auth and app hooks both use it so counters and leases work across serverless instances. App routes use 30 auth form posts, 30 uploads per 10 minutes with 5 concurrent leases, 5 exports per 10 minutes with 1 active lease, 30 messages, and 30 bulk emails per hour. Better Auth uses 30 sign-in and 2FA requests per minute per IP, 10 sign-up and credential changes per minute, 10 email requests per minute, 1 per minute and 5 per hour per email address, and 5 failed sign-in attempts per account per 15 minutes. General API is 100 per minute and AI is 6 per minute. Request limit rules are code constants in packages/db/src/rate-limit.ts. Rows with last_request older than 24 hours are deleted during consume calls. Internal record: no slug; no FKs (key is a composite string).'
 }
 
 Table files [headercolor: #6e5494] {
@@ -1724,7 +1724,7 @@ Table audit_logs [headercolor: #8b949e] {
 
 Table system_settings [headercolor: #8b949e] {
   id bigint [pk, increment, not null]
-  setting_key varchar(100) [not null, unique, note: 'e.g. files.max_size_bytes.image (2MB), files.max_size_bytes.resume (5MB), files.max_size_bytes.document (10MB), files.max_size_bytes.compilation (25MB), notification.retention_days (90), hours.daily_limit (480 minutes), auth.rate_limit.window_seconds (60), auth.rate_limit.max_requests (100), email.resend_cooldown_seconds (60), email.resend_max_per_hour (5), uploads.per_user_quota_bytes (200MB), pagination.default_page_size (20), pagination.max_page_size (100), worker.batch_size (50), worker.max_attempts (5), worker.backoff_base_seconds (30), provider.timeout_seconds (10), uploads.enabled (true), email.enabled (true), auth.signin_window_seconds (60), auth.signin_max_requests (30)']
+  setting_key varchar(100) [not null, unique, note: 'e.g. files.max_size_bytes.image (2MB), files.max_size_bytes.resume (5MB), files.max_size_bytes.document (10MB), files.max_size_bytes.compilation (25MB), notification.retention_days (90), hours.daily_limit (480 minutes), email.daily_limit (120), email.resend_cooldown_seconds (60), email.resend_max_per_hour (5), uploads.per_user_quota_bytes (200MB), pagination.default_page_size (20), pagination.max_page_size (100), worker.batch_size (50), worker.max_attempts (5), worker.backoff_base_seconds (30), provider.timeout_seconds (10), uploads.enabled (true), email.enabled (true)'
   setting_value jsonb [not null]
   updated_by_id bigint [note: 'FK users.id (admin)']
   created_at timestamptz [not null, default: `now()`]

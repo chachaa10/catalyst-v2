@@ -2,9 +2,11 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
 import {
+  clearRateLimit,
   consumeRateLimit,
   parseFullName,
   RATE_LIMITS,
+  readRateLimit,
   and,
   or,
 } from "@catalyst-v2/db";
@@ -25,6 +27,12 @@ import {
 import { expiredGraduation } from "./graduate-access";
 import { isPasswordValid, PASSWORD_POLICY_MESSAGE } from "./password-policy.js";
 import { createPrisma8Adapter } from "./prisma8-adapter.js";
+import {
+  authEmailKeys,
+  authEmailPaths,
+  betterAuthRateLimitRules,
+  failedSignInKey,
+} from "./rate-limit-policy.js";
 
 export type AuthEmailKind =
   | "password-reset"
@@ -100,6 +108,7 @@ interface HookUser {
 
 interface AuthHookContext extends HookContext {
   body: unknown;
+  context: HookContext["context"] & { returned?: unknown };
   headers?: { get: (name: string) => string | null } | null | undefined;
   path: string;
 }
@@ -274,6 +283,105 @@ export const createAuth = (env: AuthConfig, database: Database) => {
       .first();
   };
 
+  const consumeAuthLimit = async (
+    key: string,
+    rule: { readonly max: number; readonly window: number }
+  ) =>
+    await Effect.runPromise(
+      Effect.matchCause(
+        Effect.tryPromise({
+          catch: (error) => new RateLimitStorageFailure({ cause: error }),
+          try: async () => await consumeRateLimit(database, key, rule),
+        }),
+        {
+          onFailure: (cause) => {
+            console.error("Rate limit storage failed", Cause.squash(cause));
+
+            return null;
+          },
+          onSuccess: (state) => state,
+        }
+      )
+    );
+
+  const readAuthLimit = async (
+    key: string,
+    rule: { readonly max: number; readonly window: number }
+  ) =>
+    await Effect.runPromise(
+      Effect.matchCause(
+        Effect.tryPromise({
+          catch: (error) => new RateLimitStorageFailure({ cause: error }),
+          try: async () => await readRateLimit(database, key, rule),
+        }),
+        {
+          onFailure: (cause) => {
+            console.error("Rate limit storage failed", Cause.squash(cause));
+
+            return null;
+          },
+          onSuccess: (state) => state,
+        }
+      )
+    );
+
+  const clearAuthLimit = async (key: string) => {
+    await Effect.runPromise(
+      Effect.matchCause(
+        Effect.tryPromise({
+          catch: (error) => new RateLimitStorageFailure({ cause: error }),
+          try: async () => {
+            await clearRateLimit(database, key);
+          },
+        }),
+        {
+          onFailure: (cause) => {
+            console.error("Rate limit storage failed", Cause.squash(cause));
+
+            return false;
+          },
+          onSuccess: () => true,
+        }
+      )
+    );
+  };
+
+  const enforceEmailSendLimit = async (ctx: AuthHookContext) => {
+    if (!authEmailPaths.has(ctx.path)) {
+      return;
+    }
+
+    const body = Schema.decodeUnknownOption(emailBodySchema)(ctx.body);
+
+    if (Option.isNone(body)) {
+      return;
+    }
+
+    const [minuteKey, hourKey] = authEmailKeys(body.value.email);
+
+    const minute = await consumeAuthLimit(
+      minuteKey,
+      RATE_LIMITS.emailPerRecipientMinute
+    );
+
+    if (minute !== null && !minute.allowed) {
+      throw new APIError("TOO_MANY_REQUESTS", {
+        message: "Too many email requests. Wait a moment and try again.",
+      });
+    }
+
+    const hour = await consumeAuthLimit(
+      hourKey,
+      RATE_LIMITS.emailPerRecipientHour
+    );
+
+    if (hour !== null && !hour.allowed) {
+      throw new APIError("TOO_MANY_REQUESTS", {
+        message: "Too many email requests. Wait before trying again.",
+      });
+    }
+  };
+
   const mfaUserOf = async (ctx: HookContext) => {
     const challengeUser = await challengeUserOf(ctx);
 
@@ -367,6 +475,17 @@ export const createAuth = (env: AuthConfig, database: Database) => {
         }
 
         const email = body.value.email.toLowerCase();
+
+        const failure = await readAuthLimit(
+          failedSignInKey(email),
+          RATE_LIMITS.signInFailure
+        );
+
+        if (failure !== null && !failure.allowed) {
+          throw new APIError("TOO_MANY_REQUESTS", {
+            message: "Too many sign-in attempts. Wait a moment and try again.",
+          });
+        }
 
         const user = await database.orm.public.User.where({ email })
           .include("twoFactors", (rows) =>
@@ -536,6 +655,8 @@ export const createAuth = (env: AuthConfig, database: Database) => {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        await enforceEmailSendLimit(ctx);
+
         const handler = beforeHandlers.get(ctx.path);
 
         if (handler !== undefined) {
@@ -547,6 +668,28 @@ export const createAuth = (env: AuthConfig, database: Database) => {
         if (passwordPaths.has(ctx.path)) {
           enforcePasswordPolicy(ctx);
         }
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/sign-in/email") {
+          return;
+        }
+
+        const body = Schema.decodeUnknownOption(emailBodySchema)(ctx.body);
+
+        if (Option.isNone(body)) {
+          return;
+        }
+
+        const key = failedSignInKey(body.value.email);
+        const failed = ctx.context.returned instanceof APIError;
+
+        if (!failed) {
+          await clearAuthLimit(key);
+
+          return;
+        }
+
+        await consumeAuthLimit(key, RATE_LIMITS.signInFailure);
       }),
     },
     ...(sendEmail && {
@@ -635,6 +778,7 @@ export const createAuth = (env: AuthConfig, database: Database) => {
             )
           ),
       },
+      customRules: betterAuthRateLimitRules,
       max: RATE_LIMITS.auth.max,
       window: RATE_LIMITS.auth.window,
     },

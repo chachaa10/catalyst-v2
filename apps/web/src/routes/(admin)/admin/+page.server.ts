@@ -7,6 +7,7 @@ import {
 import { purgeExpiredFiles } from "@catalyst-v2/core/documents";
 import {
   noticeRetrySchema,
+  readNoticeRecipientEmail,
   retryNotice,
 } from "@catalyst-v2/core/notifications";
 import { readAdminHome } from "@catalyst-v2/core/reporting";
@@ -25,6 +26,8 @@ import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { runEmailWorker } from "#lib/server/email-worker.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
+import { consumeEmailResendLimits } from "#lib/server/rate-limit-actions.server.ts";
+import { db } from "@/services";
 
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -94,6 +97,44 @@ export const actions = {
         error: failure.message,
         fieldErrors: failure.fieldErrors ?? {},
       });
+    }
+
+    const recipient = await runServerEffect(
+      readNoticeRecipientEmail({ actor, id: decoded.value.id })
+    );
+
+    if (!recipient.ok) {
+      return fail(503, {
+        error: "Could not check the resend limit. Try again later.",
+        fieldErrors: {},
+      });
+    }
+
+    if (recipient.value !== null) {
+      const limited = await runServerEffect(
+        consumeEmailResendLimits({
+          actorId: actor.userId,
+          database: db,
+          recipientEmail: recipient.value,
+        })
+      );
+
+      if (!limited.ok) {
+        return fail(503, {
+          error: "Could not check the resend limit. Try again later.",
+          fieldErrors: {},
+        });
+      }
+
+      if (!limited.value.allowed) {
+        return fail(429, {
+          error:
+            limited.value.reason === "recipient"
+              ? "Wait a minute before resending to this recipient."
+              : "You reached the hourly resend limit. Try again later.",
+          fieldErrors: {},
+        });
+      }
     }
 
     const result = await runServerEffect(

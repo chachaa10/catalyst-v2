@@ -1,5 +1,11 @@
 import { building, dev } from "$app/env";
-import { consumeRateLimit, RATE_LIMITS } from "@catalyst-v2/core/database";
+import {
+  CONCURRENCY_LIMITS,
+  RATE_LIMITS,
+  acquireConcurrencySlot,
+  consumeRateLimit,
+  releaseConcurrencySlot,
+} from "@catalyst-v2/core/database";
 import { databaseError } from "@catalyst-v2/core/shared/errors";
 import { sequence } from "@sveltejs/kit/hooks";
 import type { Handle } from "@sveltejs/kit/hooks";
@@ -11,6 +17,7 @@ import { identifyUser } from "evlog/better-auth";
 import { createEvlogHooks } from "evlog/sveltekit";
 
 import {
+  concurrencyKey,
   rateLimitHeaders,
   rateLimitKey,
   rateLimitKindFor,
@@ -134,7 +141,17 @@ const securityHeadersHandle: Handle = async ({ event, resolve }) =>
   applySecurityHeaders(await resolve(event), dev);
 
 const rateLimitHandle: Handle = async ({ event, resolve }) => {
-  const kind = rateLimitKindFor(event.url.pathname, event.request.method);
+  const action =
+    [...event.url.searchParams.keys()]
+      .find((key) => key.startsWith("/"))
+      ?.slice(1) ?? null;
+
+  const kind = rateLimitKindFor({
+    action,
+    contentType: event.request.headers.get("content-type"),
+    method: event.request.method,
+    pathname: event.url.pathname,
+  });
 
   if (kind === null) {
     return await resolve(event);
@@ -187,6 +204,7 @@ const rateLimitHandle: Handle = async ({ event, resolve }) => {
   }
 
   const state = consumed.value;
+
   event.locals.log.set({
     rateLimit: {
       allowed: state.allowed,
@@ -204,7 +222,69 @@ const rateLimitHandle: Handle = async ({ event, resolve }) => {
 
   event.setHeaders(rateLimitHeaders(state));
 
-  return await resolve(event);
+  if (kind !== "upload" && kind !== "export") {
+    return await resolve(event);
+  }
+
+  const acquired = await runServerEffect(
+    Effect.tryPromise({
+      catch: (error) =>
+        databaseError(
+          error instanceof Error
+            ? error.message
+            : "Could not check concurrent work."
+        ),
+      try: async () =>
+        await acquireConcurrencySlot(
+          db,
+          concurrencyKey(kind, key),
+          CONCURRENCY_LIMITS[kind]
+        ),
+    })
+  );
+
+  if (!acquired.ok) {
+    event.locals.log.set({ concurrency: { error: true, kind } });
+    event.locals.log.error(
+      acquired.error instanceof Error
+        ? acquired.error
+        : new Error(String(acquired.error))
+    );
+
+    return new Response("Service unavailable.", {
+      headers: {
+        "cache-control": "private, no-store",
+        "content-type": "text/plain; charset=utf-8",
+      },
+      status: 503,
+    });
+  }
+
+  const lease = acquired.value;
+
+  if (lease === null) {
+    const now = Date.now();
+    const limit = CONCURRENCY_LIMITS[kind];
+
+    event.locals.log.setLevel("warn");
+
+    return tooManyRequests({
+      allowed: false,
+      count: limit.max,
+      limit: limit.max,
+      remaining: 0,
+      resetAt: now + limit.leaseMs,
+      retryAfter: Math.ceil(limit.leaseMs / 1000),
+    });
+  }
+
+  try {
+    return await resolve(event);
+  } finally {
+    await settle(async () => {
+      await releaseConcurrencySlot(db, lease);
+    });
+  }
 };
 
 const identityHandle: Handle = async ({ event, resolve }) =>

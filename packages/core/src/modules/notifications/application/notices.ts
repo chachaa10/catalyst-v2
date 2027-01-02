@@ -99,6 +99,20 @@ export const listNoticesByStatus = Effect.fn(
   return yield* repository.listNotifications(input);
 });
 
+export const readNoticeRecipientEmail = Effect.fn(
+  "notifications.readNoticeRecipientEmail"
+)(function* readNoticeRecipientEmail(input: { actor: Actor; id: string }) {
+  yield* guard({
+    action: "read",
+    actor: input.actor,
+    targetId: input.actor.userId,
+  });
+  yield* requireAdmin(input.actor);
+  const repository = yield* NoticeReadsRepository;
+
+  return yield* repository.readNotificationRecipient({ id: input.id });
+});
+
 export const readNoticeCounts = Effect.fn("notifications.readNoticeCounts")(
   function* readNoticeCounts(input: { actor: Actor }) {
     yield* guard({
