@@ -8,6 +8,7 @@ import {
   declineInterviewReschedule,
   getApplication,
   getStudentApplicationDetail,
+  listStudentApplications,
   proposeInterviewAlternative,
   recordInterviewAttendance,
   requestInterviewReschedule,
@@ -1445,6 +1446,177 @@ describe("interview rounds", () => {
         .then((r) => r.total);
 
       assert.ok(a3Jobs > 0);
+    });
+  });
+
+  it("lists student applications with batched overlap warnings, reapply availability and attempt numbers", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+      const base = world.now;
+      const start = "2027-06-03T09:00:00+08:00";
+
+      await run(
+        atTime(
+          isoAt(base, 0),
+          scheduleInterview({
+            actor: world.repAActor,
+            applicationId: world.appA1.slug,
+            mode: "video",
+            scheduledAt: start,
+          })
+        )
+      );
+      await run(
+        atTime(
+          isoAt(base, 0),
+          scheduleInterview({
+            actor: world.repAActor,
+            applicationId: world.appA2.slug,
+            mode: "video",
+            scheduledAt: start,
+          })
+        )
+      );
+      await run(
+        atTime(
+          isoAt(base, 0),
+          scheduleInterview({
+            actor: world.repBActor,
+            applicationId: world.appB1.slug,
+            mode: "video",
+            scheduledAt: start,
+          })
+        )
+      );
+
+      const b1Rounds = await db.orm.public.InterviewRound.where({
+        applicationId: world.appB1.id,
+      }).all();
+
+      assert.equal(b1Rounds.length, 1);
+      const [b1Active] = b1Rounds;
+      assert.ok(b1Active);
+
+      await db.orm.public.InterviewRound.create({
+        applicationId: world.appB1.id,
+        cancelledAt: new Date(base.getTime() - hours(1)),
+        durationMinutes: 30,
+        mode: "video",
+        originalDurationMinutes: 30,
+        originalStartsAt: new Date(start),
+        roundNumber: 2,
+        scheduleVersion: 1,
+        slug: "interview-b1-cancelled",
+        startsAt: new Date(start),
+      });
+
+      await db.orm.public.Posting.where({ id: world.postingA.id }).updateFirst({
+        allowReapply: true,
+      });
+
+      const enrollment = await db.orm.public.Enrollment.where({
+        studentId: world.student1.id,
+      }).firstOrThrow();
+
+      await db.orm.public.Application.where({ id: world.appA1.id }).updateFirst(
+        {
+          appliedAt: new Date("2027-05-01T00:00:00.000Z"),
+          status: "withdrawn",
+        }
+      );
+
+      const secondAttempt = await db.orm.public.Application.create({
+        appliedAt: new Date("2027-05-02T00:00:00.000Z"),
+        enrollmentId: enrollment.id,
+        postingId: world.postingA.id,
+        slug: "interview-app-a1b",
+        status: "submitted",
+        studentId: world.student1.id,
+      });
+
+      const items = await run(
+        listStudentApplications({ actor: world.student1Actor })
+      );
+
+      const a1 = items.find((item) => item.applicationId === world.appA1.slug);
+
+      const a1b = items.find(
+        (item) => item.applicationId === secondAttempt.slug
+      );
+
+      const b1 = items.find((item) => item.applicationId === world.appB1.slug);
+      assert.ok(a1);
+      assert.ok(a1b);
+      assert.ok(b1);
+
+      assert.equal(a1.attemptNumber, 1);
+      assert.equal(a1b.attemptNumber, 2);
+      assert.deepEqual(
+        a1b.previousAttempts.map((row) => row.applicationId),
+        [world.appA1.slug]
+      );
+      assert.equal(b1.attemptNumber, 1);
+
+      assert.deepEqual(a1.reapply, {
+        allowed: false,
+        href: null,
+        label: "reapply",
+        reason: "application_already_open",
+      });
+      assert.deepEqual(a1b.reapply, {
+        allowed: false,
+        href: null,
+        label: "reapply",
+        reason: "",
+      });
+
+      assert.deepEqual(a1.interview?.overlapWarnings, {
+        representativeConflict: true,
+        studentConflict: true,
+      });
+      assert.deepEqual(b1.interview?.overlapWarnings, {
+        representativeConflict: false,
+        studentConflict: true,
+      });
+
+      const b1Detail = await run(
+        getStudentApplicationDetail({
+          actor: world.student1Actor,
+          applicationId: world.appB1.slug,
+        })
+      );
+
+      const cancelledRound = b1Detail.interviews?.find(
+        (round) => round.cancelled === true
+      );
+
+      assert.ok(cancelledRound);
+      assert.deepEqual(cancelledRound.overlapWarnings, {
+        representativeConflict: false,
+        studentConflict: false,
+      });
+
+      const activeRound = b1Detail.interviews?.find(
+        (round) => round.cancelled !== true
+      );
+
+      assert.ok(activeRound);
+      assert.deepEqual(activeRound.overlapWarnings, {
+        representativeConflict: false,
+        studentConflict: true,
+      });
+
+      const detail = await run(
+        getStudentApplicationDetail({
+          actor: world.student1Actor,
+          applicationId: world.appA1.slug,
+        })
+      );
+
+      assert.deepEqual(detail.interview?.overlapWarnings, {
+        representativeConflict: true,
+        studentConflict: true,
+      });
     });
   });
 });
