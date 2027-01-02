@@ -28,6 +28,7 @@ import type {
   CompanyArchiveOutcome,
   CompanyDetail,
   CompanyDirectoryRow,
+  CompanyReportFact,
   CompanyRestoreOutcome,
   CompanyRow,
   MembershipRow,
@@ -2266,6 +2267,291 @@ const profileUpdateData = (
   return data;
 };
 
+type CompanyReportFiltersInput = Parameters<
+  OrganizationsRepositoryPort["companyReportFacts"]
+>[0];
+
+const companyReportStatusValues: ReadonlySet<string> = new Set([
+  "draft",
+  "pending_verification",
+  "needs_revision",
+  "verified",
+  "rejected",
+  "suspended",
+  "inactive",
+  "archived",
+]);
+
+const isCompanyReportStatus = (value: string): value is DbCompanyStatus =>
+  companyReportStatusValues.has(value);
+
+const companyReportFiltersValid = (input: {
+  status: string;
+  presence: string;
+}) =>
+  (input.status === "" || isCompanyReportStatus(input.status)) &&
+  (input.presence === "" ||
+    input.presence === "with" ||
+    input.presence === "without");
+
+const companyReportInstitutionId = async (
+  db: DatabaseClient,
+  input: CompanyReportFiltersInput
+) => {
+  const id = toBigIntId(input.actorId);
+
+  if (id === null) {
+    return null;
+  }
+
+  const institution = toBigIntId(input.institution);
+
+  const auditor = await db.orm.public.User.select("institutionId")
+    .where({
+      id,
+      role: "auditor",
+      status: "active",
+      archivedAt: null,
+    })
+    .with((q) => {
+      if (input.institution === null) {
+        return q;
+      }
+
+      if (institution === null) {
+        return q.where((x) =>
+          x.institution.some((i) => i.slug.eq(input.institution))
+        );
+      }
+
+      return q.where({ institutionId: institution });
+    })
+    .first();
+
+  if (auditor === null || auditor.institutionId === null) {
+    return null;
+  }
+
+  return auditor.institutionId;
+};
+
+const companyReportBase = (
+  db: DatabaseClient,
+  input: CompanyReportFiltersInput & { institutionId: bigint }
+) => {
+  const { today } = input;
+
+  return db.orm.public.Company.select(
+    "registeredName",
+    "industry",
+    "address",
+    "source",
+    "status"
+  )
+    .where({
+      institutionId: input.institutionId,
+      mergedIntoId: null,
+    })
+    .where((x) => x.status.neq("draft"))
+    .with(
+      (q) =>
+        input.search !== "" &&
+        q.where((x) => x.registeredName.ilike(`%${input.search}%`))
+    )
+    .with(
+      (q) =>
+        input.industry !== "" &&
+        q.where((x) => x.industry.ilike(`%${input.industry}%`))
+    )
+    .with(
+      (q) =>
+        input.location !== "" &&
+        q.where((x) => x.address.ilike(`%${input.location}%`))
+    )
+    .with((q) => {
+      const { status } = input;
+
+      if (status === "" || !isCompanyReportStatus(status)) {
+        return q;
+      }
+
+      return q.where((x) => x.status.eq(status));
+    })
+    .with((q) => {
+      if (input.presence === "") {
+        return q;
+      }
+
+      if (input.presence === "with") {
+        return q.where((x) =>
+          x.companyRepresentatives.some((r) =>
+            and(
+              r.status.eq("active"),
+              r.validFrom.lte(today),
+              or(r.validTo.isNull(), r.validTo.gte(today))
+            )
+          )
+        );
+      }
+
+      return q.where((x) =>
+        x.companyRepresentatives.none((r) =>
+          and(
+            r.status.eq("active"),
+            r.validFrom.lte(today),
+            or(r.validTo.isNull(), r.validTo.gte(today))
+          )
+        )
+      );
+    });
+};
+
+const readCompanyReportFacts = async (
+  db: DatabaseClient,
+  input: CompanyReportFiltersInput & { institutionId: bigint },
+  window?: { limit: number; offset: number }
+) => {
+  const { today } = input;
+
+  const coverageDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(today);
+
+  const ordered = companyReportBase(db, input)
+    .include("companyRepresentatives", (representative) =>
+      representative
+        .where((r) =>
+          and(
+            r.status.eq("active"),
+            r.validFrom.lte(today),
+            or(r.validTo.isNull(), r.validTo.gte(today))
+          )
+        )
+        .count()
+    )
+    .include("companyVerificationReviews", (review) =>
+      review.select("decision")
+    )
+    .include("companyDocuments", (document) =>
+      document.select("status").where((x) => x.status.neq("superseded"))
+    )
+    .include("postings", (posting) =>
+      posting
+        .select("status")
+        .where((x) => x.status.neq("draft"))
+        .include("applications", (application) => application.select("status"))
+    )
+    .include("moaSharedAgreements", (agreement) =>
+      agreement.select("isActive", "coveredFrom", "coveredUntil", "notarized")
+    )
+    .orderBy([(x) => x.registeredName.asc(), (x) => x.id.asc()]);
+
+  const rows =
+    window === undefined
+      ? await ordered.all()
+      : await ordered.limit(window.limit).offset(window.offset).all();
+
+  return rows.map((row) => {
+    const applications = row.postings.flatMap((p) => p.applications);
+
+    return {
+      name: row.registeredName,
+      industry: row.industry,
+      location: row.address,
+      source: row.source,
+      status: row.status,
+      representatives: row.companyRepresentatives,
+      reviews: row.companyVerificationReviews.length,
+      approved: row.companyVerificationReviews.filter(
+        (r) => r.decision === "approved"
+      ).length,
+      postings: row.postings.length,
+      published: row.postings.filter((p) => p.status === "published").length,
+      applications: applications.length,
+      accepted: applications.filter((r) => r.status === "offer_accepted")
+        .length,
+      documents: row.companyDocuments.length,
+      compliant: row.companyDocuments.filter((d) => d.status === "accepted")
+        .length,
+      agreements: row.moaSharedAgreements.length,
+      current: row.moaSharedAgreements.filter(
+        (m) =>
+          m.isActive &&
+          m.notarized &&
+          m.coveredFrom.slice(0, 10) <= coverageDate &&
+          (m.coveredUntil === null ||
+            m.coveredUntil.slice(0, 10) >= coverageDate)
+      ).length,
+    } satisfies CompanyReportFact;
+  });
+};
+
+const companyReportFactsFor = async (
+  db: DatabaseClient,
+  input: CompanyReportFiltersInput
+) => {
+  const institutionId = await companyReportInstitutionId(db, input);
+
+  if (institutionId === null) {
+    return null;
+  }
+
+  if (!companyReportFiltersValid(input)) {
+    return [];
+  }
+
+  return await readCompanyReportFacts(db, { ...input, institutionId });
+};
+
+const companyReportFactsPageFor = async (
+  db: DatabaseClient,
+  input: Parameters<OrganizationsRepositoryPort["companyReportFactsPage"]>[0]
+) => {
+  const institutionId = await companyReportInstitutionId(db, input);
+
+  if (institutionId === null) {
+    return null;
+  }
+
+  const { page, size } = input;
+
+  if (!companyReportFiltersValid(input)) {
+    return {
+      page: 1,
+      pageCount: 1,
+      rows: [],
+      size,
+      total: 0,
+    } satisfies PageRows<CompanyReportFact>;
+  }
+
+  const scoped = { ...input, institutionId };
+
+  const { total } = await companyReportBase(db, scoped).aggregate((a) => ({
+    total: a.count(),
+  }));
+
+  const pageCount = Math.max(1, Math.ceil(total / size));
+
+  const current = Math.min(Math.max(1, page), pageCount);
+
+  const rows = await readCompanyReportFacts(db, scoped, {
+    limit: size,
+    offset: (current - 1) * size,
+  });
+
+  return {
+    page: current,
+    pageCount,
+    rows,
+    size,
+    total,
+  } satisfies PageRows<CompanyReportFact>;
+};
+
 const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
   ({
     actorIsActiveEmployer: (input) =>
@@ -2448,150 +2734,13 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
     companyReportFacts: (input) =>
       Effect.tryPromise({
         catch: (cause) => asOrganizationsError(cause, "read_company_lifecycle"),
-        try: async () => {
-          const id = toBigIntId(input.actorId);
+        try: async () => await companyReportFactsFor(db, input),
+      }),
 
-          if (id === null) {
-            return null;
-          }
-
-          const institution = toBigIntId(input.institution);
-
-          const auditor = await db.orm.public.User.select("institutionId")
-            .where({
-              id,
-              role: "auditor",
-              status: "active",
-              archivedAt: null,
-            })
-            .with((q) => {
-              if (input.institution === null) {
-                return q;
-              }
-
-              if (institution === null) {
-                return q.where((x) =>
-                  x.institution.some((i) => i.slug.eq(input.institution))
-                );
-              }
-
-              return q.where({ institutionId: institution });
-            })
-            .first();
-
-          if (auditor === null || auditor.institutionId === null) {
-            return null;
-          }
-
-          const { today } = input;
-
-          const coverageDate = new Intl.DateTimeFormat("en-CA", {
-            timeZone: "Asia/Manila",
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit",
-          }).format(today);
-
-          const rows = await db.orm.public.Company.select(
-            "registeredName",
-            "industry",
-            "address",
-            "source",
-            "status"
-          )
-            .where({
-              institutionId: auditor.institutionId,
-              mergedIntoId: null,
-            })
-            .where((x) => x.status.neq("draft"))
-            .with(
-              (q) =>
-                input.search !== "" &&
-                q.where((x) => x.registeredName.ilike(`%${input.search}%`))
-            )
-            .with(
-              (q) =>
-                input.industry !== "" &&
-                q.where((x) => x.industry.ilike(`%${input.industry}%`))
-            )
-            .with(
-              (q) =>
-                input.location !== "" &&
-                q.where((x) => x.address.ilike(`%${input.location}%`))
-            )
-            .include("companyRepresentatives", (representative) =>
-              representative
-                .where((r) =>
-                  and(
-                    r.status.eq("active"),
-                    r.validFrom.lte(today),
-                    or(r.validTo.isNull(), r.validTo.gte(today))
-                  )
-                )
-                .count()
-            )
-            .include("companyVerificationReviews", (review) =>
-              review.select("decision")
-            )
-            .include("companyDocuments", (document) =>
-              document.select("status").where((x) => x.status.neq("superseded"))
-            )
-            .include("postings", (posting) =>
-              posting
-                .select("status")
-                .where((x) => x.status.neq("draft"))
-                .include("applications", (application) =>
-                  application.select("status")
-                )
-            )
-            .include("moaSharedAgreements", (agreement) =>
-              agreement.select(
-                "isActive",
-                "coveredFrom",
-                "coveredUntil",
-                "notarized"
-              )
-            )
-            .orderBy([(x) => x.registeredName.asc(), (x) => x.id.asc()])
-            .all();
-
-          return rows.map((row) => {
-            const applications = row.postings.flatMap((p) => p.applications);
-
-            return {
-              name: row.registeredName,
-              industry: row.industry,
-              location: row.address,
-              source: row.source,
-              status: row.status,
-              representatives: row.companyRepresentatives,
-              reviews: row.companyVerificationReviews.length,
-              approved: row.companyVerificationReviews.filter(
-                (r) => r.decision === "approved"
-              ).length,
-              postings: row.postings.length,
-              published: row.postings.filter((p) => p.status === "published")
-                .length,
-              applications: applications.length,
-              accepted: applications.filter(
-                (r) => r.status === "offer_accepted"
-              ).length,
-              documents: row.companyDocuments.length,
-              compliant: row.companyDocuments.filter(
-                (d) => d.status === "accepted"
-              ).length,
-              agreements: row.moaSharedAgreements.length,
-              current: row.moaSharedAgreements.filter(
-                (m) =>
-                  m.isActive &&
-                  m.notarized &&
-                  m.coveredFrom.slice(0, 10) <= coverageDate &&
-                  (m.coveredUntil === null ||
-                    m.coveredUntil.slice(0, 10) >= coverageDate)
-              ).length,
-            };
-          });
-        },
+    companyReportFactsPage: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asOrganizationsError(cause, "read_company_lifecycle"),
+        try: async () => await companyReportFactsPageFor(db, input),
       }),
     listCompanyLifecycle: (input) =>
       Effect.tryPromise({
@@ -3130,6 +3279,8 @@ export const createPrismaOrganizationsRepository = () => {
       runOnRepository((repo) => repo.getCompanyLifecycle(input)),
     companyReportFacts: (input) =>
       runOnRepository((repo) => repo.companyReportFacts(input)),
+    companyReportFactsPage: (input) =>
+      runOnRepository((repo) => repo.companyReportFactsPage(input)),
     listCompanyLifecycle: (input) =>
       runOnRepository((repo) => repo.listCompanyLifecycle(input)),
     listCompanyLifecyclePage: (input) =>
