@@ -447,10 +447,17 @@ export const readEmployerFile = async (input: {
 
 export const listCompanyPlacements = async (input: {
   actor: Actor;
+  limit?: number | null;
+  offset?: number;
   search: string;
 }) =>
   await runOjt(
-    listCompanyPlacementsCore({ actor: input.actor, search: input.search })
+    listCompanyPlacementsCore({
+      actor: input.actor,
+      limit: input.limit,
+      offset: input.offset,
+      search: input.search,
+    })
   ).then((result) =>
     result.ok
       ? {

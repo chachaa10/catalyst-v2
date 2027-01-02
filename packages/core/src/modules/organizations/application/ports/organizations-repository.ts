@@ -291,6 +291,8 @@ export interface OrganizationsRepositoryPort {
 
   readonly listCompanyPlacements: (input: {
     companyId: string;
+    limit: number | null;
+    offset: number;
     search: string;
   }) => RepositoryEffect<CompanyPlacementRow[]>;
 

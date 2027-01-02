@@ -121,10 +121,22 @@ export const listOwnMemberships = Effect.fn("organizations.listOwnMemberships")(
   }
 );
 
+const placementPageLimit = (limit: number | null | undefined) =>
+  limit !== undefined && limit !== null && Number.isInteger(limit) && limit > 0
+    ? Math.min(limit, 100)
+    : null;
+
+const placementPageOffset = (offset: number | undefined) =>
+  offset !== undefined && Number.isSafeInteger(offset) && offset > 0
+    ? offset
+    : 0;
+
 export const listCompanyPlacements = Effect.fn(
   "organizations.listCompanyPlacements"
 )(function* listCompanyPlacements(input: {
   actor: Actor;
+  limit?: number | null;
+  offset?: number;
   search?: string | null;
 }) {
   yield* authorizeOrganizations({
@@ -159,6 +171,8 @@ export const listCompanyPlacements = Effect.fn(
 
   return yield* repository.listCompanyPlacements({
     companyId: input.actor.scopeId,
+    limit: placementPageLimit(input.limit),
+    offset: placementPageOffset(input.offset),
     search: input.search?.trim() ?? "",
   });
 });
