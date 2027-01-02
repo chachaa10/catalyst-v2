@@ -1,3 +1,5 @@
+import { Effect, Result } from "effect";
+
 import { settle } from "@/lib/settle";
 
 const PRIVATE_KEYS = new Set([
@@ -92,20 +94,6 @@ const isJsonArray = (
 
 const isJsonRecord = (value: CapturedJsonValue): value is CapturedJsonRecord =>
   !isJsonArray(value) && value !== null && typeof value === "object";
-
-interface StreamChunk {
-  readonly done: boolean;
-  readonly value?: Uint8Array;
-}
-
-const isStreamChunk = (value: unknown): value is StreamChunk =>
-  value !== null &&
-  typeof value === "object" &&
-  "done" in value &&
-  typeof value.done === "boolean" &&
-  (!("value" in value) ||
-    value.value === undefined ||
-    value.value instanceof Uint8Array);
 
 export interface CapturedMessage {
   readonly body?: unknown;
@@ -212,49 +200,80 @@ const scrub: (value: CapturedJsonValue) => CapturedJsonValue = (value) => {
   return out;
 };
 
-type ReadState = ReadResult;
+interface BufferedStream {
+  readonly bytes: number;
+  readonly chunks: readonly Uint8Array[];
+}
 
-const readChunks: (
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  decoder: TextDecoder,
-  state: ReadState
-) => Promise<ReadState | null> = async (reader, decoder, state) => {
-  const chunk = await settle(async () => {
-    const raw: unknown = await reader.read();
+const cancelStream = (stream: ReadableStream<Uint8Array>) =>
+  Effect.result(
+    Effect.tryPromise({
+      catch: () => "cancel-failed",
+      try: async () => {
+        await stream.cancel();
+      },
+    })
+  );
 
-    return isStreamChunk(raw) ? raw : null;
+const readAllChunks: (
+  stream: ReadableStream<Uint8Array>
+) => Effect.Effect<BufferedStream | null, "read-failed"> = (stream) =>
+  Effect.tryPromise({
+    catch: () => "read-failed" as const,
+    try: async () => {
+      const chunks: Uint8Array[] = [];
+      let bytes = 0;
+
+      for await (const chunk of stream) {
+        const candidate: unknown = chunk;
+
+        if (candidate === undefined) {
+          return { bytes, chunks };
+        }
+
+        if (!(candidate instanceof Uint8Array)) {
+          return null;
+        }
+
+        chunks.push(candidate);
+        bytes += candidate.byteLength;
+      }
+
+      return { bytes, chunks };
+    },
   });
 
-  const parsedChunk: StreamChunk | null = chunk.ok ? chunk.value : null;
+const collectChunks: (
+  stream: ReadableStream<Uint8Array>
+) => Effect.Effect<BufferedStream | null> = (stream) =>
+  Effect.gen(function* collectChunksEffect() {
+    const outcome = yield* Effect.result(readAllChunks(stream));
 
-  if (parsedChunk === null) {
-    await settle(async () => {
-      await reader.cancel();
-    });
+    if (Result.isFailure(outcome) || outcome.success === null) {
+      yield* cancelStream(stream);
 
-    return null;
-  }
+      return null;
+    }
 
-  const { done, value } = parsedChunk;
-
-  if (done) {
-    return {
-      bytes: state.bytes,
-      text: state.text + decoder.decode(),
-    };
-  }
-
-  if (value === undefined) {
-    return {
-      bytes: state.bytes,
-      text: state.text + decoder.decode(),
-    };
-  }
-
-  return await readChunks(reader, decoder, {
-    bytes: state.bytes + value.byteLength,
-    text: state.text + decoder.decode(value, { stream: true }),
+    return outcome.success;
   });
+
+const decodeBuffered: (buffered: BufferedStream) => ReadResult = (buffered) => {
+  const decoder = new TextDecoder("utf-8");
+
+  if (buffered.bytes === 0) {
+    return { bytes: 0, text: decoder.decode() };
+  }
+
+  const merged = new Uint8Array(buffered.bytes);
+  let offset = 0;
+
+  for (const chunk of buffered.chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  return { bytes: buffered.bytes, text: decoder.decode(merged) };
 };
 
 const readStream: (
@@ -264,15 +283,13 @@ const readStream: (
     return { bytes: 0, text: "" };
   }
 
-  const reader = stream.getReader();
-  const decoder = new TextDecoder("utf-8");
-  const state = await readChunks(reader, decoder, { bytes: 0, text: "" });
+  const buffered = await Effect.runPromise(collectChunks(stream));
 
-  if (state === null) {
+  if (buffered === null) {
     return null;
   }
 
-  return state;
+  return decodeBuffered(buffered);
 };
 
 interface Payload {
