@@ -420,7 +420,7 @@ export const renderOjtRecordsHtml = (view: OjtRecordsDetailView) => {
 <style>
 @font-face{font-family:"IBM Plex Sans";src:url("/fonts/ibm-plex-sans-400.woff2") format("woff2");font-weight:400;font-style:normal}
 @font-face{font-family:"IBM Plex Sans";src:url("/fonts/ibm-plex-sans-600.woff2") format("woff2");font-weight:600;font-style:normal}
-@font-face{font-family:"IBM Plex Mono";src:url("/fonts/ibm-plex-mono-400.ttf") format("truetype");font-weight:400;font-style:normal}
+@font-face{font-family:"IBM Plex Mono";src:url("/fonts/ibm-plex-mono-400.woff2") format("woff2");font-weight:400;font-style:normal}
 @page{margin:16mm}
 *{box-sizing:border-box}
 body{margin:0;padding:32px;background:white;color:black;font-family:"IBM Plex Sans",Arial,sans-serif;font-size:14px;line-height:1.5;overflow-wrap:break-word}
