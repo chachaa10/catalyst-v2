@@ -1478,40 +1478,39 @@ const toAdminTerm = (termInput: {
   );
 
 const readCohort = async (db: Db, termId: bigint) => {
-  const rows = await db.orm.public.Enrollment.where({ termId })
-    .select("studentId")
-    .include("placements", (r) =>
-      r.select("completedAt", "officialStartDate", "status")
-    )
-    .all();
+  const rows = await db.query(
+    db.raw.sql`
+      SELECT
+        COUNT(DISTINCT e."student_id")::int AS "enrolled",
+        COUNT(DISTINCT e."student_id") FILTER (WHERE p."id" IS NOT NULL)::int AS "withPlacement",
+        COUNT(DISTINCT e."student_id") FILTER (WHERE p."official_start_date" IS NOT NULL)::int AS "deployed",
+        COUNT(DISTINCT e."student_id") FILTER (
+          WHERE p."status" = 'completed'::"PlacementStatus"
+            AND p."completed_at" IS NOT NULL
+        )::int AS "completed"
+      FROM "public"."enrollments" AS e
+      LEFT JOIN "public"."placements" AS p ON p."enrollment_id" = e."id"
+      WHERE e."term_id" = ${termId}
+    `
+      .returnsRow({
+        completed: "pg/int4@1",
+        deployed: "pg/int4@1",
+        enrolled: "pg/int4@1",
+        withPlacement: "pg/int4@1",
+      })
+      .build()
+  );
 
-  const enrolled = new Set<bigint>();
-  const placed = new Set<bigint>();
-  const deployed = new Set<bigint>();
-  const completed = new Set<bigint>();
+  const [counts] = rows;
 
-  for (const { studentId, placements } of rows) {
-    enrolled.add(studentId);
-
-    for (const placement of placements) {
-      placed.add(studentId);
-
-      if (placement.officialStartDate !== null) {
-        deployed.add(studentId);
-      }
-
-      if (placement.status === "completed" && placement.completedAt !== null) {
-        completed.add(studentId);
-      }
-    }
-  }
-
-  return {
-    enrolled: enrolled.size,
-    withPlacement: placed.size,
-    deployed: deployed.size,
-    completed: completed.size,
-  };
+  return counts === undefined
+    ? { completed: 0, deployed: 0, enrolled: 0, withPlacement: 0 }
+    : {
+        completed: counts.completed,
+        deployed: counts.deployed,
+        enrolled: counts.enrolled,
+        withPlacement: counts.withPlacement,
+      };
 };
 
 const failedActivationEmails = async (db: Db) => {

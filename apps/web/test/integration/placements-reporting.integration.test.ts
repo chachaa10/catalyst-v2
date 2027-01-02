@@ -1341,6 +1341,101 @@ describe("reports through the reporting facade", () => {
     });
   });
 
+  it("counts cohort placements across overlaps, missing dates and no active term", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+
+      const first = await makeStudent(db, base, {
+        name: "Cohort One",
+        n: 101,
+        studentCode: "C101",
+      });
+
+      const second = await makeStudent(db, base, {
+        name: "Cohort Two",
+        n: 102,
+        studentCode: "C102",
+      });
+
+      const third = await makeStudent(db, base, {
+        name: "Cohort Three",
+        n: 103,
+        studentCode: "C103",
+      });
+
+      await makeStudent(db, base, {
+        name: "Cohort Four",
+        n: 104,
+        studentCode: "C104",
+      });
+
+      const completed = await makePlacement(db, base, {
+        slug: "cohort-completed",
+        status: "active",
+        student: first,
+      });
+
+      await db.orm.public.Placement.where({ id: completed.id }).updateFirst({
+        status: "completed",
+        completedAt: new Date("2026-12-01T00:00:00.000Z"),
+        officialStartDate: "2026-08-17",
+      });
+
+      const unstarted = await makePlacement(db, base, {
+        slug: "cohort-unstarted",
+        status: "terminated",
+        student: first,
+      });
+
+      await db.orm.public.Placement.where({ id: unstarted.id }).updateFirst({
+        officialStartDate: null,
+      });
+
+      await makePlacement(db, base, {
+        slug: "cohort-missing-completed-at",
+        status: "completed",
+        student: second,
+      });
+
+      const strayCompletedAt = await makePlacement(db, base, {
+        slug: "cohort-stray-completed-at",
+        status: "active",
+        student: third,
+      });
+
+      await db.orm.public.Placement.where({
+        id: strayCompletedAt.id,
+      }).updateFirst({
+        completedAt: new Date("2026-12-01T00:00:00.000Z"),
+        officialStartDate: null,
+      });
+
+      const now = new Date();
+      const home = await run(readAdminHome({ actor: base.actor, now }));
+
+      expect(home.cohort).toStrictEqual({
+        enrolled: 4,
+        withPlacement: 3,
+        deployed: 2,
+        completed: 1,
+      });
+
+      await db.orm.public.AcademicTerm.where({ id: base.termId }).updateFirst({
+        status: "closed",
+      });
+
+      const withoutTerm = await run(readAdminHome({ actor: base.actor, now }));
+
+      expect({
+        cohort: withoutTerm.cohort,
+        term: withoutTerm.term,
+      }).toStrictEqual({
+        cohort: null,
+        term: null,
+      });
+    });
+  });
+
   it("returns the empty OJT aggregate shape and the seeded totals by status", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const base = await seedBase(db);
