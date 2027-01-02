@@ -22,6 +22,7 @@ import type {
   AnnouncementInquiryStartResult,
   InboxAttachmentMetaInput,
   InboxCategory,
+  InboxContextCandidate,
   InboxContextView,
   InboxListView,
   InboxMessageView,
@@ -90,32 +91,48 @@ const threadGuard = (actor: Actor, action: "read" | "update") =>
     ? accountGuard(actor, action)
     : conversationGuard(actor, action);
 
+const threadSubjectLookupFor = (
+  actor: Actor,
+  candidate: InboxThreadCandidateRecord
+) => {
+  if (actor.role === "adviser" && candidate.subjectType !== "announcement") {
+    return null;
+  }
+
+  const student = candidate.participants.find((p) => p.role === "student");
+  const adviser = candidate.participants.find((p) => p.role === "adviser");
+
+  if (
+    candidate.subjectType === "announcement" &&
+    (candidate.participants.length !== 2 ||
+      !student ||
+      !adviser ||
+      ![student.userId, adviser.userId].includes(actor.userId))
+  ) {
+    return null;
+  }
+
+  return {
+    actorId:
+      actor.role === "adviser" && student ? student.userId : actor.userId,
+    adviserUserId: adviser?.userId,
+  };
+};
+
 const threadSubject = Effect.fn("notifications.threadSubject")(
   function* threadSubject(
     actor: Actor,
     candidate: InboxThreadCandidateRecord,
     repository: InboxReadsRepositoryContract
   ) {
-    if (actor.role === "adviser" && candidate.subjectType !== "announcement") {
-      return null;
-    }
+    const lookup = threadSubjectLookupFor(actor, candidate);
 
-    const student = candidate.participants.find((p) => p.role === "student");
-    const adviser = candidate.participants.find((p) => p.role === "adviser");
-
-    if (
-      candidate.subjectType === "announcement" &&
-      (candidate.participants.length !== 2 ||
-        !student ||
-        !adviser ||
-        ![student.userId, adviser.userId].includes(actor.userId))
-    ) {
+    if (lookup === null) {
       return null;
     }
 
     const subject = yield* repository.resolveInboxSubject({
-      actorId:
-        actor.role === "adviser" && student ? student.userId : actor.userId,
+      actorId: lookup.actorId,
       subjectId: candidate.subjectId,
       subjectSlug: candidate.subjectSlug,
       subjectType: candidate.subjectType,
@@ -127,7 +144,7 @@ const threadSubject = Effect.fn("notifications.threadSubject")(
 
     if (
       candidate.subjectType === "announcement" &&
-      subject.audience?.userId !== adviser?.userId
+      subject.audience?.userId !== lookup.adviserUserId
     ) {
       return null;
     }
@@ -249,20 +266,53 @@ export const readInboxList = Effect.fn("notifications.readInboxList")(
       userId: input.actor.userId,
     });
 
-    const resolved = yield* Effect.forEach(
-      candidates,
-      (candidate) =>
-        Effect.gen(function* resolveCandidate() {
-          const subject = yield* threadSubject(
-            input.actor,
-            candidate,
-            repository
-          );
-
-          return subject === null ? null : { candidate, subject };
-        }),
-      { concurrency: 4 }
+    const lookups = candidates.map((candidate) => ({
+      candidate,
+      lookup: threadSubjectLookupFor(input.actor, candidate),
+    }));
+    const requestEntries = lookups.flatMap((entry, index) =>
+      entry.lookup === null
+        ? []
+        : [{ candidate: entry.candidate, index, lookup: entry.lookup }]
     );
+    const subjects = yield* repository.resolveInboxSubjects({
+      requests: requestEntries.map(({ candidate, lookup }) => ({
+        actorId: lookup.actorId,
+        subjectId: candidate.subjectId,
+        subjectSlug: candidate.subjectSlug,
+        subjectType: candidate.subjectType,
+      })),
+    });
+    const subjectByIndex = new Map<number, InboxSubjectResolution>();
+
+    for (const [index, entry] of requestEntries.entries()) {
+      const subject = subjects[index];
+
+      if (subject !== undefined) {
+        subjectByIndex.set(entry.index, subject);
+      }
+    }
+
+    const resolved = lookups.map((entry, index) => {
+      if (entry.lookup === null) {
+        return null;
+      }
+
+      const subject = subjectByIndex.get(index);
+
+      if (subject === undefined || !subject.authorized) {
+        return null;
+      }
+
+      if (
+        entry.candidate.subjectType === "announcement" &&
+        subject.audience?.userId !== entry.lookup.adviserUserId
+      ) {
+        return null;
+      }
+
+      return { candidate: entry.candidate, subject };
+    });
 
     const view = isInboxView(input.view) ? input.view : "all";
     const category = isInboxCategory(input.category) ? input.category : null;
@@ -655,53 +705,76 @@ export const readInboxContexts = Effect.fn("notifications.readInboxContexts")(
       actorId: input.actor.userId,
     });
 
-    const items: InboxContextView[] = [];
+    if (candidates.length === 0) {
+      return [] satisfies InboxContextView[];
+    }
 
-    for (const candidate of candidates) {
-      const subject = yield* repository.resolveInboxSubject({
+    const subjects = yield* repository.resolveInboxSubjects({
+      requests: candidates.map((candidate) => ({
         actorId: input.actor.userId,
         subjectId: candidate.subjectId,
         subjectSlug: candidate.subjectSlug,
         subjectType: candidate.subjectType,
-      });
+      })),
+    });
+    const pending: {
+      audienceId: string;
+      candidate: InboxContextCandidate;
+      subject: AuthorizedInboxSubject;
+    }[] = [];
 
-      if (!subject.authorized || subject.audience === null) {
+    for (const [index, candidate] of candidates.entries()) {
+      const subject = subjects[index];
+
+      if (
+        subject === undefined ||
+        !subject.authorized ||
+        subject.audience === null
+      ) {
         continue;
       }
 
       if (
-        items.some(
+        pending.some(
           (item) =>
-            item.subjectType === candidate.subjectType &&
-            item.subjectSlug === subject.subjectSlug
+            item.candidate.subjectType === candidate.subjectType &&
+            item.subject.subjectSlug === subject.subjectSlug
         )
       ) {
         continue;
       }
 
-      const existing =
-        candidate.subjectType === "internship_application"
-          ? yield* repository.findInboxThreadForSubject({
-              subjectId: subject.subjectId,
-              subjectType: candidate.subjectType,
-            })
-          : yield* repository.findInboxThreadBySubject({
-              audienceId: subject.audience.userId,
-              subjectId: subject.subjectId,
-              subjectType: candidate.subjectType,
-              userId: input.actor.userId,
-            });
-
-      items.push({
-        contextLabel: subject.contextLabel,
-        existingThreadSlug: existing?.slug ?? null,
-        label: subject.threadTitle,
-        subjectSlug: subject.subjectSlug,
-        subjectType: candidate.subjectType,
+      pending.push({
+        audienceId: subject.audience.userId,
+        candidate,
+        subject,
       });
+
+      if (pending.length === 8) {
+        break;
+      }
     }
 
-    return items.slice(0, 8);
+    if (pending.length === 0) {
+      return [] satisfies InboxContextView[];
+    }
+
+    const existingThreads = yield* repository.findInboxThreadsForSubjects({
+      actorId: input.actor.userId,
+      subjects: pending.map((item) => ({
+        audienceId: item.audienceId,
+        subjectId: item.subject.subjectId,
+        subjectType: item.candidate.subjectType,
+      })),
+    });
+
+    return pending.map((item, index) => ({
+      contextLabel: item.subject.contextLabel,
+      existingThreadSlug: existingThreads[index]?.slug ?? null,
+      label: item.subject.threadTitle,
+      subjectSlug: item.subject.subjectSlug,
+      subjectType: item.candidate.subjectType,
+    }));
   }
 );
 

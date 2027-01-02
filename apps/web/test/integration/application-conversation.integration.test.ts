@@ -235,6 +235,7 @@ const seedConversationWorld = async (db: Database) => {
         | "withdrawn"
         | "closed"
         | "expired";
+      postingId?: bigint;
       studentId?: bigint;
     } = {}
   ) =>
@@ -256,7 +257,7 @@ const seedConversationWorld = async (db: Database) => {
           },
         ],
       },
-      postingId: posting.id,
+      postingId: input.postingId ?? posting.id,
       resumeFileId: resumeFile.id,
       slug,
       status: input.status ?? "submitted",
@@ -524,6 +525,122 @@ describe("application conversations", () => {
         representativeListed: true,
         contextListed: true,
       });
+    });
+  });
+
+  it("lists several application threads with batched counts and contexts", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedConversationWorld(db);
+      const createPosting = async (slug: string) =>
+        await db.orm.public.Posting.create({
+          allowReapply: true,
+          applicationRequirements: world.posting.applicationRequirements,
+          availableSlots: 4,
+          companyId: world.posting.companyId,
+          createdById: world.posting.createdById,
+          deadline: world.posting.deadline,
+          description: world.posting.description,
+          eligibleAllPrograms: true,
+          location: world.posting.location,
+          positionTitle: world.posting.positionTitle,
+          publishedAt: world.posting.publishedAt,
+          slug,
+          status: "published",
+          workArrangement: world.posting.workArrangement,
+        });
+      const secondPosting = await createPosting(
+        "conversation-batch-posting-two"
+      );
+      const thirdPosting = await createPosting(
+        "conversation-batch-posting-three"
+      );
+      const first = await world.createApplication("conversation-batch-one");
+      const second = await world.createApplication("conversation-batch-two", {
+        postingId: secondPosting.id,
+      });
+      await world.createApplication("conversation-batch-three", {
+        postingId: thirdPosting.id,
+      });
+
+      const firstSlug = await threadSlugOf(
+        run,
+        world.studentActor,
+        first.slug,
+        world.now
+      );
+      const secondSlug = await threadSlugOf(
+        run,
+        world.studentActor,
+        second.slug,
+        world.now
+      );
+      const firstReplyAt = new Date(world.now.getTime() + 60_000);
+      const secondReplyAt = new Date(world.now.getTime() + 120_000);
+
+      await run(
+        sendInboxMessage({
+          actor: world.representativeActor,
+          attachments: [],
+          body: "First application reply",
+          nonce: "conversation-batch-reply-one",
+          now: firstReplyAt,
+          threadSlug: firstSlug,
+        })
+      );
+      await run(
+        sendInboxMessage({
+          actor: world.representativeActor,
+          attachments: [],
+          body: "Second application reply",
+          nonce: "conversation-batch-reply-two",
+          now: secondReplyAt,
+          threadSlug: secondSlug,
+        })
+      );
+
+      const list = await run(
+        readInboxList({
+          actor: world.studentActor,
+          category: null,
+          search: null,
+          view: null,
+        })
+      );
+      const contexts = await run(
+        readInboxContexts({ actor: world.studentActor })
+      );
+
+      expect(
+        list.items.map((item) => ({
+          slug: item.slug,
+          unreadCount: item.unreadCount,
+        }))
+      ).toStrictEqual([
+        { slug: secondSlug, unreadCount: 1 },
+        { slug: firstSlug, unreadCount: 1 },
+      ]);
+
+      expect(
+        contexts
+          .map((context) => ({
+            existingThreadSlug: context.existingThreadSlug,
+            subjectSlug: context.subjectSlug,
+          }))
+          .toSorted((left, right) =>
+            left.subjectSlug.localeCompare(right.subjectSlug)
+          )
+      ).toStrictEqual(
+        [
+          { existingThreadSlug: firstSlug, subjectSlug: first.slug },
+          { existingThreadSlug: secondSlug, subjectSlug: second.slug },
+          {
+            existingThreadSlug: null,
+            subjectSlug: "conversation-batch-three",
+          },
+        ].toSorted((left, right) =>
+          left.subjectSlug.localeCompare(right.subjectSlug)
+        )
+      );
     });
   });
 
