@@ -7,6 +7,7 @@
 	import AppHeader from "./app-header.svelte";
 	import AppMain from "./app-main.svelte";
 	import AppSidebar from "./app-sidebar.svelte";
+	import FixedLayout from "./fixed-layout.svelte";
 	import { COLLAPSED_KEY, COLLAPSED_WIDTH, SIDEBAR_WIDTH } from "./constants.ts";
 	import type { AppBreadcrumb, AppNavGroup } from "./types.ts";
 
@@ -48,7 +49,7 @@
 		navAriaLabel,
 		navigation,
 		roleLabel,
-		shellClass = "min-h-svh",
+		shellClass = "",
 		sidebarAriaLabel,
 	}: Props = $props();
 
@@ -64,75 +65,80 @@
 	};
 </script>
 
-<div
-	class="bg-background text-foreground lg:grid lg:grid-cols-[var(--app-sidebar-width)_minmax(0,1fr)] motion-safe:transition-[grid-template-columns] motion-safe:duration-200 motion-safe:ease-out {shellClass}"
-	style="--app-sidebar-width: {sidebarCollapsed ? COLLAPSED_WIDTH : SIDEBAR_WIDTH}px"
-	data-group={dataGroup}
->
-	{#if navigating.to}
-		<div
-			class="fixed inset-x-0 top-0 z-50 h-0.5 bg-primary motion-safe:animate-pulse"
-			aria-hidden="true"
-		></div>
-	{/if}
+{#if navigating.to}
+	<div
+		class="fixed inset-x-0 top-0 z-50 h-0.5 bg-primary motion-safe:animate-pulse"
+		aria-hidden="true"
+	></div>
+{/if}
 
-	<a
-		href="#{contentId}"
-		class="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 focus:rounded-md focus:border focus:border-border focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-semibold"
-	>
-		Skip to content
-	</a>
+{#snippet sidebar()}
+	<AppSidebar
+		{brandSubtitle}
+		collapsed={sidebarCollapsed}
+		{footer}
+		{navAriaLabel}
+		{navigation}
+		onToggleSidebar={toggleSidebar}
+	/>
+{/snippet}
 
-	<aside
-		class="sticky top-0 hidden h-svh flex-col border-e border-border bg-sidebar text-sidebar-foreground lg:flex"
-		aria-label={sidebarAriaLabel}
-	>
-		<AppSidebar
-			{brandSubtitle}
-			collapsed={sidebarCollapsed}
-			{footer}
-			{navAriaLabel}
-			{navigation}
-			onToggleSidebar={toggleSidebar}
-		/>
-	</aside>
+{#snippet mobileSidebar(close: () => void)}
+	<AppSidebar
+		{brandSubtitle}
+		collapsed={false}
+		{footer}
+		{navAriaLabel}
+		{navigation}
+		onNavigate={close}
+	/>
+{/snippet}
 
-	<div class="min-w-0">
-		<AppHeader
-			{brandSubtitle}
-			{breadcrumbs}
-			{footer}
-			{headerActions}
-			{mobileNavDescription}
-			{mobileNavTitle}
-			{navAriaLabel}
-			{navigation}
-			{roleLabel}
-		/>
+{#snippet navbar()}
+	<AppHeader
+		{breadcrumbs}
+		{headerActions}
+		{mobileNavDescription}
+		{mobileNavTitle}
+		{roleLabel}
+		sidebar={mobileSidebar}
+	/>
+{/snippet}
 
-		{@render afterHeader?.()}
+{#snippet main()}
+	{@render afterHeader?.()}
+	<AppMain {contentId} {contentKey} {entryClass} {beforeContent}>
+		{#if navigating.to !== null && navigating.to.url.pathname !== page.url.pathname}
+			<PageSkeleton label="Loading page" />
+		{:else}
+			<svelte:boundary>
+				{#snippet pending()}
+					<PageSkeleton label="Loading page" />
+				{/snippet}
+				{#snippet failed()}
+					<p
+						role="alert"
+						class="rounded-lg border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3.5 text-sm text-state-danger-ink"
+					>
+						This page could not load. Refresh and try again.
+					</p>
+				{/snippet}
+				{#key page.url.pathname}
+					{@render children()}
+				{/key}
+			</svelte:boundary>
+		{/if}
+	</AppMain>
+{/snippet}
 
-		<AppMain {contentId} {contentKey} {entryClass} {beforeContent}>
-			{#if navigating.to !== null && navigating.to.url.pathname !== page.url.pathname}
-				<PageSkeleton label="Loading page" />
-			{:else}
-				<svelte:boundary>
-					{#snippet pending()}
-						<PageSkeleton label="Loading page" />
-					{/snippet}
-					{#snippet failed()}
-						<p
-							role="alert"
-							class="rounded-lg border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3.5 text-sm text-state-danger-ink"
-						>
-							This page could not load. Refresh and try again.
-						</p>
-					{/snippet}
-					{#key page.url.pathname}
-						{@render children()}
-					{/key}
-				</svelte:boundary>
-			{/if}
-		</AppMain>
-	</div>
-</div>
+<FixedLayout
+	class={shellClass}
+	{contentId}
+	{dataGroup}
+	{main}
+	{navbar}
+	scrollKey={page.url.pathname}
+	{sidebar}
+	{sidebarAriaLabel}
+	sidebarWidth={sidebarCollapsed ? COLLAPSED_WIDTH : SIDEBAR_WIDTH}
+/>

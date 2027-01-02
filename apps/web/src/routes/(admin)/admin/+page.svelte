@@ -211,7 +211,7 @@
 			{@const work = home.work}
 			<section
 				id="work-items"
-				class="scroll-mt-24 rounded-[14px] border border-border bg-card p-4 shadow-sm"
+				class="scroll-mt-6 rounded-[14px] border border-border bg-card p-4 shadow-sm"
 				aria-labelledby="work-title"
 			>
 				<h2 id="work-title" class="text-lg leading-6 font-semibold">{work.title}</h2>
@@ -237,7 +237,7 @@
 				<section
 					id="failed-notices"
 					aria-labelledby="notices-title"
-					class="flex min-w-0 flex-col rounded-[14px] border border-border bg-card p-4 shadow-sm xl:min-h-[300px] xl:flex-1"
+					class="flex scroll-mt-6 min-w-0 flex-col rounded-[14px] border border-border bg-card p-4 shadow-sm xl:min-h-[300px] xl:flex-1"
 				>
 					<h2
 						id="notices-title"
