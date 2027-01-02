@@ -387,26 +387,62 @@ const uniqueSkills = (skills: readonly string[]) => {
   return result;
 };
 
+const generalJobSkillList = [...generalJobSkills];
+
+const programJobSkillCache = new Map<string, string[]>();
+
+for (const slug of Object.keys(programJobSkillMatches)) {
+  if (isJobMatchingProgram(slug)) {
+    programJobSkillCache.set(
+      slug,
+      uniqueSkills([...generalJobSkills, ...programJobSkillMatches[slug]])
+    );
+  }
+}
+
+const jobMatchingSkillsCache = new Map<string, string[]>();
+
+const jobMatchingSkillsCacheLimit = 128;
+
 export const programJobSkills = (programSlug: string) => {
   const slug = programSlug.trim().toLowerCase();
 
-  return isJobMatchingProgram(slug)
-    ? uniqueSkills([...generalJobSkills, ...programJobSkillMatches[slug]])
-    : [...generalJobSkills];
+  return programJobSkillCache.get(slug) ?? generalJobSkillList;
 };
 
 export const jobMatchingSkillsForPrograms = (
   selectedProgramSlugs: readonly string[]
 ) => {
+  const slugs = selectedProgramSlugs.map((programSlug) =>
+    programSlug.trim().toLowerCase()
+  );
+
+  const cacheKey = JSON.stringify(slugs);
+  const cached = jobMatchingSkillsCache.get(cacheKey);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
   const specific: string[] = [];
 
-  for (const programSlug of selectedProgramSlugs) {
-    const slug = programSlug.trim().toLowerCase();
-
+  for (const slug of slugs) {
     if (isJobMatchingProgram(slug)) {
       specific.push(...programJobSkillMatches[slug]);
     }
   }
 
-  return uniqueSkills([...generalJobSkills, ...specific]);
+  const result = uniqueSkills([...generalJobSkills, ...specific]);
+
+  if (jobMatchingSkillsCache.size >= jobMatchingSkillsCacheLimit) {
+    const oldest = jobMatchingSkillsCache.keys().next().value;
+
+    if (oldest !== undefined) {
+      jobMatchingSkillsCache.delete(oldest);
+    }
+  }
+
+  jobMatchingSkillsCache.set(cacheKey, result);
+
+  return result;
 };
