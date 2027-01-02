@@ -85,7 +85,6 @@
 		navAriaLabel="Student sections"
 		navigation={navigation}
 		{roleLabel}
-		shellClass="min-h-svh"
 		sidebarAriaLabel="Student navigation"
 	>
 		{#snippet footer(collapsed)}

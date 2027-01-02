@@ -807,7 +807,7 @@
 
 		<div class="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
 			<aside class="hidden lg:block">
-				<nav aria-label="Registration steps" class="sticky top-20">
+				<nav aria-label="Registration steps" class="sticky top-8">
 					<ol class="flex flex-col gap-1">
 						{#each stepLabels as item (item.number)}
 							{@const active = step === item.number}

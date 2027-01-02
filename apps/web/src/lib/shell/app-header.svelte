@@ -8,33 +8,26 @@
 	import * as Sheet from "#lib/components/ui/sheet/index.js";
 
 	import AppBreadcrumbs from "./app-breadcrumbs.svelte";
-	import AppSidebar from "./app-sidebar.svelte";
 	import { SIDEBAR_WIDTH } from "./constants.ts";
 	import ThemeToggle from "./theme-toggle.svelte";
-	import type { AppBreadcrumb, AppNavGroup } from "./types.ts";
+	import type { AppBreadcrumb } from "./types.ts";
 
 	interface Props {
-		brandSubtitle: string;
 		breadcrumbs: readonly AppBreadcrumb[];
-		footer: Snippet<[boolean]>;
 		headerActions?: Snippet | undefined;
 		mobileNavDescription: string;
 		mobileNavTitle: string;
-		navAriaLabel: string;
-		navigation: readonly AppNavGroup[];
 		roleLabel: string;
+		sidebar: Snippet<[() => void]>;
 	}
 
 	let {
-		brandSubtitle,
 		breadcrumbs,
-		footer,
 		headerActions,
 		mobileNavDescription,
 		mobileNavTitle,
-		navAriaLabel,
-		navigation,
 		roleLabel,
+		sidebar,
 	}: Props = $props();
 
 	let mobileNavOpen = $state(false);
@@ -48,9 +41,9 @@
 </script>
 
 <header
-	class="sticky top-0 z-40 h-16 border-b border-border bg-background/95 backdrop-blur"
+	class="z-40 shrink-0 border-b border-border bg-background/95 backdrop-blur"
 >
-	<div class="flex h-full items-center gap-3 px-4 sm:px-6">
+	<div class="flex h-16 items-center gap-3 px-4 sm:px-6">
 		<Sheet.Root bind:open={mobileNavOpen}>
 			<Sheet.Trigger>
 				{#snippet child({ props })}
@@ -74,16 +67,9 @@
 					<Sheet.Title>{mobileNavTitle}</Sheet.Title>
 					<Sheet.Description>{mobileNavDescription}</Sheet.Description>
 				</Sheet.Header>
-				<AppSidebar
-					{brandSubtitle}
-					collapsed={false}
-					{footer}
-					{navAriaLabel}
-					{navigation}
-					onNavigate={() => {
-						mobileNavOpen = false;
-					}}
-				/>
+				{@render sidebar(() => {
+					mobileNavOpen = false;
+				})}
 			</Sheet.Content>
 		</Sheet.Root>
 

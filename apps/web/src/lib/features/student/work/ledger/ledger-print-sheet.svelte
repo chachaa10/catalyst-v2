@@ -235,6 +235,10 @@
 			display: none !important;
 		}
 
+		.sheet header {
+			display: flex !important;
+		}
+
 		:global(div.min-h-svh) {
 			display: block !important;
 			background: Canvas !important;
