@@ -2524,6 +2524,54 @@ const livePlacementCountFor = async (db: DatabaseClient, programId: bigint) =>
     .aggregate((a) => ({ total: a.count() }))
     .then((r) => r.total);
 
+const livePlacementCountsFor = async (
+  db: DatabaseClient,
+  programIds: readonly bigint[]
+) => {
+  const uniqueProgramIds = [...new Set(programIds)];
+
+  if (uniqueProgramIds.length === 0) {
+    return new Map<bigint, number>();
+  }
+
+  const grouped = await db.orm.public.Placement.where((x) =>
+    and(x.programId.in(uniqueProgramIds), x.status.eq(PlacementStatus.active))
+  )
+    .groupBy("programId")
+    .aggregate((a) => ({ total: a.count() }));
+
+  return new Map(grouped.map((row) => [row.programId, row.total]));
+};
+
+const programTermKey = (programId: bigint, termId: bigint) =>
+  `${String(programId)}:${String(termId)}`;
+
+const enrollmentCountsForProgramTerms = async (
+  db: DatabaseClient,
+  pairs: readonly { programId: bigint; termId: bigint }[]
+) => {
+  const programIds = [...new Set(pairs.map((pair) => pair.programId))];
+  const termIds = [...new Set(pairs.map((pair) => pair.termId))];
+
+  if (programIds.length === 0 || termIds.length === 0) {
+    return new Map<string, number>();
+  }
+
+  const grouped = await db.orm.public.Enrollment.where((x) =>
+    and(
+      x.programId.in(programIds),
+      x.termId.in(termIds),
+      x.status.eq(EnrollmentStatus.enrolled)
+    )
+  )
+    .groupBy("programId", "termId")
+    .aggregate((a) => ({ total: a.count() }));
+
+  return new Map(
+    grouped.map((row) => [programTermKey(row.programId, row.termId), row.total])
+  );
+};
+
 const activeAssignmentWhere = (x: AssignmentAccessor) =>
   and(
     or(x.sectionId.eq(null), not(x.sectionId.eq(null))),
@@ -2617,39 +2665,34 @@ const readSectionCourseList = async (db: DatabaseClient, rawSearch: string) => {
 
   const [countsResult, programCounts] = await Promise.all([
     enrollmentCountsFor(db, sectionIds),
-    Promise.all(
-      rows.map(async (row) => {
-        const { programId, termId, sectionId } = row;
-
-        return sectionId === null && programId !== null
-          ? await db.orm.public.Enrollment.where((x) =>
-              and(
-                x.programId.eq(programId),
-                x.status.eq(EnrollmentStatus.enrolled),
-                x.termId.eq(termId)
-              )
-            )
-              .aggregate((a) => ({ total: a.count() }))
-              .then((r) => r.total)
-          : 0;
-      })
+    enrollmentCountsForProgramTerms(
+      db,
+      rows.flatMap((row) =>
+        row.sectionId === null && row.programId !== null
+          ? [{ programId: row.programId, termId: row.termId }]
+          : []
+      )
     ),
   ]);
 
   return countsResult.pipe(
     Result.flatMap((counts) =>
       Result.all(
-        rows.map((row, index) =>
-          Result.map(
-            coursePartsFor(
-              row,
-              row.sectionId === null
-                ? (programCounts[index] ?? 0)
-                : (counts.get(row.sectionId) ?? 0)
-            ),
+        rows.map((row) => {
+          let studentCount = 0;
+
+          if (row.sectionId !== null) {
+            studentCount = counts.get(row.sectionId) ?? 0;
+          } else if (row.programId !== null) {
+            studentCount =
+              programCounts.get(programTermKey(row.programId, row.termId)) ?? 0;
+          }
+
+          return Result.map(
+            coursePartsFor(row, studentCount),
             toSectionCourseListRow
-          )
-        )
+          );
+        })
       )
     )
   );
@@ -3086,33 +3129,29 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
     listProgramAdvisers: dbResultCall("list_program_advisers", async () => {
       const rows = await readProgramAdviserList(db);
 
-      const studentCounts = await Promise.all(
-        rows.map(async (row) =>
+      const studentCounts = await enrollmentCountsForProgramTerms(
+        db,
+        rows.flatMap((row) =>
           row.program === null
-            ? 0
-            : await db.orm.public.Enrollment.where((x) =>
-                and(
-                  x.programId.eq(
-                    requireRelation(row.program, "list_program_advisers").id
-                  ),
-                  x.status.eq(EnrollmentStatus.enrolled),
-                  x.termId.eq(row.termId)
-                )
-              )
-                .aggregate((a) => ({ total: a.count() }))
-                .then((r) => r.total)
+            ? []
+            : [{ programId: row.program.id, termId: row.termId }]
         )
       );
 
       return Result.succeed(
-        rows.map((row, index) => ({
+        rows.map((row) => ({
           adviserId: String(row.adviserId),
           adviserName: requireRelation(row.adviser, "list_program_advisers")
             .name,
           id: row.slug,
           programCode: row.program?.slug ?? "",
           programName: row.program?.name ?? "",
-          studentCount: studentCounts[index] ?? 0,
+          studentCount:
+            row.program === null
+              ? 0
+              : (studentCounts.get(
+                  programTermKey(row.program.id, row.termId)
+                ) ?? 0),
           termCode: requireRelation(row.term, "list_program_advisers").slug,
         }))
       );
@@ -3204,15 +3243,14 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
         .orderBy([(x) => x.slug.asc()])
         .all();
 
-      const counts = await Promise.all(
-        programs.map(
-          async (program) => await livePlacementCountFor(db, program.id)
-        )
+      const counts = await livePlacementCountsFor(
+        db,
+        programs.map((program) => program.id)
       );
 
       return Result.all(
-        programs.map((program, index) =>
-          toCourseRow(programRecordFor(program), counts[index] ?? 0)
+        programs.map((program) =>
+          toCourseRow(programRecordFor(program), counts.get(program.id) ?? 0)
         )
       );
     }),
