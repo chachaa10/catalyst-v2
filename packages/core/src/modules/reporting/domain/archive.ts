@@ -44,6 +44,11 @@ export interface ArchiveRecord {
   type: ArchiveType;
 }
 
+export interface ArchivePagination {
+  page: number;
+  size: number;
+}
+
 export interface ArchivePage {
   rowCount: number;
   rows: ArchiveItem[];

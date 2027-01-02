@@ -16,8 +16,10 @@ import {
 } from "@core/modules/reporting/application/reporting-errors";
 import { isArchiveType } from "@core/modules/reporting/domain/archive";
 import type {
+  ArchiveField,
   ArchiveFilter,
   ArchiveItem,
+  ArchivePagination,
   ArchiveRestore,
   ArchiveRecord,
 } from "@core/modules/reporting/domain/archive";
@@ -114,8 +116,6 @@ const isoDay = (value: Date | string | null | undefined) => {
   return value instanceof Date ? value.toISOString().slice(0, 10) : value;
 };
 
-const isoDayOrEmpty = (value: string | null | undefined) => value ?? "";
-
 const dayString = (value: Date) => value.toISOString().slice(0, 10);
 
 const dayStart = (value: string) => new Date(`${value}T00:00:00.000Z`);
@@ -194,12 +194,6 @@ type PostingWhere = ConditionFor<PostingAccessor>;
 
 type AuditLogWhere = ConditionFor<AuditLogAccessor>;
 
-interface ArchivedAtField {
-  readonly isNotNull: () => Condition<Contract>;
-  readonly gte: (value: Date) => Condition<Contract>;
-  readonly lte: (value: Date) => Condition<Contract>;
-}
-
 const combine = (
   ...conditions: readonly (Condition<Contract> | undefined)[]
 ) => {
@@ -214,16 +208,6 @@ const extendWhere: <A>(
   where: ConditionFor<A>,
   extend: (x: A) => Condition<Contract> | undefined
 ) => ConditionFor<A> = (where, extend) => (x) => combine(where(x), extend(x));
-
-const archivedWhere = (
-  range: DateRange | undefined,
-  archivedAt: ArchivedAtField
-) =>
-  combine(
-    archivedAt.isNotNull(),
-    range?.gte === undefined ? undefined : archivedAt.gte(range.gte),
-    range?.lte === undefined ? undefined : archivedAt.lte(range.lte)
-  );
 
 const resolveProgramId = async (db: Db, value: string | null | undefined) => {
   if (!hasText(value)) {
@@ -1681,187 +1665,512 @@ const archivePlacementsData = async (
   return { documents: 0, placements };
 };
 
-const appendRecords = <T>(records: readonly T[], append: (row: T) => void) => {
-  for (const record of records) {
-    append(record);
-  }
+interface SqlFragment {
+  readonly strings: readonly string[];
+  readonly values: readonly unknown[];
+}
+
+const sqlFragment = (
+  strings: TemplateStringsArray,
+  ...values: readonly unknown[]
+): SqlFragment => ({
+  strings: [...strings],
+  values,
+});
+
+const textFragment = (value: string): SqlFragment => ({
+  strings: [value],
+  values: [],
+});
+
+const mergeFragments = (left: SqlFragment, right: SqlFragment): SqlFragment => {
+  const leftStrings = left.strings;
+  const rightStrings = right.strings;
+
+  return {
+    strings: [
+      ...leftStrings.slice(0, -1),
+      `${leftStrings.at(-1) ?? ""}${rightStrings[0] ?? ""}`,
+      ...rightStrings.slice(1),
+    ],
+    values: [...left.values, ...right.values],
+  };
 };
 
-const listArchiveData = async (db: Db, filter: ArchiveFilter, id?: string) => {
-  const range = dateRange(filter.from, filter.to);
+const joinFragments = (
+  fragments: readonly SqlFragment[],
+  separator: string
+): SqlFragment => {
+  const first = fragments[0] ?? textFragment("");
 
-  const slugWhere = (slug: { eq: (value: string) => Condition<Contract> }) =>
-    id === undefined ? undefined : slug.eq(id);
-
-  const rows: (ArchiveItem & ArchiveRecord)[] = [];
-
-  const add = (
-    type: ArchiveItem["type"],
-    row: {
-      slug: string;
-      archivedAt: Date | null;
-      archivedBy: { name: string } | null;
-      archiveReason: string | null;
-    },
-    title: string,
-    fields: ArchiveRecord["fields"] = [],
-    children: ArchiveRecord["children"] = []
-  ) => {
-    if (!row.archivedAt) {
-      return;
-    }
-
-    const actor = row.archivedBy?.name ?? "Unknown";
-    const reason = row.archiveReason ?? "No reason recorded";
-    rows.push({
-      type,
-      id: row.slug,
-      archivedAt: row.archivedAt.toISOString(),
-      title,
-      href: `/admin/archive?id=${encodeURIComponent(row.slug)}&recordType=${
-        type
-      }`,
-      subtitle: [actor, reason].join(" · "),
-      children,
-      fields: [
-        ...fields,
-        { label: "Archived by", value: actor },
-        { label: "Reason", value: reason },
-      ],
-    });
-  };
-
-  const include = (type: ArchiveItem["type"]) =>
-    !filter.type || filter.type === "all" || filter.type === type;
-
-  if (include("term")) {
-    const records = await db.orm.public.AcademicTerm.where((x) =>
-      combine(archivedWhere(range, x.archivedAt), slugWhere(x.slug))
-    )
-      .select(
-        "academicYear",
-        "archiveReason",
-        "archivedAt",
-        "endDate",
-        "semester",
-        "slug",
-        "startDate",
-        "status"
-      )
-      .include("archivedBy", (r) => r.select("name"))
-      .include("sections", (r) => r.count())
-      .all();
-
-    appendRecords(records, (row) => {
-      add(
-        "term",
-        row,
-        termLabel(row),
-        [
-          { label: "Code", value: termCodeFor(row) },
-          { label: "Name", value: termLabel(row) },
-          {
-            label: "Period",
-            value: [row.startDate, row.endDate].map(isoDayOrEmpty).join(" to "),
-          },
-          { label: "State", value: capitalise(row.status) },
-        ],
-        [{ label: "Sections", value: String(row.sections) }]
-      );
-    });
-  }
-
-  if (include("section")) {
-    const records = await db.orm.public.Section.where((x) =>
-      combine(archivedWhere(range, x.archivedAt), slugWhere(x.slug))
-    )
-      .select("archiveReason", "archivedAt", "generatedName", "slug")
-      .include("archivedBy", (r) => r.select("name"))
-      .include("program", (r) => r.select("name"))
-      .include("term", (r) => r.select("name"))
-      .all();
-
-    appendRecords(records, (row) => {
-      add("section", row, row.generatedName, [
-        { label: "Program", value: row.program?.name ?? "" },
-        { label: "Term", value: row.term?.name ?? "" },
-      ]);
-    });
-  }
-
-  if (include("program") || include("course")) {
-    const records = await db.orm.public.Program.where((x) =>
-      combine(archivedWhere(range, x.archivedAt), slugWhere(x.slug))
-    )
-      .select("abbreviation", "archiveReason", "archivedAt", "name", "slug")
-      .include("archivedBy", (r) => r.select("name"))
-      .all();
-
-    appendRecords(records, (row) => {
-      add(filter.type === "course" ? "course" : "program", row, row.name, [
-        { label: "Code", value: row.abbreviation },
-      ]);
-    });
-  }
-
-  if (include("announcement")) {
-    const records = await db.orm.public.Announcement.where((x) =>
-      combine(archivedWhere(range, x.archivedAt), slugWhere(x.slug))
-    )
-      .select("archiveReason", "archivedAt", "slug", "title")
-      .include("archivedBy", (r) => r.select("name"))
-      .all();
-
-    appendRecords(records, (row) => {
-      add("announcement", row, row.title);
-    });
-  }
-
-  if (include("student") || include("staff")) {
-    const records = await db.orm.public.User.where((x) =>
-      combine(
-        archivedWhere(range, x.archivedAt),
-        slugWhere(x.slug),
-        x.role.in(["student", "adviser", "auditor", "admin"])
-      )
-    )
-      .select("archiveReason", "archivedAt", "name", "role", "slug")
-      .include("archivedBy", (r) => r.select("name"))
-      .all();
-
-    appendRecords(records, (row) => {
-      const type = row.role === "student" ? "student" : "staff";
-
-      if (include(type)) {
-        add(type, row, row.name, [
-          { label: "Role", value: capitalise(row.role) },
-        ]);
-      }
-    });
-  }
-
-  const query = filter.search?.trim().toLowerCase() ?? "";
-
-  const matches = rows
-    .filter((row) =>
-      [
-        row.title,
-        row.id,
-        row.subtitle,
-        ...row.fields.map((field) => field.value),
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(query)
-    )
-    .toSorted(
-      (a, b) =>
-        b.archivedAt.localeCompare(a.archivedAt) ||
-        b.type.localeCompare(a.type) ||
-        a.id.localeCompare(b.id)
+  return fragments
+    .slice(1)
+    .reduce(
+      (left, right) =>
+        mergeFragments(mergeFragments(left, textFragment(separator)), right),
+      first
     );
+};
 
-  return Result.succeed({ rows: matches, rowCount: matches.length });
+const rawSqlOf = (db: Db, fragment: SqlFragment) => {
+  const strings = [...fragment.strings];
+  const template = Object.assign(strings, {
+    raw: [...fragment.strings],
+  }) as unknown as TemplateStringsArray;
+
+  return db.raw.sql(template, ...(fragment.values as never[]));
+};
+
+const archiveUnionFragment = (
+  filter: ArchiveFilter,
+  id: string | null
+): SqlFragment => {
+  const filterType = filter.type ?? "all";
+  const range = dateRange(filter.from, filter.to);
+  const hasFrom = range?.gte !== undefined;
+  const hasTo = range?.lte !== undefined;
+  const from = range?.gte?.toISOString() ?? "1970-01-01T00:00:00.000Z";
+  const to = range?.lte?.toISOString() ?? "2999-12-31T23:59:59.999Z";
+  const hasSlug = id !== null;
+  const slug = id ?? "";
+  const programType = filterType === "course" ? "course" : "program";
+  const sources: SqlFragment[] = [];
+
+  if (filterType === "all" || filterType === "term") {
+    sources.push(sqlFragment`
+      SELECT
+        'term'::text AS "type",
+        term.slug::text AS "id",
+        term.archived_at AS "archived_at",
+        (term.academic_year || ' ' || term.semester::text)::text AS "title",
+        actor.name::text AS "actor_name",
+        term.archive_reason::text AS "archive_reason",
+        upper(term.academic_year || ' ' || term.semester::text)::text AS "field_1",
+        (term.academic_year || ' ' || term.semester::text)::text AS "field_2",
+        (to_char(term.start_date, 'YYYY-MM-DD') || ' to ' || to_char(term.end_date, 'YYYY-MM-DD'))::text AS "field_3",
+        (upper(substr(term.status::text, 1, 1)) || substr(term.status::text, 2))::text AS "field_4",
+        (SELECT count(*) FROM public.sections AS counted_section WHERE counted_section.term_id = term.id)::text AS "child_1_value",
+        concat_ws(
+          ' ',
+          term.academic_year || ' ' || term.semester::text,
+          term.slug,
+          COALESCE(actor.name, 'Unknown') || ' · ' || COALESCE(term.archive_reason, 'No reason recorded'),
+          upper(term.academic_year || ' ' || term.semester::text),
+          term.academic_year || ' ' || term.semester::text,
+          to_char(term.start_date, 'YYYY-MM-DD') || ' to ' || to_char(term.end_date, 'YYYY-MM-DD'),
+          upper(substr(term.status::text, 1, 1)) || substr(term.status::text, 2),
+          COALESCE(actor.name, 'Unknown'),
+          COALESCE(term.archive_reason, 'No reason recorded')
+        )::text AS "search_text"
+      FROM public.academic_terms AS term
+      LEFT JOIN public.users AS actor ON actor.id = term.archived_by_id
+      WHERE term.archived_at IS NOT NULL
+        AND (${hasFrom}::boolean IS FALSE OR term.archived_at >= ${from}::timestamptz)
+        AND (${hasTo}::boolean IS FALSE OR term.archived_at <= ${to}::timestamptz)
+        AND (${hasSlug}::boolean IS FALSE OR term.slug = ${slug}::text)
+    `);
+  }
+
+  if (filterType === "all" || filterType === "section") {
+    sources.push(sqlFragment`
+      SELECT
+        'section'::text AS "type",
+        section.slug::text AS "id",
+        section.archived_at AS "archived_at",
+        section.generated_name::text AS "title",
+        actor.name::text AS "actor_name",
+        section.archive_reason::text AS "archive_reason",
+        program.name::text AS "field_1",
+        section_term.name::text AS "field_2",
+        NULL::text AS "field_3",
+        NULL::text AS "field_4",
+        NULL::text AS "child_1_value",
+        concat_ws(
+          ' ',
+          section.generated_name,
+          section.slug,
+          COALESCE(actor.name, 'Unknown') || ' · ' || COALESCE(section.archive_reason, 'No reason recorded'),
+          COALESCE(program.name, ''),
+          COALESCE(section_term.name, ''),
+          COALESCE(actor.name, 'Unknown'),
+          COALESCE(section.archive_reason, 'No reason recorded')
+        )::text AS "search_text"
+      FROM public.sections AS section
+      LEFT JOIN public.users AS actor ON actor.id = section.archived_by_id
+      LEFT JOIN public.programs AS program ON program.id = section.program_id
+      LEFT JOIN public.academic_terms AS section_term ON section_term.id = section.term_id
+      WHERE section.archived_at IS NOT NULL
+        AND (${hasFrom}::boolean IS FALSE OR section.archived_at >= ${from}::timestamptz)
+        AND (${hasTo}::boolean IS FALSE OR section.archived_at <= ${to}::timestamptz)
+        AND (${hasSlug}::boolean IS FALSE OR section.slug = ${slug}::text)
+    `);
+  }
+
+  if (
+    filterType === "all" ||
+    filterType === "program" ||
+    filterType === "course"
+  ) {
+    sources.push(sqlFragment`
+      SELECT
+        ${programType}::text AS "type",
+        program.slug::text AS "id",
+        program.archived_at AS "archived_at",
+        program.name::text AS "title",
+        actor.name::text AS "actor_name",
+        program.archive_reason::text AS "archive_reason",
+        program.abbreviation::text AS "field_1",
+        NULL::text AS "field_2",
+        NULL::text AS "field_3",
+        NULL::text AS "field_4",
+        NULL::text AS "child_1_value",
+        concat_ws(
+          ' ',
+          program.name,
+          program.slug,
+          COALESCE(actor.name, 'Unknown') || ' · ' || COALESCE(program.archive_reason, 'No reason recorded'),
+          program.abbreviation,
+          COALESCE(actor.name, 'Unknown'),
+          COALESCE(program.archive_reason, 'No reason recorded')
+        )::text AS "search_text"
+      FROM public.programs AS program
+      LEFT JOIN public.users AS actor ON actor.id = program.archived_by_id
+      WHERE program.archived_at IS NOT NULL
+        AND (${hasFrom}::boolean IS FALSE OR program.archived_at >= ${from}::timestamptz)
+        AND (${hasTo}::boolean IS FALSE OR program.archived_at <= ${to}::timestamptz)
+        AND (${hasSlug}::boolean IS FALSE OR program.slug = ${slug}::text)
+    `);
+  }
+
+  if (filterType === "all" || filterType === "announcement") {
+    sources.push(sqlFragment`
+      SELECT
+        'announcement'::text AS "type",
+        announcement.slug::text AS "id",
+        announcement.archived_at AS "archived_at",
+        announcement.title::text AS "title",
+        actor.name::text AS "actor_name",
+        announcement.archive_reason::text AS "archive_reason",
+        NULL::text AS "field_1",
+        NULL::text AS "field_2",
+        NULL::text AS "field_3",
+        NULL::text AS "field_4",
+        NULL::text AS "child_1_value",
+        concat_ws(
+          ' ',
+          announcement.title,
+          announcement.slug,
+          COALESCE(actor.name, 'Unknown') || ' · ' || COALESCE(announcement.archive_reason, 'No reason recorded'),
+          COALESCE(actor.name, 'Unknown'),
+          COALESCE(announcement.archive_reason, 'No reason recorded')
+        )::text AS "search_text"
+      FROM public.announcements AS announcement
+      LEFT JOIN public.users AS actor ON actor.id = announcement.archived_by_id
+      WHERE announcement.archived_at IS NOT NULL
+        AND (${hasFrom}::boolean IS FALSE OR announcement.archived_at >= ${from}::timestamptz)
+        AND (${hasTo}::boolean IS FALSE OR announcement.archived_at <= ${to}::timestamptz)
+        AND (${hasSlug}::boolean IS FALSE OR announcement.slug = ${slug}::text)
+    `);
+  }
+
+  if (
+    filterType === "all" ||
+    filterType === "student" ||
+    filterType === "staff"
+  ) {
+    sources.push(sqlFragment`
+      SELECT
+        (CASE WHEN account.role = 'student'::"UserRole" THEN 'student' ELSE 'staff' END)::text AS "type",
+        account.slug::text AS "id",
+        account.archived_at AS "archived_at",
+        account.name::text AS "title",
+        actor.name::text AS "actor_name",
+        account.archive_reason::text AS "archive_reason",
+        (upper(substr(account.role::text, 1, 1)) || substr(account.role::text, 2))::text AS "field_1",
+        NULL::text AS "field_2",
+        NULL::text AS "field_3",
+        NULL::text AS "field_4",
+        NULL::text AS "child_1_value",
+        concat_ws(
+          ' ',
+          account.name,
+          account.slug,
+          COALESCE(actor.name, 'Unknown') || ' · ' || COALESCE(account.archive_reason, 'No reason recorded'),
+          upper(substr(account.role::text, 1, 1)) || substr(account.role::text, 2),
+          COALESCE(actor.name, 'Unknown'),
+          COALESCE(account.archive_reason, 'No reason recorded')
+        )::text AS "search_text"
+      FROM public.users AS account
+      LEFT JOIN public.users AS actor ON actor.id = account.archived_by_id
+      WHERE account.archived_at IS NOT NULL
+        AND (${hasFrom}::boolean IS FALSE OR account.archived_at >= ${from}::timestamptz)
+        AND (${hasTo}::boolean IS FALSE OR account.archived_at <= ${to}::timestamptz)
+        AND (${hasSlug}::boolean IS FALSE OR account.slug = ${slug}::text)
+        AND account.role IN (
+          'student'::"UserRole",
+          'adviser'::"UserRole",
+          'auditor'::"UserRole",
+          'admin'::"UserRole"
+        )
+        AND (
+          ${filterType}::text = 'all'
+          OR (${filterType}::text = 'student' AND account.role = 'student'::"UserRole")
+          OR (${filterType}::text = 'staff' AND account.role IN ('adviser'::"UserRole", 'auditor'::"UserRole", 'admin'::"UserRole"))
+        )
+    `);
+  }
+
+  return joinFragments(sources, " UNION ALL ");
+};
+
+const archiveCteFragment = (
+  filter: ArchiveFilter,
+  id: string | null
+): SqlFragment =>
+  mergeFragments(
+    textFragment("WITH entries AS ("),
+    mergeFragments(archiveUnionFragment(filter, id), textFragment(") "))
+  );
+
+const archiveQueryFragment = (filter: ArchiveFilter): string =>
+  filter.search?.trim().toLowerCase() ?? "";
+
+const archiveRowsFragment = (
+  filter: ArchiveFilter,
+  id: string | null,
+  limit?: number,
+  offset?: number
+): SqlFragment => {
+  const query = archiveQueryFragment(filter);
+  const base = mergeFragments(
+    archiveCteFragment(filter, id),
+    sqlFragment`
+      SELECT
+        entries."type" AS "type",
+        entries."id" AS "id",
+        entries."archived_at" AS "archivedAt",
+        entries."title" AS "title",
+        entries."actor_name" AS "actorName",
+        entries."archive_reason" AS "archiveReason",
+        entries."field_1" AS "field1",
+        entries."field_2" AS "field2",
+        entries."field_3" AS "field3",
+        entries."field_4" AS "field4",
+        entries."child_1_value" AS "child1",
+        count(*) OVER ()::int AS "total"
+      FROM entries
+      WHERE (
+        ${query}::text = ''
+        OR strpos(lower(entries."search_text"), ${query}::text) > 0
+      )
+      ORDER BY
+        entries."archived_at" DESC,
+        entries."type" COLLATE "C" DESC,
+        entries."id" COLLATE "C" ASC
+    `
+  );
+
+  return limit === undefined
+    ? base
+    : mergeFragments(base, sqlFragment` LIMIT ${limit} OFFSET ${offset ?? 0}`);
+};
+
+const archiveCountFragment = (
+  filter: ArchiveFilter,
+  id: string | null
+): SqlFragment => {
+  const query = archiveQueryFragment(filter);
+
+  return mergeFragments(
+    archiveCteFragment(filter, id),
+    sqlFragment`
+      SELECT count(*)::int AS "total"
+      FROM entries
+      WHERE (
+        ${query}::text = ''
+        OR strpos(lower(entries."search_text"), ${query}::text) > 0
+      )
+    `
+  );
+};
+
+interface ArchiveQueryRow {
+  readonly actorName: string | null;
+  readonly archiveReason: string | null;
+  readonly archivedAt: Date;
+  readonly child1: string | null;
+  readonly field1: string | null;
+  readonly field2: string | null;
+  readonly field3: string | null;
+  readonly field4: string | null;
+  readonly id: string;
+  readonly title: string;
+  readonly total: number;
+  readonly type: string;
+}
+
+const archiveRowSpec = {
+  actorName: { codecId: "pg/text@1", nullable: true },
+  archiveReason: { codecId: "pg/text@1", nullable: true },
+  archivedAt: "pg/timestamptz-date@1",
+  child1: { codecId: "pg/text@1", nullable: true },
+  field1: { codecId: "pg/text@1", nullable: true },
+  field2: { codecId: "pg/text@1", nullable: true },
+  field3: { codecId: "pg/text@1", nullable: true },
+  field4: { codecId: "pg/text@1", nullable: true },
+  id: "pg/text@1",
+  title: "pg/text@1",
+  total: "pg/int4@1",
+  type: "pg/text@1",
+} as const;
+
+const queryArchiveRows = async (
+  db: Db,
+  filter: ArchiveFilter,
+  id: string | null,
+  limit?: number,
+  offset?: number
+) => {
+  const plan = rawSqlOf(db, archiveRowsFragment(filter, id, limit, offset))
+    .returnsRow(archiveRowSpec)
+    .build();
+
+  return await db.query(plan);
+};
+
+const queryArchiveTotal = async (
+  db: Db,
+  filter: ArchiveFilter,
+  id: string | null
+) => {
+  const plan = rawSqlOf(db, archiveCountFragment(filter, id))
+    .returnsRow({ total: "pg/int4@1" })
+    .build();
+  const rows = await db.query(plan);
+
+  return rows[0]?.total ?? 0;
+};
+
+const mapArchiveRow = (
+  row: ArchiveQueryRow
+): (ArchiveItem & ArchiveRecord) | null => {
+  if (!isArchiveType(row.type)) {
+    return null;
+  }
+
+  const type = row.type;
+  const actor = row.actorName ?? "Unknown";
+  const reason = row.archiveReason ?? "No reason recorded";
+  let fields: ArchiveField[] = [];
+  let children: ArchiveField[] = [];
+
+  switch (type) {
+    case "term": {
+      fields = [
+        { label: "Code", value: row.field1 ?? "" },
+        { label: "Name", value: row.field2 ?? "" },
+        { label: "Period", value: row.field3 ?? "" },
+        { label: "State", value: row.field4 ?? "" },
+      ];
+      children = [{ label: "Sections", value: row.child1 ?? "0" }];
+      break;
+    }
+    case "section": {
+      fields = [
+        { label: "Program", value: row.field1 ?? "" },
+        { label: "Term", value: row.field2 ?? "" },
+      ];
+      break;
+    }
+    case "program":
+    case "course": {
+      fields = [{ label: "Code", value: row.field1 ?? "" }];
+      break;
+    }
+    case "student":
+    case "staff": {
+      fields = [{ label: "Role", value: row.field1 ?? "" }];
+      break;
+    }
+    default: {
+      break;
+    }
+  }
+
+  return {
+    type,
+    id: row.id,
+    archivedAt: row.archivedAt.toISOString(),
+    title: row.title,
+    href: `/admin/archive?id=${encodeURIComponent(row.id)}&recordType=${type}`,
+    subtitle: `${actor} · ${reason}`,
+    children,
+    fields: [
+      ...fields,
+      { label: "Archived by", value: actor },
+      { label: "Reason", value: reason },
+    ],
+  };
+};
+
+const mapArchiveRows = (
+  rows: readonly ArchiveQueryRow[]
+): (ArchiveItem & ArchiveRecord)[] => {
+  const mapped: (ArchiveItem & ArchiveRecord)[] = [];
+
+  for (const row of rows) {
+    const item = mapArchiveRow(row);
+
+    if (item !== null) {
+      mapped.push(item);
+    }
+  }
+
+  return mapped;
+};
+
+const listArchiveData = async (
+  db: Db,
+  filter: ArchiveFilter,
+  pagination?: ArchivePagination
+) => {
+  if (pagination === undefined) {
+    const rows = mapArchiveRows(await queryArchiveRows(db, filter, null));
+
+    return Result.succeed({ rows, rowCount: rows.length });
+  }
+
+  const size = Math.max(1, Math.trunc(pagination.size));
+  const requestedPage = Math.max(1, Math.trunc(pagination.page));
+  let rawRows = await queryArchiveRows(
+    db,
+    filter,
+    null,
+    size,
+    (requestedPage - 1) * size
+  );
+  let rowCount = rawRows[0]?.total ?? 0;
+
+  if (rawRows.length === 0) {
+    rowCount = await queryArchiveTotal(db, filter, null);
+
+    if (rowCount > 0) {
+      const pageCount = Math.max(1, Math.ceil(rowCount / size));
+      const current = Math.min(requestedPage, pageCount);
+      rawRows = await queryArchiveRows(
+        db,
+        filter,
+        null,
+        size,
+        (current - 1) * size
+      );
+    }
+  }
+
+  return Result.succeed({
+    rows: mapArchiveRows(rawRows),
+    rowCount,
+  });
 };
 
 const readArchiveRecordData = async (
@@ -1872,10 +2181,15 @@ const readArchiveRecordData = async (
     return Result.succeed(null);
   }
 
-  return Result.map(
-    await listArchiveData(db, { type: input.type }, input.id),
-    (page) => page.rows[0] ?? null
+  const rawRows = await queryArchiveRows(
+    db,
+    { type: input.type },
+    input.id,
+    1,
+    0
   );
+
+  return Result.succeed(mapArchiveRows(rawRows)[0] ?? null);
 };
 
 const restoreData = async (db: Db, input: ArchiveRestore) => {
@@ -2070,10 +2384,10 @@ const createReportingRepositoryFor = (db: Db) => {
         try: async () => await restoreData(db, input),
         catch: (cause) => reportingDatabaseError("archive_audit", cause),
       }),
-    listArchive: (filter) =>
+    listArchive: (filter, pagination) =>
       dbResultCall(
         "could_not_read_the_archive",
-        async () => await listArchiveData(db, filter)
+        async () => await listArchiveData(db, filter, pagination)
       ),
     listCompanyEngagement: (filter) =>
       dbResultCall(
@@ -2125,8 +2439,8 @@ export const createPrismaReportingRepository = () => {
       runOnRepository((repo) => repo.listAdviserWorkload(filter)),
     restoreArchive: (input) =>
       runOnRepository((repo) => repo.restoreArchive(input)),
-    listArchive: (filter) =>
-      runOnRepository((repo) => repo.listArchive(filter)),
+    listArchive: (filter, pagination) =>
+      runOnRepository((repo) => repo.listArchive(filter, pagination)),
     listCompanyEngagement: (filter) =>
       runOnRepository((repo) => repo.listCompanyEngagement(filter)),
     listStudentProgress: (filter) =>

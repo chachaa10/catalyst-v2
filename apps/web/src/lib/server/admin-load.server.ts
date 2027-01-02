@@ -51,22 +51,24 @@ export const sizeOf = (raw: string | null) => {
   return pageSizes.has(size) ? size : 20;
 };
 
+export const pageWindow = (total: number, page: number, size: number) => {
+  const pageCount = Math.max(1, Math.ceil(total / size));
+  const current = Math.min(page, pageCount);
+
+  return { page: current, pageCount, size, total };
+};
+
 export const pageSlice = <T>(
   rows: readonly T[],
   page: number,
   size: number
 ) => {
-  const total = rows.length;
-  const pageCount = Math.max(1, Math.ceil(total / size));
-  const current = Math.min(page, pageCount);
-  const start = (current - 1) * size;
+  const window = pageWindow(rows.length, page, size);
+  const start = (window.page - 1) * window.size;
 
   return {
-    page: current,
-    pageCount,
-    rows: [...rows].slice(start, start + size),
-    size,
-    total,
+    ...window,
+    rows: [...rows].slice(start, start + window.size),
   };
 };
 

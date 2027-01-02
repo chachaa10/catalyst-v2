@@ -1,4 +1,7 @@
-import type { ArchiveFilter } from "@core/modules/reporting/domain/archive";
+import type {
+  ArchiveFilter,
+  ArchivePagination,
+} from "@core/modules/reporting/domain/archive";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
@@ -21,11 +24,15 @@ const guard = (input: {
   });
 
 export const listArchive = Effect.fn("reporting.listArchive")(
-  function* listArchive(input: { actor: Actor; filter: ArchiveFilter }) {
+  function* listArchive(input: {
+    actor: Actor;
+    filter: ArchiveFilter;
+    pagination?: ArchivePagination;
+  }) {
     yield* guard({ actor: input.actor, targetType: "archive" });
     const repository = yield* ReportingRepository;
 
-    return yield* repository.listArchive(input.filter);
+    return yield* repository.listArchive(input.filter, input.pagination);
   }
 );
 

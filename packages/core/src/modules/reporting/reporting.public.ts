@@ -79,6 +79,7 @@ export type {
   ArchiveFilter,
   ArchiveItem,
   ArchivePage,
+  ArchivePagination,
   ArchiveRecord,
   ArchiveType,
 } from "./domain/archive";
