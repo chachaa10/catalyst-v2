@@ -131,18 +131,18 @@ test("anonymous root serves the public landing page", async ({ page }) => {
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: /From posting\s+to placement\./u,
+      name: /School-verified\s+internships\./u,
     })
   ).toBeVisible();
   await expect(
     page.locator(".landing-hero").getByRole("link", {
-      name: "Sign in to explore OJT",
+      name: "Sign in to Catalyst",
       exact: true,
     })
   ).toHaveAttribute("href", /\/login$/u);
   await expect(
     page.locator(".landing-hero-body").getByRole("link", {
-      name: "Create company account",
+      name: "Create a company account",
       exact: true,
     })
   ).toHaveAttribute("href", /\/sign-up\/company-representative$/u);

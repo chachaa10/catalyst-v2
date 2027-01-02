@@ -21,50 +21,50 @@
 
 	const studentSteps = [
 		{
-			title: "Activate and sign in",
-			body: "Use the activation link issued by La Concepcion College to set your password.",
+			title: "Activate your account",
+			body: "Open the activation link from La Concepcion College and set your password.",
 		},
 		{
-			title: "Compare verified internships",
-			body: "See fit reasons, schedule, allowance, location, and requirements for each posting.",
+			title: "Browse verified internships",
+			body: "Each posting lists the schedule, allowance, location, requirements, and why it matches your program.",
 		},
 		{
-			title: "Apply with the right documents",
-			body: "Submit your resume and requirements. The school rechecks eligibility at submission.",
+			title: "Apply with your documents",
+			body: "Send your resume and required files. The college checks your eligibility again when you submit.",
 		},
 		{
-			title: "Follow the OJT through completion",
-			body: "Track placement, time records, weekly reports, and adviser approvals in one place.",
+			title: "Track the placement to completion",
+			body: "Follow your hours, weekly reports, and adviser approvals until the OJT is complete.",
 		},
 	] as const;
 
 	const companySteps = [
 		{
-			title: "Create a representative account",
-			body: "Register with your work email and company details.",
+			title: "Register your company",
+			body: "Create a representative account with your work email and company details.",
 		},
 		{
-			title: "Get verified by the school",
-			body: "The school reviews your company registration before postings go live.",
+			title: "Wait for school verification",
+			body: "La Concepcion College reviews the company before any posting goes live.",
 		},
 		{
-			title: "Post internships for review",
-			body: "Each posting is checked against school rules before students see it.",
+			title: "Submit openings for review",
+			body: "Every posting is checked against school rules before students can see it.",
 		},
 		{
-			title: "Track applicants to placement",
-			body: "Review applicants, record interviews and offers, and confirm placement.",
+			title: "Take applicants through placement",
+			body: "Review applications, record interviews and offers, then confirm the placement.",
 		},
 	] as const;
 
 	const recordItems = [
 		{
 			title: "Verified companies",
-			body: "Company accounts are reviewed by the school before postings publish.",
+			body: "The college reviews each company before its postings go live.",
 		},
 		{
 			title: "Eligibility checks",
-			body: "The school rechecks eligibility when a student submits an application.",
+			body: "The college checks eligibility again whenever a student applies.",
 		},
 		{
 			title: "Requirements and documents",
@@ -72,15 +72,15 @@
 		},
 		{
 			title: "Time records and weekly reports",
-			body: "Attendance, calculated hours, and signed weekly reports use the same entries.",
+			body: "Attendance, calculated hours, and signed weekly reports come from the same entries.",
 		},
 		{
 			title: "Placement and MOA",
-			body: "Placement details, adviser assignment, and official start dates stay visible.",
+			body: "Students and advisers can see placement details, adviser assignment, and the official start date.",
 		},
 		{
 			title: "Completion records",
-			body: "Adviser-approved completion keeps company, hours, and approved requirements together.",
+			body: "Adviser approval keeps the company, hours, and approved requirements together at completion.",
 		},
 	] as const;
 </script>
@@ -89,7 +89,7 @@
 	<title>Catalyst · La Concepcion College Internship and OJT Portal</title>
 	<meta
 		name="description"
-		content="Catalyst is La Concepcion College's internship and OJT portal. Students find verified internships and companies post reviewed openings."
+		content="Catalyst is La Concepcion College's internship and OJT portal. Students find verified openings and track their OJT records. Companies post openings for school review."
 	/>
 </svelte:head>
 
@@ -126,11 +126,12 @@
 
 		<div class="landing-hero-body">
 			<h1 id="landing-hero-title" class="landing-h1">
-				From posting<br />to <em>placement.</em>
+				School-verified<br /><em>internships.</em>
 			</h1>
 			<p class="landing-lead">
-				Catalyst is La Concepcion College's own OJT portal. Verified companies post openings.
-				Students see why a role fits. The school rechecks eligibility before every application.
+				Catalyst is La Concepcion College's own internship and OJT portal. Students search
+				verified openings, apply, and record hours and reports through completion. Companies
+				post openings for the college to review.
 			</p>
 			<div class="landing-ctas">
 				<Button
@@ -138,7 +139,7 @@
 					variant="ghost"
 					class="landing-btn landing-btn-gold landing-btn-lg"
 				>
-					Sign in to explore OJT
+					Sign in to Catalyst
 					<svg
 						xmlns="http://www.w3.org/2000/svg"
 						width="24"
@@ -157,18 +158,18 @@
 					variant="ghost"
 					class="landing-btn landing-btn-outline landing-btn-lg"
 				>
-					Create company account
+					Create a company account
 				</Button>
 			</div>
 			<p class="landing-note">
-				Students use the activation link issued by La Concepcion College.
+				Students sign in with the activation link from La Concepcion College.
 			</p>
 		</div>
 
 		<div class="landing-cards">
 			<article class="landing-card landing-card-1">
 				<p class="landing-step">Step 1 · Company</p>
-				<h2 class="landing-card-title">Post the opening</h2>
+				<h2 class="landing-card-title">Post an internship</h2>
 				<div class="landing-job">
 					<b>Junior Data Analyst Intern</b>
 					Primera Digital Solutions Inc. · Bocaue<br />₱2,000/month · Closes Mar 14
@@ -177,20 +178,20 @@
 			</article>
 			<article class="landing-card landing-card-2">
 				<p class="landing-step">Step 2 · School</p>
-				<h2 class="landing-card-title">Review before publishing</h2>
+				<h2 class="landing-card-title">Review the company and posting</h2>
 				<p>
-					Company registration verified. Posting checked against school rules. Eligibility
-					noted before applications open.
+					The college verifies the company and reviews the posting against OJT rules and
+					program requirements.
 				</p>
 				<span class="landing-badge">BSIS · 4th year</span>
 				<span class="landing-badge">Company verified</span>
 			</article>
 			<article class="landing-card landing-card-3">
 				<p class="landing-step">Step 3 · Student</p>
-				<h2 class="landing-card-title">Log the OJT</h2>
+				<h2 class="landing-card-title">Record the OJT</h2>
 				<p>
-					Requirements, time records, weekly reports, and approval history stay with the
-					placement through completion.
+					Requirements, hours, weekly reports, and approvals stay with the placement through
+					completion.
 				</p>
 				<span class="landing-badge">160 required hours</span>
 			</article>
@@ -198,8 +199,8 @@
 
 		<footer class="landing-proof">
 			<p>
-				Verified companies · School-reviewed postings · Eligibility rechecked at submission ·
-				OJT records kept together
+				Companies verified · Postings reviewed · Eligibility checked on every application ·
+				OJT records kept through completion
 			</p>
 			<nav aria-label="Legal">
 				<a href={privacyHref}>Privacy</a>
@@ -211,10 +212,10 @@
 		<section class="landing-tracks" id="how-it-works" aria-labelledby="landing-tracks-title">
 			<div class="landing-section-inner">
 				<div class="landing-section-head">
-					<h2 id="landing-tracks-title">Two tracks. One school record.</h2>
+					<h2 id="landing-tracks-title">How students and companies use Catalyst</h2>
 					<p>
-						Students discover verified OJT. Companies post reviewed openings. La Concepcion
-						College keeps the checks and records in the middle.
+						Companies post internships for the college to review. Students apply and record
+						their OJT hours and reports. The college keeps the checks and the records.
 					</p>
 				</div>
 
@@ -256,7 +257,8 @@
 						</ol>
 						<div class="landing-track-foot">
 							<p class="landing-track-note">
-								Activation links are issued by La Concepcion College.
+								You need an activation link from La Concepcion College before you can sign
+								in.
 							</p>
 						</div>
 					</article>
@@ -299,7 +301,7 @@
 						</ol>
 						<div class="landing-track-foot">
 							<p class="landing-track-note">
-								Company accounts use a work email and school verification.
+								Company accounts need a work email and school verification.
 							</p>
 						</div>
 					</article>
@@ -311,13 +313,13 @@
 			<div class="landing-record-panel">
 				<div class="landing-record-copy">
 					<h2 id="landing-record-title">
-						Every requirement, hour, and approval stays on one record.
+						One record follows each placement from application to completion.
 					</h2>
 					<p>
-						Catalyst joins school eligibility, documents, applications, and placement records
-						in one system.
+						Eligibility, documents, applications, hours, and approvals all stay connected to
+						the placement.
 					</p>
-					<p class="landing-record-mark"><span></span> One school-owned workflow</p>
+					<p class="landing-record-mark"><span></span> Run by La Concepcion College</p>
 				</div>
 				<ul class="landing-record-list">
 					{#each recordItems as item (item.title)}
@@ -374,13 +376,13 @@
 						</span>
 					</a>
 					<p class="landing-footer-blurb">
-						One school-owned internship and OJT portal for La Concepcion College students
-						and partner companies.
+						La Concepcion College's internship and OJT portal for students and partner
+						companies.
 					</p>
 				</div>
 
 				<nav class="landing-footer-col" aria-labelledby="landing-footer-portal">
-					<h2 class="landing-footer-heading" id="landing-footer-portal">Portal</h2>
+					<h2 class="landing-footer-heading" id="landing-footer-portal">On this page</h2>
 					<ul class="landing-footer-links">
 						<li><a href="#students">Students</a></li>
 						<li><a href="#companies">Companies</a></li>
@@ -389,7 +391,7 @@
 				</nav>
 
 				<div class="landing-footer-col landing-footer-college">
-					<h2 class="landing-footer-heading" id="landing-footer-contact">Contact Us</h2>
+					<h2 class="landing-footer-heading" id="landing-footer-contact">Contact</h2>
 					<ul class="landing-footer-contact" aria-labelledby="landing-footer-contact">
 						<li>
 							<a
