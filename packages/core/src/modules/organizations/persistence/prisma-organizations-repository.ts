@@ -94,6 +94,9 @@ const dateStringOrNull = (value: Date | null | undefined) =>
     ? null
     : value.toISOString().slice(0, 10);
 
+const escapedLikeValue = (value: string) =>
+  value.replaceAll(/[\\%_]/gu, (character) => `\\${character}`);
+
 const companyStatusToDomain: (status: string) => CompanyStatus = (status) => {
   if (status === "verified") {
     return "approved";
@@ -2652,19 +2655,37 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
 
     listCompanyPlacements: (input) =>
       dbResultCall("read_placements", async () => {
-        const rawRows = await db.orm.public.Placement.where({
+        const search = input.search.trim();
+
+        const query = db.orm.public.Placement.where({
           source: "internal",
           externalRequestId: null,
         })
           .where((x) =>
             x.company.some((company) => company.slug.eq(input.companyId))
           )
+          .with(
+            (q) =>
+              search !== "" &&
+              q.where((x) =>
+                x.student.some((student) =>
+                  student.name.ilike(`%${escapedLikeValue(search)}%`)
+                )
+              )
+          )
           .include("company", (company) => company.select("registeredName"))
           .include("enrollment", (enrollment) => enrollment.select("yearLevel"))
           .include("program", (program) => program.select("abbreviation"))
           .include("student", (student) => student.select("name"))
-          .orderBy((x) => x.confirmedAt.desc({ nulls: "last" }))
-          .all();
+          .orderBy([
+            (x) => x.confirmedAt.desc({ nulls: "last" }),
+            (x) => x.id.desc(),
+          ])
+          .offset(input.offset);
+
+        const rawRows = await (
+          input.limit === null ? query : query.limit(input.limit)
+        ).all();
 
         const rows = Result.all(
           rawRows.map((row) =>
@@ -2678,34 +2699,26 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
 
         return pipe(
           rows,
-          Result.map((values) => {
-            const search = input.search.trim().toLocaleLowerCase("en-PH");
-
-            return values
-              .map((row) => ({
-                companyName: row.company.registeredName,
-                endsAt: (
-                  row.officialCompletionDate ??
-                  row.completedAt ??
-                  row.endedAt ??
-                  row.confirmedAt
-                ).toISOString(),
-                id: row.slug,
-                programCode: row.program.abbreviation,
-                startedAt: (
-                  row.officialStartDate ?? row.confirmedAt
-                ).toISOString(),
-                status: row.status,
-                studentName: row.student.name,
-                supervisorName: row.supervisorName,
-                yearLevel: row.enrollment?.yearLevel ?? 0,
-              }))
-              .filter(
-                (row) =>
-                  search.length === 0 ||
-                  row.studentName.toLocaleLowerCase("en-PH").includes(search)
-              );
-          })
+          Result.map((values) =>
+            values.map((row) => ({
+              companyName: row.company.registeredName,
+              endsAt: (
+                row.officialCompletionDate ??
+                row.completedAt ??
+                row.endedAt ??
+                row.confirmedAt
+              ).toISOString(),
+              id: row.slug,
+              programCode: row.program.abbreviation,
+              startedAt: (
+                row.officialStartDate ?? row.confirmedAt
+              ).toISOString(),
+              status: row.status,
+              studentName: row.student.name,
+              supervisorName: row.supervisorName,
+              yearLevel: row.enrollment?.yearLevel ?? 0,
+            }))
+          )
         );
       }),
 
