@@ -2,12 +2,11 @@ import {
   builtInTerms,
   builtInUpdated,
   builtInVersion,
-  termsAcknowledgement,
 } from "@catalyst-v2/core/identity";
 import type { ApprovedCopy, TermsHold } from "@catalyst-v2/core/identity";
 import type { ServerLoad } from "@sveltejs/kit";
 
-import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { loadRequestTerms } from "#lib/server/request-identity.server.ts";
 
 const builtInCopy: ApprovedCopy = {
   body: null,
@@ -37,7 +36,7 @@ export const load: ServerLoad = async ({ locals }) => {
   const signedIn = session?.user.emailVerified === true;
   const userId = signedIn ? session.user.id : null;
 
-  const read = await runServerEffect(termsAcknowledgement(userId));
+  const read = await loadRequestTerms(userId);
 
   if (!read.ok) {
     locals.log.error(

@@ -1,8 +1,7 @@
 import type { ActionResult } from "$app/forms";
-import { getActor } from "@catalyst-v2/core/identity";
 import type { Handle } from "@sveltejs/kit/hooks";
 
-import { runServerEffect } from "./effect-result.server";
+import { loadRequestActor } from "./request-identity.server";
 import {
   accessForRouteId,
   canonicalRouteId,
@@ -96,7 +95,7 @@ export const workspaceGuard: Handle = async ({ event, resolve }) => {
     return redirectTo("/login?verify=1");
   }
 
-  const loaded = await runServerEffect(getActor({ userId: session.user.id }));
+  const loaded = await loadRequestActor(session.user.id);
 
   const decision = decisionFor({
     access,

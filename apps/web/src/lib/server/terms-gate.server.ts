@@ -1,8 +1,7 @@
 import type { ActionResult } from "$app/forms";
-import { termsAcknowledgement } from "@catalyst-v2/core/identity";
 import type { Handle } from "@sveltejs/kit/hooks";
 
-import { runServerEffect } from "./effect-result.server";
+import { loadRequestTerms } from "./request-identity.server";
 import { accessForRouteId, noStoreHeaders } from "./role-guard";
 
 const termsPath = "/terms-and-conditions";
@@ -54,7 +53,7 @@ export const evaluateTermsGate = async (input: TermsGateInput) => {
     return await input.resolve();
   }
 
-  const state = await runServerEffect(termsAcknowledgement(session.user.id));
+  const state = await loadRequestTerms(session.user.id);
 
   if (!state.ok) {
     return new Response("Could not check Terms acceptance.", {

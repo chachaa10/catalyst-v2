@@ -23,6 +23,10 @@ import {
   redactStringRecord,
 } from "./lib/server/evlog-capture.server";
 import { createDevDrain } from "./lib/server/evlog-dev-print.server";
+import {
+  resolveRequestSession,
+  withRequestIdentity,
+} from "./lib/server/request-identity.server";
 import { applySecurityHeaders } from "./lib/server/security-headers.server";
 import { termsGate } from "./lib/server/terms-gate.server";
 import { workspaceGuard } from "./lib/server/workspace-guard.server";
@@ -94,9 +98,11 @@ const evlogAuthHandle: Handle = async ({ event, resolve }) => {
     const hasAuthCookie = cookieHeader?.includes("better-auth.") ?? false;
 
     const session = hasAuthCookie
-      ? await auth.api
-          .getSession({ headers: event.request.headers })
-          .catch(() => null)
+      ? await resolveRequestSession(
+          event.request.headers,
+          async () =>
+            await auth.api.getSession({ headers: event.request.headers })
+        ).catch(() => null)
       : null;
 
     event.locals.session = session;
@@ -201,7 +207,11 @@ const rateLimitHandle: Handle = async ({ event, resolve }) => {
   return await resolve(event);
 };
 
+const identityHandle: Handle = async ({ event, resolve }) =>
+  await withRequestIdentity(async () => await resolve(event));
+
 export const handle = sequence(
+  identityHandle,
   securityHeadersHandle,
   evlogKitHandle,
   payloadHandle,

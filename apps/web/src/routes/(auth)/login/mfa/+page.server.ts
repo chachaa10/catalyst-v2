@@ -1,11 +1,10 @@
-import { getActor } from "@catalyst-v2/core/identity";
 import { fail, redirect } from "@sveltejs/kit";
 import type { Actions, ServerLoad } from "@sveltejs/kit";
 import { Option, Schema } from "effect";
 
 import { textOf } from "#lib/server/admin-load.server.ts";
-import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { authErrorCode, forwardSetCookies } from "#lib/server/mfa.server.ts";
+import { loadRequestActor } from "#lib/server/request-identity.server.ts";
 import { roleHomeFor } from "#lib/server/role-guard.ts";
 import { settle } from "#lib/settle.ts";
 import { auth } from "@/services";
@@ -137,7 +136,7 @@ export const load: ServerLoad = async ({ locals, url }) => {
   const { session } = locals;
 
   if (session && session.user.emailVerified) {
-    const loaded = await runServerEffect(getActor({ userId: session.user.id }));
+    const loaded = await loadRequestActor(session.user.id);
 
     if (loaded.ok && loaded.value !== null) {
       redirect(303, roleHomeFor(loaded.value.role));

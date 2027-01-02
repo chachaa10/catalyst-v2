@@ -2,7 +2,6 @@ import { dev } from "$app/env";
 import { MFA_ENROLLMENT_HEADER, mfaEnrollmentToken } from "@catalyst-v2/auth";
 import {
   devLoginUsers,
-  getActor,
   hasVerifiedTwoFactor,
   userRoleForEmail,
 } from "@catalyst-v2/core/identity";
@@ -20,7 +19,6 @@ import {
   devLoginAvailable,
 } from "#lib/server/dev-login.server.ts";
 import { establishDevSession } from "#lib/server/dev-session.server.ts";
-import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import {
   authErrorCode,
   consumeEnrollmentSetup,
@@ -31,6 +29,7 @@ import {
   requestHeadersFromSetCookies,
 } from "#lib/server/mfa.server.ts";
 import type { EnrollmentSetupPayload } from "#lib/server/mfa.server.ts";
+import { loadRequestActor } from "#lib/server/request-identity.server.ts";
 import { roleHomeFor } from "#lib/server/role-guard.ts";
 import { settle } from "#lib/settle.ts";
 import { ENV } from "@/env.server";
@@ -401,7 +400,7 @@ export const load: ServerLoad = async ({ locals, url }) => {
   const { session } = locals;
 
   if (session && session.user.emailVerified) {
-    const loaded = await runServerEffect(getActor({ userId: session.user.id }));
+    const loaded = await loadRequestActor(session.user.id);
 
     if (loaded.ok && loaded.value !== null) {
       redirect(303, roleHomeFor(loaded.value.role));
@@ -565,7 +564,7 @@ export const actions = {
       );
     }
 
-    const loaded = await runServerEffect(getActor({ userId: signedUser.id }));
+    const loaded = await loadRequestActor(signedUser.id);
 
     if (!loaded.ok || loaded.value === null) {
       return fail(

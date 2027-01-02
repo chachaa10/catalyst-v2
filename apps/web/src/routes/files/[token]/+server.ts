@@ -1,5 +1,4 @@
 import { authorizeStoredFileDownload } from "@catalyst-v2/core/documents";
-import { getActor } from "@catalyst-v2/core/identity";
 import { error } from "@sveltejs/kit";
 import { Result } from "effect";
 
@@ -8,6 +7,7 @@ import { authorizeFileDownload } from "#lib/server/file-download-access.server.t
 import type { FileDownloadGrant } from "#lib/server/file-download-token.server.ts";
 import { verifyFileDownloadGrant } from "#lib/server/file-download-token.server.ts";
 import { readStoredFile } from "#lib/server/file-storage.server.ts";
+import { loadRequestActor } from "#lib/server/request-identity.server.ts";
 import { ENV } from "@/env.server";
 
 import type { RequestHandler } from "./$types";
@@ -33,7 +33,7 @@ const authorizeGrant = async (
   const access = await authorizeFileDownload({
     grant,
     loadActor: async (userId) => {
-      const loaded = await runServerEffect(getActor({ userId }));
+      const loaded = await loadRequestActor(userId);
 
       return loaded.ok
         ? { ok: true as const, value: loaded.value }
@@ -56,7 +56,7 @@ const loadGrantActor = async (grant: FileDownloadGrant) => {
     return { actor: null, ok: true as const };
   }
 
-  const actor = await runServerEffect(getActor({ userId: grant.userId }));
+  const actor = await loadRequestActor(grant.userId);
 
   if (!actor.ok) {
     return { error: actor.error, ok: false as const };

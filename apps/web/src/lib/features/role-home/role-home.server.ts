@@ -1,9 +1,8 @@
-import { getActor } from "@catalyst-v2/core/identity";
 import { error } from "@sveltejs/kit";
 
 import type { ServerEffectResult } from "#lib/server/effect-result.server.ts";
-import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
+import { loadRequestActor } from "#lib/server/request-identity.server.ts";
 import { guardRole } from "#lib/server/role-guard.ts";
 
 import type {
@@ -19,9 +18,7 @@ export const loadRoleHome = async (
   role: RoleHomeRole
 ) => {
   const loaded =
-    session === null
-      ? null
-      : await runServerEffect(getActor({ userId: session.user.id }));
+    session === null ? null : await loadRequestActor(session.user.id);
 
   if (loaded !== null && !loaded.ok) {
     error(503, "We could not load your account. Try again.");

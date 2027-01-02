@@ -1,10 +1,10 @@
 import { getCompanyApplicationDocument } from "@catalyst-v2/core/applications";
-import { getActor } from "@catalyst-v2/core/identity";
 import { error } from "@sveltejs/kit";
 
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { privateDownload } from "#lib/server/ojt/private-download.server.ts";
+import { loadRequestActor } from "#lib/server/request-identity.server.ts";
 
 import type { RequestHandler } from "./$types";
 
@@ -13,9 +13,7 @@ export const GET: RequestHandler = async ({ locals, params }) => {
     error(404, "Document not found.");
   }
 
-  const actorResult = await runServerEffect(
-    getActor({ userId: locals.session.user.id })
-  );
+  const actorResult = await loadRequestActor(locals.session.user.id);
 
   if (!actorResult.ok) {
     error(404, "Document not found.");
