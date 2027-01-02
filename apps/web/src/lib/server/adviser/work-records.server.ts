@@ -481,19 +481,22 @@ export const loadAdviserWorkspace = async (input: {
   };
 };
 
-export const loadAdviserWarQueue = async (actor: Actor) => {
-  const result = await runServerEffect(listWarQueue({ actor }));
+export const loadAdviserWarQueue = async (actor: Actor, url: URL) => {
+  const page = workPageRequest(url, "page");
+  const result = await runServerEffect(listWarQueue({ actor, ...page.query }));
 
   if (!result.ok) {
     return {
       error: diagnose(result.error).message,
+      pages: null,
       rows: emptyWarRows,
     };
   }
 
   return {
     error: null,
-    rows: result.value.map(mapWarRow),
+    pages: page.links(result.value.length),
+    rows: result.value.slice(0, workPageSize).map(mapWarRow),
   };
 };
 

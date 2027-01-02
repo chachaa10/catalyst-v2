@@ -20,6 +20,7 @@
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
+	import WorkPages from "#lib/features/adviser/work-pages.svelte";
 	import {
 		formatAdviserDate,
 		formatAdviserDateTime,
@@ -55,6 +56,12 @@
 		isActionArray(formRecord?.["details"])
 			? formRecord["details"].filter(isString)
 			: []
+	);
+
+	const visibleIds = $derived(new Set(loaded.rows.map((row) => row.id)));
+
+	const selectedRows = $derived(
+		selectedIds.filter((submissionId) => visibleIds.has(submissionId))
 	);
 
 	const fieldError = (name: string) => fieldErrors[name];
@@ -204,7 +211,7 @@
 					{#if fieldError("recordedMinutes")}
 						<Field.FieldError>{fieldError("recordedMinutes")}</Field.FieldError>
 					{/if}
-					{#each selectedIds as selectedId (selectedId)}
+					{#each selectedRows as selectedId (selectedId)}
 						<input type="hidden" name="submissionIds" value={selectedId} />
 						<input
 							type="hidden"
@@ -233,9 +240,9 @@
 							{busyKey === "batch" ? "Reviewing selected…" : "Return selected"}
 						</Button>
 					</div>
-					{#if selectedIds.length > 0}
+					{#if selectedRows.length > 0}
 						<p class="text-sm text-muted-foreground">
-							{selectedIds.length} report{selectedIds.length === 1 ? "" : "s"} selected.
+							{selectedRows.length} report{selectedRows.length === 1 ? "" : "s"} selected.
 						</p>
 					{/if}
 				</form>
@@ -484,4 +491,5 @@
 			{/each}
 		</div>
 	{/if}
+	{#if loaded.pages}<WorkPages links={loaded.pages} label="Weekly report pages" />{/if}
 </div>

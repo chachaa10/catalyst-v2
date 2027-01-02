@@ -289,7 +289,11 @@ export const decideWar = Effect.fn("ojt-records.decideWar")(
 );
 
 export const listWarQueue = Effect.fn("ojt-records.listWarQueue")(
-  function* listWarQueue(input: { actor: Actor }) {
+  function* listWarQueue(input: {
+    actor: Actor;
+    limit?: number;
+    offset?: number;
+  }) {
     yield* authorize({
       action: "read",
       actor: input.actor,
@@ -303,7 +307,11 @@ export const listWarQueue = Effect.fn("ojt-records.listWarQueue")(
 
     const repository = yield* RecordsWorkflowRepository;
 
-    return yield* repository.listWarQueue({ actor: input.actor });
+    return yield* repository.listWarQueue({
+      actor: input.actor,
+      ...(input.limit === undefined ? undefined : { limit: input.limit }),
+      ...(input.offset === undefined ? undefined : { offset: input.offset }),
+    });
   }
 );
 

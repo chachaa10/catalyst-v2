@@ -556,6 +556,7 @@ export const adviserPlacementRowSchema = Schema.Struct({
   documentSubmissions: array(
     Schema.Struct({ status: documentSubmissionStatusSchema })
   ),
+  id: Schema.BigInt,
   officialStartDate: Schema.NullOr(Schema.Date),
   program: Schema.Struct({ abbreviation: Schema.String }),
   requiredHoursSnapshot: Schema.Finite,
@@ -563,9 +564,6 @@ export const adviserPlacementRowSchema = Schema.Struct({
   slug: Schema.String,
   status: placementStatusSchema,
   student: Schema.Struct({ name: Schema.String }),
-  timeRecords: array(
-    Schema.Struct({ renderedMinutes: Schema.NullOr(Schema.Finite) })
-  ),
 });
 
 export const sectionContextRowSchema = Schema.Struct({

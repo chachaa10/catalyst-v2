@@ -2787,6 +2787,25 @@ const reopenWarTx = async (
   });
 };
 
+const warQueuePage = (input: { limit?: number; offset?: number }) => {
+  if (input.limit === undefined) {
+    return null;
+  }
+
+  return {
+    limit:
+      Number.isInteger(input.limit) && input.limit > 0
+        ? Math.min(input.limit, 100)
+        : 100,
+    offset:
+      input.offset !== undefined &&
+      Number.isSafeInteger(input.offset) &&
+      input.offset > 0
+        ? input.offset
+        : 0,
+  };
+};
+
 const listWarQueueFor = async (
   client: TransactionClient,
   input: WorkflowInput<"listWarQueue">
@@ -2816,10 +2835,15 @@ const listWarQueueFor = async (
     return Result.succeed([]);
   }
 
+  const page = warQueuePage(input);
+
   const rawRecords = await weeklyQuery(client)
     .where({ status: "submitted" })
     .with((q) => q.where((x) => x.placement.some(placementPredicate)))
     .orderBy((x) => x.submittedAt.asc())
+    .with((q) =>
+      page === null ? undefined : q.limit(page.limit).offset(page.offset)
+    )
     .all();
 
   const recordsDecoded = Result.all(

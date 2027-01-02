@@ -34,10 +34,10 @@ const weekLabelOf = (value: string) => {
   return `the week starting ${formatAdviserDate(date)}`;
 };
 
-export const load = (async ({ locals }) => {
+export const load = (async ({ locals, url }) => {
   const { account, actor } = await loadRoleHome(locals.session, "adviser");
 
-  const deferred = (async () => await loadAdviserWarQueue(actor))();
+  const deferred = (async () => await loadAdviserWarQueue(actor, url))();
 
   return {
     account,
