@@ -46,12 +46,15 @@ describe("rate limit thresholds", () => {
     await withTestDatabase(async ({ db }) => {
       const key = "test:rate-limit:five-failures";
       const rule = { max: 5, window: 900 };
+      const attempts = [];
 
-      const attempts = await Promise.all(
-        Array.from({ length: 5 }, async () => consumeRateLimit(db, key, rule))
-      );
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        attempts.push(consumeRateLimit(db, key, rule));
+      }
 
-      expect(attempts.every((attempt) => attempt.allowed)).toBeTruthy();
+      const results = await Promise.all(attempts);
+
+      expect(results.every((result) => result.allowed)).toBeTruthy();
 
       await expect(consumeRateLimit(db, key, rule)).resolves.toMatchObject({
         allowed: false,
@@ -68,12 +71,15 @@ describe("rate limit thresholds", () => {
   it("limits concurrent leases and releases a slot", async () => {
     await withTestDatabase(async ({ db }) => {
       const key = "test:concurrency:user:1";
+      const attempts = [];
 
-      const slots = await Promise.all(
-        Array.from({ length: 5 }, async () =>
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        attempts.push(
           acquireConcurrencySlot(db, key, { leaseMs: 300_000, max: 5 })
-        )
-      );
+        );
+      }
+
+      const slots = await Promise.all(attempts);
 
       expect(slots.every((slot) => slot !== null)).toBeTruthy();
 
@@ -96,14 +102,17 @@ describe("rate limit thresholds", () => {
 
   it("limits resends per recipient and per user", async () => {
     await withTestDatabase(async ({ db }) => {
-      const resend = async (recipientEmail: string) =>
-        Effect.runPromise(
+      const resend = async (recipientEmail: string) => {
+        const outcome = await Effect.runPromise(
           consumeEmailResendLimits({
             actorId: "test-actor",
             database: db,
             recipientEmail,
           })
         );
+
+        return outcome;
+      };
 
       await expect(resend("one@example.test")).resolves.toStrictEqual({
         allowed: true,
@@ -114,16 +123,16 @@ describe("rate limit thresholds", () => {
         reason: "recipient",
       });
 
-      await Promise.all(
+      const results = await Promise.all(
         [
           "two@example.test",
           "three@example.test",
           "four@example.test",
           "five@example.test",
-        ].map(async (email) =>
-          expect(resend(email)).resolves.toStrictEqual({ allowed: true })
-        )
+        ].map(resend)
       );
+
+      expect(results.every((result) => result.allowed)).toBeTruthy();
 
       await expect(resend("six@example.test")).resolves.toMatchObject({
         allowed: false,

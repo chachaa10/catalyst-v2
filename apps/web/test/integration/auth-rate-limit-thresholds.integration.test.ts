@@ -24,15 +24,21 @@ describe("authentication rate limit thresholds", () => {
         body: { ...account, name: "Rate Limit Test" },
       });
 
-      await Promise.all(
-        Array.from({ length: 5 }, async () =>
-          expect(
-            auth.api.signInEmail({
-              body: { email: account.email, password: "Wrong!Password1" },
-            })
-          ).rejects.toBeDefined()
-        )
-      );
+      const attempts = [];
+
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        attempts.push(
+          auth.api.signInEmail({
+            body: { email: account.email, password: "Wrong!Password1" },
+          })
+        );
+      }
+
+      const results = await Promise.allSettled(attempts);
+
+      expect(
+        results.every((result) => result.status === "rejected")
+      ).toBeTruthy();
 
       await expect(
         auth.api.signInEmail({
