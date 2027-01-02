@@ -408,7 +408,7 @@ Rule of thumb — xs/sm for captions and secondary text, base for body, lg/xl fo
 					</div>
 				</div>
 				<ul class="mt-3 list-disc space-y-1 pl-4 text-sm">
-					<li>Source of truth: public/catalyst-logo.png, served at /catalyst-logo.png. The transparent file works on light and dark surfaces — never use the white-background variants inside the UI.</li>
+					<li>Source of truth: public/catalyst-logo.png, served at /catalyst-logo.png. The 128×128 transparent file keeps edges crisp up to 64px and works on light and dark surfaces — never use the white-background variants inside the UI.</li>
 					<li>Minimum size 24px; keep clearspace of at least a quarter of the logo width on every side.</li>
 					<li>Official files only — no redraws, tracing, or AI-regenerated marks.</li>
 				</ul>
