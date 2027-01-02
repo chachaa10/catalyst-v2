@@ -1,5 +1,4 @@
 import type { DatabaseClient } from "@catalyst-v2/db";
-import { optionalFilters } from "@catalyst-v2/db";
 import type { NoticeReadsRepositoryContract } from "@core/modules/notifications/application/ports/notice-reads-repository";
 import type { NotificationRow } from "@core/modules/notifications/domain/notification";
 import { selectNoticePage } from "@core/modules/notifications/domain/notification";
@@ -11,9 +10,8 @@ import type { Result } from "effect";
 import { Effect } from "effect";
 
 import {
-  jobsByNotification,
-  notificationQuery,
-  toNotificationRecord,
+  failedNotificationCount,
+  notificationPage,
 } from "./notification-queries";
 import { notificationRowsOf } from "./notification-row-mappers";
 import { asNotificationError } from "./persistence-errors";
@@ -32,29 +30,7 @@ const decode = <A>(
 ) => liftRowResult(result, (cause) => asNotificationError(cause, reason));
 
 const failedCountImpl = (db: DatabaseClient) =>
-  Effect.gen(function* failedCountEffect() {
-    const records = yield* dbCall("count_failed_notices", async () => {
-      const rows = await notificationQuery(db).limit(1000).all();
-
-      return rows.map(toNotificationRecord);
-    });
-
-    const jobs = yield* dbCall(
-      "count_failed_notices",
-      async () =>
-        await jobsByNotification(
-          db,
-          records.map((record) => record.id)
-        )
-    );
-
-    const rows = yield* decode(
-      "count_failed_notices",
-      notificationRowsOf(records, jobs)
-    );
-
-    return rows.filter((row) => row.status === "failed").length;
-  });
+  dbCall("count_failed_notices", async () => await failedNotificationCount(db));
 
 const listNotificationsImpl = (
   db: DatabaseClient,
@@ -66,35 +42,36 @@ const listNotificationsImpl = (
   }
 ) =>
   Effect.gen(function* listNotificationsEffect() {
-    const unreadOnly = input.unreadOnly === true ? false : undefined;
-
     const recipientId =
       input.userId !== null && input.userId !== undefined && input.userId !== ""
         ? (toBigIntId(input.userId) ?? -1n)
         : undefined;
 
-    const records = yield* dbCall("read_notices", async () => {
-      const rows = await notificationQuery(db)
-        .orderBy((notification) => notification.createdAt.desc())
-        .limit(1000)
-        .with(optionalFilters({ isRead: unreadOnly, recipientId }))
-        .all();
+    const requestedLimit = input.limit ?? 50;
+    const boundedLimit = Math.min(Math.max(requestedLimit, 1), 200);
 
-      return rows.map(toNotificationRecord);
-    });
+    const pageLimit = Number.isFinite(boundedLimit)
+      ? Math.trunc(boundedLimit)
+      : 0;
 
-    const jobs = yield* dbCall(
+    if (pageLimit <= 0) {
+      return [];
+    }
+
+    const page = yield* dbCall(
       "read_notices",
       async () =>
-        await jobsByNotification(
-          db,
-          records.map((record) => record.id)
-        )
+        await notificationPage(db, {
+          limit: pageLimit,
+          recipientId,
+          status: input.status,
+          unreadOnly: input.unreadOnly,
+        })
     );
 
     const rows = yield* decode(
       "read_notices",
-      notificationRowsOf(records, jobs)
+      notificationRowsOf(page.records, page.jobs)
     );
 
     return selectNoticePage(rows, input);
