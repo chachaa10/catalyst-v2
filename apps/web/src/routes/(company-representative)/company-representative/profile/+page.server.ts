@@ -192,13 +192,17 @@ export const load = (async ({ locals }) => {
     "company_representative"
   );
 
-  const result = await runServerEffect(
-    getRepresentativeCompanyProfile({ actor })
-  );
+  const deferred = (async () => {
+    const result = await runServerEffect(
+      getRepresentativeCompanyProfile({ actor })
+    );
+
+    return { company: result.ok ? result.value : null };
+  })();
 
   return {
     ...base,
-    company: result.ok ? result.value : null,
+    deferred,
   };
 }) satisfies PageServerLoad;
 

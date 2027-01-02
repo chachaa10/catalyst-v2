@@ -12,14 +12,16 @@ import type { Actions, PageServerLoad } from "./$types";
 export const load = (async ({ parent, params, url }) => {
   const { actor } = await parent();
   const copyJournal = url.searchParams.get("copyJournal");
+  const { week } = params;
 
-  const war = await readWarDetail({
-    actor,
-    copyJournal,
-    week: params.week,
+  const resolveDeferred = async () => ({
+    war: await readWarDetail({ actor, copyJournal, week }),
+    week,
   });
 
-  return { war, week: params.week };
+  const deferred = resolveDeferred();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

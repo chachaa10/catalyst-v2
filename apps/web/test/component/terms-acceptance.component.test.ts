@@ -1,10 +1,4 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/svelte";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/svelte";
 import { tick } from "svelte";
 import {
   afterEach,
@@ -16,6 +10,7 @@ import {
 } from "vite-plus/test";
 
 import type { PageData } from "../../src/routes/terms-and-conditions/$types";
+import { renderAsync } from "./render-async.ts";
 
 type CommandResult =
   | { readonly ok: true; readonly redirect: string }
@@ -170,18 +165,24 @@ const copy: CopyInput = {
   version: "2.0",
 };
 
-const pageData = (overrides?: Partial<PageDataInput>) =>
-  ({
+const pageData = (overrides?: Partial<PageDataInput>) => {
+  const payload = {
     copy,
     error: null,
     hold: { token: "hold-token", version: "2.0" },
     signedIn: true,
-    termsHold: null,
     ...overrides,
-  }) satisfies PageData;
+  };
 
-const renderPage = (data?: PageDataInput) =>
-  render(Page, { props: { data: data ?? pageData() } });
+  return {
+    deferred: Promise.resolve(payload),
+    signedIn: payload.signedIn,
+    termsHold: null,
+  } satisfies PageData;
+};
+
+const renderPage = async (data?: ReturnType<typeof pageData>) =>
+  await renderAsync(Page, { props: { data: data ?? pageData() } });
 
 const agreementLabel =
   "I agree to the Terms and Conditions and acknowledge that I have read the Data Privacy Notice";
@@ -226,8 +227,8 @@ describe("Terms acknowledgement page", () => {
     cleanup();
   });
 
-  it("renders the required checkbox label and copy description", () => {
-    const { container } = renderPage();
+  it("renders the required checkbox label and copy description", async () => {
+    const { container } = await renderPage();
 
     const checkbox = getCheckbox();
 
@@ -247,8 +248,8 @@ describe("Terms acknowledgement page", () => {
     expect(container.textContent).not.toContain("(optional)");
   });
 
-  it("renders the title, stamp, and sections from copy", () => {
-    renderPage();
+  it("renders the title, stamp, and sections from copy", async () => {
+    await renderPage();
 
     expect(screen.getByText("Terms and Conditions").textContent).toBe(
       "Terms and Conditions"
@@ -264,8 +265,8 @@ describe("Terms acknowledgement page", () => {
     ).toBeTruthy();
   });
 
-  it("renders a body-only copy as plain paragraphs", () => {
-    const { container } = renderPage(
+  it("renders a body-only copy as plain paragraphs", async () => {
+    const { container } = await renderPage(
       pageData({
         copy: {
           ...copy,
@@ -286,8 +287,8 @@ describe("Terms acknowledgement page", () => {
     expect(screen.getByText(description)).toBeTruthy();
   });
 
-  it("shows an inline alert for a load failure", () => {
-    renderPage(
+  it("shows an inline alert for a load failure", async () => {
+    await renderPage(
       pageData({
         error: "Could not load the Terms. Try again later.",
         hold: null,
@@ -302,7 +303,7 @@ describe("Terms acknowledgement page", () => {
   });
 
   it("shows pending feedback while the command runs", async () => {
-    const { container } = renderPage();
+    const { container } = await renderPage();
     const deferred = Promise.withResolvers<undefined>();
     harness.deferred = deferred;
 
@@ -321,7 +322,7 @@ describe("Terms acknowledgement page", () => {
   });
 
   it("clears pending feedback when the command succeeds", async () => {
-    const { container } = renderPage();
+    const { container } = await renderPage();
     const deferred = Promise.withResolvers<undefined>();
     harness.deferred = deferred;
 
@@ -343,7 +344,7 @@ describe("Terms acknowledgement page", () => {
   });
 
   it("clears pending feedback when the command rejects", async () => {
-    const { container } = renderPage();
+    const { container } = await renderPage();
     harness.failure = new Error("offline");
 
     await accept(container);
@@ -366,7 +367,7 @@ describe("Terms acknowledgement page", () => {
       message: "Could not record your Terms acknowledgement. Try again.",
     },
   ])("renders the $code message inline", async ({ code, message }) => {
-    const { container } = renderPage();
+    const { container } = await renderPage();
     harness.result = { code, message, ok: false };
 
     await accept(container);
@@ -377,7 +378,7 @@ describe("Terms acknowledgement page", () => {
   });
 
   it("toasts and navigates to the returned path on success", async () => {
-    const { container } = renderPage();
+    const { container } = await renderPage();
     harness.result = { ok: true, redirect: "/adviser" };
 
     await accept(container);
@@ -390,8 +391,8 @@ describe("Terms acknowledgement page", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("shows the print page button", () => {
-    renderPage();
+  it("shows the print page button", async () => {
+    await renderPage();
 
     expect(
       screen.getByRole("button", { name: "Print this page" })

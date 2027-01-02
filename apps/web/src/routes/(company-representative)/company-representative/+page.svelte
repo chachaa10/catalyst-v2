@@ -27,6 +27,7 @@
 	}
 
 	let { data }: Props = $props();
+	const loaded = $derived(await data.deferred);
 </script>
 
 <svelte:head>
@@ -60,16 +61,16 @@
 			Applicant review
 		</Button>
 	</div>
-	{#if data.summary.kind === "error"}
-		<HomeError message={data.summary.message} />
-	{:else if data.summary.kind === "empty"}
+	{#if loaded.summary.kind === "error"}
+		<HomeError message={loaded.summary.message} />
+	{:else if loaded.summary.kind === "empty"}
 		<HomeEmpty
 			icon={UsersIcon}
 			title="No company memberships yet"
 			text="You are not listed as a member of any company. Talk to a company representative or the school office to request membership."
 		/>
 	{:else}
-		{@const memberships = data.summary.value}
+		{@const memberships = loaded.summary.value}
 		<Card>
 			<CardHeader>
 				<h2 class="flex items-center gap-2 text-lg leading-6 font-semibold">

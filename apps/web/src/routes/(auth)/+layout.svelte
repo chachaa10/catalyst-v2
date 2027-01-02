@@ -4,7 +4,8 @@
 	import Sun01Icon from "@hugeicons/core-free-icons/Sun01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { resolve } from "$app/paths";
-	import { page } from "$app/state";
+	import { navigating, page } from "$app/state";
+	import PageSkeleton from "#lib/components/shared/page-skeleton.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { mode, toggleMode } from "mode-watcher";
 	import { onMount } from "svelte";
@@ -90,11 +91,25 @@
 		</header>
 
 		<main class="auth-pane-main">
-			{#key page.url.pathname}
-				<div class="auth-page" in:fade={pageTransition}>
-					{@render children()}
-				</div>
-			{/key}
+			{#if navigating.to !== null && navigating.to.url.pathname !== page.url.pathname}
+				<PageSkeleton label="Loading page" rows={1} />
+			{:else}
+				<svelte:boundary>
+					{#snippet pending()}
+						<PageSkeleton label="Loading page" rows={1} />
+					{/snippet}
+					{#snippet failed()}
+						<p role="alert" class="text-sm text-state-danger-ink">
+							This page could not load. Refresh and try again.
+						</p>
+					{/snippet}
+					{#key page.url.pathname}
+						<div class="auth-page" in:fade={pageTransition}>
+							{@render children()}
+						</div>
+					{/key}
+				</svelte:boundary>
+			{/if}
 		</main>
 
 		<footer class="auth-pane-footer">

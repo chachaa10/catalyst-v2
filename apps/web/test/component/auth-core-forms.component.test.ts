@@ -1,5 +1,5 @@
 import type { SubmitFunction } from "$app/forms";
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, screen } from "@testing-library/svelte";
 import type { SystemModeValue } from "mode-watcher";
 import {
   afterEach,
@@ -9,6 +9,8 @@ import {
   it,
   vi,
 } from "vite-plus/test";
+
+import { renderAsync } from "./render-async.ts";
 
 interface EnhanceInput {
   action: URL;
@@ -92,7 +94,7 @@ const { default: ResetPasswordPage } =
   await import("../../src/routes/(auth)/reset-password/+page.svelte");
 
 interface LoginPageData {
-  devLogin: null;
+  deferred: Promise<{ devLogin: null }>;
   reset: boolean;
   verify: boolean;
 }
@@ -130,7 +132,7 @@ interface ResetFormData {
 }
 
 const loginData: LoginPageData = {
-  devLogin: null,
+  deferred: Promise.resolve({ devLogin: null }),
   reset: false,
   verify: false,
 };
@@ -241,18 +243,18 @@ const shown = (text: string) => {
   expect(screen.getByText(text).textContent).toBe(text);
 };
 
-const renderLoginWithBothErrors = () =>
-  render(LoginPage, {
+const renderLoginWithBothErrors = async () =>
+  await renderAsync(LoginPage, {
     props: { data: loginData, form: loginBothErrorsForm() },
   });
 
-const renderForgotWithEmailError = () =>
-  render(ForgotPasswordPage, {
+const renderForgotWithEmailError = async () =>
+  await renderAsync(ForgotPasswordPage, {
     props: { form: forgotEmailErrorForm() },
   });
 
-const renderResetWithBothErrors = () =>
-  render(ResetPasswordPage, {
+const renderResetWithBothErrors = async () =>
+  await renderAsync(ResetPasswordPage, {
     props: { data: resetData, form: resetBothErrorsForm(), params: {} },
   });
 
@@ -266,7 +268,7 @@ describe("auth core form field errors", () => {
   });
 
   it("login shows both errors initially and after submit", async () => {
-    renderLoginWithBothErrors();
+    await renderLoginWithBothErrors();
 
     expect(screen.getByText("Enter a valid email address.").textContent).toBe(
       "Enter a valid email address."
@@ -286,7 +288,7 @@ describe("auth core form field errors", () => {
   });
 
   it("login clears each corrected field error independently", async () => {
-    renderLoginWithBothErrors();
+    await renderLoginWithBothErrors();
 
     await submitForm();
 
@@ -302,8 +304,8 @@ describe("auth core form field errors", () => {
     invalid("Password");
   });
 
-  it("login setup shows a QR code instead of the manual setup key", () => {
-    render(LoginPage, {
+  it("login setup shows a QR code instead of the manual setup key", async () => {
+    await renderAsync(LoginPage, {
       props: { data: loginData, form: loginEnrollmentForm() },
     });
 
@@ -319,7 +321,7 @@ describe("auth core form field errors", () => {
   });
 
   it("forgot password clears a corrected email error", async () => {
-    renderForgotWithEmailError();
+    await renderForgotWithEmailError();
 
     shown("Enter a valid email address.");
 
@@ -334,7 +336,7 @@ describe("auth core form field errors", () => {
   });
 
   it("reset password shows both errors initially and after submit", async () => {
-    renderResetWithBothErrors();
+    await renderResetWithBothErrors();
 
     expect(screen.getByText(policyMessage).textContent).toBe(policyMessage);
     expect(screen.getByText("Passwords do not match.").textContent).toBe(
@@ -350,7 +352,7 @@ describe("auth core form field errors", () => {
   });
 
   it("reset password clears each corrected field error independently", async () => {
-    renderResetWithBothErrors();
+    await renderResetWithBothErrors();
 
     await submitForm();
 
@@ -367,7 +369,7 @@ describe("auth core form field errors", () => {
   });
 
   it("login shows only the fresh password error after the email is corrected", async () => {
-    const view = renderLoginWithBothErrors();
+    const view = await renderLoginWithBothErrors();
 
     await submitForm();
 
@@ -392,7 +394,7 @@ describe("auth core form field errors", () => {
   });
 
   it("forgot password keeps the corrected email clear on a fresh submit", async () => {
-    const view = renderForgotWithEmailError();
+    const view = await renderForgotWithEmailError();
 
     await submitForm();
 
@@ -412,7 +414,7 @@ describe("auth core form field errors", () => {
   });
 
   it("reset password shows a fresh confirm error on submit while the corrected password stays clear", async () => {
-    const view = renderResetWithBothErrors();
+    const view = await renderResetWithBothErrors();
 
     await submitForm();
 

@@ -18,8 +18,10 @@
 
 	let { data }: Props = $props();
 
+	const loaded = $derived(await data.deferred);
+
 	const view = $derived(
-		data.placement.kind === "ready" ? data.placement.value : null
+		loaded.placement.kind === "ready" ? loaded.placement.value : null
 	);
 </script>
 
@@ -44,15 +46,15 @@
 		{/if}
 	</PageHeader>
 
-	{#if data.placement.kind === "error"}
+	{#if loaded.placement.kind === "error"}
 		<FeedbackState
 			kind="error"
 			title="We could not load your placement"
-			description={data.placement.message}
+			description={loaded.placement.message}
 			href="/student/placement"
 			actionLabel="Try again"
 		/>
-	{:else if data.placement.kind === "empty"}
+	{:else if loaded.placement.kind === "empty"}
 		<FeedbackState
 			kind="empty"
 			title="You do not have a placement yet"

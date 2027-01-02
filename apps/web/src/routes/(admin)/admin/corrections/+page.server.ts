@@ -9,7 +9,9 @@ import type { Actions, PageServerLoad } from "./$types";
 export const load: PageServerLoad = async ({ request }) => {
   const { actor } = await requireAdmin(request.headers);
 
-  return await loadCorrections(actor);
+  const deferred = (async () => await loadCorrections(actor))();
+
+  return { deferred };
 };
 
 export const actions = {

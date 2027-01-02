@@ -1,10 +1,12 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, screen } from "@testing-library/svelte";
 import { SvelteComponent } from "svelte";
 import type { ComponentInternals } from "svelte";
 import type { LegacyComponentType } from "svelte/legacy";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type PageHeaderComponent from "#lib/features/admin/components/admin-page-header.svelte";
+
+import { renderAsync } from "./render-async.ts";
 
 interface SnippetArg {
   props: { onclick: () => void };
@@ -33,6 +35,7 @@ interface AdminLayoutData {
   };
   failedNotices: number;
   flash: null;
+  term: { name: string; state: string } | null;
   unreadNotices: number;
   user: { email: string; name: string };
 }
@@ -158,33 +161,37 @@ const adminLayoutData: AdminLayoutData = {
   },
   failedNotices: 0,
   flash: null,
+  term: null,
   unreadNotices: 0,
   user: { email: "admin@example.com", name: "Admin" },
 };
 
 const termsData: (archived: boolean) => TermsData = (archived) => ({
   ...adminLayoutData,
-  term: {
-    ok: true,
-    value: {
-      id: "term-1",
-      name: "2026 A.Y. First Semester",
-      code: "2026-2027-1",
-      state: "active",
-      startsDate: "2026-06-01",
-      endsDate: "2026-10-31",
-      startsAt: "2026-06-01",
-      endsAt: "2026-10-31",
-      semester: "first",
-      archived,
-      sectionCount: 3,
-      courseCount: 5,
-      studentCount: 120,
-      createdAt: "2026-01-01T00:00:00.000Z",
-      updatedAt: "2026-01-02T00:00:00.000Z",
+  term: null,
+  deferred: Promise.resolve({
+    term: {
+      ok: true,
+      value: {
+        id: "term-1",
+        name: "2026 A.Y. First Semester",
+        code: "2026-2027-1",
+        state: "active",
+        startsDate: "2026-06-01",
+        endsDate: "2026-10-31",
+        startsAt: "2026-06-01",
+        endsAt: "2026-10-31",
+        semester: "first",
+        archived,
+        sectionCount: 3,
+        courseCount: 5,
+        studentCount: 120,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-02T00:00:00.000Z",
+      },
     },
-  },
-  termRanges: [],
+    termRanges: [],
+  }),
 });
 
 const clickTrigger = async (name: string) => {
@@ -205,7 +212,7 @@ describe("confirm dialog copy", () => {
   });
 
   it("names the effect when a term returns to active lists", async () => {
-    render(TermsPage, {
+    await renderAsync(TermsPage, {
       props: { data: termsData(true), form: null },
     });
 
@@ -220,7 +227,7 @@ describe("confirm dialog copy", () => {
   });
 
   it("names the effect and reversal when a term leaves active lists", async () => {
-    render(TermsPage, {
+    await renderAsync(TermsPage, {
       props: { data: termsData(false), form: null },
     });
 

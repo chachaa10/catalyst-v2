@@ -37,10 +37,12 @@
 
 	let { data, form }: Props = $props();
 
+	const loaded = $derived(await data.deferred);
+
 	let verifying = $state(false);
 	let busy = $state(false);
 
-	const view = $derived(rosterListView(data));
+	const view = $derived(rosterListView({ ...data, ...loaded }));
 </script>
 
 <svelte:head>
@@ -61,9 +63,9 @@
 			New student
 		</Button>
 	</PageHeader>
-	{#if data.missing === null}
+	{#if loaded.missing === null}
 		<p role="alert">The list of graduates missing official dates could not load.</p>
-	{:else if data.missing.length}
+	{:else if loaded.missing.length}
 		<form
 			method="POST"
 			action="?/verifyDate"
@@ -83,7 +85,7 @@
 			</p>
 			<FieldLabel for="enrollment">Graduate and term</FieldLabel>
 			<NativeSelect.Root id="enrollment" name="enrollment" required>
-				{#each data.missing as row (row.slug)}<NativeSelect.Option value={row.slug}>
+				{#each loaded.missing as row (row.slug)}<NativeSelect.Option value={row.slug}>
 						{row.student.name} · {row.student.email} · {row.term.name}
 					</NativeSelect.Option>{/each}
 			</NativeSelect.Root>

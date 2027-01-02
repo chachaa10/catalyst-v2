@@ -13,12 +13,13 @@
 	}
 
 	let { data, form }: Props = $props();
+	const loaded = $derived(await data.deferred);
 
 	const actionForm: NoticeThreadActionData | undefined = $derived(form ?? undefined);
 
 	const refreshHref = $derived(
-		data.result.kind === "ready"
-			? noticeFiltersHref(data.result.value.filters)
+		loaded.result.kind === "ready"
+			? noticeFiltersHref(loaded.result.value.filters)
 			: "/student/notifications"
 	);
 </script>
@@ -33,19 +34,19 @@
 		description="Updates about your applications, placement and records. Marking one read does not complete the task."
 	/>
 
-	{#if data.result.kind === "error"}
+	{#if loaded.result.kind === "error"}
 		<FeedbackState
 			kind="error"
 			title="We could not load your notifications"
-			description={data.result.message}
+			description={loaded.result.message}
 			href={refreshHref}
 			actionLabel="Try again"
 		/>
 	{:else}
 		<NoticesView
-			filters={data.result.value.filters}
-			items={data.result.value.items}
-			unreadCount={data.result.value.unreadCount}
+			filters={loaded.result.value.filters}
+			items={loaded.result.value.items}
+			unreadCount={loaded.result.value.unreadCount}
 			actionData={actionForm}
 		/>
 	{/if}

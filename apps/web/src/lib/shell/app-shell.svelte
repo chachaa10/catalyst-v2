@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { navigating } from "$app/state";
+	import { navigating, page } from "$app/state";
 	import { onMount } from "svelte";
 	import type { Snippet } from "svelte";
 
+	import PageSkeleton from "#lib/components/shared/page-skeleton.svelte";
 	import AppHeader from "./app-header.svelte";
 	import AppMain from "./app-main.svelte";
 	import AppSidebar from "./app-sidebar.svelte";
@@ -112,7 +113,26 @@
 		{@render afterHeader?.()}
 
 		<AppMain {contentId} {contentKey} {entryClass} {beforeContent}>
-			{@render children()}
+			{#if navigating.to !== null && navigating.to.url.pathname !== page.url.pathname}
+				<PageSkeleton label="Loading page" />
+			{:else}
+				<svelte:boundary>
+					{#snippet pending()}
+						<PageSkeleton label="Loading page" />
+					{/snippet}
+					{#snippet failed()}
+						<p
+							role="alert"
+							class="rounded-lg border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3.5 text-sm text-state-danger-ink"
+						>
+							This page could not load. Refresh and try again.
+						</p>
+					{/snippet}
+					{#key page.url.pathname}
+						{@render children()}
+					{/key}
+				</svelte:boundary>
+			{/if}
 		</AppMain>
 	</div>
 </div>

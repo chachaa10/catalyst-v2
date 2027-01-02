@@ -11,9 +11,10 @@
 	}
 
 	let { data, form }: Props = $props();
+	const loaded = $derived(await data.deferred);
 
 	const library = $derived(
-		data.library.kind === "ready" ? data.library.value : null
+		loaded.library.kind === "ready" ? loaded.library.value : null
 	);
 
 	const actionForm = $derived(form ?? undefined);
@@ -29,11 +30,11 @@
 		description="Keep one current resume for applications and a private library of supporting documents."
 	/>
 
-	{#if data.library.kind === "error"}
+	{#if loaded.library.kind === "error"}
 		<FeedbackState
 			kind="error"
 			title="We could not load your documents"
-			description={data.library.message}
+			description={loaded.library.message}
 			href="/student/documents"
 			actionLabel="Try again"
 		/>

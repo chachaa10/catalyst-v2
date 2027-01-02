@@ -38,10 +38,12 @@
 
 	let { data, form }: Props = $props();
 
-	type CourseStudentRow = Extract<PageData["sectionCourse"], { ok: true }>["value"]["students"][number];
+	const loaded = $derived(await data.deferred);
+
+	type CourseStudentRow = Extract<typeof loaded.sectionCourse, { ok: true }>["value"]["students"][number];
 
 	const loadedCourse = $derived(
-		data.sectionCourse.ok ? data.sectionCourse.value : null
+		loaded.sectionCourse.ok ? loaded.sectionCourse.value : null
 	);
 
 	const heading = $derived(sectionCourseDetailHeading(loadedCourse));
@@ -78,8 +80,8 @@
 		</p>
 	{/if}
 
-	{#if data.sectionCourse.ok}
-		{@const course = data.sectionCourse.value}
+	{#if loaded.sectionCourse.ok}
+		{@const course = loaded.sectionCourse.value}
 		{@const summary = sectionCourseDetailSummary(course)}
 		{@const confirmation = sectionCourseArchiveConfirmation(course.archived)}
 		<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6" aria-label="Section course summary">
@@ -129,7 +131,7 @@
 			>
 				<FormField id="adviserId" label="Adviser">
 					{#snippet children({ ariaInvalid, describedBy, id })}
-						<Select.Root type="single" name="adviserId" bind:value={selectedAdviserId} items={data.adviserOptions}>
+						<Select.Root type="single" name="adviserId" bind:value={selectedAdviserId} items={loaded.adviserOptions}>
 							<Select.Trigger
 								{id}
 								aria-label="Adviser"
@@ -139,7 +141,7 @@
 								<Select.Value />
 							</Select.Trigger>
 							<Select.Content>
-								{#each data.adviserOptions as option (option.value)}
+								{#each loaded.adviserOptions as option (option.value)}
 									<Select.Item value={option.value}>{option.label}</Select.Item>
 								{/each}
 							</Select.Content>
@@ -215,6 +217,6 @@
 			</div>
 		</section>
 	{:else}
-		<FeedbackState kind="error" title="Section course did not load" description={data.sectionCourse.message} href="/admin/section-courses" actionLabel="All section courses" />
+		<FeedbackState kind="error" title="Section course did not load" description={loaded.sectionCourse.message} href="/admin/section-courses" actionLabel="All section courses" />
 	{/if}
 </div>

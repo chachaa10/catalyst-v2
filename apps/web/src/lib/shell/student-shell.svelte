@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { resolve } from "$app/paths";
-	import { page } from "$app/state";
+	import { navigating, page } from "$app/state";
 	import BellIcon from "@hugeicons/core-free-icons/BellIcon";
 	import InboxIcon from "@hugeicons/core-free-icons/InboxIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import type { Snippet } from "svelte";
 
+	import PageSkeleton from "#lib/components/shared/page-skeleton.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as Tooltip from "#lib/components/ui/tooltip/index.js";
 	import type { ActionFeedback } from "#lib/feedback/action-toast-message.ts";
@@ -49,7 +50,30 @@
 
 {#if onboarding}
 	<div class="min-h-svh bg-background text-foreground">
-		{@render children()}
+		{#if navigating.to !== null && navigating.to.url.pathname !== page.url.pathname}
+			<div class="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+				<PageSkeleton label="Loading page" />
+			</div>
+		{:else}
+			<svelte:boundary>
+				{#snippet pending()}
+					<div class="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+						<PageSkeleton label="Loading page" />
+					</div>
+				{/snippet}
+				{#snippet failed()}
+					<p
+						role="alert"
+						class="mx-auto max-w-6xl px-4 py-6 text-sm text-state-danger-ink sm:px-6"
+					>
+						This page could not load. Refresh and try again.
+					</p>
+				{/snippet}
+				{#key page.url.pathname}
+					{@render children()}
+				{/key}
+			</svelte:boundary>
+		{/if}
 	</div>
 {:else}
 	<AppShell

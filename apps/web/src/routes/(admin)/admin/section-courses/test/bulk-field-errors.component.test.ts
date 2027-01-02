@@ -1,4 +1,5 @@
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { renderAsync } from "@test/component/render-async.ts";
+import { cleanup, screen } from "@testing-library/svelte";
 import { createRequestLogger } from "evlog";
 import { SvelteComponent } from "svelte";
 import type { LegacyComponentType } from "svelte/legacy";
@@ -211,8 +212,13 @@ const sectionCourse = {
 
 await submit([["adviserId", ""]]);
 
-const renderPage = (form: BulkFailure["data"]) => {
-  render(Page, {
+const renderPage = async (form: BulkFailure["data"]) => {
+  const sectionCourses = {
+    ok: true,
+    value: [sectionCourse],
+  } satisfies { ok: true; value: (typeof sectionCourse)[] };
+
+  return await renderAsync(Page, {
     props: {
       data: {
         actor: {
@@ -222,20 +228,22 @@ const renderPage = (form: BulkFailure["data"]) => {
           scopeType: "global",
           userId: "actor-1",
         },
-        adviserOptions: [
-          { label: "Ada (ada@example.com)", value: "adviser-1" },
-        ],
+        deferred: Promise.resolve({
+          adviserOptions: [
+            { label: "Ada (ada@example.com)", value: "adviser-1" },
+          ],
+          page: {
+            page: 1,
+            pageCount: 1,
+            rows: [sectionCourse],
+            size: 20,
+            total: 1,
+          },
+          sectionCourses,
+        }),
         failedNotices: 0,
         flash: null,
-        page: {
-          page: 1,
-          pageCount: 1,
-          rows: [sectionCourse],
-          size: 20,
-          total: 1,
-        },
         search: "",
-        sectionCourses: { ok: true, value: [sectionCourse] },
         term: null,
         unreadNotices: 0,
         user: { email: "admin@example.com", name: "Admin" },
@@ -337,7 +345,7 @@ describe("section-courses bulk field errors", () => {
     );
     expect(failure.data.error).not.toMatch(/Expected|P\d{4}|at \[|Mapping/u);
 
-    renderPage(failure.data);
+    await renderPage(failure.data);
     assertRenderedBulkErrors({
       absentFieldMessages: [],
       adviserMessage: "Choose an adviser.",
@@ -367,7 +375,7 @@ describe("section-courses bulk field errors", () => {
     });
     expect(failure.data.error).toBe("Choose an adviser.");
 
-    renderPage(failure.data);
+    await renderPage(failure.data);
     assertRenderedBulkErrors({
       absentFieldMessages: [
         "Choose at least one section course.",
@@ -392,7 +400,7 @@ describe("section-courses bulk field errors", () => {
     });
     expect(failure.data.error).toBe("Choose at least one section course.");
 
-    renderPage(failure.data);
+    await renderPage(failure.data);
     assertRenderedBulkErrors({
       absentFieldMessages: ["Choose an adviser.", "Keep the reason shorter."],
       alert: "Choose at least one section course.",
@@ -415,7 +423,7 @@ describe("section-courses bulk field errors", () => {
     });
     expect(failure.data.error).toBe("Keep the reason shorter.");
 
-    renderPage(failure.data);
+    await renderPage(failure.data);
     assertRenderedBulkErrors({
       absentFieldMessages: [
         "Choose an adviser.",

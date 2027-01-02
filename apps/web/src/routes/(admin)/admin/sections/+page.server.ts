@@ -72,34 +72,39 @@ export const load = (async ({ parent, url }) => {
     filter.archive = archive;
   }
 
-  const [result, termsResult, programsResult] = await Promise.all([
-    runServerEffect(listSections(filter)),
-    runServerEffect(listTerms({ actor, search: "", state: "" })),
-    runServerEffect(listPrograms({ actor })),
-  ]);
+  const pageNumber = pageOf(url.searchParams.get("page"));
+  const pageSize = sizeOf(url.searchParams.get("size"));
 
-  const read: ReadResult<SectionFact[]> = result.ok
-    ? { ok: true, value: result.value.map(sectionFactOf) }
-    : readOf(result);
+  const deferred = (async () => {
+    const [result, termsResult, programsResult] = await Promise.all([
+      runServerEffect(listSections(filter)),
+      runServerEffect(listTerms({ actor, search: "", state: "" })),
+      runServerEffect(listPrograms({ actor })),
+    ]);
 
-  const rows = read.ok ? read.value : [];
+    const read: ReadResult<SectionFact[]> = result.ok
+      ? { ok: true, value: result.value.map(sectionFactOf) }
+      : readOf(result);
 
-  const sliced = pageSlice(
-    rows,
-    pageOf(url.searchParams.get("page")),
-    sizeOf(url.searchParams.get("size"))
-  );
+    const rows = read.ok ? read.value : [];
+
+    const sliced = pageSlice(rows, pageNumber, pageSize);
+
+    return {
+      page: sliced,
+      programOptions: programsResult.ok
+        ? programOptionsOf(programsResult.value)
+        : [],
+      sections: read,
+      termOptions: termsResult.ok ? termOptionsOf(termsResult.value) : [],
+    };
+  })();
 
   return {
     archive,
-    page: sliced,
     programCode,
-    programOptions: programsResult.ok
-      ? programOptionsOf(programsResult.value)
-      : [],
     search,
-    sections: read,
     termCode,
-    termOptions: termsResult.ok ? termOptionsOf(termsResult.value) : [],
+    deferred,
   };
 }) satisfies PageServerLoad;

@@ -25,11 +25,15 @@ export const load = (async ({ locals, url }) => {
     input.status = status;
   }
 
-  const result = await runServerEffect(listCompanyDirectory(input));
+  const deferred = (async () => {
+    const result = await runServerEffect(listCompanyDirectory(input));
+
+    return { companies: readOf(result) };
+  })();
 
   return {
     account,
-    companies: readOf(result),
+    deferred,
     search,
     status: status ?? "all",
     statusLabels: companyLifecycleStateLabels,

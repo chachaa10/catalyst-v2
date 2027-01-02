@@ -5,11 +5,14 @@ import type { PageServerLoad } from "./$types";
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
 
-  const page = await readRequestsListPage({
-    actor,
-    kind: url.searchParams.get("type"),
-    status: url.searchParams.get("status"),
+  const kind = url.searchParams.get("type");
+  const status = url.searchParams.get("status");
+
+  const resolveDeferred = async () => ({
+    page: await readRequestsListPage({ actor, kind, status }),
   });
 
-  return { page };
+  const deferred = resolveDeferred();
+
+  return { deferred };
 }) satisfies PageServerLoad;

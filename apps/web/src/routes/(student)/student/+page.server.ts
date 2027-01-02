@@ -17,6 +17,65 @@ import type { PageServerLoad } from "./$types";
 
 type ReadFailure = Exclude<Read<never>, { kind: "ready" }>;
 
+type EffectRead<Value> =
+  | { readonly ok: true; readonly value: Value }
+  | { readonly ok: false; readonly error: unknown };
+
+interface PlacementValue {
+  adviserName: string;
+  companyName: string;
+  hours: { recordedMinutes: number; targetMinutes: number | null };
+  id: string;
+  narrativeStatus: string;
+  ojtComplete: boolean;
+  pefBlockedReason: string | null;
+  pefOpen: boolean;
+  programCode: string;
+  route: string;
+  sectionCourseCode: string;
+  startedAt: string;
+  status: string;
+  supervisorName: string | null;
+}
+
+interface ApplicationValue {
+  applicationId: string;
+  companyName: string;
+  nextStepAt: string | null;
+  nextStepNote: string | null;
+  offerDeadline: string | null;
+  offerStatus: string | null;
+  postingTitle: string;
+  status: string;
+  submittedAt: string;
+}
+
+interface AnnouncementValue {
+  adviserName: string;
+  body: string;
+  endsAt: string | null;
+  id: string;
+  postedAt: string;
+  status: string;
+  title: string;
+}
+
+interface NoticeValue {
+  body: string;
+  createdAt: string;
+  id: string;
+  subject: string;
+}
+
+type AnnouncementView = Omit<AnnouncementValue, "status">;
+
+interface Deadline {
+  at: string;
+  href: string;
+  label: string;
+  title: string;
+}
+
 const failureOf = (error: Parameters<typeof diagnose>[0]) => {
   const failure = diagnose(error);
 
@@ -38,78 +97,37 @@ const parseTime = (value: string | null) => {
   return Number.isNaN(time) ? null : time;
 };
 
-export const load = (async ({ parent }) => {
-  const { actor } = await parent();
-  const greeting = studentGreeting();
-
-  const [
-    placementResult,
-    applicationsResult,
-    announcementsResult,
-    noticesResult,
-  ] = await Promise.all([
-    runServerEffect(readStudentPlacement({ actor })),
-    runServerEffect(listApplications({ actor, search: "" })),
-    runServerEffect(listSectionAnnouncements({ actor })),
-    runServerEffect(listOwnNotices({ actor, limit: 5 })),
-  ]);
-
-  const placement: Read<{
-    adviserName: string;
-    companyName: string;
-    hours: { recordedMinutes: number; targetMinutes: number | null };
-    id: string;
-    narrativeStatus: string;
-    ojtComplete: boolean;
-    pefBlockedReason: string | null;
-    pefOpen: boolean;
-    programCode: string;
-    route: string;
-    sectionCourseCode: string;
-    startedAt: string;
-    status: string;
-    supervisorName: string | null;
-  }> = placementResult.ok
-    ? {
+const placementReadOf = (result: EffectRead<PlacementValue>) =>
+  result.ok
+    ? ({
         kind: "ready",
         value: {
-          adviserName: placementResult.value.adviserName,
-          companyName: placementResult.value.companyName,
+          adviserName: result.value.adviserName,
+          companyName: result.value.companyName,
           hours: {
-            recordedMinutes: placementResult.value.hours.recordedMinutes,
-            targetMinutes: placementResult.value.hours.targetMinutes,
+            recordedMinutes: result.value.hours.recordedMinutes,
+            targetMinutes: result.value.hours.targetMinutes,
           },
-          id: placementResult.value.id,
-          narrativeStatus: placementResult.value.narrativeStatus,
-          ojtComplete: placementResult.value.ojtComplete,
-          pefBlockedReason: placementResult.value.pefBlockedReason,
-          pefOpen: placementResult.value.pefOpen,
-          programCode: placementResult.value.programCode,
-          route: placementResult.value.route,
-          sectionCourseCode: placementResult.value.sectionCourseCode,
-          startedAt: placementResult.value.startedAt,
-          status: placementResult.value.status,
-          supervisorName: placementResult.value.supervisorName,
+          id: result.value.id,
+          narrativeStatus: result.value.narrativeStatus,
+          ojtComplete: result.value.ojtComplete,
+          pefBlockedReason: result.value.pefBlockedReason,
+          pefOpen: result.value.pefOpen,
+          programCode: result.value.programCode,
+          route: result.value.route,
+          sectionCourseCode: result.value.sectionCourseCode,
+          startedAt: result.value.startedAt,
+          status: result.value.status,
+          supervisorName: result.value.supervisorName,
         },
-      }
-    : failureOf(placementResult.error);
+      } satisfies Read<PlacementValue>)
+    : failureOf(result.error);
 
-  const applications: Read<
-    {
-      applicationId: string;
-      companyName: string;
-      nextStepAt: string | null;
-      nextStepNote: string | null;
-      offerDeadline: string | null;
-      offerStatus: string | null;
-      postingTitle: string;
-      status: string;
-      submittedAt: string;
-    }[]
-  > = applicationsResult.ok
-    ? {
+const applicationsReadOf = (result: EffectRead<readonly ApplicationValue[]>) =>
+  result.ok
+    ? ({
         kind: "ready",
-        value: applicationsResult.value.map((row) => ({
+        value: result.value.map((row) => ({
           applicationId: row.applicationId,
           companyName: row.companyName,
           nextStepAt: row.nextStepAt,
@@ -120,28 +138,44 @@ export const load = (async ({ parent }) => {
           status: row.status,
           submittedAt: row.submittedAt,
         })),
-      }
-    : failureOf(applicationsResult.error);
+      } satisfies Read<ApplicationValue[]>)
+    : failureOf(result.error);
 
-  const appRows = applications.kind === "ready" ? applications.value : [];
+const announcementsReadOf = (
+  result: EffectRead<readonly AnnouncementValue[]>
+) =>
+  result.ok
+    ? ({
+        kind: "ready",
+        value: result.value
+          .filter((row) => row.status !== "removed" && row.status !== "expired")
+          .slice(0, 3)
+          .map((row) => ({
+            adviserName: row.adviserName,
+            body: row.body,
+            endsAt: row.endsAt,
+            id: row.id,
+            postedAt: row.postedAt,
+            title: row.title,
+          })),
+      } satisfies Read<AnnouncementView[]>)
+    : failureOf(result.error);
 
-  const pendingOffer =
-    appRows.find((row) => row.offerStatus === "open") ?? null;
+const activityReadOf = (result: EffectRead<readonly NoticeValue[]>) =>
+  result.ok
+    ? ({
+        kind: "ready",
+        value: result.value.slice(0, 5).map((row) => ({
+          body: row.body,
+          createdAt: row.createdAt,
+          id: row.id,
+          subject: row.subject,
+        })),
+      } satisfies Read<NoticeValue[]>)
+    : failureOf(result.error);
 
-  let offerHref: string | null = null;
-
-  if (pendingOffer !== null) {
-    const detail = await runServerEffect(
-      getApplication({ actor, applicationId: pendingOffer.applicationId })
-    );
-
-    offerHref =
-      detail.ok && detail.value.offerId !== null
-        ? `/student/offers/${detail.value.offerId}`
-        : `/student/applications/${pendingOffer.applicationId}`;
-  }
-
-  const activeApplications = appRows.filter(
+const activeApplicationsOf = (rows: readonly ApplicationValue[]) =>
+  rows.filter(
     (row) =>
       row.status === "submitted" ||
       row.status === "under_review" ||
@@ -150,14 +184,13 @@ export const load = (async ({ parent }) => {
       row.status === "offered"
   );
 
-  const deadlines = appRows
+const deadlinesOf = (
+  rows: readonly ApplicationValue[],
+  offerHref: string | null
+) =>
+  rows
     .flatMap((row) => {
-      const items: {
-        at: string;
-        href: string;
-        label: string;
-        title: string;
-      }[] = [];
+      const items: Deadline[] = [];
 
       if (row.offerStatus === "open" && row.offerDeadline !== null) {
         items.push({
@@ -189,55 +222,61 @@ export const load = (async ({ parent }) => {
     )
     .slice(0, 5);
 
-  const announcements: Read<
-    {
-      adviserName: string;
-      body: string;
-      endsAt: string | null;
-      id: string;
-      postedAt: string;
-      title: string;
-    }[]
-  > = announcementsResult.ok
-    ? {
-        kind: "ready",
-        value: announcementsResult.value
-          .filter((row) => row.status !== "removed" && row.status !== "expired")
-          .slice(0, 3)
-          .map((row) => ({
-            adviserName: row.adviserName,
-            body: row.body,
-            endsAt: row.endsAt,
-            id: row.id,
-            postedAt: row.postedAt,
-            title: row.title,
-          })),
-      }
-    : failureOf(announcementsResult.error);
+const offerHrefOf = async (
+  actor: Parameters<typeof listApplications>[0]["actor"],
+  applicationId: string
+) => {
+  const detail = await runServerEffect(
+    getApplication({ actor, applicationId })
+  );
 
-  const activity: Read<
-    { body: string; createdAt: string; id: string; subject: string }[]
-  > = noticesResult.ok
-    ? {
-        kind: "ready",
-        value: noticesResult.value.slice(0, 5).map((row) => ({
-          body: row.body,
-          createdAt: row.createdAt,
-          id: row.id,
-          subject: row.subject,
-        })),
-      }
-    : failureOf(noticesResult.error);
+  return detail.ok && detail.value.offerId !== null
+    ? `/student/offers/${detail.value.offerId}`
+    : `/student/applications/${applicationId}`;
+};
 
-  return {
-    activeApplications,
-    activity,
-    announcements,
-    applications,
-    deadlines,
-    greeting,
-    offerHref,
-    pendingOffer,
-    placement,
-  };
+export const load = (async ({ parent }) => {
+  const { actor } = await parent();
+
+  const deferred = (async () => {
+    const greeting = studentGreeting();
+
+    const [
+      placementResult,
+      applicationsResult,
+      announcementsResult,
+      noticesResult,
+    ] = await Promise.all([
+      runServerEffect(readStudentPlacement({ actor })),
+      runServerEffect(listApplications({ actor, search: "" })),
+      runServerEffect(listSectionAnnouncements({ actor })),
+      runServerEffect(listOwnNotices({ actor, limit: 5 })),
+    ]);
+
+    const placement = placementReadOf(placementResult);
+    const applications = applicationsReadOf(applicationsResult);
+    const appRows = applications.kind === "ready" ? applications.value : [];
+
+    const pendingOffer =
+      appRows.find((row) => row.offerStatus === "open") ?? null;
+
+    const offerHref =
+      pendingOffer === null
+        ? null
+        : await offerHrefOf(actor, pendingOffer.applicationId);
+
+    return {
+      activeApplications: activeApplicationsOf(appRows),
+      activity: activityReadOf(noticesResult),
+      announcements: announcementsReadOf(announcementsResult),
+      applications,
+      deadlines: deadlinesOf(appRows, offerHref),
+      greeting,
+      offerHref,
+      pendingOffer,
+      placement,
+    };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;

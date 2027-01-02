@@ -21,57 +21,61 @@ const hoursOf = (value: string) => {
 export const load = (async ({ locals }) => {
   const { actor } = await loadRoleHome(locals.session, "adviser");
 
-  const scopeResult = await runServerEffect(listAssignedCohorts({ actor }));
+  const deferred = (async () => {
+    const scopeResult = await runServerEffect(listAssignedCohorts({ actor }));
 
-  if (!scopeResult.ok) {
-    return { cohorts: [], notice: diagnose(scopeResult.error).message };
-  }
+    if (!scopeResult.ok) {
+      return { cohorts: [], notice: diagnose(scopeResult.error).message };
+    }
 
-  const termIds = [...new Set(scopeResult.value.map((key) => key.termCode))];
+    const termIds = [...new Set(scopeResult.value.map((key) => key.termCode))];
 
-  const settingsByTerm = await Promise.all(
-    termIds.map(
-      async (termId) =>
-        await runServerEffect(listCohortSettings({ actor, termId }))
-    )
-  );
-
-  const assignedPrograms = new Set(
-    scopeResult.value.map((key) => `${key.programCode}::${key.termCode}`)
-  );
-
-  const rows = settingsByTerm.flatMap((result, index) =>
-    result.ok
-      ? result.value
-          .filter((setting) =>
-            assignedPrograms.has(
-              `${setting.programCode}::${termIds[index] ?? ""}`
-            )
-          )
-          .map((setting) => ({ ...setting, termId: termIds[index] ?? "" }))
-      : []
-  );
-
-  const cohorts = scopeResult.value.map((key) => {
-    const setting = rows.find(
-      (row) =>
-        row.programCode === key.programCode && row.termId === key.termCode
+    const settingsByTerm = await Promise.all(
+      termIds.map(
+        async (termId) =>
+          await runServerEffect(listCohortSettings({ actor, termId }))
+      )
     );
 
-    return {
-      creditCeilingHours: setting?.creditCeilingHours ?? null,
-      locked: setting !== undefined && setting.lockedAt !== null,
-      overrideJustification: setting?.overrideJustification ?? "",
-      pefThresholdHours: setting?.pefThresholdHours ?? null,
-      programCode: key.programCode,
-      programId: key.programCode,
-      requiredHours: setting?.requiredHours ?? null,
-      termCode: key.termCode,
-      termId: key.termCode,
-    };
-  });
+    const assignedPrograms = new Set(
+      scopeResult.value.map((key) => `${key.programCode}::${key.termCode}`)
+    );
 
-  return { cohorts, notice: null };
+    const rows = settingsByTerm.flatMap((result, index) =>
+      result.ok
+        ? result.value
+            .filter((setting) =>
+              assignedPrograms.has(
+                `${setting.programCode}::${termIds[index] ?? ""}`
+              )
+            )
+            .map((setting) => ({ ...setting, termId: termIds[index] ?? "" }))
+        : []
+    );
+
+    const cohorts = scopeResult.value.map((key) => {
+      const setting = rows.find(
+        (row) =>
+          row.programCode === key.programCode && row.termId === key.termCode
+      );
+
+      return {
+        creditCeilingHours: setting?.creditCeilingHours ?? null,
+        locked: setting !== undefined && setting.lockedAt !== null,
+        overrideJustification: setting?.overrideJustification ?? "",
+        pefThresholdHours: setting?.pefThresholdHours ?? null,
+        programCode: key.programCode,
+        programId: key.programCode,
+        requiredHours: setting?.requiredHours ?? null,
+        termCode: key.termCode,
+        termId: key.termCode,
+      };
+    });
+
+    return { cohorts, notice: null };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

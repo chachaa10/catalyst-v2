@@ -8,8 +8,9 @@ import type { Actions, PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ locals }) => {
   const { actor } = await loadRoleHome(locals.session, "auditor");
+  const deferred = (async () => await loadCorrections(actor))();
 
-  return await loadCorrections(actor);
+  return { deferred };
 };
 
 export const actions = {

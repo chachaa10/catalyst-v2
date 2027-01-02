@@ -4,6 +4,7 @@ import type {PageProps} from "./$types";
 
 
 let {data,form}:PageProps=$props();
+const loaded = $derived(await data.deferred);
 </script>
 <svelte:head><title>Account corrections · Catalyst</title></svelte:head>
-<ReviewQueue queue={data.queue} {form} />
+<ReviewQueue queue={loaded.queue} {form} />

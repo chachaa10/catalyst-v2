@@ -36,6 +36,8 @@
 
 	let { data }: Props = $props();
 
+	const loaded = $derived(await data.deferred);
+
 	let busy = $state(false);
 	let problem = $state("");
 	let exported = $state(false);
@@ -69,7 +71,7 @@
 		busy = false;
 	};
 
-	const view = $derived(auditListView(data));
+	const view = $derived(auditListView({ ...data, ...loaded }));
 
 	let selectedFilters = $state(untrack(() => auditFilterValues(data)));
 
@@ -137,7 +139,7 @@
 	</form>
 	{#if problem}<p role="alert">{problem}</p>{:else if exported}<p role="status">Downloaded the filtered audit trail as audit.csv.</p>{/if}
 
-	{#if data.audit.ok}
+	{#if loaded.audit.ok}
 		{#if view.rows.length === 0}
 			<FeedbackState
 				kind="empty"
@@ -199,7 +201,7 @@
 		<FeedbackState
 			kind="error"
 			title="Audit trail did not load"
-			description={data.audit.message}
+			description={loaded.audit.message}
 			href="/admin/audit"
 			actionLabel="Retry"
 		/>

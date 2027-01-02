@@ -33,39 +33,43 @@ const programOptionsOf = (programs: readonly ProgramRow[]) =>
 export const load = (async ({ parent }) => {
   const { actor } = await parent();
 
-  const [termsResult, programsResult, sectionsResult] = await Promise.all([
-    runServerEffect(listTerms({ actor, search: "", state: "" })),
-    runServerEffect(listPrograms({ actor })),
-    runServerEffect(
-      listSections({
-        actor,
-        programCode: "",
-        termCode: "",
-        search: "",
-        archive: "all",
-      })
-    ),
-  ]);
+  const deferred = (async () => {
+    const [termsResult, programsResult, sectionsResult] = await Promise.all([
+      runServerEffect(listTerms({ actor, search: "", state: "" })),
+      runServerEffect(listPrograms({ actor })),
+      runServerEffect(
+        listSections({
+          actor,
+          programCode: "",
+          termCode: "",
+          search: "",
+          archive: "all",
+        })
+      ),
+    ]);
 
-  const termCodeById = new Map(
-    (termsResult.ok ? termsResult.value : []).map((term) => [
-      term.id,
-      term.code,
-    ])
-  );
+    const termCodeById = new Map(
+      (termsResult.ok ? termsResult.value : []).map((term) => [
+        term.id,
+        term.code,
+      ])
+    );
 
-  return {
-    existingSections: sectionsResult.ok
-      ? sectionsResult.value.map((section) => ({
-          archived: section.archivedAt !== null,
-          code: section.code,
-          programCode: section.programCode,
-          termCode: termCodeById.get(section.termId) ?? section.termCode,
-        }))
-      : [],
-    programs: programsResult.ok ? programOptionsOf(programsResult.value) : [],
-    terms: termsResult.ok ? termOptionsOf(termsResult.value) : [],
-  };
+    return {
+      existingSections: sectionsResult.ok
+        ? sectionsResult.value.map((section) => ({
+            archived: section.archivedAt !== null,
+            code: section.code,
+            programCode: section.programCode,
+            termCode: termCodeById.get(section.termId) ?? section.termCode,
+          }))
+        : [],
+      programs: programsResult.ok ? programOptionsOf(programsResult.value) : [],
+      terms: termsResult.ok ? termOptionsOf(termsResult.value) : [],
+    };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

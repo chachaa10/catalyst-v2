@@ -13,11 +13,16 @@ import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ parent }) => {
   const { actor, user } = await parent();
-  const contact = await runServerEffect(readAdminContactNumber({ actor }));
+
+  const deferred = (async () => {
+    const contact = await runServerEffect(readAdminContactNumber({ actor }));
+
+    return { contactNumber: contact.ok ? contact.value.phoneNumber : "" };
+  })();
 
   return {
     account: { email: user.email, name: user.name, role: actor.role },
-    contactNumber: contact.ok ? contact.value.phoneNumber : "",
+    deferred,
   };
 }) satisfies PageServerLoad;
 

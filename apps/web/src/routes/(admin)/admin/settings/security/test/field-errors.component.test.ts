@@ -1,6 +1,7 @@
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { renderAsync } from "@test/component/render-async.ts";
+import { cleanup, screen } from "@testing-library/svelte";
 import { createRequestLogger } from "evlog";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { testTracing } from "#lib/server/test/tracing.ts";
@@ -183,8 +184,42 @@ const fieldLabels: Record<PasswordField, string> = {
   newPassword: "New password",
 };
 
-const renderFailure = (form: PasswordForm) =>
-  render(SecurityPage, {
+const renderFailure = async (form: PasswordForm) => {
+  const mfa = {
+    enabled: true,
+    recoveryCodesRemaining: 10,
+    recoveryCodesTotal: 10,
+    role: "admin",
+    totpConfigured: true,
+  } satisfies {
+    enabled: boolean;
+    recoveryCodesRemaining: number;
+    recoveryCodesTotal: number;
+    role: "admin";
+    totpConfigured: boolean;
+  };
+
+  const security = {
+    kind: "ready",
+    value: {
+      email: "admin@example.com",
+      emailVerified: true,
+      sessions: [],
+      status: "active",
+      twoFactorEnabled: true,
+    },
+  } satisfies {
+    kind: "ready";
+    value: {
+      email: string;
+      emailVerified: boolean;
+      sessions: never[];
+      status: "active";
+      twoFactorEnabled: boolean;
+    };
+  };
+
+  return await renderAsync(SecurityPage, {
     props: {
       data: {
         actor: {
@@ -194,26 +229,10 @@ const renderFailure = (form: PasswordForm) =>
           scopeType: "global",
           userId: "actor-1",
         },
+        deferred: Promise.resolve({ mfa, security }),
         failedNotices: 0,
         flash: null,
-        mfa: {
-          enabled: true,
-          recoveryCodesRemaining: 10,
-          recoveryCodesTotal: 10,
-          role: "admin",
-          totpConfigured: true,
-        },
         role: "admin",
-        security: {
-          kind: "ready",
-          value: {
-            email: "admin@example.com",
-            emailVerified: true,
-            sessions: [],
-            status: "active",
-            twoFactorEnabled: true,
-          },
-        },
         term: null,
         unreadNotices: 0,
         user: { email: "admin@example.com", name: "Admin" },
@@ -221,6 +240,7 @@ const renderFailure = (form: PasswordForm) =>
       form,
     },
   });
+};
 
 const assertRenderedFieldErrors = (
   container: HTMLElement,
@@ -265,12 +285,20 @@ const submitAndRender = async (
     form.fieldErrors = data.fieldErrors;
   }
 
-  const { container } = renderFailure(form);
+  const { container } = await renderFailure(form);
 
   return { container, data };
 };
 
 describe("security form all-field validation", () => {
+  beforeAll(async () => {
+    await submit([
+      ["currentPassword", ""],
+      ["confirmPassword", ""],
+      ["newPassword", ""],
+    ]);
+  });
+
   afterEach(() => {
     cleanup();
     changePassword.mockClear();

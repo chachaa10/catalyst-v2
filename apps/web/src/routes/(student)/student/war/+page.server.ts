@@ -23,7 +23,11 @@ export const load = (async ({ parent, url }) => {
     }
   }
 
-  const war = await readWarIndex({ actor });
+  const resolveDeferred = async () => ({
+    war: await readWarIndex({ actor }),
+  });
 
-  return { war };
+  const deferred = resolveDeferred();
+
+  return { deferred };
 }) satisfies PageServerLoad;

@@ -17,6 +17,7 @@
 	import type { PageData } from "./$types";
 
 	let { data }: { data: PageData } = $props();
+	const loaded = $derived(await data.deferred);
 
 	const views = [
 		{ value: "masterlist", label: "Student masterlist" },
@@ -73,14 +74,14 @@
 		</Card.Content>
 	</Card.Root>
 
-	{#if data.error}
+	{#if loaded.error}
 		<FeedbackState
 			kind="error"
-			title={data.error}
+			title={loaded.error}
 			href="/adviser/placements"
 			actionLabel="Try again"
 		/>
-	{:else if data.rows.length === 0}
+	{:else if loaded.rows.length === 0}
 		<Card.Root>
 			<Card.Content class="py-6 text-sm text-muted-foreground">
 				No students are assigned to your programs yet.
@@ -104,7 +105,7 @@
 						</Table.Row>
 					</Table.Header>
 					<Table.Body>
-						{#each data.rows as row (row.slug)}
+						{#each loaded.rows as row (row.slug)}
 							<Table.Row>
 								<Table.Cell class="ps-4">
 									<p class="font-medium">{row.studentName}</p>
@@ -143,9 +144,9 @@
 			</Card.Content>
 		</Card.Root>
 	{/if}
-	{#if data.students}<WorkPages links={data.students} label="Student pages" />{/if}
+	{#if loaded.students}<WorkPages links={loaded.students} label="Student pages" />{/if}
 
-	{#if !data.error}
+	{#if !loaded.error}
 		<Card.Root>
 			<Card.Header>
 				<Card.Title class="text-lg">Shared agreement directory</Card.Title>
@@ -155,14 +156,14 @@
 				</Card.Description>
 			</Card.Header>
 			<Card.Content>
-				{#if data.sharedCoverages.length === 0}
+				{#if loaded.sharedCoverages.length === 0}
 					<p class="text-sm text-muted-foreground">
 						No shared agreements are recorded yet. Use an agreement reference when confirming
 						coverage to add one.
 					</p>
 				{:else}
 					<ul class="flex flex-col divide-y divide-border text-sm">
-						{#each data.sharedCoverages as coverage (coverage.slug)}
+						{#each loaded.sharedCoverages as coverage (coverage.slug)}
 							<li class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
 								<div class="min-w-0">
 									<p class="font-medium">
@@ -191,5 +192,5 @@
 			</Card.Content>
 		</Card.Root>
 	{/if}
- {#if data.agreements}<WorkPages links={data.agreements} label="Agreement pages" />{/if}
+ {#if loaded.agreements}<WorkPages links={loaded.agreements} label="Agreement pages" />{/if}
 </div>

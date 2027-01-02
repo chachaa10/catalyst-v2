@@ -26,14 +26,15 @@
 	import type { ActionData, PageData } from "./$types";
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
+	const loaded = $derived(await data.deferred);
 
 	let busyKey = $state("");
 	let notarizedConfirmed = $state(false);
 	let releaseHoldKey = $state<string | null>(null);
 	let toasted = { message: "" };
 
-	const credit = $derived(data.summary?.credit ?? null);
-	const placement = $derived(data.summary?.placement ?? null);
+	const credit = $derived(loaded.summary?.credit ?? null);
+	const placement = $derived(loaded.summary?.placement ?? null);
 
 	const formRecord = $derived(isActionRecord(form) ? form : undefined);
 	const formAction = $derived(actionStringOf(formRecord?.["action"]));
@@ -68,11 +69,11 @@
 	const releaseHold = $derived(
 		releaseHoldKey === null
 			? null
-			: (data.holds.find((hold) => hold.key === releaseHoldKey) ?? null)
+			: (loaded.holds.find((hold) => hold.key === releaseHoldKey) ?? null)
 	);
 
 	const approvedProposals = $derived(
-		data.moaProposals.filter((proposal) => proposal.statusKey === "approved")
+		loaded.moaProposals.filter((proposal) => proposal.statusKey === "approved")
 	);
 
 	const startForm = (key: string) => {
@@ -123,12 +124,12 @@
 		{/if}
 	</div>
 
-	{#if data.error}
+	{#if loaded.error}
 		<div
 			role="alert"
 			class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 p-4 text-sm"
 		>
-			<p>{data.error}</p>
+			<p>{loaded.error}</p>
 			<Button
 				href={`/adviser/placements/${encodeURIComponent(data.placementSlug)}`}
 				variant="outline"
@@ -143,7 +144,7 @@
 			<Card.Header>
 				<Card.Title class="text-lg">Credit summary</Card.Title>
 				<Card.Description>
-					{placement.statusLabel} · recording {data.summary?.canRecord
+					{placement.statusLabel} · recording {loaded.summary?.canRecord
 						? "open"
 						: "blocked"}
 				</Card.Description>
@@ -174,16 +175,16 @@
 							)}</strong>
 					</p>
 				{/if}
-				{#if data.summary?.blockedReason}
+				{#if loaded.summary?.blockedReason}
 					<p class="text-muted-foreground sm:col-span-3">
-						{data.summary.blockedReason}
+						{loaded.summary.blockedReason}
 					</p>
 				{/if}
 			</Card.Content>
 		</Card.Root>
 
-    {#if data.certificate}
-      {@const receipt = data.certificate}
+    {#if loaded.certificate}
+      {@const receipt = loaded.certificate}
       <Card.Root>
         <Card.Header>
           <Card.Title class="text-lg">Certificate of Completion</Card.Title>
@@ -237,11 +238,11 @@
 				</Card.Description>
 			</Card.Header>
 			<Card.Content class="flex flex-col gap-4">
-				{#if data.moaProposals.length === 0}
+				{#if loaded.moaProposals.length === 0}
 					<p class="text-sm text-muted-foreground">No MOA proposals submitted.</p>
 				{:else}
 					<div class="flex flex-col gap-3">
-						{#each data.moaProposals as proposal (proposal.key)}
+						{#each loaded.moaProposals as proposal (proposal.key)}
 							<article class="rounded-lg border border-border p-3 text-sm">
 								<div class="flex flex-wrap items-start justify-between gap-2">
 									<div class="min-w-0">
@@ -400,7 +401,7 @@
 					</p>
 				{/if}
 				<ul class="flex flex-col gap-1 text-sm">
-					{#each data.coverages as coverage (coverage.key)}
+					{#each loaded.coverages as coverage (coverage.key)}
 						<li class="break-words">
 							{coverage.agreementReference ?? "Linked document"} ·
 							{formatAdviserDate(coverage.coveredFrom)} to
@@ -567,7 +568,7 @@
 				</Card.Description>
 			</Card.Header>
 			<Card.Content class="flex flex-col gap-3">
-				{#each data.requirements as item (item.slug)}
+				{#each loaded.requirements as item (item.slug)}
 					<div class="rounded-lg border border-border p-3" data-requirement-slug={item.slug}>
 						<div class="flex flex-wrap items-start justify-between gap-2">
 							<div>
@@ -813,7 +814,7 @@
 					</p>
 				{/if}
 				<ul class="flex flex-col gap-1 text-sm">
-					{#each data.holds as hold (hold.key)}
+					{#each loaded.holds as hold (hold.key)}
 						<li class="break-words">
 							{hold.sourceLabel} · {formatAdviserDate(hold.startsOn)} to
 							{hold.endsOn === null ? "until released" : formatAdviserDate(hold.endsOn)}
@@ -946,7 +947,7 @@
 				</Card.Description>
 			</Card.Header>
 			<Card.Content class="flex flex-col gap-3">
-				{#each data.overtime as authorization (authorization.key)}
+				{#each loaded.overtime as authorization (authorization.key)}
 					<div class="rounded-lg border border-border p-3 text-sm">
 						<div class="flex flex-wrap items-start justify-between gap-2">
 							<div>
@@ -1113,12 +1114,12 @@
 				</Card.Description>
 			</Card.Header>
 			<Card.Content class="flex flex-col gap-3">
-				{#if data.timeRecords.length === 0}
+				{#if loaded.timeRecords.length === 0}
 					<p class="text-sm text-muted-foreground">
 						No submitted time records are waiting for review.
 					</p>
 				{:else}
-					{#each data.timeRecords as record (record.key)}
+					{#each loaded.timeRecords as record (record.key)}
 						<article class="rounded-lg border border-border p-3 text-sm">
 							<div class="flex flex-wrap items-start justify-between gap-2">
 								<div>

@@ -45,7 +45,9 @@
 
 	let { data, form }: Props = $props();
 
-	const loadedTerm = $derived(data.term.ok ? data.term.value : null);
+	const loaded = $derived(await data.deferred);
+
+	const loadedTerm = $derived(loaded.term.ok ? loaded.term.value : null);
 
 	const heading = $derived(
 		loadedTerm === null
@@ -62,14 +64,14 @@
 	let copyTargetTermId = $state("");
 
 	const programOptions = $derived(
-		data.cohortSettings.map((row) => ({
+		loaded.cohortSettings.map((row) => ({
 			label: row.programCode,
 			value: row.programId,
 		}))
 	);
 
 	untrack(() => {
-		copyTargetTermId = data.upcomingTerms[0]?.value ?? "";
+		copyTargetTermId = loaded.upcomingTerms[0]?.value ?? "";
 	});
 </script>
 
@@ -94,7 +96,7 @@
 		</p>
 	{/if}
 
-	{#if data.term.ok}
+	{#if loaded.term.ok}
 		<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-labelledby="cohort-settings-title">
 			<div class="flex items-center gap-3">
 				<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-info-soft text-state-info-ink" aria-hidden="true">
@@ -105,9 +107,9 @@
 			<p class="mt-2 text-sm text-muted-foreground">
 				All three limits freeze together before the term starts. Locked values stay unchanged through overrides, copies, reassignment and later enrollment.
 			</p>
-			{#if data.cohortSettings.length > 0}
+			{#if loaded.cohortSettings.length > 0}
 				<ul class="mt-4 grid gap-2 sm:grid-cols-2">
-					{#each data.cohortSettings as setting (setting.id)}
+					{#each loaded.cohortSettings as setting (setting.id)}
 						<li class="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm">
 							<div class="flex items-center justify-between gap-2">
 								<span class="font-medium">{setting.programCode}</span>
@@ -316,7 +318,7 @@
 			</form>
 		</section>
 
-		{#if data.upcomingTerms.length > 0}
+		{#if loaded.upcomingTerms.length > 0}
 			<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-labelledby="copy-term-title">
 				<div class="flex items-center gap-3">
 					<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-info-soft text-state-info-ink" aria-hidden="true">
@@ -330,7 +332,7 @@
 				<div class="mt-5 grid gap-4 sm:grid-cols-[1fr_auto]">
 					<FormField id="copyTarget" label="Target upcoming term">
 						{#snippet children({ ariaInvalid, describedBy, id })}
-							<Select.Root type="single" name="targetTermId" bind:value={copyTargetTermId} items={data.upcomingTerms}>
+							<Select.Root type="single" name="targetTermId" bind:value={copyTargetTermId} items={loaded.upcomingTerms}>
 								<Select.Trigger
 									{id}
 									aria-label="Target upcoming term"
@@ -340,7 +342,7 @@
 									<Select.Value placeholder="Choose an upcoming term" />
 								</Select.Trigger>
 								<Select.Content>
-									{#each data.upcomingTerms as option (option.value)}
+									{#each loaded.upcomingTerms as option (option.value)}
 										<Select.Item value={option.value}>{option.label}</Select.Item>
 									{/each}
 								</Select.Content>
@@ -402,6 +404,6 @@
 			</section>
 		{/if}
 	{:else}
-		<FeedbackState kind="error" title="Term did not load" description={data.term.message} href="/admin/terms" actionLabel="All terms" />
+		<FeedbackState kind="error" title="Term did not load" description={loaded.term.message} href="/admin/terms" actionLabel="All terms" />
 	{/if}
 </div>

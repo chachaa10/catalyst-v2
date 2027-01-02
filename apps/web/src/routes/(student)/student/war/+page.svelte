@@ -10,6 +10,8 @@
 	}
 
 	let { data }: Props = $props();
+
+	const loaded = $derived(await data.deferred);
 </script>
 
 <svelte:head>
@@ -22,31 +24,31 @@
 		description="Prepare weekly accomplishment reports from your time records, print the school summary, and upload the signed PDF."
 	/>
 
-	{#if data.war.kind === "error"}
+	{#if loaded.war.kind === "error"}
 		<FeedbackState
 			kind="error"
 			title="We could not load your weekly reports"
-			description={data.war.message}
+			description={loaded.war.message}
 			href="/student/war"
 			actionLabel="Try again"
 		/>
-	{:else if data.war.kind === "blocked"}
+	{:else if loaded.war.kind === "blocked"}
 		<FeedbackState
 			kind="empty"
 			title="Weekly reports open with an active placement"
-			description={data.war.blockedReason}
+			description={loaded.war.blockedReason}
 			href="/student/placement"
 			actionLabel="Open My placement"
 		/>
-	{:else if data.war.kind === "empty"}
+	{:else if loaded.war.kind === "empty"}
 		<FeedbackState
 			kind="empty"
 			title="No worked weeks yet"
-			description={data.war.emptyReason}
+			description={loaded.war.emptyReason}
 			href="/student/time-records"
 			actionLabel="Open Time records"
 		/>
 	{:else}
-		<WarWeekList overview={data.war} />
+		<WarWeekList overview={loaded.war} />
 	{/if}
 </div>

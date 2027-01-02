@@ -12,9 +12,10 @@
 	}
 
 	let { data, form }: Props = $props();
+	const loaded = $derived(await data.deferred);
 
 	const security = $derived(
-		data.security.kind === "ready" ? data.security.value : null
+		loaded.security.kind === "ready" ? loaded.security.value : null
 	);
 
 	const actionForm: SecurityActionData | undefined = $derived(form ?? undefined);
@@ -30,11 +31,11 @@
 		description="Review your sign-in email, verification, email verification codes and active sessions. Change your password and sign out sessions you no longer use."
 	/>
 
-	{#if data.security.kind === "error"}
+	{#if loaded.security.kind === "error"}
 		<FeedbackState
 			kind="error"
 			title="We could not load your account security"
-			description={data.security.message}
+			description={loaded.security.message}
 			href="/adviser/security"
 			actionLabel="Try again"
 		/>

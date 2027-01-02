@@ -12,6 +12,7 @@
 	}
 
 	let { data, form }: Props = $props();
+	const loaded = $derived(await data.deferred);
 	const paths = accountPathsFor("company_representative");
 
 	const companyForm = $derived(
@@ -32,7 +33,7 @@
 		profileHref={paths.profile}
 		securityHref={paths.security}
 	/>
-	{#if data.company}
-		<CompanyProfileSettings company={data.company} form={companyForm} />
+	{#if loaded.company}
+		<CompanyProfileSettings company={loaded.company} form={companyForm} />
 	{/if}
 </div>

@@ -65,15 +65,16 @@ const dateRange = (from: string, until: string | null) =>
 export const load = (async ({ locals, params }) => {
   const { account, actor } = await loadRoleHome(locals.session, "adviser");
 
-  const workspace = await loadAdviserWorkspace({
-    actor,
-    placementId: params.placement,
-  });
+  const deferred = (async () =>
+    await loadAdviserWorkspace({
+      actor,
+      placementId: params.placement,
+    }))();
 
   return {
     account,
     placementSlug: params.placement,
-    ...workspace,
+    deferred,
   };
 }) satisfies PageServerLoad;
 

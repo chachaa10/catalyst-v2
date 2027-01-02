@@ -13,30 +13,34 @@ import type { Actions, PageServerLoad } from "./$types";
 export const load = (async ({ locals }) => {
   const { account, actor } = await loadRoleHome(locals.session, "auditor");
 
-  const result = await runServerEffect(
-    listReviewRequests({ actor, openOnly: true })
-  );
+  const deferred = (async () => {
+    const result = await runServerEffect(
+      listReviewRequests({ actor, openOnly: true })
+    );
 
-  const summary = summaryOf(
-    result.ok
-      ? {
-          ok: true as const,
-          value: result.value.map((row) => ({
-            companyName: row.companyName,
-            conflicted: row.conflicted,
-            createdAt: row.createdAt,
-            kind: row.kind,
-            latestStatus: row.latestStatus,
-            submittedAt: row.submittedAt,
-          })),
-        }
-      : result,
-    (rows) => rows.length === 0
-  );
+    const summary = summaryOf(
+      result.ok
+        ? {
+            ok: true as const,
+            value: result.value.map((row) => ({
+              companyName: row.companyName,
+              conflicted: row.conflicted,
+              createdAt: row.createdAt,
+              kind: row.kind,
+              latestStatus: row.latestStatus,
+              submittedAt: row.submittedAt,
+            })),
+          }
+        : result,
+      (rows) => rows.length === 0
+    );
 
-  const notices = await runServerEffect(staffBroadcasts(actor));
+    const notices = await runServerEffect(staffBroadcasts(actor));
 
-  return { notices: notices.ok ? notices.value : null, account, summary };
+    return { notices: notices.ok ? notices.value : null, summary };
+  })();
+
+  return { account, deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

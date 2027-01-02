@@ -11,17 +11,22 @@ import type { Actions, PageServerLoad } from "./$types";
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
   const query = parseAnnouncementListQuery(url);
-  const result = await loadAnnouncementsList(actor, query);
 
-  return {
-    filters: {
-      audience: query.audience,
-      q: query.q,
-      view: query.view,
-    },
-    result,
-    retryHref: announcementListHref(query),
-  };
+  const deferred = (async () => {
+    const result = await loadAnnouncementsList(actor, query);
+
+    return {
+      filters: {
+        audience: query.audience,
+        q: query.q,
+        view: query.view,
+      },
+      result,
+      retryHref: announcementListHref(query),
+    };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

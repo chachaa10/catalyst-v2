@@ -76,9 +76,15 @@ const payloadHandle: Handle = async ({ event, resolve }) => {
   const requestPayload = describeRequest(event.request, dev);
   const response = await resolve(event);
 
+  const contentType = response.headers.get("content-type") ?? "";
+  const includeBody = dev && !contentType.startsWith("text/html");
+
   const captured = await settle(
     async () =>
-      await Promise.all([requestPayload, describeResponse(response, dev)])
+      await Promise.all([
+        requestPayload,
+        describeResponse(response, includeBody),
+      ])
   );
 
   if (captured.ok) {

@@ -33,76 +33,85 @@ type CohortSettingFact = BaseCohortSettingFact & {
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
 
-  const [termResult, cohortResult, programsResult, termsResult] =
-    await Promise.all([
-      runServerEffect(getTerm({ actor, id: params.id })),
-      runServerEffect(listCohortSettings({ actor, termId: params.id })),
-      runServerEffect(listPrograms({ actor })),
-      runServerEffect(listTerms({ actor, search: "", state: "planned" })),
-    ]);
+  const termId = params.id;
 
-  const term: ReadResult<Pick<TermDetail, "code" | "id" | "name" | "state">> =
-    termResult.ok && termResult.value !== null
-      ? {
-          ok: true,
-          value: {
-            code: termResult.value.code,
-            id: termResult.value.id,
-            name: termResult.value.name,
-            state: termResult.value.state,
-          },
-        }
-      : { message: "Term not found.", ok: false };
+  const deferred = (async () => {
+    const [termResult, cohortResult, programsResult, termsResult] =
+      await Promise.all([
+        runServerEffect(getTerm({ actor, id: termId })),
+        runServerEffect(listCohortSettings({ actor, termId })),
+        runServerEffect(listPrograms({ actor })),
+        runServerEffect(listTerms({ actor, search: "", state: "planned" })),
+      ]);
 
-  const configuredSettings: CohortSettingFact[] = cohortResult.ok
-    ? cohortResult.value.map((setting) => ({
-        configured: true,
-        creditCeilingHours: setting.creditCeilingHours,
-        id: setting.id,
-        locked: setting.lockedAt !== null,
-        lockLabel: cohortLockLabel(setting.lockedAt !== null),
-        overrideJustification: setting.overrideJustification,
-        pefThresholdHours: setting.pefThresholdHours,
-        programCode: setting.programCode,
-        programId: setting.programId,
-        requiredHours: setting.requiredHours,
-      }))
-    : [];
+    const term: ReadResult<Pick<TermDetail, "code" | "id" | "name" | "state">> =
+      termResult.ok && termResult.value !== null
+        ? {
+            ok: true,
+            value: {
+              code: termResult.value.code,
+              id: termResult.value.id,
+              name: termResult.value.name,
+              state: termResult.value.state,
+            },
+          }
+        : { message: "Term not found.", ok: false };
 
-  const configuredPrograms = new Set(
-    configuredSettings.map((setting) => setting.programId)
-  );
-
-  const missingSettings: CohortSettingFact[] = programsResult.ok
-    ? programsResult.value
-        .filter((program) => !configuredPrograms.has(program.id))
-        .map((program) => ({
-          configured: false,
-          creditCeilingHours: null,
-          id: `unset:${program.id}`,
-          locked: false,
-          lockLabel: "Not set",
-          overrideJustification: null,
-          pefThresholdHours: 1,
-          programCode: program.abbreviation,
-          programId: program.id,
-          requiredHours: Math.round((program.ojtTargetMinutes ?? 0) / 60),
+    const configuredSettings: CohortSettingFact[] = cohortResult.ok
+      ? cohortResult.value.map((setting) => ({
+          configured: true,
+          creditCeilingHours: setting.creditCeilingHours,
+          id: setting.id,
+          locked: setting.lockedAt !== null,
+          lockLabel: cohortLockLabel(setting.lockedAt !== null),
+          overrideJustification: setting.overrideJustification,
+          pefThresholdHours: setting.pefThresholdHours,
+          programCode: setting.programCode,
+          programId: setting.programId,
+          requiredHours: setting.requiredHours,
         }))
-    : [];
+      : [];
 
-  const cohortSettings = [...configuredSettings, ...missingSettings].toSorted(
-    (left, right) => left.programCode.localeCompare(right.programCode)
-  );
+    const configuredPrograms = new Set(
+      configuredSettings.map((setting) => setting.programId)
+    );
 
-  return {
-    cohortSettings,
-    term,
-    upcomingTerms: termsResult.ok
-      ? termsResult.value
-          .filter((row) => row.id !== params.id)
-          .map((row) => ({ label: `${row.name} (${row.code})`, value: row.id }))
-      : [],
-  };
+    const missingSettings: CohortSettingFact[] = programsResult.ok
+      ? programsResult.value
+          .filter((program) => !configuredPrograms.has(program.id))
+          .map((program) => ({
+            configured: false,
+            creditCeilingHours: null,
+            id: `unset:${program.id}`,
+            locked: false,
+            lockLabel: "Not set",
+            overrideJustification: null,
+            pefThresholdHours: 1,
+            programCode: program.abbreviation,
+            programId: program.id,
+            requiredHours: Math.round((program.ojtTargetMinutes ?? 0) / 60),
+          }))
+      : [];
+
+    const cohortSettings = [...configuredSettings, ...missingSettings].toSorted(
+      (left, right) => left.programCode.localeCompare(right.programCode)
+    );
+
+    return {
+      cohortSettings,
+      term,
+      upcomingTerms: termsResult.ok
+        ? termsResult.value
+            .filter((row) => row.id !== termId)
+            .map((row) => ({
+              label: `${row.name} (${row.code})`,
+              value: row.id,
+            }))
+        : [],
+    };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 const cohortFailure = (cause: unknown) => {

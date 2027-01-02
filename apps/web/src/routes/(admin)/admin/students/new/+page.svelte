@@ -17,7 +17,9 @@
 
 	let { data, form }: Props = $props();
 
-	const view = $derived(studentNewView(data));
+	const loaded = $derived(await data.deferred);
+
+	const view = $derived(studentNewView(loaded));
 </script>
 
 <svelte:head>

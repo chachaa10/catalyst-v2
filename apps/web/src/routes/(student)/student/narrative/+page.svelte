@@ -12,8 +12,9 @@
 	import type { PageProps } from "./$types";
 
 	let { data, form }: PageProps = $props();
+	const loaded = $derived(await data.deferred);
 	let pending = $state<"save" | "submit" | null>(null);
-	const report = $derived(data.workspace);
+	const report = $derived(loaded.workspace);
 </script>
 
 <svelte:head><title>Narrative report · Student · Catalyst</title></svelte:head>
@@ -34,7 +35,7 @@
 		title="Narrative report"
 		description="Prepare your report outside Catalyst. Save a private PDF draft and submit it when your official hours reach the target."
 	/>
-	{#if data.error}<p role="alert" class="text-sm text-destructive">{data.error}</p>{/if}
+	{#if loaded.error}<p role="alert" class="text-sm text-destructive">{loaded.error}</p>{/if}
 	{#if form?.message}<p role="status" class="text-sm font-medium">{form.message}</p>{/if}
 	{#if report}
 		<ReviewHistory review={report.review} />
@@ -148,11 +149,11 @@
 			</p>
 		{/if}
 	</section>
-	{#if data.placementSlug && report}
+	{#if loaded.placementSlug && report}
 		<SupportingDocuments
 			archiveMb={report.archiveMb}
-			placementSlug={data.placementSlug}
-			documents={data.supportingDocuments}
+			placementSlug={loaded.placementSlug}
+			documents={loaded.supportingDocuments}
 		/>
 	{/if}
 </div>

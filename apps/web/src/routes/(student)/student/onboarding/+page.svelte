@@ -18,8 +18,10 @@
 
 	let { data, form }: Props = $props();
 
+	const loaded = $derived(await data.deferred);
+
 	const profile = $derived(
-		data.onboarding.kind === "ready" ? data.onboarding.value : null
+		loaded.onboarding.kind === "ready" ? loaded.onboarding.value : null
 	);
 
 	const actionForm = $derived(form ?? undefined);
@@ -56,11 +58,11 @@
 			</p>
 		</header>
 
-		{#if data.onboarding.kind === "error"}
+		{#if loaded.onboarding.kind === "error"}
 			<FeedbackState
 				kind="error"
 				title="We could not load your onboarding"
-				description={data.onboarding.message}
+				description={loaded.onboarding.message}
 				href="/student/onboarding"
 				actionLabel="Try again"
 			/>

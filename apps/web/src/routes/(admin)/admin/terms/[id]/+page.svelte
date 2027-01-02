@@ -45,7 +45,9 @@
 
 	let { data, form }: Props = $props();
 
-	const loadedTerm = $derived(data.term.ok ? data.term.value : null);
+	const loaded = $derived(await data.deferred);
+
+	const loadedTerm = $derived(loaded.term.ok ? loaded.term.value : null);
 	const heading = $derived(termDetailHeading(loadedTerm));
 
 	let formValues = $state(
@@ -60,7 +62,7 @@
 			excludeTermId: loadedTerm?.id,
 			fieldErrors: form?.fieldErrors,
 			mode: "edit",
-			termRanges: data.termRanges,
+			termRanges: loaded.termRanges,
 			values: formValues,
 		})
 	);
@@ -112,8 +114,8 @@
 		</p>
 	{/if}
 
-	{#if data.term.ok}
-		{@const term = data.term.value}
+	{#if loaded.term.ok}
+		{@const term = loaded.term.value}
 		{@const summary = termDetailSummary(term)}
 		{@const confirmation = termArchiveConfirmation(term.archived)}
 		<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6" aria-label="Term summary">
@@ -317,6 +319,6 @@
 			</div>
 		</section>
 	{:else}
-		<FeedbackState kind="error" title="Term did not load" description={data.term.message} href="/admin/terms" actionLabel="All terms" />
+		<FeedbackState kind="error" title="Term did not load" description={loaded.term.message} href="/admin/terms" actionLabel="All terms" />
 	{/if}
 </div>

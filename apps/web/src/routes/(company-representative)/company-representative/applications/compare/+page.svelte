@@ -10,9 +10,12 @@
 
 	let { data }: PageProps = $props();
 
+	const loaded = $derived(await data.deferred);
+	const compareData = $derived({ ...loaded, account: data.account });
+
 	const backHref = $derived(
-		data.postingId.length > 0
-			? `/company-representative/applications?postingId=${encodeURIComponent(data.postingId)}`
+		loaded.postingId.length > 0
+			? `/company-representative/applications?postingId=${encodeURIComponent(loaded.postingId)}`
 			: "/company-representative/applications"
 	);
 </script>
@@ -32,5 +35,5 @@
 		</Button>
 	</PageHeader>
 
-	<ApplicationComparePage {data} />
+	<ApplicationComparePage data={compareData} />
 </div>

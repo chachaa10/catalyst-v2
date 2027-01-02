@@ -36,31 +36,33 @@ export const load = (async ({ parent, url }) => {
 
   const page = pageOf(url.searchParams.get("page"));
 
-  const result = await runServerEffect(
-    listAudit({ actor, filter, limit, page })
-  );
+  const deferred = (async () => {
+    const result = await runServerEffect(
+      listAudit({ actor, filter, limit, page })
+    );
 
-  const read: ReadResult<AuditFact[]> = result.ok
-    ? { ok: true, value: result.value.rows.map(factOf) }
-    : readOf(result);
+    const read: ReadResult<AuditFact[]> = result.ok
+      ? { ok: true, value: result.value.rows.map(factOf) }
+      : readOf(result);
 
-  const total = result.ok ? result.value.total : 0;
+    const total = result.ok ? result.value.total : 0;
 
-  const pageCount = Math.max(1, Math.ceil(total / limit));
+    const pageCount = Math.max(1, Math.ceil(total / limit));
+
+    return { audit: read, pageCount, total };
+  })();
 
   return {
     action,
     actorId,
-    audit: read,
     from,
     limit,
     outcome,
     page,
-    pageCount,
     targetId,
     targetType,
     targetTypes: [...adminAuditTargetTypes],
     to,
-    total,
+    deferred,
   };
 }) satisfies PageServerLoad;

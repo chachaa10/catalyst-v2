@@ -90,24 +90,30 @@ const failWithFieldErrors = (
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
 
-  const result = await runServerEffect(getTerm({ actor, id: params.id }));
+  const termId = params.id;
 
-  let term: ReadResult<TermFact>;
+  const deferred = (async () => {
+    const result = await runServerEffect(getTerm({ actor, id: termId }));
 
-  if (!result.ok) {
-    term = readOf(result);
-  } else if (result.value === null) {
-    term = { message: "Term not found.", ok: false };
-  } else {
-    term = { ok: true, value: termFactOf(result.value) };
-  }
+    let term: ReadResult<TermFact>;
 
-  const ranges = await runServerEffect(listTermRanges({ actor }));
+    if (!result.ok) {
+      term = readOf(result);
+    } else if (result.value === null) {
+      term = { message: "Term not found.", ok: false };
+    } else {
+      term = { ok: true, value: termFactOf(result.value) };
+    }
 
-  return {
-    term,
-    termRanges: ranges.ok ? ranges.value : [],
-  };
+    const ranges = await runServerEffect(listTermRanges({ actor }));
+
+    return {
+      term,
+      termRanges: ranges.ok ? ranges.value : [],
+    };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

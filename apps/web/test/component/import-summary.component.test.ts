@@ -1,10 +1,12 @@
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { cleanup, screen } from "@testing-library/svelte";
 import { SvelteComponent } from "svelte";
 import type { ComponentInternals } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type PageHeaderComponent from "#lib/features/admin/components/admin-page-header.svelte";
 import type { RosterCheckRow } from "#lib/features/users/roster-checks.ts";
+
+import { renderAsync } from "./render-async.ts";
 
 interface SnippetArg {
   props: { onclick: () => void };
@@ -104,6 +106,7 @@ interface ActorInput {
 
 interface PageDataInput {
   actor: ActorInput;
+  deferred: Promise<{ terms: undefined }>;
   failedNotices: number;
   flash: null;
   term: null;
@@ -123,6 +126,7 @@ const rows: RosterCheckRow[] = [
 ];
 
 const data: PageDataInput = {
+  deferred: Promise.resolve({ terms: undefined }),
   actor: {
     assignmentId: "assignment-1",
     role: "admin",
@@ -145,10 +149,10 @@ describe("student import result summary", () => {
     cleanup();
   });
 
-  it("announces the import result and keeps the counts visible", () => {
+  it("announces the import result and keeps the counts visible", async () => {
     const form: ImportFormInput = { error: undefined, rows, saved: false };
 
-    render(ImportPage, {
+    await renderAsync(ImportPage, {
       props: { data, form },
     });
 
@@ -168,7 +172,7 @@ describe("student import result summary", () => {
     ).toBe("Created 1 · Updated 1 · Failed 0 · Valid 2");
   });
 
-  it("names the failed line and reason when a row fails", () => {
+  it("names the failed line and reason when a row fails", async () => {
     const failedRows: RosterCheckRow[] = [
       { line: 2, studentId: "2024-0001", status: "created", errors: [] },
       {
@@ -185,7 +189,7 @@ describe("student import result summary", () => {
       saved: false,
     };
 
-    render(ImportPage, {
+    await renderAsync(ImportPage, {
       props: { data, form },
     });
 
@@ -202,10 +206,10 @@ describe("student import result summary", () => {
     ).toBe("Line 3 · 2024-0002: Missing email");
   });
 
-  it("headings the saved result as saved, not preview", () => {
+  it("headings the saved result as saved, not preview", async () => {
     const form: ImportFormInput = { error: undefined, rows, saved: true };
 
-    render(ImportPage, {
+    await renderAsync(ImportPage, {
       props: { data, form },
     });
 

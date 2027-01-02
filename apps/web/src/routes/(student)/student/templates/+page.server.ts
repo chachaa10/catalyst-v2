@@ -5,8 +5,12 @@ import type { PageServerLoad } from "./$types";
 export const load = (async ({ parent }) => {
   const { actor } = await parent();
 
-  return {
+  const resolveDeferred = async () => ({
     result: await loadTemplatesList(actor),
     retryHref: "/student/templates",
-  };
+  });
+
+  const deferred = resolveDeferred();
+
+  return { deferred };
 }) satisfies PageServerLoad;

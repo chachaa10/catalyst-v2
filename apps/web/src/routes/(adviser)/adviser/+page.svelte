@@ -24,15 +24,16 @@ import StaffBroadcasts from "#lib/features/staff-broadcasts.svelte"
 	}
 
 	let { data, form }: Props = $props();
+	const loaded = $derived(await data.deferred);
 	let busy = $state(false);
 
 	const shownWar = $derived(
-		data.summary.kind === "ready" ? data.summary.value.war.slice(0, 5) : []
+		loaded.summary.kind === "ready" ? loaded.summary.value.war.slice(0, 5) : []
 	);
 
 	const shownNarratives = $derived(
-		data.summary.kind === "ready"
-			? data.summary.value.narratives.slice(0, 5)
+		loaded.summary.kind === "ready"
+			? loaded.summary.value.narratives.slice(0, 5)
 			: []
 	);
 </script>
@@ -42,7 +43,7 @@ import StaffBroadcasts from "#lib/features/staff-broadcasts.svelte"
 </svelte:head>
 
 <RoleHomeShell account={data.account} icon={InboxIcon}>
-<StaffBroadcasts posts={data.notices}/>
+<StaffBroadcasts posts={loaded.notices}/>
 <Button href="/adviser/questions" variant="outline">Student questions</Button>
 <Button href="/adviser/announcements" variant="outline">Announcements</Button>
 	{#if form?.message}
@@ -51,12 +52,12 @@ import StaffBroadcasts from "#lib/features/staff-broadcasts.svelte"
 	{#if form?.approved}
 		<p role="status">{form.approved} approved. The student can now confirm the placement.</p>
 	{/if}
-	{#if data.reviews === null}
+	{#if loaded.reviews === null}
 		<p role="alert">External requests could not be loaded.</p>
-	{:else if data.reviews.length}
+	{:else if loaded.reviews.length}
 		<section class="flex flex-col gap-3">
 			<h2 class="text-lg font-semibold">External placement reviews</h2>
-			{#each data.reviews as review (review.slug)}
+			{#each loaded.reviews as review (review.slug)}
 				<Card>
 					<CardContent class="flex flex-col gap-2 text-sm">
 						<h3 class="font-medium">{review.student} · {review.positionTitle} at {review.company}</h3>
@@ -82,16 +83,16 @@ import StaffBroadcasts from "#lib/features/staff-broadcasts.svelte"
 			{/each}
 		</section>
 	{/if}
-	{#if data.summary.kind === "error"}
-		<HomeError message={data.summary.message} />
-	{:else if data.summary.kind === "empty"}
+	{#if loaded.summary.kind === "error"}
+		<HomeError message={loaded.summary.message} />
+	{:else if loaded.summary.kind === "empty"}
 		<HomeEmpty
 			icon={ClipboardCheckIcon}
 			title="No reports waiting for review"
 			text="No weekly reports or narrative reports are waiting for your decision. New submissions will appear here. Contact the student or the school office if you expected a report."
 		/>
 	{:else}
-		{@const queue = data.summary.value}
+		{@const queue = loaded.summary.value}
 		<Card>
 			<CardHeader>
 				<h2 class="flex items-center gap-2 text-lg leading-6 font-semibold">

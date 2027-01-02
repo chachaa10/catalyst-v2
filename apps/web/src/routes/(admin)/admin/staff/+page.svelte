@@ -22,9 +22,11 @@
 
 	let { data, form }: Props = $props();
 
-	type StaffRow = Extract<PageData["staff"], { ok: true }>["value"]["rows"][number];
+	const loaded = $derived(await data.deferred);
 
-	type ExceptionRow = PageData["exceptions"][number];
+	type StaffRow = Extract<typeof loaded.staff, { ok: true }>["value"]["rows"][number];
+
+	type ExceptionRow = (typeof loaded.exceptions)[number];
 
 	const columns = [
 		{ id: "name", label: "Name", value: (person: StaffRow) => person.name },
@@ -81,8 +83,8 @@
 		searchPlaceholder="Search staff…"
 	/>
 
-	{#if data.staff.ok}
-		{#if data.staff.value.total === 0}
+	{#if loaded.staff.ok}
+		{#if loaded.staff.value.total === 0}
 			<FeedbackState
 				kind="empty"
 				title="No staff accounts found"
@@ -133,20 +135,20 @@
 			{/snippet}
 
 			<DataTable
-				rows={data.staff.value.rows}
+				rows={loaded.staff.value.rows}
 				{columns}
 				rowKey={(person: StaffRow) => person.id}
 				{cell}
 				label="Staff accounts"
-				resultLabel={matchCount(data.staff.value.total, "staff account")}
+				resultLabel={matchCount(loaded.staff.value.total, "staff account")}
 				manual
 				statusColumn="state"
 			/>
 
-			<Pager basePath="/admin/staff" search={data.search} page={data.staff.value.page} pageCount={data.staff.value.pageCount} size={data.staff.value.size} />
+			<Pager basePath="/admin/staff" search={data.search} page={loaded.staff.value.page} pageCount={loaded.staff.value.pageCount} size={loaded.staff.value.size} />
 		{/if}
 	{:else}
-		<FeedbackState kind="error" title="Staff accounts did not load" description={data.staff.message} href="/admin/staff" actionLabel="Retry" />
+		<FeedbackState kind="error" title="Staff accounts did not load" description={loaded.staff.message} href="/admin/staff" actionLabel="Retry" />
 	{/if}
 
 	<section id="access-exceptions" aria-labelledby="access-exceptions-title" class="flex scroll-mt-6 flex-col gap-4">
@@ -165,8 +167,8 @@
 			</div>
 		</div>
 
-		{#if data.staff.ok}
-			{#if data.exceptions.length === 0}
+		{#if loaded.staff.ok}
+			{#if loaded.exceptions.length === 0}
 				<FeedbackState kind="empty" title="No access exceptions" description="No deactivated adviser or company manager holds access." />
 			{:else}
 				{#snippet exceptionCell(person: ExceptionRow, columnId: string)}
@@ -191,12 +193,12 @@
 				{/snippet}
 
 				<DataTable
-					rows={data.exceptions}
+					rows={loaded.exceptions}
 					columns={exceptionColumns}
 					rowKey={(person: ExceptionRow) => person.id}
 					cell={exceptionCell}
 					label="Access exceptions"
-					resultLabel={matchCount(data.exceptions.length, "access exception")}
+					resultLabel={matchCount(loaded.exceptions.length, "access exception")}
 					statusColumn="role"
 				/>
 			{/if}

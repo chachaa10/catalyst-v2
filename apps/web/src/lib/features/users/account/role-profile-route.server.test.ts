@@ -295,11 +295,15 @@ describe("role profile routes", () => {
         role,
       };
 
-      expect(result).toStrictEqual(
-        role === "company_representative"
-          ? { account, company: null }
-          : { account }
+      const hasDeferred = "deferred" in result;
+      const deferredValue = hasDeferred ? await result.deferred : undefined;
+
+      expect(result).toMatchObject({ account });
+      expect(hasDeferred).toBe(role === "company_representative");
+      expect(deferredValue).toStrictEqual(
+        role === "company_representative" ? { company: null } : undefined
       );
+
       expect(harness.loadCalls).toStrictEqual(
         role === "company_representative"
           ? [

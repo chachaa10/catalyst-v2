@@ -43,48 +43,49 @@ export const load = (async ({ parent, url }) => {
     type,
   };
 
-  const result = await runServerEffect(listArchive({ actor, filter }));
-
-  const read: ReadResult<typeof result.value> = result.ok
-    ? { ok: true, value: result.value }
-    : readOf(result);
-
-  const rows = result.ok ? result.value.rows : [];
-
-  const sliced = pageSlice(
-    rows,
-    pageOf(url.searchParams.get("page")),
-    sizeOf(url.searchParams.get("size"))
-  );
-
   const recordId = paramOf(url, "id");
 
   const recordType = paramOf(url, "recordType");
 
-  const recordResult =
-    recordId && archiveTypes.some((value) => value === recordType)
-      ? await runServerEffect(
-          readArchiveRecord({ actor, id: recordId, type: recordType })
-        )
-      : null;
+  const pageNumber = pageOf(url.searchParams.get("page"));
+  const pageSize = sizeOf(url.searchParams.get("size"));
 
-  let record: ReadResult<ArchiveRecord> = { message: "", ok: false };
+  const deferred = (async () => {
+    const result = await runServerEffect(listArchive({ actor, filter }));
 
-  if (recordResult?.ok === true) {
-    record = { ok: true, value: recordResult.value };
-  } else if (recordResult !== null) {
-    record = readOf(recordResult);
-  }
+    const read: ReadResult<typeof result.value> = result.ok
+      ? { ok: true, value: result.value }
+      : readOf(result);
+
+    const rows = result.ok ? result.value.rows : [];
+
+    const sliced = pageSlice(rows, pageNumber, pageSize);
+
+    const recordResult =
+      recordId && archiveTypes.some((value) => value === recordType)
+        ? await runServerEffect(
+            readArchiveRecord({ actor, id: recordId, type: recordType })
+          )
+        : null;
+
+    let record: ReadResult<ArchiveRecord> = { message: "", ok: false };
+
+    if (recordResult?.ok === true) {
+      record = { ok: true, value: recordResult.value };
+    } else if (recordResult !== null) {
+      record = readOf(recordResult);
+    }
+
+    return { page: sliced, record, records: read };
+  })();
 
   return {
     search,
     from,
-    page: sliced,
-    record,
     recordId,
-    records: read,
     to,
     type,
+    deferred,
   };
 }) satisfies PageServerLoad;
 

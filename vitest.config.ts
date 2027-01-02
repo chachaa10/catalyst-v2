@@ -167,7 +167,11 @@ export default defineConfig({
       {
         plugins: [
           wasmModulePlugin,
-          svelte({ configFile: false, preprocess: vitePreprocess() }),
+          svelte({
+            compilerOptions: { experimental: { async: true } },
+            configFile: false,
+            preprocess: vitePreprocess(),
+          }),
           svelteTesting(),
         ],
         resolve: { ...componentResolve, conditions: ["node", "import"] },

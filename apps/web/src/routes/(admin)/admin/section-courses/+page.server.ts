@@ -98,31 +98,33 @@ export const load = (async ({ parent, url }) => {
 
   const search = paramOf(url, "search");
 
-  const [result, advisersResult] = await Promise.all([
-    runServerEffect(listSectionCourses({ actor, search })),
-    runServerEffect(listAdvisers({ actor })),
-  ]);
+  const pageNumber = pageOf(url.searchParams.get("page"));
+  const pageSize = sizeOf(url.searchParams.get("size"));
 
-  const read: ReadResult<SectionCourseFact[]> = result.ok
-    ? { ok: true, value: result.value.map(courseFactOf) }
-    : readOf(result);
+  const deferred = (async () => {
+    const [result, advisersResult] = await Promise.all([
+      runServerEffect(listSectionCourses({ actor, search })),
+      runServerEffect(listAdvisers({ actor })),
+    ]);
 
-  const rows = read.ok ? read.value : [];
+    const read: ReadResult<SectionCourseFact[]> = result.ok
+      ? { ok: true, value: result.value.map(courseFactOf) }
+      : readOf(result);
 
-  const sliced = pageSlice(
-    rows,
-    pageOf(url.searchParams.get("page")),
-    sizeOf(url.searchParams.get("size"))
-  );
+    const rows = read.ok ? read.value : [];
 
-  return {
-    adviserOptions: advisersResult.ok
-      ? adviserOptionsOf(advisersResult.value)
-      : [],
-    page: sliced,
-    search,
-    sectionCourses: read,
-  };
+    const sliced = pageSlice(rows, pageNumber, pageSize);
+
+    return {
+      adviserOptions: advisersResult.ok
+        ? adviserOptionsOf(advisersResult.value)
+        : [],
+      page: sliced,
+      sectionCourses: read,
+    };
+  })();
+
+  return { search, deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

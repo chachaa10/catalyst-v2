@@ -19,15 +19,16 @@
  import type { PageProps } from './$types';
 
  let {data,form}:PageProps=$props();
+ const viewData = $derived(await data.page);
  let pending=$state('');
  let claimError=$state('');
 
  const views = choiceOptions(queueViews);
- const fields = $derived(data.queue ? queueFilterFields(data.queue.auditors) : []);
+ const fields = $derived(viewData.queue ? queueFilterFields(viewData.queue.auditors) : []);
 
  const rows = $derived(
-  data.queue
-   ? data.queue.rows.map((row) => ({
+  viewData.queue
+   ? viewData.queue.rows.map((row) => ({
       action: queueReviewAction(row),
       row,
      }))
@@ -40,20 +41,20 @@
 <div class="flex flex-col gap-6">
 <PageHeader title="Verification queue" icon={ShieldCheckIcon} />
 <section class="grid min-w-0 gap-5">
-{#if data.queue}
+{#if viewData.queue}
 <nav aria-label="Verification views" class="flex flex-wrap gap-2">
 {#each views as item (item.value)}
-<Button href={`${resolve("auditor/queue")}?${new URLSearchParams({...data.filters,view:item.value})}`} variant={data.queue.view===item.value?'default':'outline'} aria-current={data.queue.view===item.value?'page':undefined}>{item.label}</Button>
+<Button href={`${resolve("auditor/queue")}?${new URLSearchParams({...viewData.filters,view:item.value})}`} variant={viewData.queue.view===item.value?'default':'outline'} aria-current={viewData.queue.view===item.value?'page':undefined}>{item.label}</Button>
 {/each}
 </nav>
 <form method="GET" class="flex flex-wrap items-end gap-3">
-<Input type="hidden" name="view" value={data.queue.view}/>
+<Input type="hidden" name="view" value={viewData.queue.view}/>
 {#each fields as field (field.name)}
 <div class="grid gap-2"><Label for={field.name}>{field.label} (optional)</Label>
-<Select.Root type="single" name={field.name} value={data.filters[field.name]??''} items={field.items}><Select.Trigger id={field.name}><Select.Value placeholder="Any"/></Select.Trigger><Select.Content>{#each field.items as item (item.value)}<Select.Item value={item.value}>{item.label}</Select.Item>{/each}</Select.Content></Select.Root></div>
+<Select.Root type="single" name={field.name} value={viewData.filters[field.name]??''} items={field.items}><Select.Trigger id={field.name}><Select.Value placeholder="Any"/></Select.Trigger><Select.Content>{#each field.items as item (item.value)}<Select.Item value={item.value}>{item.label}</Select.Item>{/each}</Select.Content></Select.Root></div>
 {/each}
-<div class="grid gap-2"><Label for="date">Submission date (optional)</Label><Input type="date" id="date" name="date" value={data.filters["date"]??''}/></div>
-<Button type="submit">Apply filters</Button><Button variant="link" href={`${resolve("auditor/queue")}?view=${data.queue.view}`}>Clear filters</Button>
+<div class="grid gap-2"><Label for="date">Submission date (optional)</Label><Input type="date" id="date" name="date" value={viewData.filters["date"]??''}/></div>
+<Button type="submit">Apply filters</Button><Button variant="link" href={`${resolve("auditor/queue")}?view=${viewData.queue.view}`}>Clear filters</Button>
 </form>
 {#if claimError}<p role="alert" class="text-sm text-state-danger-ink">{claimError}</p>{/if}
 {#if form?.error}<p role="alert" class="text-sm text-state-danger-ink">{form.error}</p>{#if "fieldErrors" in form && form.fieldErrors}<ul role="alert" class="list-disc pl-5 text-sm text-state-danger-ink">{#each Object.entries(form.fieldErrors) as [field, text] (field)}<li>{text}</li>{/each}</ul>{/if}{:else if form?.message}<p role={form.ok?'status':'alert'}>{form.message}</p>{/if}

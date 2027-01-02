@@ -9,10 +9,11 @@ export const load = (async ({ locals, url }) => {
     "company_representative"
   );
 
-  const placements = await loadRepresentativePlacements(actor, url);
+  const deferred = (async () =>
+    await loadRepresentativePlacements(actor, url))();
 
   return {
     account,
-    ...placements,
+    deferred,
   };
 }) satisfies PageServerLoad;

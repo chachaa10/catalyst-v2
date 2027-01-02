@@ -18,11 +18,12 @@ import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ locals }) => {
   const { account, actor } = await loadRoleHome(locals.session, "adviser");
-  const templates = await loadAdviserTemplates(actor);
+
+  const deferred = (async () => await loadAdviserTemplates(actor))();
 
   return {
     account,
-    ...templates,
+    deferred,
   };
 }) satisfies PageServerLoad;
 

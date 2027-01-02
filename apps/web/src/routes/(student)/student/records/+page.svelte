@@ -15,8 +15,10 @@
 
 	let { data }: Props = $props();
 
+	const loaded = $derived(await data.deferred);
+
 	const view = $derived(
-		data.result.kind === "ready" ? data.result.value : null
+		loaded.result.kind === "ready" ? loaded.result.value : null
 	);
 
 	const overview = $derived(
@@ -41,12 +43,12 @@
 		description="Official hours, completion, carry-over and prior placements. Only approved time records and authorized carry-over count."
 	/>
 
-	{#if data.result.kind === "error"}
+	{#if loaded.result.kind === "error"}
 		<FeedbackState
 			kind="error"
 			title="We could not load your OJT records"
-			description={data.result.message}
-			href={data.retryHref}
+			description={loaded.result.message}
+			href={loaded.retryHref}
 			actionLabel="Try again"
 		/>
 	{:else if view}

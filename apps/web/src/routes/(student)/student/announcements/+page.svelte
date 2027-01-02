@@ -22,6 +22,7 @@
 	}
 
 	let { data,form }: Props = $props();
+	const loaded = $derived(await data.deferred);
 
 	const audienceOptions = [
 		{ label: "All", value: "all" },
@@ -34,15 +35,15 @@
 		{ label: "Archive", value: "archive" },
 	] as const;
 
-	const filters = $derived(data.filters);
+	const filters = $derived(loaded.filters);
 
 	const items = $derived(
-		data.result.kind === "ready" ? data.result.value.items : []
+		loaded.result.kind === "ready" ? loaded.result.value.items : []
 	);
 
 	const counts = $derived(
-		data.result.kind === "ready"
-			? data.result.value.counts
+		loaded.result.kind === "ready"
+			? loaded.result.value.counts
 			: { active: 0, archived: 0 }
 	);
 
@@ -74,12 +75,12 @@
 <EmailOptions/>
 {#if form?.message}<p role="status">{form.message}</p>{:else if form?.problem}<p role="alert">{form.problem}</p>{/if}
 
-	{#if data.result.kind === "error"}
+	{#if loaded.result.kind === "error"}
 		<FeedbackState
 			kind="error"
 			title="We could not load announcements"
-			description={data.result.message}
-			href={data.retryHref}
+			description={loaded.result.message}
+			href={loaded.retryHref}
 			actionLabel="Try again"
 		/>
 	{:else}

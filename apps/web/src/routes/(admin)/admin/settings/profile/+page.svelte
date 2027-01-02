@@ -23,6 +23,7 @@
 	}
 
 	let { data, form }: Props = $props();
+	const loaded = $derived(await data.deferred);
 	const paths = accountPathsFor("admin");
 	let busy = $state(false);
 </script>
@@ -118,7 +119,7 @@
 							name="phoneNumber"
 							type="tel"
 							maxlength={30}
-							value={form?.phoneNumber ?? data.contactNumber}
+							value={form?.phoneNumber ?? loaded.contactNumber}
 							placeholder="09XX XXX XXXX"
 							autocomplete="tel"
 							aria-invalid={ariaInvalid}

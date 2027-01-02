@@ -25,6 +25,7 @@
 	}
 
 	let { data }: Props = $props();
+	const loaded = $derived(await data.deferred);
 	let selectedStatus = $derived(data.status);
 
 	const toneOf = (status: string) => {
@@ -116,13 +117,13 @@
 			</Button>
 		</form>
 
-		{#if !data.companies.ok}
+		{#if !loaded.companies.ok}
 			<FeedbackState
 				kind="error"
 				title="Could not load companies"
-				description={data.companies.message}
+				description={loaded.companies.message}
 			/>
-		{:else if data.companies.value.length === 0}
+		{:else if loaded.companies.value.length === 0}
 			<FeedbackState
 				kind="empty"
 				title="No companies match these filters"
@@ -130,7 +131,7 @@
 			/>
 		{:else}
 			<div class="grid gap-3">
-				{#each data.companies.value as company (company.id)}
+				{#each loaded.companies.value as company (company.id)}
 					<Card>
 						<CardHeader>
 							<div class="flex flex-wrap items-start justify-between gap-3">

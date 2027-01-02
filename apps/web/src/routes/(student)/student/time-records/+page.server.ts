@@ -15,9 +15,14 @@ export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
   const week = url.searchParams.get("week");
   const date = url.searchParams.get("date");
-  const time = await readTimePage({ actor, date, week });
 
-  return { time };
+  const resolveDeferred = async () => ({
+    time: await readTimePage({ actor, date, week }),
+  });
+
+  const deferred = resolveDeferred();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

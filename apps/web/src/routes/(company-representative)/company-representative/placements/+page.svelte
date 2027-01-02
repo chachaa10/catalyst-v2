@@ -13,6 +13,7 @@
 	import type { PageData } from "./$types";
 
 	let { data }: { data: PageData } = $props();
+	const loaded = $derived(await data.deferred);
 </script>
 
 <svelte:head>
@@ -25,17 +26,17 @@
 		description="Read-only work summaries for confirmed internal interns hosted at your company. External placements are never shown here."
 	/>
 
-	{#if data.error}
+	{#if loaded.error}
 		<div
 			role="alert"
 			class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 p-4 text-sm"
 		>
-			<p>{data.error}</p>
+			<p>{loaded.error}</p>
 			<Button href="/company-representative/placements" variant="outline" size="sm">
 				Try again
 			</Button>
 		</div>
-	{:else if data.rows.length === 0}
+	{:else if loaded.rows.length === 0}
 		<Card.Root>
 			<Card.Content class="py-6 text-sm text-muted-foreground">
 				No students are hosted at your company yet.
@@ -61,7 +62,7 @@
 						</Table.Row>
 					</Table.Header>
 					<Table.Body>
-						{#each data.rows as row (row.slug)}
+						{#each loaded.rows as row (row.slug)}
 							<Table.Row>
 								<Table.Cell class="ps-4 font-medium">{row.studentName}</Table.Cell>
 								<Table.Cell>{row.programName}</Table.Cell>
@@ -89,5 +90,5 @@
 			</Card.Content>
 		</Card.Root>
 	{/if}
-	{#if data.students}<WorkPages links={data.students} label="Student pages" />{/if}
+	{#if loaded.students}<WorkPages links={loaded.students} label="Student pages" />{/if}
 </div>

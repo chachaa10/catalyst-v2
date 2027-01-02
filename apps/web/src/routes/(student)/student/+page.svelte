@@ -35,6 +35,7 @@
 	}
 
 	let { data }: Props = $props();
+	const loaded = $derived(await data.deferred);
 
 	const firstName = $derived(
 		(data.account.name || data.account.email.split("@")[0] || "Student")
@@ -43,7 +44,7 @@
 	);
 
 	const placement = $derived(
-		data.placement.kind === "ready" ? data.placement.value : null
+		loaded.placement.kind === "ready" ? loaded.placement.value : null
 	);
 
 	const stageLabel = $derived.by(() => {
@@ -136,8 +137,8 @@
 		{ href: "/student/journal", label: "Daily journal", icon: Notebook01Icon },
 	];
 
-	const activeApplicationsCount = $derived(data.activeApplications.length);
-	const deadlines = $derived(data.deadlines);
+	const activeApplicationsCount = $derived(loaded.activeApplications.length);
+	const deadlines = $derived(loaded.deadlines);
 </script>
 
 <svelte:head>
@@ -153,35 +154,35 @@
 		<div class="mt-1">
 			<PageHeader
 				description={stageHint}
-				title={`${data.greeting}, ${firstName}`}
+				title={`${loaded.greeting}, ${firstName}`}
 			/>
 		</div>
 	</section>
 
-	{#if data.placement.kind === "error"}
+	{#if loaded.placement.kind === "error"}
 		<FeedbackState
 			kind="error"
 			title="We could not load your placement"
-			description={data.placement.message}
+			description={loaded.placement.message}
 			href="/student"
 			actionLabel="Try again"
 		/>
 	{:else if placement === null}
-		{#if data.pendingOffer}
+		{#if loaded.pendingOffer}
 			<Card class="border-primary/25">
 				<CardContent class="flex flex-wrap items-center justify-between gap-4 py-5">
 					<div class="min-w-0">
 						<p class="text-xs font-semibold tracking-wide text-state-warning-ink uppercase">
 							Offer waiting for your response
 						</p>
-						<p class="mt-1 text-lg font-semibold">{data.pendingOffer.companyName}</p>
-						<p class="text-sm text-muted-foreground">{data.pendingOffer.postingTitle}</p>
+						<p class="mt-1 text-lg font-semibold">{loaded.pendingOffer.companyName}</p>
+						<p class="text-sm text-muted-foreground">{loaded.pendingOffer.postingTitle}</p>
 						<p class="mt-1 text-sm">
-							Respond by {formatStudentDateTime(data.pendingOffer.offerDeadline)}
+							Respond by {formatStudentDateTime(loaded.pendingOffer.offerDeadline)}
 						</p>
 					</div>
-					{#if data.offerHref}
-						<Button href={data.offerHref}>
+					{#if loaded.offerHref}
+						<Button href={loaded.offerHref}>
 							Review offer
 							<HugeiconsIcon
 								icon={ArrowRight01Icon}
@@ -244,11 +245,11 @@
 			</Card>
 		</div>
 
-		{#if data.applications.kind === "error"}
+		{#if loaded.applications.kind === "error"}
 			<FeedbackState
 				kind="error"
 				title="We could not load your applications"
-				description={data.applications.message}
+				description={loaded.applications.message}
 				href="/student"
 				actionLabel="Try again"
 			/>
@@ -536,15 +537,15 @@
 	{/if}
 
 	<div class="grid gap-6 lg:grid-cols-2">
-		{#if data.announcements.kind === "error"}
+		{#if loaded.announcements.kind === "error"}
 			<FeedbackState
 				kind="error"
 				title="We could not load announcements"
-				description={data.announcements.message}
+				description={loaded.announcements.message}
 				href="/student"
 				actionLabel="Try again"
 			/>
-		{:else if data.announcements.kind === "ready" && data.announcements.value.length > 0}
+		{:else if loaded.announcements.kind === "ready" && loaded.announcements.value.length > 0}
 			<section>
 				<div class="flex items-center justify-between gap-2">
 					<h2 class="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
@@ -558,7 +559,7 @@
 					</a>
 				</div>
 				<ul class="mt-2 divide-y divide-border rounded-xl border border-border bg-card">
-					{#each data.announcements.value as announcement (announcement.id)}
+					{#each loaded.announcements.value as announcement (announcement.id)}
 						<li class="px-4 py-3">
 							<a
 								href={resolve(toAppPath(`/student/announcements/${announcement.id}`))}
@@ -578,15 +579,15 @@
 			</section>
 		{/if}
 
-		{#if data.activity.kind === "error"}
+		{#if loaded.activity.kind === "error"}
 			<FeedbackState
 				kind="error"
 				title="We could not load your recent activity"
-				description={data.activity.message}
+				description={loaded.activity.message}
 				href="/student"
 				actionLabel="Try again"
 			/>
-		{:else if data.activity.kind === "ready" && data.activity.value.length > 0}
+		{:else if loaded.activity.kind === "ready" && loaded.activity.value.length > 0}
 			<section>
 				<div class="flex items-center justify-between gap-2">
 					<h2 class="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
@@ -600,7 +601,7 @@
 					</a>
 				</div>
 				<ul class="mt-2 divide-y divide-border rounded-xl border border-border bg-card">
-					{#each data.activity.value as item (item.id)}
+					{#each loaded.activity.value as item (item.id)}
 						<li class="px-4 py-3">
 							<p class="text-sm font-medium">{item.subject}</p>
 							{#if item.body}

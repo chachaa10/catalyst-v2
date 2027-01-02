@@ -10,9 +10,14 @@ import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ parent }) => {
   const { actor } = await parent();
-  const library = await readLibraryPage({ actor });
 
-  return { library };
+  const deferred = (async () => {
+    const library = await readLibraryPage({ actor });
+
+    return { library };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

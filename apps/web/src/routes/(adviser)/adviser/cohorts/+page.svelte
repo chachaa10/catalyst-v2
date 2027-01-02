@@ -15,6 +15,7 @@
 	}
 
 	let { data, form }: Props = $props();
+	const loaded = $derived(await data.deferred);
 
 	let busyKey = $state("");
 	let previous = $state<{ ceiling: string | null; key: string; pef: string | null } | null>(null);
@@ -60,9 +61,9 @@
 		description="Set PEF eligibility hours, the applicable credit ceiling and the justification for a pre-lock override. Locked cohorts cannot be changed."
 	/>
 
-	{#if data.notice}
+	{#if loaded.notice}
 		<div role="alert" class="border-destructive/40 bg-destructive-surface text-destructive rounded-md border p-4 text-sm">
-			{data.notice}
+			{loaded.notice}
 		</div>
 	{/if}
 
@@ -88,14 +89,14 @@
 		</div>
 	{/if}
 
-	{#if data.cohorts.length === 0}
+	{#if loaded.cohorts.length === 0}
 		<Card>
 			<CardContent class="py-8 text-center text-sm text-muted-foreground">
 				No active program and term assignment yet. Your cohort limits appear once the Admin assigns you.
 			</CardContent>
 		</Card>
 	{:else}
-		{#each data.cohorts as cohort (keyOf(cohort.programId, cohort.termId))}
+		{#each loaded.cohorts as cohort (keyOf(cohort.programId, cohort.termId))}
 			{@const recordKey = keyOf(cohort.programId, cohort.termId)}
 			<Card>
 				<CardHeader>

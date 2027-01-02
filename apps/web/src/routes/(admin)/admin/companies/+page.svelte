@@ -18,7 +18,9 @@
 
 	let { data }: Props = $props();
 
-	type CompanyRow = (typeof data.page.rows)[number];
+	const loaded = $derived(await data.deferred);
+
+	type CompanyRow = (typeof loaded.page.rows)[number];
 
 	const columns = [
 		{ id: "name", label: "Name", value: (company: CompanyRow) => company.name },
@@ -65,8 +67,8 @@
 		statuses={statusOptions}
 	/>
 
-	{#if data.companies.ok}
-		{#if data.page.rows.length === 0}
+	{#if loaded.companies.ok}
+		{#if loaded.page.rows.length === 0}
 			<FeedbackState
 				kind="empty"
 				title="No companies match"
@@ -103,12 +105,12 @@
 
 
 			<DataTable
-				rows={data.page.rows}
+				rows={loaded.page.rows}
 				{columns}
 				rowKey={(company: CompanyRow) => company.id}
 				{cell}
 				label="Companies"
-				resultLabel={matchCount(data.page.total, "company", "companies")}
+				resultLabel={matchCount(loaded.page.total, "company", "companies")}
 				manual
 				statusColumn="status"
 			/>
@@ -118,14 +120,14 @@
 			basePath="/admin/companies"
 			search={data.search}
 			status={data.status}
-			page={data.page.page}
-			pageCount={data.page.pageCount} size={data.page.size}
+			page={loaded.page.page}
+			pageCount={loaded.page.pageCount} size={loaded.page.size}
 		/>
 	{:else}
 		<FeedbackState
 			kind="error"
 			title="Companies did not load"
-			description={data.companies.message}
+			description={loaded.companies.message}
 			href="/admin/companies"
 			actionLabel="Retry"
 		/>

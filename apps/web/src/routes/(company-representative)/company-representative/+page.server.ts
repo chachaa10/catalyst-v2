@@ -14,22 +14,26 @@ export const load = (async ({ locals }) => {
     "company_representative"
   );
 
-  const result = await runServerEffect(listOwnMemberships({ actor }));
+  const deferred = (async () => {
+    const result = await runServerEffect(listOwnMemberships({ actor }));
 
-  const summary = summaryOf(
-    result.ok
-      ? {
-          ok: true as const,
-          value: result.value.map((row) => ({
-            companyName: row.companyName,
-            reason: row.reason,
-            requestedAt: row.requestedAt,
-            status: row.status,
-          })),
-        }
-      : result,
-    (rows) => rows.length === 0
-  );
+    const summary = summaryOf(
+      result.ok
+        ? {
+            ok: true as const,
+            value: result.value.map((row) => ({
+              companyName: row.companyName,
+              reason: row.reason,
+              requestedAt: row.requestedAt,
+              status: row.status,
+            })),
+          }
+        : result,
+      (rows) => rows.length === 0
+    );
 
-  return { account, summary };
+    return { summary };
+  })();
+
+  return { account, deferred };
 }) satisfies PageServerLoad;

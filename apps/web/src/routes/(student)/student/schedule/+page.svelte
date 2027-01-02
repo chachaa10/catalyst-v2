@@ -16,6 +16,8 @@
 
 	let { data }: Props = $props();
 
+	const loaded = $derived(await data.deferred);
+
 	const kindLabels: Record<SchedulePageItem["kind"], string> = {
 		next_step: "Interview or next step",
 		offer_deadline: "Offer deadline",
@@ -48,15 +50,15 @@
 		description="Upcoming dates for your placement, requirements and applications."
 	/>
 
-	{#if data.schedule.kind === "error"}
+	{#if loaded.schedule.kind === "error"}
 		<FeedbackState
 			kind="error"
 			title="We could not load your schedule"
-			description={data.schedule.message}
+			description={loaded.schedule.message}
 			href="/student/schedule"
 			actionLabel="Try again"
 		/>
-	{:else if data.schedule.value.items.length === 0}
+	{:else if loaded.schedule.value.items.length === 0}
 		<FeedbackState
 			kind="empty"
 			title="Nothing scheduled yet"
@@ -72,7 +74,7 @@
 		</div>
 	{:else}
 		<ol class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-			{#each data.schedule.value.items as item (item.id)}
+			{#each loaded.schedule.value.items as item (item.id)}
 				<li
 					class="flex flex-col gap-2 px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
 				>

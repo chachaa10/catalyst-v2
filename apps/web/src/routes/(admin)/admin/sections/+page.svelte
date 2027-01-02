@@ -33,7 +33,9 @@
 
 	let { data }: Props = $props();
 
-	const view = $derived(sectionListView(data));
+	const loaded = $derived(await data.deferred);
+
+	const view = $derived(sectionListView({ ...data, ...loaded }));
 
 	let selectedFilters = $state(untrack(() => sectionListFilterValues(data)));
 
@@ -44,7 +46,7 @@
 		});
 	});
 
-	type SectionRow = (typeof data.page.rows)[number];
+	type SectionRow = (typeof loaded.page.rows)[number];
 </script>
 
 <svelte:head>
@@ -83,17 +85,17 @@
 		/>
 	</FilterBar>
 
-	{#if data.sections.ok}
-		{#if data.page.rows.length === 0}
+	{#if loaded.sections.ok}
+		{#if loaded.page.rows.length === 0}
 			<FeedbackState kind="empty" title="No sections match" description="Try a different search, or create a new section." />
 		{:else}
 			<DataTable
-				rows={data.page.rows}
+				rows={loaded.page.rows}
 				columns={sectionListColumns}
 				rowKey={(section: SectionRow) => section.id}
 				{cell}
 				label="Sections"
-				resultLabel={sectionListResultLabel(data.page.total)}
+				resultLabel={sectionListResultLabel(loaded.page.total)}
 				manual
 				statusColumn="status"
 			/>
@@ -117,8 +119,8 @@
 			{/snippet}
 		{/if}
 
-		<Pager basePath="/admin/sections" search={data.search} status={data.archive} params={{ term: data.termCode, program: data.programCode }} page={data.page.page} pageCount={data.page.pageCount} size={data.page.size} />
+		<Pager basePath="/admin/sections" search={data.search} status={data.archive} params={{ term: data.termCode, program: data.programCode }} page={loaded.page.page} pageCount={loaded.page.pageCount} size={loaded.page.size} />
 	{:else}
-		<FeedbackState kind="error" title="Sections did not load" description={data.sections.message} href="/admin/sections" actionLabel="Retry" />
+		<FeedbackState kind="error" title="Sections did not load" description={loaded.sections.message} href="/admin/sections" actionLabel="Retry" />
 	{/if}
 </div>

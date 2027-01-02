@@ -33,6 +33,8 @@
 
 	let { data, form }: Props = $props();
 
+	const loaded = $derived(await data.deferred);
+
 	let busy = $state(false);
 	let confirmedSections = $state(false);
 	let selectedTermCode = $state("");
@@ -46,7 +48,7 @@
 	);
 
 	const termItems = $derived(
-		(data.terms ?? []).map((term) => ({ value: term.code, label: term.label }))
+		(loaded.terms ?? []).map((term) => ({ value: term.code, label: term.label }))
 	);
 
 	const activationItems = [

@@ -17,7 +17,9 @@
 
 	let { data }: Props = $props();
 
-	const ready = $derived(data.page.kind === "ready" ? data.page.value : null);
+	const loaded = $derived(await data.deferred);
+
+	const ready = $derived(loaded.page.kind === "ready" ? loaded.page.value : null);
 
 	const filters = $derived<RequestFilters>(
 		ready === null
@@ -45,11 +47,11 @@
 		</Button>
 	</PageHeader>
 
-	{#if data.page.kind === "error"}
+	{#if loaded.page.kind === "error"}
 		<FeedbackState
 			kind="error"
 			title="We could not load your requests"
-			description={data.page.message}
+			description={loaded.page.message}
 			href="/student/requests"
 			actionLabel="Try again"
 		/>
