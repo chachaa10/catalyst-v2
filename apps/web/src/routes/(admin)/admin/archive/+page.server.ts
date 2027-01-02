@@ -47,6 +47,9 @@ export const load = (async ({ parent, url }) => {
 
   const recordType = paramOf(url, "recordType");
 
+  const pageNumber = pageOf(url.searchParams.get("page"));
+  const pageSize = sizeOf(url.searchParams.get("size"));
+
   const deferred = (async () => {
     const result = await runServerEffect(listArchive({ actor, filter }));
 
@@ -56,11 +59,7 @@ export const load = (async ({ parent, url }) => {
 
     const rows = result.ok ? result.value.rows : [];
 
-    const sliced = pageSlice(
-      rows,
-      pageOf(url.searchParams.get("page")),
-      sizeOf(url.searchParams.get("size"))
-    );
+    const sliced = pageSlice(rows, pageNumber, pageSize);
 
     const recordResult =
       recordId && archiveTypes.some((value) => value === recordType)

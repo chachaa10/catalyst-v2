@@ -72,6 +72,9 @@ export const load = (async ({ parent, url }) => {
     filter.archive = archive;
   }
 
+  const pageNumber = pageOf(url.searchParams.get("page"));
+  const pageSize = sizeOf(url.searchParams.get("size"));
+
   const deferred = (async () => {
     const [result, termsResult, programsResult] = await Promise.all([
       runServerEffect(listSections(filter)),
@@ -85,11 +88,7 @@ export const load = (async ({ parent, url }) => {
 
     const rows = read.ok ? read.value : [];
 
-    const sliced = pageSlice(
-      rows,
-      pageOf(url.searchParams.get("page")),
-      sizeOf(url.searchParams.get("size"))
-    );
+    const sliced = pageSlice(rows, pageNumber, pageSize);
 
     return {
       page: sliced,

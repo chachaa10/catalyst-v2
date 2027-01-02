@@ -90,8 +90,10 @@ const failWithFieldErrors = (
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
 
+  const termId = params.id;
+
   const deferred = (async () => {
-    const result = await runServerEffect(getTerm({ actor, id: params.id }));
+    const result = await runServerEffect(getTerm({ actor, id: termId }));
 
     let term: ReadResult<TermFact>;
 

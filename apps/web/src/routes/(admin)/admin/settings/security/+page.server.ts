@@ -75,6 +75,8 @@ const failWithPasswordErrors = (cause: unknown, values: PasswordValues) => {
 export const load = (async ({ locals, parent }) => {
   const { actor, user } = await parent();
 
+  const currentSessionToken = locals.session?.session.token ?? "";
+
   const deferred = (async () => {
     const [mfa, security] = await Promise.all([
       readMfaOverview({
@@ -85,7 +87,7 @@ export const load = (async ({ locals, parent }) => {
       }),
       readSecurityPage({
         actor,
-        currentSessionToken: locals.session?.session.token ?? "",
+        currentSessionToken,
       }),
     ]);
 

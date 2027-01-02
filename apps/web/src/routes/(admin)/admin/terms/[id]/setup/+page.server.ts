@@ -33,11 +33,13 @@ type CohortSettingFact = BaseCohortSettingFact & {
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
 
+  const termId = params.id;
+
   const deferred = (async () => {
     const [termResult, cohortResult, programsResult, termsResult] =
       await Promise.all([
-        runServerEffect(getTerm({ actor, id: params.id })),
-        runServerEffect(listCohortSettings({ actor, termId: params.id })),
+        runServerEffect(getTerm({ actor, id: termId })),
+        runServerEffect(listCohortSettings({ actor, termId })),
         runServerEffect(listPrograms({ actor })),
         runServerEffect(listTerms({ actor, search: "", state: "planned" })),
       ]);
@@ -100,7 +102,7 @@ export const load = (async ({ parent, params }) => {
       term,
       upcomingTerms: termsResult.ok
         ? termsResult.value
-            .filter((row) => row.id !== params.id)
+            .filter((row) => row.id !== termId)
             .map((row) => ({
               label: `${row.name} (${row.code})`,
               value: row.id,

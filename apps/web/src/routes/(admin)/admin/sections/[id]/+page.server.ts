@@ -63,8 +63,10 @@ const sectionFactOf = (section: SectionDetail) => {
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
 
+  const sectionId = params.id;
+
   const deferred = (async () => {
-    const result = await runServerEffect(getSection({ actor, id: params.id }));
+    const result = await runServerEffect(getSection({ actor, id: sectionId }));
 
     let section: ReadResult<SectionFact>;
 

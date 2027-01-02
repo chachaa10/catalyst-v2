@@ -57,9 +57,11 @@ const adviserOptionsOf = (advisers: readonly AdviserOption[]) =>
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
 
+  const sectionCourseId = params.id;
+
   const deferred = (async () => {
     const [result, advisersResult] = await Promise.all([
-      runServerEffect(getSectionCourse({ actor, id: params.id })),
+      runServerEffect(getSectionCourse({ actor, id: sectionCourseId })),
       runServerEffect(listAdvisers({ actor })),
     ]);
 

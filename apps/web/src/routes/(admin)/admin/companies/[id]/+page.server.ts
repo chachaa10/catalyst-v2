@@ -11,11 +11,13 @@ import type { Actions, PageServerLoad } from "./$types";
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
 
+  const companyId = params.id;
+
   const deferred = (async () => {
     const [companyResult, auditResult] = await Promise.all([
-      runServerEffect(getCompany({ actor, companyId: params.id })),
+      runServerEffect(getCompany({ actor, companyId })),
       runServerEffect(
-        auditForTarget({ actor, targetId: params.id, targetType: "company" })
+        auditForTarget({ actor, targetId: companyId, targetType: "company" })
       ),
     ]);
 

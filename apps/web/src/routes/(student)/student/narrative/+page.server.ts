@@ -15,10 +15,10 @@ import type { Actions, PageServerLoad } from "./$types";
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
 
+  const historyPage = pageOf(url.searchParams.get("history"));
+
   const deferred = (async () => {
-    const result = await runServerEffect(
-      narrativePage(actor, pageOf(url.searchParams.get("history")))
-    );
+    const result = await runServerEffect(narrativePage(actor, historyPage));
 
     return result.ok
       ? { ...result.value, error: null }

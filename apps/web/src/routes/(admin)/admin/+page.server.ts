@@ -50,13 +50,15 @@ const termFactOf = (term: TermDetail | null) => {
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
 
+  const queueFilter = url.searchParams.get("queue");
+
   const deferred = (async () => {
     const [homeResult, termResult] = await Promise.all([
       runServerEffect(
         readAdminHome({
           actor,
           now: new Date(),
-          queue: url.searchParams.get("queue"),
+          queue: queueFilter,
         })
       ),
       runServerEffect(getActiveTerm({ actor })),

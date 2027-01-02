@@ -22,10 +22,12 @@ const queryOf = (url: URL) => ({
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
 
+  const noticeQuery = queryOf(url);
+
   const deferred = (async () => {
     const result = await readNoticesPage({
       actor,
-      query: queryOf(url),
+      query: noticeQuery,
     });
 
     return { result };

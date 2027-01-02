@@ -31,16 +31,15 @@ export const load = (async ({ parent, url }) => {
     input.status = statusValue;
   }
 
+  const pageNumber = pageOf(url.searchParams.get("page"));
+  const pageSize = sizeOf(url.searchParams.get("size"));
+
   const deferred = (async () => {
     const result = await runServerEffect(listCompanies(input));
 
     const rows = result.ok ? result.value : [];
 
-    const sliced = pageSlice(
-      rows,
-      pageOf(url.searchParams.get("page")),
-      sizeOf(url.searchParams.get("size"))
-    );
+    const sliced = pageSlice(rows, pageNumber, pageSize);
 
     return { companies: readOf(result), page: sliced };
   })();
