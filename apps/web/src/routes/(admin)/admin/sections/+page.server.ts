@@ -1,6 +1,6 @@
 import {
   listPrograms,
-  listSections,
+  listSectionsPage,
   listTerms,
 } from "@catalyst-v2/core/academics";
 import type {
@@ -61,10 +61,12 @@ export const load = (async ({ parent, url }) => {
   const termCode = paramOf(url, "term");
   const programCode = paramOf(url, "program");
 
-  const filter: Parameters<typeof listSections>[0] = {
+  const filter: Parameters<typeof listSectionsPage>[0] = {
     actor,
+    page: pageOf(url.searchParams.get("page")),
     programCode,
     search,
+    size: sizeOf(url.searchParams.get("size")),
     termCode,
   };
 
@@ -72,26 +74,26 @@ export const load = (async ({ parent, url }) => {
     filter.archive = archive;
   }
 
-  const pageNumber = pageOf(url.searchParams.get("page"));
-  const pageSize = sizeOf(url.searchParams.get("size"));
+  const pageNumber = filter.page;
+  const pageSize = filter.size;
 
   const deferred = (async () => {
     const [result, termsResult, programsResult] = await Promise.all([
-      runServerEffect(listSections(filter)),
+      runServerEffect(listSectionsPage(filter)),
       runServerEffect(listTerms({ actor, search: "", state: "" })),
       runServerEffect(listPrograms({ actor })),
     ]);
 
+    const paged = result.ok
+      ? { ...result.value, rows: result.value.rows.map(sectionFactOf) }
+      : pageSlice<SectionFact>([], pageNumber, pageSize);
+
     const read: ReadResult<SectionFact[]> = result.ok
-      ? { ok: true, value: result.value.map(sectionFactOf) }
+      ? { ok: true, value: paged.rows }
       : readOf(result);
 
-    const rows = read.ok ? read.value : [];
-
-    const sliced = pageSlice(rows, pageNumber, pageSize);
-
     return {
-      page: sliced,
+      page: paged,
       programOptions: programsResult.ok
         ? programOptionsOf(programsResult.value)
         : [],

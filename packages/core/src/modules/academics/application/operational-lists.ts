@@ -17,6 +17,11 @@ interface ListInput {
   search: string;
 }
 
+const columnsFor = (kind: ListInput["kind"]) =>
+  kind === "enrollments"
+    ? ["Student ID", "Student", "Program", "Year level", "Section"]
+    : ["Program code", "Program", "Adviser"];
+
 export const readOperationalList = Effect.fn("academics.readOperationalList")(
   function* readOperationalList(input: ListInput) {
     const { actor, kind, search } = input;
@@ -42,10 +47,7 @@ export const readOperationalList = Effect.fn("academics.readOperationalList")(
     const records = yield* repo.operationalRows(term.id, kind);
     const query = search.trim().toLowerCase();
 
-    const columns =
-      kind === "enrollments"
-        ? ["Student ID", "Student", "Program", "Year level", "Section"]
-        : ["Program code", "Program", "Adviser"];
+    const columns = columnsFor(kind);
 
     return {
       term: term.name,
@@ -56,6 +58,43 @@ export const readOperationalList = Effect.fn("academics.readOperationalList")(
     };
   }
 );
+
+export const readOperationalListPage = Effect.fn(
+  "academics.readOperationalListPage"
+)(function* readOperationalListPage(
+  input: ListInput & { page: number; size: number }
+) {
+  const { actor, kind, search } = input;
+
+  if (actor.role !== "admin") {
+    return yield* academicsForbiddenError("action_not_allowed");
+  }
+
+  const term = yield* getTerm({ actor, id: input.term });
+
+  if (!term || term.archivedAt !== null) {
+    return yield* academicsNotFoundError("term");
+  }
+
+  yield* authorizeAcademics({
+    actor,
+    action: "read",
+    resource: kind === "enrollments" ? "enrollment" : "section_course",
+    targetType: "term",
+    targetId: term.id,
+  });
+  const repo = yield* AcademicsRepository;
+  const page = yield* repo.operationalRowsPage(term.id, kind, search.trim(), {
+    page: input.page,
+    size: input.size,
+  });
+
+  return {
+    term: term.name,
+    columns: columnsFor(kind),
+    ...page,
+  };
+});
 
 const csvCell = (value: string) => {
   const safe = /^\s*[=+@-]/u.test(value) ? `'${value}` : value;

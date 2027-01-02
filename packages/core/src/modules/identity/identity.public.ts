@@ -91,6 +91,7 @@ export {
   deactivateAccount,
   inviteStaff,
   listStaffAccounts,
+  listStaffAccountsPage,
   reactivateAccount,
 } from "./application/staff-accounts";
 
@@ -98,6 +99,7 @@ export type {
   AccountTargetInput,
   InviteStaffInput,
   ListStaffAccountsInput,
+  ListStaffAccountsPageInput,
 } from "./application/staff-accounts";
 
 export type {

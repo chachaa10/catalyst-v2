@@ -1,6 +1,8 @@
 import type { Actor } from "@core/shared/actor";
+import { pageSliceOf } from "@core/shared/page";
 import { Effect } from "effect";
 
+import type { SectionRow } from "../domain/academics";
 import {
   academicsForbiddenError,
   academicsValidationError,
@@ -12,6 +14,47 @@ import {
 } from "./authorize";
 import { AcademicsRepository } from "./ports/academics-repository";
 import { inAcademicsTransaction } from "./transaction";
+
+const visibleSectionsFor = (
+  repository: (typeof AcademicsRepository)["Service"],
+  actor: Actor,
+  rows: readonly SectionRow[]
+) =>
+  Effect.gen(function* visibleSectionsForEffect() {
+    if (actor.role === "admin") {
+      return rows;
+    }
+
+    if (actor.role === "adviser") {
+      const scope = yield* repository.adviserScopeFor(actor.userId);
+
+      return rows.filter((row) =>
+        scope.some((key) => {
+          if (
+            key.programCode !== row.programCode ||
+            key.termCode !== row.termCode
+          ) {
+            return false;
+          }
+
+          const sectionId = key.sectionId ?? null;
+
+          return sectionId === null || sectionId === row.id;
+        })
+      );
+    }
+
+    const scope = yield* repository.studentAcademicScopeFor(actor.userId);
+
+    return rows.filter((row) =>
+      scope.some(
+        (key) =>
+          key.programCode === row.programCode &&
+          key.termCode === row.termCode &&
+          key.sectionId === row.id
+      )
+    );
+  });
 
 export const listSections = Effect.fn("academics.listSections")(
   function* listSections(input: {
@@ -50,39 +93,58 @@ export const listSections = Effect.fn("academics.listSections")(
 
     const rows = yield* repository.listSections(filter);
 
+    return yield* visibleSectionsFor(repository, input.actor, rows);
+  }
+);
+
+export const listSectionsPage = Effect.fn("academics.listSectionsPage")(
+  function* listSectionsPage(input: {
+    actor: Actor;
+    archive?: string;
+    page: number;
+    programCode: string;
+    search: string;
+    size: number;
+    termCode: string;
+  }) {
+    yield* authorizeAcademics({
+      action: "read",
+      actor: input.actor,
+      resource: "section",
+      targetType: "section",
+    });
+
+    if (
+      input.actor.role !== "admin" &&
+      input.actor.role !== "adviser" &&
+      input.actor.role !== "student"
+    ) {
+      return yield* academicsForbiddenError("action_not_allowed");
+    }
+
+    const repository = yield* AcademicsRepository;
+
+    const filter: Parameters<typeof repository.listSections>[0] = {
+      programCode: input.programCode.trim(),
+      search: input.search.trim(),
+      termCode: input.termCode.trim(),
+    };
+
+    if (input.archive !== undefined) {
+      filter.archive = input.archive;
+    }
+
     if (input.actor.role === "admin") {
-      return rows;
+      return yield* repository.listSectionsPage(filter, {
+        page: input.page,
+        size: input.size,
+      });
     }
 
-    if (input.actor.role === "adviser") {
-      const scope = yield* repository.adviserScopeFor(input.actor.userId);
+    const rows = yield* repository.listSections(filter);
+    const visible = yield* visibleSectionsFor(repository, input.actor, rows);
 
-      return rows.filter((row) =>
-        scope.some((key) => {
-          if (
-            key.programCode !== row.programCode ||
-            key.termCode !== row.termCode
-          ) {
-            return false;
-          }
-
-          const sectionId = key.sectionId ?? null;
-
-          return sectionId === null || sectionId === row.id;
-        })
-      );
-    }
-
-    const scope = yield* repository.studentAcademicScopeFor(input.actor.userId);
-
-    return rows.filter((row) =>
-      scope.some(
-        (key) =>
-          key.programCode === row.programCode &&
-          key.termCode === row.termCode &&
-          key.sectionId === row.id
-      )
-    );
+    return pageSliceOf(visible, { page: input.page, size: input.size });
   }
 );
 

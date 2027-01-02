@@ -46,6 +46,39 @@ export const listTerms = Effect.fn("academics.listTerms")(
   }
 );
 
+export const listTermsPage = Effect.fn("academics.listTermsPage")(
+  function* listTermsPage(input: {
+    actor: Actor;
+    archive?: string;
+    page: number;
+    search: string;
+    size: number;
+    state: string;
+  }) {
+    yield* authorizeAcademics({
+      action: "read",
+      actor: input.actor,
+      resource: "term",
+      targetType: "term",
+    });
+    const repository = yield* AcademicsRepository;
+
+    const filter: Parameters<typeof repository.listTerms>[0] = {
+      search: input.search.trim(),
+      state: input.state,
+    };
+
+    if (input.archive !== undefined) {
+      filter.archive = input.archive;
+    }
+
+    return yield* repository.listTermsPage(filter, {
+      page: input.page,
+      size: input.size,
+    });
+  }
+);
+
 export const listTermRanges = Effect.fn("academics.listTermRanges")(
   function* listTermRanges(input: { actor: Actor }) {
     yield* authorizeAcademics({

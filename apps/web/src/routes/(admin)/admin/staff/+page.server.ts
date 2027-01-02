@@ -1,7 +1,7 @@
 import {
   deactivateAccount,
   deactivateAccountSchema,
-  listStaffAccounts,
+  listStaffAccountsPage,
   reactivateAccount,
 } from "@catalyst-v2/core/identity";
 import type { StaffAccount } from "@catalyst-v2/core/identity";
@@ -54,22 +54,6 @@ const factOf = (row: StaffAccount) => {
   return fact;
 };
 
-const matchesSearch = (row: StaffFact, search: string) => {
-  const query = search.trim().toLowerCase();
-
-  if (query === "") {
-    return true;
-  }
-
-  return [row.name, row.email, row.role, row.state].some((field) =>
-    field.toLowerCase().includes(query)
-  );
-};
-
-const isException = (row: StaffFact) =>
-  row.state === "deactivated" &&
-  (row.role === "adviser" || row.role === "auditor");
-
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
 
@@ -78,18 +62,24 @@ export const load = (async ({ parent, url }) => {
   const size = sizeOf(url.searchParams.get("size"));
 
   const deferred = (async () => {
-    const result = await runServerEffect(listStaffAccounts({ actor }));
+    const result = await runServerEffect(
+      listStaffAccountsPage({ actor, page, search, size })
+    );
 
-    const facts = result.ok ? result.value.map(factOf) : [];
-
-    const exceptions = facts.filter(isException);
-
-    const filtered = facts.filter((row) => matchesSearch(row, search));
-
-    const sliced = pageSlice(filtered, page, size);
+    const exceptions = result.ok ? result.value.exceptions.map(factOf) : [];
 
     const mapped: ServerEffectResult<StaffPage> = result.ok
-      ? { ok: true, value: { ...sliced, search } }
+      ? {
+          ok: true,
+          value: {
+            page: result.value.page,
+            pageCount: result.value.pageCount,
+            rows: result.value.rows.map(factOf),
+            search,
+            size: result.value.size,
+            total: result.value.total,
+          },
+        }
       : result;
 
     return {

@@ -1,6 +1,8 @@
 import type { Actor } from "@core/shared/actor";
+import { pageSliceOf } from "@core/shared/page";
 import { Effect } from "effect";
 
+import type { SectionCourseListRow } from "../domain/academics";
 import {
   academicsForbiddenError,
   academicsValidationError,
@@ -114,32 +116,18 @@ export const listAssignedCohorts = Effect.fn("academics.listAssignedCohorts")(
   }
 );
 
-export const listSectionCourses = Effect.fn("academics.listSectionCourses")(
-  function* listSectionCourses(input: { actor: Actor; search: string }) {
-    yield* authorizeAcademics({
-      action: "read",
-      actor: input.actor,
-      resource: "section_course",
-      targetType: "section_course",
-    });
-
-    if (
-      input.actor.role !== "admin" &&
-      input.actor.role !== "adviser" &&
-      input.actor.role !== "student"
-    ) {
-      return yield* academicsForbiddenError("action_not_allowed");
-    }
-
-    const repository = yield* AcademicsRepository;
-    const rows = yield* repository.listSectionCourses({ search: input.search });
-
-    if (input.actor.role === "admin") {
+const visibleSectionCoursesFor = (
+  repository: (typeof AcademicsRepository)["Service"],
+  actor: Actor,
+  rows: readonly SectionCourseListRow[]
+) =>
+  Effect.gen(function* visibleSectionCoursesForEffect() {
+    if (actor.role === "admin") {
       return rows;
     }
 
-    if (input.actor.role === "adviser") {
-      const scope = yield* repository.adviserScopeFor(input.actor.userId);
+    if (actor.role === "adviser") {
+      const scope = yield* repository.adviserScopeFor(actor.userId);
 
       return rows.filter((row) =>
         scope.some((key) => {
@@ -161,7 +149,7 @@ export const listSectionCourses = Effect.fn("academics.listSectionCourses")(
       );
     }
 
-    const scope = yield* repository.studentAcademicScopeFor(input.actor.userId);
+    const scope = yield* repository.studentAcademicScopeFor(actor.userId);
 
     return rows.filter((row) =>
       scope.some(
@@ -171,8 +159,73 @@ export const listSectionCourses = Effect.fn("academics.listSectionCourses")(
           (row.sectionId === "" || key.sectionId === row.sectionId)
       )
     );
+  });
+
+export const listSectionCourses = Effect.fn("academics.listSectionCourses")(
+  function* listSectionCourses(input: { actor: Actor; search: string }) {
+    yield* authorizeAcademics({
+      action: "read",
+      actor: input.actor,
+      resource: "section_course",
+      targetType: "section_course",
+    });
+
+    if (
+      input.actor.role !== "admin" &&
+      input.actor.role !== "adviser" &&
+      input.actor.role !== "student"
+    ) {
+      return yield* academicsForbiddenError("action_not_allowed");
+    }
+
+    const repository = yield* AcademicsRepository;
+    const rows = yield* repository.listSectionCourses({ search: input.search });
+
+    return yield* visibleSectionCoursesFor(repository, input.actor, rows);
   }
 );
+
+export const listSectionCoursesPage = Effect.fn(
+  "academics.listSectionCoursesPage"
+)(function* listSectionCoursesPage(input: {
+  actor: Actor;
+  page: number;
+  search: string;
+  size: number;
+}) {
+  yield* authorizeAcademics({
+    action: "read",
+    actor: input.actor,
+    resource: "section_course",
+    targetType: "section_course",
+  });
+
+  if (
+    input.actor.role !== "admin" &&
+    input.actor.role !== "adviser" &&
+    input.actor.role !== "student"
+  ) {
+    return yield* academicsForbiddenError("action_not_allowed");
+  }
+
+  const repository = yield* AcademicsRepository;
+
+  if (input.actor.role === "admin") {
+    return yield* repository.listSectionCoursesPage(
+      { search: input.search },
+      { page: input.page, size: input.size }
+    );
+  }
+
+  const rows = yield* repository.listSectionCourses({ search: input.search });
+  const visible = yield* visibleSectionCoursesFor(
+    repository,
+    input.actor,
+    rows
+  );
+
+  return pageSliceOf(visible, { page: input.page, size: input.size });
+});
 
 export const getSectionCourse = Effect.fn("academics.getSectionCourse")(
   function* getSectionCourse(input: { actor: Actor; id: string }) {

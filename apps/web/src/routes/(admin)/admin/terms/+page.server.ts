@@ -1,4 +1,4 @@
-import { listTerms } from "@catalyst-v2/core/academics";
+import { listTermsPage } from "@catalyst-v2/core/academics";
 import type { TermRow } from "@catalyst-v2/core/academics";
 
 import type { TermListRow as TermFact } from "#lib/features/admin/terms-presentation.ts";
@@ -43,9 +43,11 @@ export const load = (async ({ parent, url }) => {
   const stateParameter = paramOf(url, "state");
   const state = stateValues.has(stateParameter) ? stateParameter : "";
 
-  const filter: Parameters<typeof listTerms>[0] = {
+  const filter: Parameters<typeof listTermsPage>[0] = {
     actor,
+    page: pageOf(url.searchParams.get("page")),
     search,
+    size: sizeOf(url.searchParams.get("size")),
     state,
   };
 
@@ -53,21 +55,21 @@ export const load = (async ({ parent, url }) => {
     filter.archive = archive;
   }
 
-  const pageNumber = pageOf(url.searchParams.get("page"));
-  const pageSize = sizeOf(url.searchParams.get("size"));
+  const pageNumber = filter.page;
+  const pageSize = filter.size;
 
   const deferred = (async () => {
-    const result = await runServerEffect(listTerms(filter));
+    const result = await runServerEffect(listTermsPage(filter));
+
+    const paged = result.ok
+      ? { ...result.value, rows: result.value.rows.map(termFactOf) }
+      : pageSlice<TermFact>([], pageNumber, pageSize);
 
     const read: ReadResult<TermFact[]> = result.ok
-      ? { ok: true, value: result.value.map(termFactOf) }
+      ? { ok: true, value: paged.rows }
       : readOf(result);
 
-    const rows = read.ok ? read.value : [];
-
-    const sliced = pageSlice(rows, pageNumber, pageSize);
-
-    return { page: sliced, terms: read };
+    return { page: paged, terms: read };
   })();
 
   return {

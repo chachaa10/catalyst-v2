@@ -1,7 +1,7 @@
 import {
   bulkReassignAdvisersSchema,
   listAdvisers,
-  listSectionCourses,
+  listSectionCoursesPage,
 } from "@catalyst-v2/core/academics";
 import type {
   AdviserOption,
@@ -103,23 +103,30 @@ export const load = (async ({ parent, url }) => {
 
   const deferred = (async () => {
     const [result, advisersResult] = await Promise.all([
-      runServerEffect(listSectionCourses({ actor, search })),
+      runServerEffect(
+        listSectionCoursesPage({
+          actor,
+          page: pageNumber,
+          search,
+          size: pageSize,
+        })
+      ),
       runServerEffect(listAdvisers({ actor })),
     ]);
 
+    const paged = result.ok
+      ? { ...result.value, rows: result.value.rows.map(courseFactOf) }
+      : pageSlice<SectionCourseFact>([], pageNumber, pageSize);
+
     const read: ReadResult<SectionCourseFact[]> = result.ok
-      ? { ok: true, value: result.value.map(courseFactOf) }
+      ? { ok: true, value: paged.rows }
       : readOf(result);
-
-    const rows = read.ok ? read.value : [];
-
-    const sliced = pageSlice(rows, pageNumber, pageSize);
 
     return {
       adviserOptions: advisersResult.ok
         ? adviserOptionsOf(advisersResult.value)
         : [],
-      page: sliced,
+      page: paged,
       sectionCourses: read,
     };
   })();
