@@ -1,7 +1,6 @@
 import {
   getStudentApplicationDetail,
-  listStudentApplicationDrafts,
-  listStudentApplications,
+  getStudentApplicationsPage,
 } from "@catalyst-v2/core/applications";
 import type {
   StudentApplicationDetail,
@@ -51,9 +50,14 @@ export type ApplicationsPageData =
   | {
       counts: ApplicationsCounts;
       drafts: StudentApplicationDraft[];
+      draftsCount: number;
       items: StudentApplicationListItem[];
       kind: "ready";
+      page: number;
+      pageCount: number;
+      size: number;
       tab: ApplicationTab;
+      total: number;
     };
 
 export type ApplicationDetailPageData =
@@ -75,6 +79,18 @@ const parseTab = (value: string | null) => {
   const fallbackTab: ApplicationTab = "all";
 
   return Option.getOrElse(decoded, () => fallbackTab);
+};
+
+export const applicationsPageSize = 20;
+
+const parsePage = (value: string | null) => {
+  if (value === null) {
+    return 1;
+  }
+
+  const parsed = Number(value);
+
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
 };
 
 const reapplyWithCopy = (reapply: StudentApplicationListItem["reapply"]) => ({
@@ -120,19 +136,16 @@ export const loadApplicationsPageData = async (
 ) => {
   const actor = await requireStudent(locals);
   const tab = parseTab(url.searchParams.get("tab"));
+  const page = parsePage(url.searchParams.get("page"));
 
-  const [draftsResult, result] = await Promise.all([
-    runServerEffect(listStudentApplicationDrafts({ actor })),
-    runServerEffect(listStudentApplications({ actor })),
-  ]);
-
-  if (!draftsResult.ok) {
-    return {
-      kind: "error",
-      message: diagnose(draftsResult.error).message,
+  const result = await runServerEffect(
+    getStudentApplicationsPage({
+      actor,
+      page,
+      size: applicationsPageSize,
       tab,
-    } satisfies ApplicationsPageData;
-  }
+    })
+  );
 
   if (!result.ok) {
     return {
@@ -142,14 +155,19 @@ export const loadApplicationsPageData = async (
     } satisfies ApplicationsPageData;
   }
 
-  const items = result.value.map(itemWithCopy);
+  const { drafts: draftsCount, ...counts } = result.value.counts;
 
   return {
-    counts: countsFor(items),
-    drafts: draftsResult.value,
-    items,
+    counts,
+    drafts: result.value.drafts,
+    draftsCount,
+    items: result.value.items.map(itemWithCopy),
     kind: "ready",
-    tab,
+    page: result.value.page,
+    pageCount: result.value.pageCount,
+    size: result.value.size,
+    tab: result.value.tab,
+    total: result.value.total,
   } satisfies ApplicationsPageData;
 };
 

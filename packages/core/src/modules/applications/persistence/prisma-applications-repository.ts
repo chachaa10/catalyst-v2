@@ -137,9 +137,11 @@ import {
 import { issueOfferInTransaction } from "./offer-write-helpers";
 import { prismaOfferExpiryRepository } from "./prisma-offer-expiry";
 import {
+  countStudentApplicationDraftsFor,
   discardStudentApplicationDraftFor,
   endorsementRequiredFor,
   listStudentApplicationDraftsFor,
+  listStudentApplicationDraftsPageFor,
   saveStudentApplicationDraftFor,
 } from "./student-application-drafts";
 import {
@@ -147,6 +149,7 @@ import {
   loadStudentApplicationDetail,
   loadStudentApplicationDocument,
   loadStudentApplicationList,
+  loadStudentApplicationsPage,
   loadStudentApplicationPreview,
   loadStudentApplyContext,
   loadStudentDocuments,
@@ -4402,16 +4405,33 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
         },
       }),
 
+    countStudentApplicationDrafts: (input) =>
+      dbResultCall("read_application_drafts", async () =>
+        Result.succeed(await countStudentApplicationDraftsFor(db, input.actor))
+      ),
+
     listStudentApplicationDrafts: (input) =>
       dbResultCall(
         "read_application_drafts",
         async () => await listStudentApplicationDraftsFor(db, input.actor)
       ),
 
+    listStudentApplicationDraftsPage: (input) =>
+      dbResultCall(
+        "read_application_drafts",
+        async () => await listStudentApplicationDraftsPageFor(db, input)
+      ),
+
     listStudentApplications: (input) =>
       dbResultCall(
         "read_your_applications",
         async () => await loadStudentApplicationList(db, input.actor)
+      ),
+
+    listStudentApplicationsPage: (input) =>
+      dbResultCall(
+        "read_your_applications",
+        async () => await loadStudentApplicationsPage(db, input)
       ),
 
     listStudentDocuments: (input) =>
@@ -4572,8 +4592,14 @@ export const createPrismaApplicationsAdapter = () => {
       runOnRepository((repo) => repo.withdrawOffer(input)),
     listStudentApplications: (input) =>
       runOnRepository((repo) => repo.listStudentApplications(input)),
+    listStudentApplicationsPage: (input) =>
+      runOnRepository((repo) => repo.listStudentApplicationsPage(input)),
     listStudentApplicationDrafts: (input) =>
       runOnRepository((repo) => repo.listStudentApplicationDrafts(input)),
+    countStudentApplicationDrafts: (input) =>
+      runOnRepository((repo) => repo.countStudentApplicationDrafts(input)),
+    listStudentApplicationDraftsPage: (input) =>
+      runOnRepository((repo) => repo.listStudentApplicationDraftsPage(input)),
     getStudentPublicKey: (input) =>
       runOnRepository((repo) => repo.getStudentPublicKey(input)),
     getStudentApplicationDetail: (input) =>

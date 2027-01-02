@@ -19,6 +19,7 @@
 	import StatusBadge from "#lib/components/shared/status-badge.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import PageHeader from "#lib/components/shared/page-header.svelte";
+	import Pager from "#lib/components/shared/pager.svelte";
 	import { formatStudentDateTime } from "#lib/features/student/format.ts";
 	import { actionToast } from "#lib/feedback/action-toast.ts";
 	import { cn } from "#lib/utils.js";
@@ -53,7 +54,7 @@
 
 	const tabCount = (tab: ApplicationTab) => {
 		if (tab === "drafts") {
-			return drafts.length;
+			return data.kind === "ready" ? data.draftsCount : 0;
 		}
 
 		return data.kind === "ready" ? data.counts[tab] : 0;
@@ -263,6 +264,12 @@
 					</li>
 				{/each}
 			</ul>
+			<Pager
+				basePath="/student/applications"
+				params={{ tab: data.tab === "all" ? "" : data.tab }}
+				page={data.page}
+				pageCount={data.pageCount}
+			/>
 		{/if}
 	{:else if filteredItems.length === 0}
 		<FeedbackState
@@ -401,6 +408,12 @@
 				</li>
 			{/each}
 		</ul>
+		<Pager
+			basePath="/student/applications"
+			params={{ tab: data.tab === "all" ? "" : data.tab }}
+			page={data.page}
+			pageCount={data.pageCount}
+		/>
 	{/if}
 </div>
 

@@ -8,6 +8,8 @@ import type {
   ApplicationAttemptSummary,
   StudentApplicationPreview,
   StudentApplicationPreviewDocument,
+  StudentApplicationStatusCounts,
+  StudentApplicationTab,
   StudentApplyContext,
   StudentInterviewSummary,
   StudentOfferRow,
@@ -74,6 +76,7 @@ import {
 import { buildOfferPreview } from "./student-offer-actions";
 import {
   activeEnrollmentFor,
+  activeStudentApplicationStatuses,
   latestEnrollmentFor,
   ongoingApplicationStatuses,
   ongoingPlacementFor,
@@ -81,6 +84,7 @@ import {
   studentApplicationFragment,
   studentOfferFragment,
   studentPostingFragment,
+  terminalApplicationStatuses,
 } from "./student-shared";
 import type {
   StudentApplicationRecord,
@@ -556,6 +560,178 @@ const interviewsForRecords = async (
   return Result.succeed(result);
 };
 
+const studentApplicationHasInterview = (client: TransactionClient) =>
+  client.raw.sql`(
+    EXISTS (
+      SELECT 1
+      FROM "public"."interview_rounds" AS "ir"
+      WHERE "ir"."application_id" = "a"."id"
+    )
+    OR COALESCE((
+      SELECT ("al"."new_values" ->> 'scheduledAt') IS NOT NULL
+      FROM "public"."audit_logs" AS "al"
+      WHERE "al"."entity_type" = 'application'
+        AND "al"."entity_slug" = "a"."slug"
+        AND "al"."action" = 'application.interview'
+      ORDER BY "al"."created_at" DESC, "al"."id" DESC
+      LIMIT 1
+    ), false)
+  )`.returns("pg/bool@1");
+
+const studentApplicationCountsFor = async (
+  client: TransactionClient,
+  studentId: bigint
+) => {
+  const hasInterview = studentApplicationHasInterview(client);
+
+  const rows = await client.query(
+    client.raw.sql`
+      SELECT
+        COUNT(*)::int AS "all",
+        COUNT(*) FILTER (WHERE "a"."status" IN (
+          'submitted'::"ApplicationStatus",
+          'under_review'::"ApplicationStatus",
+          'shortlisted'::"ApplicationStatus",
+          'offered'::"ApplicationStatus",
+          'offer_declined'::"ApplicationStatus",
+          'expired'::"ApplicationStatus"
+        ))::int AS "active",
+        COUNT(*) FILTER (WHERE "a"."status" IN (
+          'offer_accepted'::"ApplicationStatus",
+          'rejected'::"ApplicationStatus",
+          'withdrawn'::"ApplicationStatus",
+          'closed'::"ApplicationStatus"
+        ))::int AS "history",
+        COUNT(*) FILTER (WHERE ${hasInterview})::int AS "interviews",
+        COUNT(*) FILTER (WHERE EXISTS (
+          SELECT 1
+          FROM "public"."offers" AS "o"
+          WHERE "o"."application_id" = "a"."id"
+            AND "o"."status" = 'pending'::"OfferStatus"
+        ))::int AS "offers"
+      FROM "public"."applications" AS "a"
+      WHERE "a"."student_id" = ${studentId}
+    `
+      .returnsRow({
+        active: "pg/int4@1",
+        all: "pg/int4@1",
+        history: "pg/int4@1",
+        interviews: "pg/int4@1",
+        offers: "pg/int4@1",
+      })
+      .build()
+  );
+
+  const counts: StudentApplicationStatusCounts = rows[0] ?? {
+    active: 0,
+    all: 0,
+    history: 0,
+    interviews: 0,
+    offers: 0,
+  };
+
+  return counts;
+};
+
+const studentApplicationItemsFor = async (
+  client: TransactionClient,
+  input: {
+    now: Date;
+    records: readonly StudentApplicationRecord[];
+    studentId: bigint;
+  }
+) => {
+  const [decodedEnrollment, decodedPlacement, decodedInterviews] =
+    await Promise.all([
+      activeEnrollmentFor(client, input.studentId),
+      ongoingPlacementFor(client, input.studentId),
+      interviewsForRecords(client, input.records, input.now),
+    ]);
+
+  if (Result.isFailure(decodedEnrollment)) {
+    return Result.fail(decodedEnrollment.failure);
+  }
+
+  if (Result.isFailure(decodedPlacement)) {
+    return Result.fail(decodedPlacement.failure);
+  }
+
+  if (Result.isFailure(decodedInterviews)) {
+    return Result.fail(decodedInterviews.failure);
+  }
+
+  const enrollment = decodedEnrollment.success;
+  const placement = decodedPlacement.success;
+  const interviews = decodedInterviews.success;
+  const contexts = attemptContextsFor(input.records);
+
+  const reapplyStates = await reapplyStatesFor(client, {
+    enrollment,
+    now: input.now,
+    placement,
+    records: input.records,
+    studentId: input.studentId,
+  });
+
+  const bases = input.records.map((record) => {
+    const context = contexts.get(record.slug) ?? {
+      attemptNumber: 1,
+      previousAttempts: [],
+    };
+
+    return toListBase(record, interviews, {
+      attemptNumber: context.attemptNumber,
+      now: input.now,
+      previousAttempts: context.previousAttempts,
+      reapply:
+        reapplyStates.get(String(record.id)) ?? notApplicableReapplyStateFor(),
+    });
+  });
+
+  return Result.all(bases);
+};
+
+const interviewPageInputsFor = async (
+  client: TransactionClient,
+  input: { offset: number; size: number; studentId: bigint }
+) => {
+  const hasInterview = studentApplicationHasInterview(client);
+
+  const idRows = await client.query(
+    client.raw.sql`
+      SELECT "a"."id" AS "id"
+      FROM "public"."applications" AS "a"
+      WHERE "a"."student_id" = ${input.studentId}
+        AND ${hasInterview}
+      ORDER BY "a"."applied_at" DESC, "a"."id" DESC
+      LIMIT ${input.size}
+      OFFSET ${input.offset}
+    `
+      .returnsRow({ id: "pg/int8@1" })
+      .build()
+  );
+
+  if (idRows.length === 0) {
+    return [];
+  }
+
+  const ids = idRows.map((row) => row.id);
+
+  const rows = await client.orm.public.Application.with(
+    studentApplicationFragment(client)
+  )
+    .where((x) => x.id.in(ids))
+    .all();
+
+  const byId = new Map(rows.map((row) => [String(row.id), row]));
+
+  return idRows.flatMap((row) => {
+    const matched = byId.get(String(row.id));
+
+    return matched === undefined ? [] : [matched];
+  });
+};
+
 export const loadStudentApplicationList = async (
   client: TransactionClient,
   actor: Actor
@@ -580,57 +756,111 @@ export const loadStudentApplicationList = async (
     return Result.fail(decodedRecords.failure);
   }
 
-  const records = decodedRecords.success;
-
-  const [decodedEnrollment, decodedPlacement, decodedInterviews] =
-    await Promise.all([
-      activeEnrollmentFor(client, studentId),
-      ongoingPlacementFor(client, studentId),
-      interviewsForRecords(client, records, now),
-    ]);
-
-  if (Result.isFailure(decodedEnrollment)) {
-    return Result.fail(decodedEnrollment.failure);
-  }
-
-  if (Result.isFailure(decodedPlacement)) {
-    return Result.fail(decodedPlacement.failure);
-  }
-
-  if (Result.isFailure(decodedInterviews)) {
-    return Result.fail(decodedInterviews.failure);
-  }
-
-  const enrollment = decodedEnrollment.success;
-  const placement = decodedPlacement.success;
-  const interviews = decodedInterviews.success;
-
-  const contexts = attemptContextsFor(records);
-
-  const reapplyStates = await reapplyStatesFor(client, {
-    enrollment,
+  return await studentApplicationItemsFor(client, {
     now,
-    placement,
-    records,
+    records: decodedRecords.success,
+    studentId,
+  });
+};
+
+export const loadStudentApplicationsPage = async (
+  client: TransactionClient,
+  input: {
+    actor: Actor;
+    page: number;
+    size: number;
+    tab: StudentApplicationTab;
+  }
+) => {
+  const studentId = studentIdOf(input.actor);
+  const now = new Date();
+  const counts = await studentApplicationCountsFor(client, studentId);
+
+  if (input.tab === "drafts") {
+    return Result.succeed({
+      counts,
+      items: [],
+      page: 1,
+      pageCount: 1,
+      size: input.size,
+      total: 0,
+    });
+  }
+
+  const size = Math.max(1, Math.trunc(input.size));
+  const total = counts[input.tab];
+  const pageCount = Math.max(1, Math.ceil(total / size));
+  const page = Math.min(Math.max(1, Math.trunc(input.page)), pageCount);
+  const offset = (page - 1) * size;
+
+  let recordInputs: readonly unknown[];
+
+  if (input.tab === "interviews") {
+    recordInputs = await interviewPageInputsFor(client, {
+      offset,
+      size,
+      studentId,
+    });
+  } else {
+    const baseQuery = client.orm.public.Application.with(
+      studentApplicationFragment(client)
+    ).where({ studentId });
+
+    const filteredQuery = baseQuery.with((q) => {
+      if (input.tab === "active") {
+        return q.where((x) =>
+          x.status.in([...activeStudentApplicationStatuses])
+        );
+      }
+
+      if (input.tab === "history") {
+        return q.where((x) => x.status.in([...terminalApplicationStatuses]));
+      }
+
+      if (input.tab === "offers") {
+        return q.where((x) =>
+          x.offers.some((offer) => offer.status.eq("pending"))
+        );
+      }
+
+      return q;
+    });
+
+    recordInputs = await filteredQuery
+      .orderBy([(x) => x.appliedAt.desc(), (x) => x.id.desc()])
+      .offset(offset)
+      .limit(size)
+      .all();
+  }
+
+  const decodedRecords = Result.all(
+    recordInputs.map((row) =>
+      Schema.decodeUnknownResult(studentApplicationRecordSchema)(row)
+    )
+  );
+
+  if (Result.isFailure(decodedRecords)) {
+    return Result.fail(decodedRecords.failure);
+  }
+
+  const items = await studentApplicationItemsFor(client, {
+    now,
+    records: decodedRecords.success,
     studentId,
   });
 
-  const bases = records.map((record) => {
-    const context = contexts.get(record.slug) ?? {
-      attemptNumber: 1,
-      previousAttempts: [],
-    };
+  if (Result.isFailure(items)) {
+    return Result.fail(items.failure);
+  }
 
-    return toListBase(record, interviews, {
-      attemptNumber: context.attemptNumber,
-      now,
-      previousAttempts: context.previousAttempts,
-      reapply:
-        reapplyStates.get(String(record.id)) ?? notApplicableReapplyStateFor(),
-    });
+  return Result.succeed({
+    counts,
+    items: items.success,
+    page,
+    pageCount,
+    size,
+    total,
   });
-
-  return Result.all(bases);
 };
 
 export const loadStudentApplicationDetail = async (

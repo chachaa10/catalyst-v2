@@ -1,5 +1,6 @@
 import type {
   StudentApplicationDraft,
+  StudentApplicationDraftPage,
   StudentApplicationPreview,
   StudentApplyContext,
 } from "@core/modules/applications/domain/application";
@@ -54,9 +55,17 @@ export interface ApplicationSubmissionPortContract {
     actor: Actor;
     postingId: string;
   }) => ApplicationsRepositoryEffect<StudentApplyContext>;
+  readonly countStudentApplicationDrafts: (input: {
+    actor: Actor;
+  }) => ApplicationsRepositoryEffect<number>;
   readonly listStudentApplicationDrafts: (input: {
     actor: Actor;
   }) => ApplicationsRepositoryEffect<StudentApplicationDraft[]>;
+  readonly listStudentApplicationDraftsPage: (input: {
+    actor: Actor;
+    page: number;
+    size: number;
+  }) => ApplicationsRepositoryEffect<StudentApplicationDraftPage>;
   readonly previewStudentApplication: (
     input: ApplicationPreviewInput
   ) => ApplicationsRepositoryEffect<StudentApplicationPreview>;

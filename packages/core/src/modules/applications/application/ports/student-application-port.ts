@@ -1,6 +1,8 @@
 import type {
   StudentApplicationDetail,
+  StudentApplicationListPage,
   StudentApplicationListItem,
+  StudentApplicationTab,
 } from "@core/modules/applications/domain/application";
 import type { Actor } from "@core/shared/actor";
 import { Context } from "effect";
@@ -33,6 +35,12 @@ export interface StudentApplicationPortContract {
   readonly listStudentApplications: (input: {
     actor: Actor;
   }) => ApplicationsRepositoryEffect<StudentApplicationListItem[]>;
+  readonly listStudentApplicationsPage: (input: {
+    actor: Actor;
+    page: number;
+    size: number;
+    tab: StudentApplicationTab;
+  }) => ApplicationsRepositoryEffect<StudentApplicationListPage>;
   readonly requestInterviewReschedule: (input: {
     actor: Actor;
     applicationId: string;

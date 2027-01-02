@@ -250,6 +250,51 @@ export const listStudentApplicationDraftsFor = async (
   return Result.all(records.map(toDraft));
 };
 
+export const countStudentApplicationDraftsFor = async (
+  client: TransactionClient,
+  actor: Actor
+) => {
+  const studentId = requireStudentId(actor);
+
+  const result = await client.orm.public.ApplicationDraft.where({
+    studentId,
+  }).aggregate((aggregate) => ({ total: aggregate.count() }));
+
+  return result.total;
+};
+
+export const listStudentApplicationDraftsPageFor = async (
+  client: TransactionClient,
+  input: {
+    actor: Actor;
+    page: number;
+    size: number;
+  }
+) => {
+  const studentId = requireStudentId(input.actor);
+  const size = Math.max(1, Math.trunc(input.size));
+  const total = await countStudentApplicationDraftsFor(client, input.actor);
+  const pageCount = Math.max(1, Math.ceil(total / size));
+  const page = Math.min(Math.max(1, Math.trunc(input.page)), pageCount);
+
+  const records = await client.orm.public.ApplicationDraft.with(
+    draftFragment(client)
+  )
+    .where({ studentId })
+    .orderBy([(x) => x.updatedAt.desc(), (x) => x.id.desc()])
+    .offset((page - 1) * size)
+    .limit(size)
+    .all();
+
+  return Result.map(Result.all(records.map(toDraft)), (items) => ({
+    items,
+    page,
+    pageCount,
+    size,
+    total,
+  }));
+};
+
 export const saveStudentApplicationDraftFor = async (
   client: TransactionClient,
   input: ApplicationDraftInput
