@@ -33,13 +33,13 @@ const noticeJobBlockedReason = (input: {
   repository: NoticeRelayRepositoryContract;
 }) =>
   Effect.gen(function* noticeJobBlockedReasonEffect() {
-    if (isMessageNoticeTemplate(input.job.template)) {
-      const authorized = yield* inNotificationTransaction(
-        "read_notice_queue",
-        input.repository.recipientAuthorized({
-          notificationId: input.job.notificationId,
-        })
-      );
+    if (
+      isMessageNoticeTemplate(input.job.template) &&
+      input.job.relatedType === "internship_application"
+    ) {
+      const authorized = yield* input.repository.recipientAuthorized({
+        notificationId: input.job.notificationId,
+      });
 
       if (!authorized) {
         return "recipient unavailable";
@@ -91,17 +91,14 @@ export const relayDueNotices = Effect.fn("notifications.relayDueNotices")(
       const blockedReason = yield* noticeJobBlockedReason({ job, repository });
 
       if (blockedReason !== null) {
-        yield* inNotificationTransaction(
-          "record_notice_delivery",
-          repository.recordJobOutcome({
-            error: blockedReason,
-            id: job.id,
-            leaseExpiresAt: job.leaseExpiresAt,
-            nextAttemptAt: null,
-            now,
-            status: "failed",
-          })
-        );
+        yield* repository.recordJobOutcome({
+          error: blockedReason,
+          id: job.id,
+          leaseExpiresAt: job.leaseExpiresAt,
+          nextAttemptAt: null,
+          now,
+          status: "failed",
+        });
         failed += 1;
         continue;
       }
@@ -134,17 +131,14 @@ export const relayDueNotices = Effect.fn("notifications.relayDueNotices")(
         );
 
       if (outcome.ok) {
-        yield* inNotificationTransaction(
-          "record_notice_delivery",
-          repository.recordJobOutcome({
-            id: job.id,
-            leaseExpiresAt: job.leaseExpiresAt,
-            nextAttemptAt: null,
-            now,
-            releaseLease: true,
-            status: "completed",
-          })
-        );
+        yield* repository.recordJobOutcome({
+          id: job.id,
+          leaseExpiresAt: job.leaseExpiresAt,
+          nextAttemptAt: null,
+          now,
+          releaseLease: true,
+          status: "completed",
+        });
         sent += 1;
         continue;
       }
@@ -158,31 +152,25 @@ export const relayDueNotices = Effect.fn("notifications.relayDueNotices")(
           retryClass: "notice",
         });
 
-        yield* inNotificationTransaction(
-          "record_notice_delivery",
-          repository.recordJobOutcome({
-            error: "quota",
-            id: job.id,
-            leaseExpiresAt: job.leaseExpiresAt,
-            nextAttemptAt: decision.nextAttemptAt,
-            now,
-            status: decision.status,
-          })
-        );
+        yield* repository.recordJobOutcome({
+          error: "quota",
+          id: job.id,
+          leaseExpiresAt: job.leaseExpiresAt,
+          nextAttemptAt: decision.nextAttemptAt,
+          now,
+          status: decision.status,
+        });
 
         const remaining = jobs
           .slice(index + 1)
           .map((remainingJob) => remainingJob.id);
 
         if (remaining.length > 0) {
-          yield* inNotificationTransaction(
-            "record_notice_delivery",
-            repository.releaseClaimed({
-              ids: remaining,
-              leaseExpiresAt,
-              now,
-            })
-          );
+          yield* repository.releaseClaimed({
+            ids: remaining,
+            leaseExpiresAt,
+            now,
+          });
         }
 
         failed += 1;
@@ -197,17 +185,14 @@ export const relayDueNotices = Effect.fn("notifications.relayDueNotices")(
         retryClass: "notice",
       });
 
-      yield* inNotificationTransaction(
-        "record_notice_delivery",
-        repository.recordJobOutcome({
-          error: outcome.error,
-          id: job.id,
-          leaseExpiresAt: job.leaseExpiresAt,
-          nextAttemptAt: decision.nextAttemptAt,
-          now,
-          status: decision.status,
-        })
-      );
+      yield* repository.recordJobOutcome({
+        error: outcome.error,
+        id: job.id,
+        leaseExpiresAt: job.leaseExpiresAt,
+        nextAttemptAt: decision.nextAttemptAt,
+        now,
+        status: decision.status,
+      });
       failed += 1;
     }
 

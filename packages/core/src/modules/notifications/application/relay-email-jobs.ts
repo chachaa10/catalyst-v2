@@ -215,18 +215,15 @@ const recordOutcome = (
     status: "completed" | "failed" | "retry";
   }
 ) =>
-  inNotificationTransaction(
-    "record_notice_delivery",
-    queue.recordOutcome({
-      jobId: job.id,
-      lastError: input.error ?? null,
-      leaseExpiresAt,
-      nextAttemptAt: input.nextAttemptAt ?? null,
-      now,
-      releaseLease: input.status === "completed",
-      status: input.status,
-    })
-  );
+  queue.recordOutcome({
+    jobId: job.id,
+    lastError: input.error ?? null,
+    leaseExpiresAt,
+    nextAttemptAt: input.nextAttemptAt ?? null,
+    now,
+    releaseLease: input.status === "completed",
+    status: input.status,
+  });
 
 const handleFailure = (
   queue: EmailQueueServiceContract,
@@ -374,14 +371,11 @@ export const relayEmailJobs = Effect.fn("notifications.relayEmailJobs")(
           .map((remainingJob) => remainingJob.id);
 
         if (remainingIds.length > 0) {
-          yield* inNotificationTransaction(
-            "record_notice_delivery",
-            queue.releaseClaimed({
-              ids: remainingIds,
-              leaseExpiresAt,
-              now,
-            })
-          );
+          yield* queue.releaseClaimed({
+            ids: remainingIds,
+            leaseExpiresAt,
+            now,
+          });
         }
 
         failed += 1;
