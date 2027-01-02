@@ -50,7 +50,7 @@
 
 {#if onboarding}
 	<div class="min-h-svh bg-background text-foreground">
-		{#if navigating.to}
+		{#if navigating.to !== null && navigating.to.url.pathname !== page.url.pathname}
 			<div class="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
 				<PageSkeleton label="Loading page" />
 			</div>

@@ -113,7 +113,7 @@
 		{@render afterHeader?.()}
 
 		<AppMain {contentId} {contentKey} {entryClass} {beforeContent}>
-			{#if navigating.to}
+			{#if navigating.to !== null && navigating.to.url.pathname !== page.url.pathname}
 				<PageSkeleton label="Loading page" />
 			{:else}
 				<svelte:boundary>

@@ -91,7 +91,7 @@
 		</header>
 
 		<main class="auth-pane-main">
-			{#if navigating.to}
+			{#if navigating.to !== null && navigating.to.url.pathname !== page.url.pathname}
 				<PageSkeleton label="Loading page" rows={1} />
 			{:else}
 				<svelte:boundary>
