@@ -7,6 +7,8 @@ import {
 import { createRequestLogger } from "evlog";
 import { afterAll, describe, expect, it, vi } from "vite-plus/test";
 
+import { testTracing } from "#lib/server/test/tracing.ts";
+
 interface SignUpEmailInput {
   asResponse: true;
   body: { email: string; name: string; password: string };
@@ -162,11 +164,7 @@ describe("employer sign-up duplicate email", () => {
         request: signupRequest(),
         route: { id: "/(auth)/sign-up/company-representative" },
         setHeaders() {},
-        tracing: {
-          current: {},
-          enabled: false,
-          root: {},
-        },
+        tracing: testTracing,
         url: new URL("http://localhost/sign-up/company-representative"),
       };
 

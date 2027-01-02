@@ -3,6 +3,7 @@ import { createRequestLogger } from "evlog";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { diagnose } from "#lib/server/error-message.server.ts";
+import { testTracing } from "#lib/server/test/tracing.ts";
 
 interface PasswordFailure {
   data: { error?: string; fieldErrors?: Record<string, string> };
@@ -93,11 +94,7 @@ const submit = async (fields: readonly (readonly [string, string])[]) => {
     }),
     route: { id: "/(admin)/admin/settings/security" },
     setHeaders() {},
-    tracing: {
-      current: {},
-      enabled: false,
-      root: {},
-    },
+    tracing: testTracing,
     url: new URL("http://localhost/admin/settings/security"),
   };
 

@@ -2,6 +2,7 @@ import { createRequestLogger } from "evlog";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { testTracing } from "#lib/server/test/tracing.ts";
 
 type ProfileRole = "adviser" | "auditor" | "company_representative";
 
@@ -145,11 +146,7 @@ const requestEvent = <RouteId extends ProfileRouteId>(input: {
   request: input.request,
   route: { id: input.routeId },
   setHeaders() {},
-  tracing: {
-    current: {},
-    enabled: false,
-    root: {},
-  },
+  tracing: testTracing,
   url: input.url,
 });
 
