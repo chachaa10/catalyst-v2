@@ -1,8 +1,8 @@
 import { createPrismaClient } from "@catalyst-v2/db";
-import { expect, test } from "@playwright/test";
 
 import { seedApplicationE2eFixture } from "./application-submission.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 import { createSignedSessionCookie } from "./session.fixture";
 
 test("representative and student schedule, reschedule, confirm and record attendance", async ({

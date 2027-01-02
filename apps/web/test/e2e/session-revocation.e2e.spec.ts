@@ -1,11 +1,11 @@
 import { readFile } from "node:fs/promises";
 
-import { expect, test } from "@playwright/test";
 import type { APIRequestContext } from "@playwright/test";
 
 import { emailOtpForChallenge } from "./admin.fixture";
 import type { AuthRoleUser } from "./auth-roles.fixture";
 import { baseURL, e2eDatabaseUrl } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 import {
   seedSessionRevocationFixture,
   uploadedFileSlug,

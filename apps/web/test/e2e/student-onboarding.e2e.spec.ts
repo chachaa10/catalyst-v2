@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 
 import { createPrismaClient, deriveDisplayName } from "@catalyst-v2/db";
-import { expect, test } from "@playwright/test";
 
 import type { AuthRoleUser } from "./auth-roles.fixture";
 import { seedAuthRolesFixture } from "./auth-roles.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 import { createSignedSessionCookie } from "./session.fixture";
 
 const STALE_SLUG = "stale-policy-e2e-student";

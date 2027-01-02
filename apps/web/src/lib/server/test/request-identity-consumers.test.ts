@@ -2,6 +2,8 @@ import type { Actor, Role } from "@catalyst-v2/core/identity";
 import { createRequestLogger } from "evlog";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import { testTracing } from "#lib/server/test/tracing.ts";
+
 interface Harness {
   actorCalls: string[];
   actorFailed: boolean;
@@ -153,7 +155,7 @@ const guardEvent = (session: NonNullable<App.Locals["session"]>) => {
     request: new Request(url),
     route: { id: "/(student)/student" },
     setHeaders: () => {},
-    tracing: { current: {}, enabled: false, root: {} },
+    tracing: testTracing,
     url,
   };
 

@@ -1,4 +1,3 @@
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import {
@@ -16,6 +15,7 @@ import {
   signInAsAdmin,
 } from "./admin.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 
 const REC_TERM_NAME = "2055-2056 A.Y. First Semester";
 const REC_TERM_CODE = "2055-2056-1st";

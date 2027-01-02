@@ -21,6 +21,8 @@ import type { Effect } from "effect";
 import { createRequestLogger } from "evlog";
 import { afterAll, describe, expect, it, vi } from "vite-plus/test";
 
+import { testTracing } from "#lib/server/test/tracing.ts";
+
 import { or } from "../orm-client";
 import { testDatabaseUrl } from "./env";
 import {
@@ -357,11 +359,7 @@ const requestEvent = <
   request: input.request,
   route: { id: input.routeId },
   setHeaders() {},
-  tracing: {
-    current: {},
-    enabled: false,
-    root: {},
-  },
+  tracing: testTracing,
   url: input.url,
 });
 

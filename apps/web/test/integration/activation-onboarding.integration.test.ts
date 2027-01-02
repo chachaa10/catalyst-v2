@@ -14,6 +14,8 @@ import { Effect } from "effect";
 import { createRequestLogger } from "evlog";
 import { afterAll, describe, expect, it, vi } from "vite-plus/test";
 
+import { testTracing } from "#lib/server/test/tracing.ts";
+
 import {
   closeTestDatabase,
   outcomeOf,
@@ -174,11 +176,7 @@ const signUpEvent = (request: Request) => {
     request,
     route: { id: "/(auth)/sign-up/company-representative" },
     setHeaders() {},
-    tracing: {
-      current: {},
-      enabled: false,
-      root: {},
-    },
+    tracing: testTracing,
     url: new URL(request.url),
   };
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidateAll } from "$app/navigation";
+	import { refreshAll } from "$app/navigation";
 	import { resolve } from "$app/paths";
 
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
@@ -58,7 +58,7 @@
 			if (result.code === "CONFLICT") {
 				agreed = false;
 
-				await settle(() => invalidateAll());
+				await settle(() => refreshAll());
 			}
 
 			return;
@@ -69,7 +69,7 @@
 			tone: "success",
 		});
 
-		const refreshed = await settle(() => invalidateAll());
+		const refreshed = await settle(() => refreshAll());
 
 		if (!refreshed.ok) {
 			feedback = "Could not refresh your workspace. Reload the page.";

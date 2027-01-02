@@ -1,8 +1,8 @@
 import { createPrismaClient } from "@catalyst-v2/db";
-import { expect, test } from "@playwright/test";
 import { signJWT } from "better-auth/crypto";
 
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 import { createSignedSessionCookie } from "./session.fixture";
 
 const REP_EMAIL = "maria.santos@cebuharbor.test";

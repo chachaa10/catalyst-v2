@@ -1,11 +1,10 @@
-import { expect, test } from "@playwright/test";
-
 import {
   RETIRED_ROUTES_COMPANY_NAME,
   readAdminOperationsRetainedRecords,
   seedAdminOperationsFixture,
 } from "./admin-operations.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 import { useSeededAdminSession } from "./session.fixture";
 
 const databaseUrl = guardE2eDatabase(e2eDatabaseUrl());

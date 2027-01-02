@@ -12,6 +12,7 @@ import {
 } from "vite-plus/test";
 
 import { diagnose } from "#lib/server/error-message.server.ts";
+import { testTracing } from "#lib/server/test/tracing.ts";
 
 interface BulkFailure {
   data: { error?: string; fieldErrors?: Record<string, string> };
@@ -185,11 +186,7 @@ const submit = async (entries: readonly (readonly [string, string])[]) => {
     ),
     route: { id: "/(admin)/admin/section-courses" },
     setHeaders() {},
-    tracing: {
-      current: {},
-      enabled: false,
-      root: {},
-    },
+    tracing: testTracing,
     url: new URL("http://localhost/admin/section-courses"),
   };
 

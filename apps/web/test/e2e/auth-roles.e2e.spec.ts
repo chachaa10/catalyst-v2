@@ -1,5 +1,4 @@
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { gotoSettled, signInWithMfa } from "./admin.fixture";
@@ -9,6 +8,7 @@ import {
   seedAuthRolesFixture,
 } from "./auth-roles.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 
 test.beforeAll(async () => {
   await seedAuthRolesFixture(guardE2eDatabase(e2eDatabaseUrl()));

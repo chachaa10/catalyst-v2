@@ -1,5 +1,4 @@
 import { createPrismaClient } from "@catalyst-v2/db";
-import { expect, test } from "@playwright/test";
 
 import {
   DEC_COMPANY_APPROVE_NAME,
@@ -7,6 +6,7 @@ import {
 } from "./admin-decisions.fixture";
 import { gotoSettled, signInAsAdmin } from "./admin.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 
 const databaseUrl = guardE2eDatabase(e2eDatabaseUrl());
 

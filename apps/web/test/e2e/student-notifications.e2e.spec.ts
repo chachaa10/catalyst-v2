@@ -1,8 +1,8 @@
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { gotoSettled, signInWithMfa } from "./admin.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 import {
   STUDENT_NOTICE_EMAIL,
   STUDENT_NOTICE_PASSWORD,

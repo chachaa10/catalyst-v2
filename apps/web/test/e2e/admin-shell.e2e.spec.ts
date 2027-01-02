@@ -1,5 +1,3 @@
-import { expect, test } from "@playwright/test";
-
 import {
   E2E_PROGRAM_CODE,
   E2E_PROGRAM_NAME,
@@ -8,6 +6,7 @@ import {
   E2E_TERM_NAME,
   signInAsAdmin,
 } from "./admin.fixture";
+import { expect, test } from "./rate-limit.fixture";
 
 test("admin reaches terms and sections through the shell navigation", async ({
   page,

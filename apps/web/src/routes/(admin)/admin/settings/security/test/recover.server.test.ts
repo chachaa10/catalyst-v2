@@ -1,6 +1,8 @@
 import { createRequestLogger } from "evlog";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { testTracing } from "#lib/server/test/tracing.ts";
+
 interface ReauthSuccess {
   ok: true;
 }
@@ -154,11 +156,7 @@ const recoverEvent = (fields: readonly (readonly [string, string])[]) => {
     }),
     route: { id: "/(admin)/admin/settings/security" },
     setHeaders() {},
-    tracing: {
-      current: {},
-      enabled: false,
-      root: {},
-    },
+    tracing: testTracing,
     url: new URL("http://localhost/admin/settings/security"),
   };
 

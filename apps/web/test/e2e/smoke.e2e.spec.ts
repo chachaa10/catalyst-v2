@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./rate-limit.fixture";
 
 test("catalog navigation loads the actions section", async ({ page }) => {
   await page.goto("/design-system", { waitUntil: "domcontentloaded" });

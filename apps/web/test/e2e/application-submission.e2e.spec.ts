@@ -1,5 +1,4 @@
 import { createPrismaClient } from "@catalyst-v2/db";
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { gotoSettled, signInWithMfa } from "./admin.fixture";
@@ -11,6 +10,7 @@ import {
   seedApplicationE2eFixture,
 } from "./application-submission.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 
 let seeded: Awaited<ReturnType<typeof seedApplicationE2eFixture>>;
 

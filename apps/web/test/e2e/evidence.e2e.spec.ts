@@ -1,13 +1,13 @@
 import { fileURLToPath } from "node:url";
 
 import { createPrismaClient } from "@catalyst-v2/db";
-import { expect, test } from "@playwright/test";
 import { hashPassword } from "better-auth/crypto";
 
 import { all } from "../orm-client";
 import { signInWithMfa } from "./admin.fixture";
 import { seedAuthRolesFixture } from "./auth-roles.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 
 const deadline = "2027-12-31";
 

@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 
 import { createPrismaClient } from "@catalyst-v2/db";
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { or } from "../orm-client";
 import type { AuthRoleUser } from "./auth-roles.fixture";
 import { AUTH_ROLE_USERS, seedAuthRolesFixture } from "./auth-roles.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 import { createSignedSessionCookie } from "./session.fixture";
 
 const postingSlug = "e2e-takedown-posting";
@@ -549,6 +549,7 @@ test("a representative cancels a schedule and publishes registered branches afte
       .getByRole("button", { name: "Save draft", exact: true })
       .click();
     await expect(repPage).toHaveURL(/\/postings\/branch-publication-intern-/u);
+    await repPage.waitForLoadState("networkidle");
 
     const { pathname } = new URL(repPage.url());
     const publishedSlug = pathname.slice(pathname.lastIndexOf("/") + 1);

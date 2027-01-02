@@ -1,9 +1,9 @@
 import { createPrismaClient } from "@catalyst-v2/db";
-import { expect, test } from "@playwright/test";
 
 import { gotoSettled, signInAsAdviser, signInWithMfa } from "./admin.fixture";
 import { baseURL, e2eDatabaseUrl } from "./env";
 import { seedPhase6AdviserFixture } from "./phase-6-adviser.fixture";
+import { expect, test } from "./rate-limit.fixture";
 
 const pdfBytes = Buffer.from(
   "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< >>\n%%EOF\n"

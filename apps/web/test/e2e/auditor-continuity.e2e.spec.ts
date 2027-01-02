@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 
 import { createPrismaClient } from "@catalyst-v2/db";
-import { expect, test } from "@playwright/test";
 
 import { gotoSettled, signInAsAdmin, signInWithMfa } from "./admin.fixture";
 import { seedAuditorContinuityFixture } from "./auditor-continuity.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { expect, test } from "./rate-limit.fixture";
 
 const url = guardE2eDatabase(e2eDatabaseUrl());
 
