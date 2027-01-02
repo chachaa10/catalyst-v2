@@ -111,6 +111,7 @@ import { metadataOf, stringField } from "./application-values";
 import { closeCompetingRecordsFor } from "./competing-records";
 import {
   attemptContextFor,
+  attemptContextsFor,
   employerDetailFor,
 } from "./employer-application-reads";
 import {
@@ -808,21 +809,6 @@ const listScopeFor = async (
   client: TransactionClient,
   query: ApplicationsQuery
 ) => await listScopeWhereFor(client, query.actor);
-
-const rowWithAttemptFor = async (
-  client: TransactionClient,
-  record: ApplicationRecordInput
-) => {
-  const attemptContext = await attemptContextFor(client, record);
-
-  if (Result.isFailure(attemptContext)) {
-    return Result.fail(attemptContext.failure);
-  }
-
-  return toRow(record, {
-    attemptNumber: attemptContext.success.attemptNumber,
-  });
-};
 
 const reviewUpdateFor = (input: {
   actorId: string;
@@ -4190,10 +4176,17 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
           return Result.fail(decoded.failure);
         }
 
-        const rows = await Promise.all(
-          decoded.success.map(
-            async (record) => await rowWithAttemptFor(db, record)
-          )
+        const attemptContexts = await attemptContextsFor(db, decoded.success);
+
+        if (Result.isFailure(attemptContexts)) {
+          return Result.fail(attemptContexts.failure);
+        }
+
+        const rows = decoded.success.map((record) =>
+          toRow(record, {
+            attemptNumber:
+              attemptContexts.success.get(record.slug)?.attemptNumber ?? 1,
+          })
         );
 
         return Result.all(rows);

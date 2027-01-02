@@ -44,11 +44,82 @@ interface AttemptSource {
   studentId: bigint;
 }
 
+export type AttemptSummaryRow = Schema.Schema.Type<
+  typeof attemptSummaryRowSchema
+>;
+
+export interface AttemptPair {
+  postingId: bigint;
+  studentId: bigint;
+}
+
+const attemptPairBatchSize = 200;
+
+const attemptPostingIdOf = (record: AttemptSource) =>
+  record.postingId ?? record.posting?.id;
+
+const attemptPairKeyFor = (postingId: bigint, studentId: bigint) =>
+  `${String(postingId)}:${String(studentId)}`;
+
+const attemptContextFromRows = (
+  record: AttemptSource,
+  rows: readonly AttemptSummaryRow[]
+) => {
+  const index = rows.findIndex((row) => row.slug === record.slug);
+  const position = index === -1 ? rows.length : index;
+
+  return {
+    attemptNumber: position + 1,
+    previousAttempts: rows
+      .slice(0, position)
+      .map((row, rowIndex) => attemptSummaryFor(row, rowIndex + 1)),
+  };
+};
+
+export const attemptPairsFor = (records: readonly AttemptSource[]) => {
+  const pairs = new Map<string, AttemptPair>();
+
+  for (const record of records) {
+    const postingId = attemptPostingIdOf(record);
+
+    if (postingId === undefined) {
+      continue;
+    }
+
+    pairs.set(attemptPairKeyFor(postingId, record.studentId), {
+      postingId,
+      studentId: record.studentId,
+    });
+  }
+
+  return [...pairs.values()];
+};
+
+export const attemptContextsFromRows = (
+  records: readonly AttemptSource[],
+  rowsByKey: ReadonlyMap<string, readonly AttemptSummaryRow[]>
+) => {
+  const contexts = new Map<string, AttemptContext>();
+
+  for (const record of records) {
+    const postingId = attemptPostingIdOf(record);
+
+    const rows =
+      postingId === undefined
+        ? []
+        : (rowsByKey.get(attemptPairKeyFor(postingId, record.studentId)) ?? []);
+
+    contexts.set(record.slug, attemptContextFromRows(record, rows));
+  }
+
+  return contexts;
+};
+
 export const attemptContextFor = async (
   db: TransactionClient,
   record: AttemptSource
 ) => {
-  const postingId = record.postingId ?? record.posting?.id;
+  const postingId = attemptPostingIdOf(record);
 
   if (postingId === undefined) {
     return Result.succeed({
@@ -78,15 +149,76 @@ export const attemptContextFor = async (
     return Result.fail(decoded.failure);
   }
 
-  const index = decoded.success.findIndex((row) => row.slug === record.slug);
-  const position = index === -1 ? decoded.success.length : index;
+  return Result.succeed(attemptContextFromRows(record, decoded.success));
+};
 
-  return Result.succeed({
-    attemptNumber: position + 1,
-    previousAttempts: decoded.success
-      .slice(0, position)
-      .map((row, rowIndex) => attemptSummaryFor(row, rowIndex + 1)),
-  } satisfies AttemptContext);
+export const attemptContextsFor = async (
+  db: TransactionClient,
+  records: readonly AttemptSource[]
+) => {
+  const pairs = attemptPairsFor(records);
+  const chunks: AttemptPair[][] = [];
+
+  for (let start = 0; start < pairs.length; start += attemptPairBatchSize) {
+    chunks.push(pairs.slice(start, start + attemptPairBatchSize));
+  }
+
+  const chunkRows = await Promise.all(
+    chunks.map(
+      async (chunk) =>
+        await db.orm.public.Application.select(
+          "appliedAt",
+          "decidedAt",
+          "id",
+          "postingId",
+          "rejectionReason",
+          "slug",
+          "status",
+          "studentId",
+          "withdrawalReason"
+        )
+          .where((x) =>
+            or(
+              ...chunk.map((pair) =>
+                and(
+                  x.postingId.eq(pair.postingId),
+                  x.studentId.eq(pair.studentId)
+                )
+              )
+            )
+          )
+          .orderBy([(x) => x.appliedAt.asc(), (x) => x.id.asc()])
+          .all()
+    )
+  );
+
+  const rowsByKey = new Map<string, AttemptSummaryRow[]>();
+
+  for (const rows of chunkRows) {
+    const decoded = Result.all(
+      rows.map((row) => decodeRowResult(attemptSummaryRowSchema, row))
+    );
+
+    if (Result.isFailure(decoded)) {
+      return Result.fail(decoded.failure);
+    }
+
+    for (const [index, raw] of rows.entries()) {
+      const row = decoded.success[index];
+
+      if (row === undefined) {
+        continue;
+      }
+
+      const key = attemptPairKeyFor(raw.postingId, raw.studentId);
+      const list = rowsByKey.get(key) ?? [];
+
+      list.push(row);
+      rowsByKey.set(key, list);
+    }
+  }
+
+  return Result.succeed(attemptContextsFromRows(records, rowsByKey));
 };
 
 const compareAuditOrder = (left: AuditWithActor, right: AuditWithActor) => {
