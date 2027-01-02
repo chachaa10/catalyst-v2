@@ -139,6 +139,297 @@ describe("sections, section courses, and course and program settings through the
     });
   });
 
+  it("counts section and program students, program advisers, and live placements without cross-term or cross-program leaks", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+      const term = await makeFirstTerm(run, actor);
+      const secondTerm = await makeSecondTerm(run, actor);
+
+      const termRow = await db.orm.public.AcademicTerm.where({
+        slug: term.code,
+      }).firstOrThrow();
+
+      const secondTermRow = await db.orm.public.AcademicTerm.where({
+        slug: secondTerm.code,
+      }).firstOrThrow();
+
+      const institution = BigInt(institutionId);
+
+      const section = await makeBsceSection(run, actor, term.code);
+
+      const sectionRow = await db.orm.public.Section.where({
+        slug: section.id,
+      }).firstOrThrow();
+
+      const bsce = await db.orm.public.Program.where({
+        slug: "bsce",
+      }).firstOrThrow();
+
+      const bsba = await db.orm.public.Program.where({
+        slug: "bsba",
+      }).firstOrThrow();
+
+      const makeStudent = async (slug: string) =>
+        await db.orm.public.User.create({
+          email: `${slug}@test.local`,
+          givenName: "Test",
+          institutionId: institution,
+          name: `Student ${slug}`,
+          role: "student",
+          slug,
+          status: "active",
+          surname: "Student",
+        });
+
+      const makeAdviser = async (slug: string) =>
+        await db.orm.public.User.create({
+          email: `${slug}@test.local`,
+          givenName: "Test",
+          institutionId: institution,
+          name: `Adviser ${slug}`,
+          role: "adviser",
+          slug,
+          status: "active",
+          surname: "Adviser",
+        });
+
+      const inSection = await makeStudent("count-in-section");
+      const inProgramOnly = await makeStudent("count-in-program");
+      const withdrawn = await makeStudent("count-withdrawn");
+      const otherTerm = await makeStudent("count-other-term");
+      const otherProgram = await makeStudent("count-other-program");
+
+      await db.orm.public.Enrollment.createAll([
+        {
+          programId: bsce.id,
+          sectionId: sectionRow.id,
+          slug: "count-enrollment-section",
+          status: "enrolled" as const,
+          studentId: inSection.id,
+          termId: termRow.id,
+          yearLevel: 3,
+        },
+        {
+          programId: bsce.id,
+          sectionId: null,
+          slug: "count-enrollment-program",
+          status: "enrolled" as const,
+          studentId: inProgramOnly.id,
+          termId: termRow.id,
+          yearLevel: 3,
+        },
+        {
+          programId: bsce.id,
+          sectionId: sectionRow.id,
+          slug: "count-enrollment-withdrawn",
+          status: "withdrawn" as const,
+          studentId: withdrawn.id,
+          termId: termRow.id,
+          yearLevel: 3,
+        },
+        {
+          programId: bsce.id,
+          sectionId: null,
+          slug: "count-enrollment-other-term",
+          status: "enrolled" as const,
+          studentId: otherTerm.id,
+          termId: secondTermRow.id,
+          yearLevel: 3,
+        },
+        {
+          programId: bsba.id,
+          sectionId: null,
+          slug: "count-enrollment-other-program",
+          status: "enrolled" as const,
+          studentId: otherProgram.id,
+          termId: termRow.id,
+          yearLevel: 4,
+        },
+      ]);
+
+      const bsceAdviserOne = await makeAdviser("count-bsce-adviser-one");
+      const bsceAdviserTwo = await makeAdviser("count-bsce-adviser-two");
+      const bsbaAdviser = await makeAdviser("count-bsba-adviser");
+      const sectionAdviser = await makeAdviser("count-section-adviser");
+
+      await db.orm.public.AdviserAssignment.createAll([
+        {
+          adviserId: bsceAdviserOne.id,
+          assignedById: BigInt(actor.userId),
+          programId: bsce.id,
+          sectionId: null,
+          slug: "count-assign-bsce-one",
+          status: "active" as const,
+          termId: termRow.id,
+        },
+        {
+          adviserId: bsceAdviserTwo.id,
+          assignedById: BigInt(actor.userId),
+          programId: bsce.id,
+          sectionId: null,
+          slug: "count-assign-bsce-two",
+          status: "active" as const,
+          termId: secondTermRow.id,
+        },
+        {
+          adviserId: bsbaAdviser.id,
+          assignedById: BigInt(actor.userId),
+          programId: bsba.id,
+          sectionId: null,
+          slug: "count-assign-bsba",
+          status: "active" as const,
+          termId: termRow.id,
+        },
+        {
+          adviserId: sectionAdviser.id,
+          assignedById: BigInt(actor.userId),
+          programId: null,
+          sectionId: sectionRow.id,
+          slug: "count-assign-section",
+          status: "active" as const,
+          termId: termRow.id,
+        },
+      ]);
+
+      const company = await db.orm.public.Company.create({
+        address: "Cebu City",
+        contactEmail: "hr@counts.test",
+        contactPhone: "032-123-4567",
+        industry: "Engineering",
+        institutionId: institution,
+        registeredName: "Counts Company",
+        slug: "counts-company",
+        source: "employer_registered",
+        status: "verified" as const,
+      });
+
+      await db.orm.public.Placement.createAll([
+        {
+          companyId: company.id,
+          positionTitle: "OJT Intern",
+          programId: bsce.id,
+          requiredHoursSnapshot: bsce.requiredHoursDefault,
+          slug: "count-placement-bsce-active",
+          source: "internal" as const,
+          status: "active" as const,
+          studentId: inSection.id,
+        },
+        {
+          companyId: company.id,
+          positionTitle: "OJT Intern",
+          programId: bsce.id,
+          requiredHoursSnapshot: bsce.requiredHoursDefault,
+          slug: "count-placement-bsce-inactive",
+          source: "internal" as const,
+          status: "inactive" as const,
+          studentId: inProgramOnly.id,
+        },
+        {
+          companyId: company.id,
+          positionTitle: "OJT Intern",
+          programId: bsba.id,
+          requiredHoursSnapshot: bsba.requiredHoursDefault,
+          slug: "count-placement-bsba-active",
+          source: "internal" as const,
+          status: "active" as const,
+          studentId: otherProgram.id,
+        },
+      ]);
+
+      const sectionCourses = await run(
+        listSectionCourses({ actor, search: "" })
+      );
+
+      expect(
+        Object.fromEntries(
+          sectionCourses.map((row) => [
+            row.id,
+            {
+              programCode: row.programCode,
+              sectionCode: row.sectionCode,
+              studentCount: row.studentCount,
+              termCode: row.termCode,
+            },
+          ])
+        )
+      ).toStrictEqual({
+        "count-assign-bsce-one": {
+          programCode: "bsce",
+          sectionCode: "All sections",
+          studentCount: 2,
+          termCode: term.code,
+        },
+        "count-assign-bsce-two": {
+          programCode: "bsce",
+          sectionCode: "All sections",
+          studentCount: 1,
+          termCode: secondTerm.code,
+        },
+        "count-assign-bsba": {
+          programCode: "bsba",
+          sectionCode: "All sections",
+          studentCount: 1,
+          termCode: term.code,
+        },
+        "count-assign-section": {
+          programCode: "bsce",
+          sectionCode: "BSCE3A",
+          studentCount: 1,
+          termCode: term.code,
+        },
+      });
+
+      const programAdvisers = await run(listProgramAdvisers({ actor }));
+      expect(
+        Object.fromEntries(
+          programAdvisers.map((row) => [
+            row.id,
+            {
+              adviserName: row.adviserName,
+              programCode: row.programCode,
+              studentCount: row.studentCount,
+              termCode: row.termCode,
+            },
+          ])
+        )
+      ).toStrictEqual({
+        "count-assign-bsce-one": {
+          adviserName: "Adviser count-bsce-adviser-one",
+          programCode: "bsce",
+          studentCount: 2,
+          termCode: term.code,
+        },
+        "count-assign-bsce-two": {
+          adviserName: "Adviser count-bsce-adviser-two",
+          programCode: "bsce",
+          studentCount: 1,
+          termCode: secondTerm.code,
+        },
+        "count-assign-bsba": {
+          adviserName: "Adviser count-bsba-adviser",
+          programCode: "bsba",
+          studentCount: 1,
+          termCode: term.code,
+        },
+      });
+
+      const courses = await run(listCourses({ actor }));
+      expect(
+        Object.fromEntries(
+          courses
+            .filter(
+              (course) =>
+                course.programCode === "bsce" || course.programCode === "bsba"
+            )
+            .map((course) => [course.programCode, course.livePlacementCount])
+        )
+      ).toStrictEqual({
+        bsba: 1,
+        bsce: 1,
+      });
+    });
+  });
+
   it("keeps an existing program name and abbreviation when creating a section", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
