@@ -46,4 +46,33 @@ describe("local file storage", () => {
     expect(Result.isSuccess(missing) ? missing.success : null).toBeNull();
     await rm(baseDir, { force: true, recursive: true });
   });
+
+  it("rejects keys that escape the storage root", async () => {
+    const baseDir = await mkdtemp(path.join(tmpdir(), "catalyst-local-store-"));
+    const storage = storageWith(baseDir);
+
+    const escaped = await Effect.runPromise(
+      Effect.result(
+        storage.storage.upload({
+          bytes: new Uint8Array([1]),
+          contentType: "application/pdf",
+          key: "../outside.pdf",
+        })
+      )
+    );
+
+    const absolute = await Effect.runPromise(
+      Effect.result(
+        storage.storage.upload({
+          bytes: new Uint8Array([1]),
+          contentType: "application/pdf",
+          key: path.join(baseDir, "..", "outside.pdf"),
+        })
+      )
+    );
+
+    expect(Result.isFailure(escaped)).toBeTruthy();
+    expect(Result.isFailure(absolute)).toBeTruthy();
+    await rm(baseDir, { force: true, recursive: true });
+  });
 });

@@ -6,12 +6,17 @@ const PRIVATE_KEYS = new Set([
   "api_key",
   "apikey",
   "authorization",
+  "backupcode",
+  "backupcodes",
   "base64",
   "birthdate",
   "blob",
+  "code",
+  "confirmpassword",
   "content",
   "contents",
   "cookie",
+  "currentpassword",
   "dataurl",
   "document",
   "documentcontent",
@@ -19,15 +24,21 @@ const PRIVATE_KEYS = new Set([
   "file",
   "filecontent",
   "files",
+  "newpassword",
+  "otp",
   "password",
   "passwordconfirmation",
   "passwd",
+  "recoverycode",
   "secret",
   "secretkey",
+  "sessiontoken",
   "set-cookie",
   "ssn",
+  "temporarypassword",
   "tin",
   "token",
+  "verificationcode",
 ]);
 
 const SENSITIVE_HEADER_KEYS = new Set([
@@ -42,6 +53,17 @@ const SENSITIVE_HEADER_KEYS = new Set([
 ]);
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+const isPrivateKey = (key: string) => {
+  const normalized = key.toLowerCase().replaceAll(/[^a-z0-9]/gu, "");
+
+  return (
+    PRIVATE_KEYS.has(normalized) ||
+    normalized.includes("password") ||
+    normalized.endsWith("secret") ||
+    normalized.endsWith("token")
+  );
+};
 
 interface CapturedJsonRecord {
   readonly [key: string]: CapturedJsonValue;
@@ -184,7 +206,7 @@ export const redactStringRecord = (
       continue;
     }
 
-    out[key] = PRIVATE_KEYS.has(key.toLowerCase()) ? "[REDACTED]" : value;
+    out[key] = isPrivateKey(key) ? "[REDACTED]" : value;
   }
 
   return out;
@@ -206,7 +228,7 @@ const scrub: (value: CapturedJsonValue) => CapturedJsonValue = (value) => {
       continue;
     }
 
-    out[key] = PRIVATE_KEYS.has(key.toLowerCase()) ? "[REDACTED]" : scrub(item);
+    out[key] = isPrivateKey(key) ? "[REDACTED]" : scrub(item);
   }
 
   return out;
@@ -279,12 +301,44 @@ interface Payload {
   readonly body: unknown;
 }
 
+const isFormType = (mediaType: string | null) =>
+  mediaType === "application/x-www-form-urlencoded";
+
+const formBodyOf = (text: string) => {
+  const grouped = new Map<string, string[]>();
+
+  for (const [key, value] of new URLSearchParams(text)) {
+    if (FORBIDDEN_KEYS.has(key)) {
+      continue;
+    }
+
+    const values = grouped.get(key) ?? [];
+
+    values.push(isPrivateKey(key) ? "[REDACTED]" : value);
+    grouped.set(key, values);
+  }
+
+  const out: MutableJsonRecord = {};
+
+  for (const [key, values] of grouped) {
+    const [single] = values;
+
+    out[key] = values.length === 1 && single !== undefined ? single : values;
+  }
+
+  return out;
+};
+
 const toPayload: (
   read: ReadResult,
   mediaType: string | null
 ) => Promise<Payload> = async (read, mediaType) => {
   if (read.text.trim() === "") {
     return { body: null };
+  }
+
+  if (isFormType(mediaType)) {
+    return { body: formBodyOf(read.text) };
   }
 
   if (!isJsonType(mediaType)) {
@@ -307,12 +361,17 @@ const toPayload: (
 };
 
 export const describeRequest: (
-  request: Request
-) => Promise<CapturedMessage> = async (request) => {
+  request: Request,
+  includeBody?: boolean
+) => Promise<CapturedMessage> = async (request, includeBody = true) => {
   const contentType = mediaTypeOf(request.headers);
   const sizeBytes = declaredSizeOf(request.headers);
   const headers = redactHeaders(request.headers);
   const metadata = { contentType, headers, sizeBytes };
+
+  if (!includeBody) {
+    return { ...metadata, omitted: "disabled" };
+  }
 
   if (request.body === null || request.bodyUsed) {
     return { ...metadata, omitted: "empty" };
@@ -338,12 +397,17 @@ export const describeRequest: (
 };
 
 export const describeResponse: (
-  response: Response
-) => Promise<CapturedMessage> = async (response) => {
+  response: Response,
+  includeBody?: boolean
+) => Promise<CapturedMessage> = async (response, includeBody = true) => {
   const contentType = mediaTypeOf(response.headers);
   const sizeBytes = declaredSizeOf(response.headers);
   const headers = redactHeaders(response.headers);
   const metadata = { contentType, headers, sizeBytes };
+
+  if (!includeBody) {
+    return { ...metadata, omitted: "disabled" };
+  }
 
   if (
     isStreamType(contentType) ||

@@ -26,6 +26,9 @@ const signedUserSchema = Schema.Struct({
 
 const CREATION_FAILED = "We could not create the account. Try again later.";
 
+const DUPLICATE_EMAIL_MESSAGE =
+  "We could not create an account with this email. Sign in if you already have one, or use another email.";
+
 const COMPANY_FAILED =
   "We could not create the company record. Try again later.";
 
@@ -158,7 +161,7 @@ export const actions = {
           address: undefined,
           companyName: undefined,
           contactName: undefined,
-          email: "An account with this email already exists.",
+          email: DUPLICATE_EMAIL_MESSAGE,
           industry: undefined,
           password: undefined,
         },
@@ -194,7 +197,7 @@ export const actions = {
             address: undefined,
             companyName: undefined,
             contactName: undefined,
-            email: "An account with this email already exists.",
+            email: DUPLICATE_EMAIL_MESSAGE,
             industry: undefined,
             password: undefined,
           },

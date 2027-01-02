@@ -1,8 +1,23 @@
 import type { RateLimitState } from "@catalyst-v2/core/database";
 
-export type RateLimitKind = "ai" | "api";
+export type RateLimitKind = "ai" | "api" | "auth";
 
-export const rateLimitKindFor = (pathname: string) => {
+const authActionPaths = new Set([
+  "/activate",
+  "/forgot-password",
+  "/login",
+  "/login/mfa",
+  "/reset-password",
+  "/sign-up/company-representative",
+  "/terms-and-conditions/acknowledge",
+  "/verify-email",
+]);
+
+export const rateLimitKindFor = (pathname: string, method = "GET") => {
+  if (method === "POST" && authActionPaths.has(pathname)) {
+    return "auth";
+  }
+
   if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) {
     return null;
   }

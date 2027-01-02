@@ -31,7 +31,17 @@ const streamOf = (bytes: Uint8Array) =>
   });
 
 export const createLocalFileStore = (baseDir: string) => {
-  const pathOf = (key: string) => path.join(baseDir, key);
+  const root = path.resolve(baseDir);
+
+  const pathOf = (key: string) => {
+    const resolved = path.resolve(root, key);
+
+    if (resolved !== root && resolved.startsWith(`${root}${path.sep}`)) {
+      return resolved;
+    }
+
+    throw new Error("File key is outside the storage root.");
+  };
 
   const store = {
     deleteObject: (key: string) =>

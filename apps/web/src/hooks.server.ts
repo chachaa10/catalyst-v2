@@ -27,6 +27,7 @@ import {
   redactStringRecord,
 } from "./lib/server/evlog-capture.server";
 import { createDevDrain } from "./lib/server/evlog-dev-print.server";
+import { applySecurityHeaders } from "./lib/server/security-headers.server";
 import { termsGate } from "./lib/server/terms-gate.server";
 import { workspaceGuard } from "./lib/server/workspace-guard.server";
 import { settle } from "./lib/settle.ts";
@@ -65,11 +66,12 @@ const evlogKitHandle: Handle = async ({ event, resolve }) => {
 };
 
 const payloadHandle: Handle = async ({ event, resolve }) => {
-  const requestPayload = describeRequest(event.request);
+  const requestPayload = describeRequest(event.request, dev);
   const response = await resolve(event);
 
   const captured = await settle(
-    async () => await Promise.all([requestPayload, describeResponse(response)])
+    async () =>
+      await Promise.all([requestPayload, describeResponse(response, dev)])
   );
 
   if (captured.ok) {
@@ -126,8 +128,11 @@ const authHandle: Handle = async ({ event, resolve }) => {
   });
 };
 
+const securityHeadersHandle: Handle = async ({ event, resolve }) =>
+  applySecurityHeaders(await resolve(event), dev);
+
 const rateLimitHandle: Handle = async ({ event, resolve }) => {
-  const kind = rateLimitKindFor(event.url.pathname);
+  const kind = rateLimitKindFor(event.url.pathname, event.request.method);
 
   if (kind === null) {
     return await resolve(event);
@@ -166,6 +171,16 @@ const rateLimitHandle: Handle = async ({ event, resolve }) => {
         : new Error(String(consumed.error))
     );
 
+    if (kind === "auth") {
+      return new Response("Service unavailable.", {
+        headers: {
+          "cache-control": "private, no-store",
+          "content-type": "text/plain; charset=utf-8",
+        },
+        status: 503,
+      });
+    }
+
     return await resolve(event);
   }
 
@@ -198,6 +213,7 @@ const databaseHandle: Handle = async ({ event, resolve }) => {
 
 export const handle = sequence(
   databaseHandle,
+  securityHeadersHandle,
   evlogKitHandle,
   payloadHandle,
   evlogAuthHandle,

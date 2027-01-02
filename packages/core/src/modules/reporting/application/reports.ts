@@ -287,7 +287,8 @@ const cellText = (value: ReportCell) => {
 };
 
 const csvCell = (value: string, quoted: boolean) => {
-  const text = cellText(value);
+  const raw = cellText(value);
+  const text = /^[\t\r]|^\s*[=+@-]/u.test(raw) ? `'${raw}` : raw;
 
   if (!quoted && !/[\n",]/u.test(text)) {
     return text;

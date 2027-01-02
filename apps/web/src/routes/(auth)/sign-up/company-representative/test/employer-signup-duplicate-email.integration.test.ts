@@ -109,7 +109,7 @@ describe("employer sign-up duplicate email", () => {
     await closeTestDatabase();
   });
 
-  it("returns a friendly email field error and creates no user or company", async () => {
+  it("returns a generic email field error and creates no user or company", async () => {
     await withTestDatabase(async ({ db }) => {
       const { institutionId } = await seedAdmin(db);
 
@@ -182,7 +182,8 @@ describe("employer sign-up duplicate email", () => {
         companyEmailError: result.data.errors?.email,
         status: result.status,
       }).toStrictEqual({
-        companyEmailError: "An account with this email already exists.",
+        companyEmailError:
+          "We could not create an account with this email. Sign in if you already have one, or use another email.",
         status: 422,
       });
 

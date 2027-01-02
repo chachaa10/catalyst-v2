@@ -18,8 +18,11 @@ import { Schema } from "effect";
 import { runServerEffect } from "@/lib/server/effect-result.server.js";
 import { diagnose } from "@/lib/server/error-message.server.js";
 
-export const csvCell = (value: string) =>
-  /[",\n]/u.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+export const csvCell = (value: string) => {
+  const safe = /^[\t\r]|^\s*[=+@-]/u.test(value) ? `'${value}` : value;
+
+  return /[",\r\n]/u.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+};
 
 export const buildOjtAggregateCsvBody = (
   header: readonly string[],

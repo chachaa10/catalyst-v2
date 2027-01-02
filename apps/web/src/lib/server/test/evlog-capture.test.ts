@@ -51,6 +51,49 @@ describe("describeRequest payload capture", () => {
     });
   });
 
+  it("redacts secrets in urlencoded form bodies", async () => {
+    const password = "FormPassword-raw-123";
+    const token = "form-reset-token-456";
+    const code = "654321";
+
+    const captured = await describeRequest(
+      new Request("https://catalyst.test/login", {
+        body: new URLSearchParams({
+          code,
+          email: "student@example.test",
+          newPassword: password,
+          note: "keep this",
+          password,
+          token,
+        }).toString(),
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        method: "POST",
+      })
+    );
+
+    expect(captured.body).toStrictEqual({
+      code: "[REDACTED]",
+      email: "student@example.test",
+      newPassword: "[REDACTED]",
+      note: "keep this",
+      password: "[REDACTED]",
+      token: "[REDACTED]",
+    });
+    expect(JSON.stringify(captured)).not.toContain(password);
+    expect(JSON.stringify(captured)).not.toContain(token);
+    expect(JSON.stringify(captured)).not.toContain(code);
+  });
+
+  it("can omit bodies outside development", async () => {
+    const captured = await describeRequest(
+      jsonRequest("/api/login", { password: "never-log-this" }),
+      false
+    );
+
+    expect(captured.omitted).toBe("disabled");
+    expect(JSON.stringify(captured)).not.toContain("never-log-this");
+  });
+
   it("redacts sensitive request headers", async () => {
     const captured = await describeRequest(
       new Request("https://catalyst.test/student/postings", {
@@ -152,6 +195,16 @@ describe("describeRequest payload capture", () => {
 });
 
 describe("describeResponse payload capture", () => {
+  it("can omit response bodies outside development", async () => {
+    const captured = await describeResponse(
+      Response.json({ email: "student@example.test" }),
+      false
+    );
+
+    expect(captured.omitted).toBe("disabled");
+    expect(JSON.stringify(captured)).not.toContain("student@example.test");
+  });
+
   it("captures an HTML response body and headers", async () => {
     const captured = await describeResponse(
       new Response("<main>Explore internships</main>", {
