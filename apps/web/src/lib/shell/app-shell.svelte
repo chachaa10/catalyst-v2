@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { navigating } from "$app/state";
+	import { navigating, page } from "$app/state";
 	import { onMount } from "svelte";
 	import type { Snippet } from "svelte";
 
+	import PageSkeleton from "#lib/components/shared/page-skeleton.svelte";
 	import AppHeader from "./app-header.svelte";
 	import AppSidebar from "./app-sidebar.svelte";
 	import { COLLAPSED_KEY, COLLAPSED_WIDTH, SIDEBAR_WIDTH } from "./constants.ts";
@@ -116,21 +117,40 @@
 
 		<main id={contentId} class={mainClass}>
 			{@render beforeContent?.()}
-			{#key contentKey ?? ""}
-				{#if contentClass}
-					<div class={contentClass}>
-						{#if entryClass}
-							<div class={entryClass}>{@render children()}</div>
-						{:else}
-							{@render children()}
-						{/if}
-					</div>
-				{:else if entryClass}
-					<div class={entryClass}>{@render children()}</div>
-				{:else}
-					{@render children()}
-				{/if}
-			{/key}
+			{#if navigating.to}
+				<PageSkeleton label="Loading page" />
+			{:else}
+				<svelte:boundary>
+					{#snippet pending()}
+						<PageSkeleton label="Loading page" />
+					{/snippet}
+					{#snippet failed()}
+						<p
+							role="alert"
+							class="rounded-lg border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3.5 text-sm text-state-danger-ink"
+						>
+							This page could not load. Refresh and try again.
+						</p>
+					{/snippet}
+					{#key page.url.pathname}
+						{#key contentKey ?? ""}
+							{#if contentClass}
+								<div class={contentClass}>
+									{#if entryClass}
+										<div class={entryClass}>{@render children()}</div>
+									{:else}
+										{@render children()}
+									{/if}
+								</div>
+							{:else if entryClass}
+								<div class={entryClass}>{@render children()}</div>
+							{:else}
+								{@render children()}
+							{/if}
+						{/key}
+					{/key}
+				</svelte:boundary>
+			{/if}
 		</main>
 	</div>
 </div>

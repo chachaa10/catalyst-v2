@@ -20,34 +20,36 @@
 
 	let { data }: Props = $props();
 
+	const loaded = $derived(await data.deferred);
+
 	let agreed = $state(false);
 	let busy = $state(false);
 	let feedback = $state<string | null>(null);
 
-	const error = $derived(feedback ?? data.error);
+	const error = $derived(feedback ?? loaded.error);
 
 	const doc = $derived<SchoolDocument>({
 		sections:
-			data.copy.body === null
-				? data.copy.sections
+			loaded.copy.body === null
+				? loaded.copy.sections
 				: [
 						{
 							id: "body",
-							paragraphs: data.copy.body
+							paragraphs: loaded.copy.body
 								.split(/\n\s*\n/u)
 								.map((paragraph) => paragraph.trim())
 								.filter(Boolean),
 							title: "Full terms",
 						},
 					],
-		summary: data.copy.summary,
-		title: data.copy.title,
-		updated: data.copy.updated,
-		version: data.copy.version,
+		summary: loaded.copy.summary,
+		title: loaded.copy.title,
+		updated: loaded.copy.updated,
+		version: loaded.copy.version,
 	});
 
 	const submit = async () => {
-		const token = data.hold?.token;
+		const token = loaded.hold?.token;
 
 		if (token === undefined) {
 			return;
@@ -108,7 +110,7 @@
 			label: "Data Privacy Notice",
 		}}
 	>
-		{#if error && !(data.signedIn && data.hold)}
+		{#if error && !(data.signedIn && loaded.hold)}
 			<p
 				class="rounded-lg border border-state-danger-ink/40 bg-state-danger-soft px-3.5 py-3 text-sm leading-6 text-state-danger-ink print:hidden"
 				role="alert"
@@ -117,7 +119,7 @@
 			</p>
 		{/if}
 
-		{#if data.signedIn && data.hold}
+		{#if data.signedIn && loaded.hold}
 			<section
 				class="rounded-xl border border-primary/25 bg-card p-5 shadow-sm sm:p-6 print:hidden"
 				aria-labelledby="accept-terms-heading"

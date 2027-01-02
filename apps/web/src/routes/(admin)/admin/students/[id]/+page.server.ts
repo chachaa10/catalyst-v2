@@ -24,12 +24,16 @@ import type { Actions, PageServerLoad } from "./$types";
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
 
-  const [studentResult, optionsResult] = await Promise.all([
-    runServerEffect(getStudent({ actor, id: params.id })),
-    runServerEffect(listStudentOptions({ actor })),
-  ]);
+  const deferred = (async () => {
+    const [studentResult, optionsResult] = await Promise.all([
+      runServerEffect(getStudent({ actor, id: params.id })),
+      runServerEffect(listStudentOptions({ actor })),
+    ]);
 
-  return { options: readOf(optionsResult), student: readOf(studentResult) };
+    return { options: readOf(optionsResult), student: readOf(studentResult) };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

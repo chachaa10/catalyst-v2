@@ -17,8 +17,10 @@
 
 	let { data, form }: Props = $props();
 
+	const loaded = $derived(await data.deferred);
+
 	const profile = $derived(
-		data.profile.kind === "ready" ? data.profile.value : null
+		loaded.profile.kind === "ready" ? loaded.profile.value : null
 	);
 
 	const actionForm = $derived(form ?? undefined);
@@ -40,11 +42,11 @@
 		description="Review your student record, edit personal information and skills, and request corrections for protected fields."
 	/>
 
-	{#if data.profile.kind === "error"}
+	{#if loaded.profile.kind === "error"}
 		<FeedbackState
 			kind="error"
 			title="We could not load your profile"
-			description={data.profile.message}
+			description={loaded.profile.message}
 			href="/student/profile"
 			actionLabel="Try again"
 		/>

@@ -9,10 +9,14 @@ import type { Actions, PageServerLoad } from "./$types";
 export const load = (async ({ parent }) => {
   const { actor } = await parent();
 
-  return {
+  const resolveDeferred = async () => ({
     result: await loadRequirementsList(actor),
     retryHref: "/student/requirements",
-  };
+  });
+
+  const deferred = resolveDeferred();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

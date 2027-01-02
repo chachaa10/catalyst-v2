@@ -16,9 +16,14 @@ import type { Actions, PageServerLoad } from "./$types";
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
   const step = normalizeOnboardingStep(url.searchParams.get("step"));
-  const onboarding = await readOnboardingPage({ actor });
 
-  return { onboarding, step };
+  const resolveDeferred = async () => ({
+    onboarding: await readOnboardingPage({ actor }),
+  });
+
+  const deferred = resolveDeferred();
+
+  return { deferred, step };
 }) satisfies PageServerLoad;
 
 export const actions = {

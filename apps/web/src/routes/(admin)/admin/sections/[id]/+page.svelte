@@ -40,11 +40,13 @@
 	let { data, form }: Props = $props();
 	let busy = $state(false);
 
-	type SectionCourseRow = Extract<PageData["section"], { ok: true }>["value"]["courses"][number];
+	const loaded = $derived(await data.deferred);
 
-	type SectionStudentRow = Extract<PageData["section"], { ok: true }>["value"]["students"][number];
+	type SectionCourseRow = Extract<typeof loaded.section, { ok: true }>["value"]["courses"][number];
 
-	const loadedSection = $derived(data.section.ok ? data.section.value : null);
+	type SectionStudentRow = Extract<typeof loaded.section, { ok: true }>["value"]["students"][number];
+
+	const loadedSection = $derived(loaded.section.ok ? loaded.section.value : null);
 	const heading = $derived(sectionDetailHeading(loadedSection));
 </script>
 
@@ -71,8 +73,8 @@
 		</p>
 	{/if}
 
-	{#if data.section.ok}
-		{@const section = data.section.value}
+	{#if loaded.section.ok}
+		{@const section = loaded.section.value}
 		{@const summary = sectionDetailSummary(section)}
 		{@const confirmation = sectionArchiveConfirmation(section.archived)}
 		<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6" aria-label="Section summary">
@@ -228,6 +230,6 @@
 			</div>
 		</section>
 	{:else}
-		<FeedbackState kind="error" title="Section did not load" description={data.section.message} href="/admin/sections" actionLabel="All sections" />
+		<FeedbackState kind="error" title="Section did not load" description={loaded.section.message} href="/admin/sections" actionLabel="All sections" />
 	{/if}
 </div>

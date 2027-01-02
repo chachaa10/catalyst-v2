@@ -67,38 +67,42 @@ const joinCourses = (
 export const load = (async ({ parent }) => {
   const { actor } = await parent();
 
-  const [coursesResult, programsResult] = await Promise.all([
-    runServerEffect(listCourses({ actor })),
-    runServerEffect(listPrograms({ actor })),
-  ]);
+  const deferred = (async () => {
+    const [coursesResult, programsResult] = await Promise.all([
+      runServerEffect(listCourses({ actor })),
+      runServerEffect(listPrograms({ actor })),
+    ]);
 
-  const coursesRead = readOf(coursesResult);
-  const programsRead = readOf(programsResult);
+    const coursesRead = readOf(coursesResult);
+    const programsRead = readOf(programsResult);
 
-  if (!coursesRead.ok) {
+    if (!coursesRead.ok) {
+      const courses: ReadResult<CourseFact[]> = {
+        message: coursesRead.message,
+        ok: false,
+      };
+
+      return { courses };
+    }
+
+    if (!programsRead.ok) {
+      const courses: ReadResult<CourseFact[]> = {
+        message: programsRead.message,
+        ok: false,
+      };
+
+      return { courses };
+    }
+
     const courses: ReadResult<CourseFact[]> = {
-      message: coursesRead.message,
-      ok: false,
+      ok: true,
+      value: joinCourses(coursesRead.value, programsRead.value),
     };
 
     return { courses };
-  }
+  })();
 
-  if (!programsRead.ok) {
-    const courses: ReadResult<CourseFact[]> = {
-      message: programsRead.message,
-      ok: false,
-    };
-
-    return { courses };
-  }
-
-  const courses: ReadResult<CourseFact[]> = {
-    ok: true,
-    value: joinCourses(coursesRead.value, programsRead.value),
-  };
-
-  return { courses };
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

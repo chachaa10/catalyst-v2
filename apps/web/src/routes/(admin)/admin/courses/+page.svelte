@@ -29,7 +29,9 @@
 
 	let { data, form }: Props = $props();
 
-	type CourseRow = Extract<PageData["courses"], { ok: true }>["value"][number];
+	const loaded = $derived(await data.deferred);
+
+	type CourseRow = Extract<typeof loaded.courses, { ok: true }>["value"][number];
 
 	let dialogOpen = $state(false);
 	let busySettings = $state(false);
@@ -83,8 +85,8 @@
 		description="Manage required OJT hours and start years for each course."
 	/>
 
-	{#if data.courses.ok}
-		{#if data.courses.value.length === 0}
+	{#if loaded.courses.ok}
+		{#if loaded.courses.value.length === 0}
 			<FeedbackState
 				kind="empty"
 				title="No courses yet"
@@ -92,7 +94,7 @@
 			/>
 		{:else}
 			<DataTable
-				rows={data.courses.value}
+				rows={loaded.courses.value}
 				columns={courseColumns}
 				rowKey={(course: CourseRow) => course.id}
 				{cell}
@@ -127,7 +129,7 @@
 		<FeedbackState
 			kind="error"
 			title="Courses did not load"
-			description={data.courses.message}
+			description={loaded.courses.message}
 			href="/admin/courses"
 			actionLabel="Retry"
 		/>

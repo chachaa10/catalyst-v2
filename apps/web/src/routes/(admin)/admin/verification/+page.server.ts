@@ -15,13 +15,17 @@ export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
   const search = paramOf(url, "search");
 
-  const assignments = await runServerEffect(
-    adminVerificationAssignments({ actor, search })
-  );
+  const deferred = (async () => {
+    const assignments = await runServerEffect(
+      adminVerificationAssignments({ actor, search })
+    );
+
+    return { assignments: readOf(assignments) };
+  })();
 
   return {
-    assignments: readOf(assignments),
     search,
+    deferred,
   };
 }) satisfies PageServerLoad;
 

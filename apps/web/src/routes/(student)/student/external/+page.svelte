@@ -8,10 +8,11 @@
 	}
 
 	let { data }: Props = $props();
+	const loaded = $derived(await data.deferred);
 </script>
 
 <svelte:head>
 	<title>External internship · Student · Catalyst</title>
 </svelte:head>
 
-<ExternalList {data} />
+<ExternalList data={loaded} />

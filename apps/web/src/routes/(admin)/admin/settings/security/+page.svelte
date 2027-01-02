@@ -37,6 +37,8 @@
 
 	let { data, form }: Props = $props();
 
+	const loaded = $derived(await data.deferred);
+
 	const passwordErrors = $derived(
 		form?.formName === undefined || form.formName === "changePassword"
 			? (form?.fieldErrors ?? {})
@@ -60,7 +62,7 @@
 	let showConfirmPassword = $state(false);
 
 	const security = $derived(
-		data.security.kind === "ready" ? data.security.value : null
+		loaded.security.kind === "ready" ? loaded.security.value : null
 	);
 
 	const sessions = $derived(security?.sessions ?? []);
@@ -142,7 +144,7 @@
 			{/if}
 		</div>
 		{#if security === null}
-			<p class="mt-4 text-sm text-state-danger-ink" role="alert">{data.security.kind === "error" ? data.security.message : "Active sessions are unavailable."}</p>
+			<p class="mt-4 text-sm text-state-danger-ink" role="alert">{loaded.security.kind === "error" ? loaded.security.message : "Active sessions are unavailable."}</p>
 		{:else}
 			<p class="mt-3 text-sm text-muted-foreground">
 				{sessions.length} active {sessions.length === 1 ? "session" : "sessions"} · {otherSessions.length} other
@@ -334,15 +336,15 @@
 				<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Authenticator</dt>
 				<dd class="mt-1.5">
 					<StatusBadge
-						label={data.mfa.totpConfigured ? "Configured" : "Not configured"}
-						tone={data.mfa.totpConfigured ? "success" : "warning"}
+						label={loaded.mfa.totpConfigured ? "Configured" : "Not configured"}
+						tone={loaded.mfa.totpConfigured ? "success" : "warning"}
 					/>
 				</dd>
 			</div>
 			<div class="rounded-lg bg-muted/40 px-3 py-2.5">
 				<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Recovery codes remaining</dt>
 				<dd class="mt-1.5 font-medium">
-					{data.mfa.recoveryCodesRemaining} of {data.mfa.recoveryCodesTotal}
+					{loaded.mfa.recoveryCodesRemaining} of {loaded.mfa.recoveryCodesTotal}
 				</dd>
 			</div>
 		</dl>

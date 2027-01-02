@@ -5,10 +5,11 @@ import type { PageServerLoad } from "./$types";
 
 export const load = (async ({ locals, url }) => {
   const { account, actor } = await loadRoleHome(locals.session, "adviser");
-  const placements = await loadAdviserPlacements(actor, url);
+
+  const deferred = (async () => await loadAdviserPlacements(actor, url))();
 
   return {
     account,
-    ...placements,
+    deferred,
   };
 }) satisfies PageServerLoad;

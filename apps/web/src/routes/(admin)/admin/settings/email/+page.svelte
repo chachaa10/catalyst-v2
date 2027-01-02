@@ -23,6 +23,7 @@
 	}
 
 	let { data, form }: Props = $props();
+	const loaded = $derived(await data.deferred);
 	const paths = accountPathsFor("admin");
 	let busy = $state(false);
 </script>
@@ -86,7 +87,7 @@
 							min="1"
 							max="100000"
 							step="1"
-							value={String(form?.limit ?? data.limit)}
+							value={String(form?.limit ?? loaded.limit)}
 							required
 							aria-invalid={ariaInvalid}
 							aria-describedby={describedBy}

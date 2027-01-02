@@ -15,6 +15,7 @@
 	}
 
 	let { data, form }: Props = $props();
+	const loaded = $derived(await data.deferred);
 </script>
 
 <svelte:head>
@@ -49,8 +50,8 @@
 			</p>
 		</div>
 
-		{#if data.assignments.ok}
-			{#if data.assignments.value.requests.length === 0}
+		{#if loaded.assignments.ok}
+			{#if loaded.assignments.value.requests.length === 0}
 				<FeedbackState
 					kind="empty"
 					title="No open verification requests"
@@ -58,7 +59,7 @@
 				/>
 			{:else}
 				<div class="flex flex-col gap-3">
-					{#each data.assignments.value.requests as row (row.reference)}
+					{#each loaded.assignments.value.requests as row (row.reference)}
 						<article
 							class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5"
 							aria-label={`Verification request for ${row.companyName}`}
@@ -70,11 +71,11 @@
 							<p class="text-sm text-muted-foreground">
 								Assigned Auditor: <span class="font-medium text-foreground">{row.assignedAuditorName ?? "Unassigned"}</span>
 							</p>
-							{#if data.assignments.value.auditors.length === 0}
+							{#if loaded.assignments.value.auditors.length === 0}
 								<p class="text-sm text-muted-foreground">No active Company Auditors are available.</p>
 							{:else}
 								<VerificationAssignmentForm
-									auditors={data.assignments.value.auditors}
+									auditors={loaded.assignments.value.auditors}
 									companyName={row.companyName}
 									reference={row.reference}
 								/>
@@ -87,7 +88,7 @@
 			<FeedbackState
 				kind="error"
 				title="Verification assignments did not load"
-				description={data.assignments.message}
+				description={loaded.assignments.message}
 				href="/admin/verification"
 				actionLabel="Retry"
 			/>

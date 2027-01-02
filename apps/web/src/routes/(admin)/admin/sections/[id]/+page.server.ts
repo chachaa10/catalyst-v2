@@ -63,19 +63,23 @@ const sectionFactOf = (section: SectionDetail) => {
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
 
-  const result = await runServerEffect(getSection({ actor, id: params.id }));
+  const deferred = (async () => {
+    const result = await runServerEffect(getSection({ actor, id: params.id }));
 
-  let section: ReadResult<SectionFact>;
+    let section: ReadResult<SectionFact>;
 
-  if (!result.ok) {
-    section = readOf(result);
-  } else if (result.value === null) {
-    section = { message: "Section not found.", ok: false };
-  } else {
-    section = { ok: true, value: sectionFactOf(result.value) };
-  }
+    if (!result.ok) {
+      section = readOf(result);
+    } else if (result.value === null) {
+      section = { message: "Section not found.", ok: false };
+    } else {
+      section = { ok: true, value: sectionFactOf(result.value) };
+    }
 
-  return { section };
+    return { section };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

@@ -18,8 +18,9 @@
 	}
 
 	let { data, form }: Props = $props();
+	const loaded = $derived(await data.deferred);
 
-	const ready = $derived(data.journal.kind === "ready" ? data.journal : null);
+	const ready = $derived(loaded.journal.kind === "ready" ? loaded.journal : null);
 
 	const actionForm: JournalActionData | undefined = $derived(form ?? undefined);
 </script>
@@ -35,7 +36,7 @@
 	>
 		{#if ready !== null}
 			<Button
-				href={journalHref(ready.today, data.query)}
+				href={journalHref(ready.today, loaded.query)}
 				variant="outline"
 				class="min-h-11"
 			>
@@ -45,19 +46,19 @@
 		{/if}
 	</PageHeader>
 
-	{#if data.journal.kind === "error"}
+	{#if loaded.journal.kind === "error"}
 		<FeedbackState
 			kind="error"
 			title="We could not load your journal"
-			description={data.journal.message}
+			description={loaded.journal.message}
 			href="/student/journal"
 			actionLabel="Try again"
 		/>
-	{:else if data.journal.kind === "blocked"}
+	{:else if loaded.journal.kind === "blocked"}
 		<FeedbackState
 			kind="empty"
 			title="Daily journal opens with an active placement"
-			description={data.journal.blockedReason}
+			description={loaded.journal.blockedReason}
 			href="/student/placement"
 			actionLabel="Open My placement"
 		/>

@@ -32,7 +32,9 @@
 
 	let { data }: Props = $props();
 
-	const view = $derived(termListView(data));
+	const loaded = $derived(await data.deferred);
+
+	const view = $derived(termListView({ ...data, ...loaded }));
 
 	let selectedFilters = $state(untrack(() => termFilterValues(data)));
 
@@ -43,7 +45,7 @@
 		});
 	});
 
-	type TermRow = (typeof data.page.rows)[number];
+	type TermRow = (typeof loaded.page.rows)[number];
 </script>
 
 <svelte:head>
@@ -75,17 +77,17 @@
 		/>
 	</FilterBar>
 
-	{#if data.terms.ok}
-		{#if data.page.rows.length === 0}
+	{#if loaded.terms.ok}
+		{#if loaded.page.rows.length === 0}
 			<FeedbackState kind="empty" title="No terms match" description="Try a different search, or create a new term." />
 		{:else}
 			<DataTable
-				rows={data.page.rows}
+				rows={loaded.page.rows}
 				columns={termListColumns}
 				rowKey={(term: TermRow) => term.id}
 				{cell}
 				label="Terms"
-				resultLabel={termListResultLabel(data.page.total)}
+				resultLabel={termListResultLabel(loaded.page.total)}
 				manual
 				statusColumn="state"
 			/>
@@ -111,8 +113,8 @@
 			{/snippet}
 		{/if}
 
-		<Pager basePath="/admin/terms" search={data.search} status={data.archive} params={{ state: data.state }} page={data.page.page} pageCount={data.page.pageCount} size={data.page.size} />
+		<Pager basePath="/admin/terms" search={data.search} status={data.archive} params={{ state: data.state }} page={loaded.page.page} pageCount={loaded.page.pageCount} size={loaded.page.size} />
 	{:else}
-		<FeedbackState kind="error" title="Terms did not load" description={data.terms.message} href="/admin/terms" actionLabel="Retry" />
+		<FeedbackState kind="error" title="Terms did not load" description={loaded.terms.message} href="/admin/terms" actionLabel="Retry" />
 	{/if}
 </div>

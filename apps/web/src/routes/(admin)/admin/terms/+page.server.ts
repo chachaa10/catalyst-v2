@@ -53,25 +53,28 @@ export const load = (async ({ parent, url }) => {
     filter.archive = archive;
   }
 
-  const result = await runServerEffect(listTerms(filter));
+  const deferred = (async () => {
+    const result = await runServerEffect(listTerms(filter));
 
-  const read: ReadResult<TermFact[]> = result.ok
-    ? { ok: true, value: result.value.map(termFactOf) }
-    : readOf(result);
+    const read: ReadResult<TermFact[]> = result.ok
+      ? { ok: true, value: result.value.map(termFactOf) }
+      : readOf(result);
 
-  const rows = read.ok ? read.value : [];
+    const rows = read.ok ? read.value : [];
 
-  const sliced = pageSlice(
-    rows,
-    pageOf(url.searchParams.get("page")),
-    sizeOf(url.searchParams.get("size"))
-  );
+    const sliced = pageSlice(
+      rows,
+      pageOf(url.searchParams.get("page")),
+      sizeOf(url.searchParams.get("size"))
+    );
+
+    return { page: sliced, terms: read };
+  })();
 
   return {
     archive,
-    page: sliced,
     search,
     state,
-    terms: read,
+    deferred,
   };
 }) satisfies PageServerLoad;

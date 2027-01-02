@@ -10,29 +10,31 @@
 
 	let { data }: Props = $props();
 
-	const backHref = $derived(`/student/war/${data.week}`);
+	const loaded = $derived(await data.deferred);
+
+	const backHref = $derived(`/student/war/${loaded.week}`);
 </script>
 
 <svelte:head>
 	<title>Print weekly report · Student · Catalyst</title>
 </svelte:head>
 
-{#if data.war.kind === "error"}
+{#if loaded.war.kind === "error"}
 	<FeedbackState
 		kind="error"
 		title="We could not load the printable weekly report"
-		description={data.war.message}
+		description={loaded.war.message}
 		href={backHref}
 		actionLabel="Back to week"
 	/>
-{:else if data.war.kind === "blocked"}
+{:else if loaded.war.kind === "blocked"}
 	<FeedbackState
 		kind="empty"
 		title="This week is not open for printing"
-		description={data.war.blockedReason}
+		description={loaded.war.blockedReason}
 		href="/student/war"
 		actionLabel="Back to weekly reports"
 	/>
 {:else}
-	<WarPrintSheet week={data.war} />
+	<WarPrintSheet week={loaded.war} />
 {/if}

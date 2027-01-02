@@ -30,7 +30,9 @@
 
 	let { data, form }: Props = $props();
 
-	const initialValues = untrack(() => initialSectionCreateValues(data));
+	const loaded = $derived(await data.deferred);
+
+	const initialValues = untrack(() => initialSectionCreateValues(loaded));
 
 	let selectedProgramCode = $state(initialValues.programCode);
 	let selectedTermCode = $state(initialValues.termCode);
@@ -39,8 +41,8 @@
 
 	const letterState = $derived(
 		sectionLetterState({
-			existingSections: data.existingSections,
-			programs: data.programs,
+			existingSections: loaded.existingSections,
+			programs: loaded.programs,
 			selectedProgramCode,
 			selectedTermCode,
 		})
@@ -48,12 +50,12 @@
 
 	const model = $derived(
 		sectionCreateModel({
-			existingSections: data.existingSections,
-			programs: data.programs,
+			existingSections: loaded.existingSections,
+			programs: loaded.programs,
 			selectedLetter,
 			selectedProgramCode,
 			selectedTermCode,
-			terms: data.terms,
+			terms: loaded.terms,
 		})
 	);
 
@@ -115,7 +117,7 @@
 		>
 			<FormField class="sm:col-span-2" id="programCode" label="Program">
 				{#snippet children({ ariaInvalid, describedBy, id })}
-					<Select.Root type="single" name="programCode" required bind:value={selectedProgramCode} items={data.programs}>
+					<Select.Root type="single" name="programCode" required bind:value={selectedProgramCode} items={loaded.programs}>
 						<Select.Trigger
 							{id}
 							aria-label="Program"
@@ -125,7 +127,7 @@
 							<Select.Value />
 						</Select.Trigger>
 						<Select.Content>
-							{#each data.programs as option (option.value)}
+							{#each loaded.programs as option (option.value)}
 								<Select.Item value={option.value}>{option.label}</Select.Item>
 							{/each}
 						</Select.Content>
@@ -135,7 +137,7 @@
 
 			<FormField class="min-w-0" id="termCode" label="Term">
 				{#snippet children({ ariaInvalid, describedBy, id })}
-					<Select.Root type="single" name="termCode" required bind:value={selectedTermCode} items={data.terms}>
+					<Select.Root type="single" name="termCode" required bind:value={selectedTermCode} items={loaded.terms}>
 						<Select.Trigger
 							{id}
 							aria-label="Term"
@@ -145,7 +147,7 @@
 							<Select.Value />
 						</Select.Trigger>
 						<Select.Content>
-							{#each data.terms as option (option.value)}
+							{#each loaded.terms as option (option.value)}
 								<Select.Item value={option.value}>{option.label}</Select.Item>
 							{/each}
 						</Select.Content>

@@ -15,18 +15,22 @@ import type { Actions, PageServerLoad } from "./$types";
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
 
-  const result = await runServerEffect(
-    narrativePage(actor, pageOf(url.searchParams.get("history")))
-  );
+  const deferred = (async () => {
+    const result = await runServerEffect(
+      narrativePage(actor, pageOf(url.searchParams.get("history")))
+    );
 
-  return result.ok
-    ? { ...result.value, error: null }
-    : {
-        error: diagnose(result.error).message,
-        workspace: null,
-        placementSlug: null,
-        supportingDocuments: [],
-      };
+    return result.ok
+      ? { ...result.value, error: null }
+      : {
+          error: diagnose(result.error).message,
+          workspace: null,
+          placementSlug: null,
+          supportingDocuments: [],
+        };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 const failure = (cause: unknown, field: string) => {

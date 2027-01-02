@@ -22,9 +22,14 @@ const sectionOf = (value: string | null) =>
 export const load = (async ({ parent, url }) => {
   const { account, actor } = await parent();
   const section = sectionOf(url.searchParams.get("section"));
-  const profile = await readProfilePage({ actor });
 
-  return { account, profile, section };
+  const resolveDeferred = async () => ({
+    profile: await readProfilePage({ actor }),
+  });
+
+  const deferred = resolveDeferred();
+
+  return { account, deferred, section };
 }) satisfies PageServerLoad;
 
 export const actions = {

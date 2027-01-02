@@ -53,9 +53,13 @@ const failWithTermFieldErrors = (cause: unknown) => {
 export const load = (async ({ parent }) => {
   const { actor } = await parent();
 
-  const result = await runServerEffect(listTermRanges({ actor }));
+  const deferred = (async () => {
+    const result = await runServerEffect(listTermRanges({ actor }));
 
-  return { termRanges: result.ok ? result.value : [] };
+    return { termRanges: result.ok ? result.value : [] };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

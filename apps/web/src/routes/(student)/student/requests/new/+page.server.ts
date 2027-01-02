@@ -26,25 +26,30 @@ const selectedTypeOf = (value: string | null) =>
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
   const announcementSlug = url.searchParams.get("announcement");
+  const selectedType = selectedTypeOf(url.searchParams.get("type"));
 
-  if (announcementSlug !== null) {
+  const deferred = (async () => {
+    if (announcementSlug !== null) {
+      return {
+        announcementInquiry: await readAnnouncementInquiryPage({
+          actor,
+          announcementSlug,
+        }),
+        page: null,
+        selectedType: null,
+      };
+    }
+
+    const page = await readNewRequestPage({ actor });
+
     return {
-      announcementInquiry: await readAnnouncementInquiryPage({
-        actor,
-        announcementSlug,
-      }),
-      page: null,
-      selectedType: null,
+      announcementInquiry: null,
+      page,
+      selectedType,
     };
-  }
+  })();
 
-  const page = await readNewRequestPage({ actor });
-
-  return {
-    announcementInquiry: null,
-    page,
-    selectedType: selectedTypeOf(url.searchParams.get("type")),
-  };
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

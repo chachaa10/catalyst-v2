@@ -18,7 +18,9 @@
 
 	let { data }: Props = $props();
 
-	type AuditRow = Extract<typeof data.audit, { ok: true }>["value"][number];
+	const loaded = $derived(await data.deferred);
+
+	type AuditRow = Extract<typeof loaded.audit, { ok: true }>["value"][number];
 
 	const columns = [
 		{ id: "action", label: "Action", value: (row: AuditRow) => row.action },
@@ -42,13 +44,13 @@
 </script>
 
 <svelte:head>
-	<title>{data.company.ok ? data.company.value.name : "Company"} · Catalyst</title>
+	<title>{loaded.company.ok ? loaded.company.value.name : "Company"} · Catalyst</title>
 </svelte:head>
 
 <div class="flex flex-col gap-6">
-	{#if data.company.ok}
+	{#if loaded.company.ok}
 		<PageHeader
-			title={data.company.value.name}
+			title={loaded.company.value.name}
 			description="Company profile. The Admin reads this record. Company approval stays with the company manager."
 		>
 			<Button variant="outline" href="/admin/companies">
@@ -65,55 +67,55 @@
 				<h2 class="text-base font-semibold">Company details</h2>
 			</div>
 			<div class="flex flex-wrap items-center gap-2">
-				<StatusBadge label={formatStatus(data.company.value.status)} />
-				{#if data.company.value.accreditation}
-					<StatusBadge label={formatStatus(data.company.value.accreditation)} />
+				<StatusBadge label={formatStatus(loaded.company.value.status)} />
+				{#if loaded.company.value.accreditation}
+					<StatusBadge label={formatStatus(loaded.company.value.accreditation)} />
 				{/if}
-				<span class="text-sm text-muted-foreground">{data.company.value.industry}</span>
+				<span class="text-sm text-muted-foreground">{loaded.company.value.industry}</span>
 			</div>
 
 			<dl class="grid gap-3 sm:grid-cols-2">
 				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
 					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Address</dt>
-					<dd class="mt-1 text-sm break-words">{data.company.value.address}</dd>
+					<dd class="mt-1 text-sm break-words">{loaded.company.value.address}</dd>
 				</div>
 				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
 					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Contact name</dt>
-					<dd class="mt-1 text-sm">{data.company.value.contactName}</dd>
+					<dd class="mt-1 text-sm">{loaded.company.value.contactName}</dd>
 				</div>
 				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
 					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Contact email</dt>
-					<dd class="mt-1 text-sm">{data.company.value.contactEmail}</dd>
+					<dd class="mt-1 text-sm">{loaded.company.value.contactEmail}</dd>
 				</div>
 				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
 					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Website</dt>
-					<dd class="mt-1 text-sm">{data.company.value.website ?? "Not set"}</dd>
+					<dd class="mt-1 text-sm">{loaded.company.value.website ?? "Not set"}</dd>
 				</div>
 				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
 					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Members</dt>
-					<dd class="mt-1 text-sm tabular-nums">{formatCount(data.company.value.members, "member")}</dd>
+					<dd class="mt-1 text-sm tabular-nums">{formatCount(loaded.company.value.members, "member")}</dd>
 				</div>
 				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
 					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Postings</dt>
-					<dd class="mt-1 text-sm tabular-nums">{formatCount(data.company.value.postings, "posting")}</dd>
+					<dd class="mt-1 text-sm tabular-nums">{formatCount(loaded.company.value.postings, "posting")}</dd>
 				</div>
 				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
 					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Active placements</dt>
-					<dd class="mt-1 text-sm tabular-nums">{formatCount(data.company.value.activePlacements, "placement")}</dd>
+					<dd class="mt-1 text-sm tabular-nums">{formatCount(loaded.company.value.activePlacements, "placement")}</dd>
 				</div>
 			</dl>
 
-			{#if data.company.value.description}
+			{#if loaded.company.value.description}
 				<div>
 					<p class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">About</p>
-					<p class="mt-1 max-w-3xl text-sm">{data.company.value.description}</p>
+					<p class="mt-1 max-w-3xl text-sm">{loaded.company.value.description}</p>
 				</div>
 			{/if}
 
-			{#if data.company.value.rejectionReason}
+			{#if loaded.company.value.rejectionReason}
 				<div class="rounded-lg border border-state-warning-ink/30 bg-state-warning-soft px-3 py-2.5">
 					<p class="text-xs font-semibold tracking-wide text-state-warning-ink uppercase">Rejection reason</p>
-					<p class="mt-1 max-w-3xl text-sm">{data.company.value.rejectionReason}</p>
+					<p class="mt-1 max-w-3xl text-sm">{loaded.company.value.rejectionReason}</p>
 				</div>
 			{/if}
 		</section>
@@ -121,23 +123,23 @@
 		<section class="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6" aria-label="Representative access">
 			<div class="flex flex-wrap items-center gap-2">
 				<h2 class="text-base font-semibold">Representative access</h2>
-				{#if data.company.value.vacantAt}
+				{#if loaded.company.value.vacantAt}
 					<StatusBadge label="Representative vacancy" tone="warning" />
 				{/if}
 			</div>
-			{#if data.company.value.vacantAt}
+			{#if loaded.company.value.vacantAt}
 				<p class="text-sm text-muted-foreground">
 					Recruitment is paused until an eligible successor is approved. Company verification, placements and history stay intact.
 				</p>
-				{#if data.company.value.vacancyReason}
-					<p class="text-sm">{data.company.value.vacancyReason}</p>
+				{#if loaded.company.value.vacancyReason}
+					<p class="text-sm">{loaded.company.value.vacancyReason}</p>
 				{/if}
 				<p class="text-sm text-muted-foreground">
 					Representative replacement and vacancy are handled by the Company Auditor.
 				</p>
-			{:else if data.company.value.representativeUserId}
+			{:else if loaded.company.value.representativeUserId}
 				<p class="text-sm">
-					{data.company.value.representativeName ?? "Representative"} · {data.company.value.representativeEmail ?? "No email"}
+					{loaded.company.value.representativeName ?? "Representative"} · {loaded.company.value.representativeEmail ?? "No email"}
 				</p>
 				<p class="text-sm text-muted-foreground">
 					Admin assistance for Company Representatives is limited to account recovery. Representative replacement and vacancy are handled by the Company Auditor.
@@ -154,8 +156,8 @@
 				</span>
 				<h2 id="company-audit-title" class="text-base font-semibold">Audit history</h2>
 			</div>
-			{#if data.audit.ok}
-				{#if data.audit.value.length === 0}
+			{#if loaded.audit.ok}
+				{#if loaded.audit.value.length === 0}
 					<div class="mt-3">
 						<FeedbackState
 							kind="empty"
@@ -184,7 +186,7 @@
 						{/snippet}
 
 						<DataTable
-							rows={data.audit.value}
+							rows={loaded.audit.value}
 							{columns}
 							rowKey={(row: AuditRow) => row.id}
 							{cell}
@@ -198,7 +200,7 @@
 					<FeedbackState
 						kind="error"
 						title="Audit history did not load"
-						description={data.audit.message}
+						description={loaded.audit.message}
 					/>
 				</div>
 			{/if}
@@ -207,7 +209,7 @@
 		<FeedbackState
 			kind="error"
 			title="Company did not load"
-			description={data.company.message}
+			description={loaded.company.message}
 			href="/admin/companies"
 			actionLabel="All companies"
 		/>

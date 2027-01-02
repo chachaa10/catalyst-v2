@@ -15,11 +15,13 @@
 
 	let { data, form }: Props = $props();
 
+	const loaded = $derived(await data.deferred);
+
 	const options = $derived(
-		data.page?.kind === "ready" ? data.page.value : null
+		loaded.page?.kind === "ready" ? loaded.page.value : null
 	);
 
-	const inquiry = $derived(data.announcementInquiry);
+	const inquiry = $derived(loaded.announcementInquiry);
 
 	const announcementContext = $derived(
 		inquiry?.kind === "ready" ? inquiry.value : null
@@ -78,11 +80,11 @@
 			</Button>
 		</PageHeader>
 
-		{#if data.page?.kind === "error"}
+		{#if loaded.page?.kind === "error"}
 			<FeedbackState
 				kind="error"
 				title="We could not load the request options"
-				description={data.page.message}
+				description={loaded.page.message}
 				href="/student/requests/new"
 				actionLabel="Try again"
 			/>
@@ -90,7 +92,7 @@
 			<NewRequestView
 				form={actionForm}
 				{options}
-				selectedType={data.selectedType}
+				selectedType={loaded.selectedType}
 			/>
 		{/if}
 	{/if}

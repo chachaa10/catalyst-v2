@@ -13,9 +13,14 @@ import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ request }) => {
   const { actor } = await requireAdmin(request.headers);
-  const result = await runServerEffect(readEmailSettings(actor));
 
-  return { limit: result.ok ? result.value.limit : 400 };
+  const deferred = (async () => {
+    const result = await runServerEffect(readEmailSettings(actor));
+
+    return { limit: result.ok ? result.value.limit : 400 };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

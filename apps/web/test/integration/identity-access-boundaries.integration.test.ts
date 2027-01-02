@@ -1257,7 +1257,7 @@ describe("identity and access boundaries", () => {
       ) => {
         switch (entry.expectedRole) {
           case "admin": {
-            return await adminProfileRoute.load(
+            const loaded = await adminProfileRoute.load(
               serverLoadEvent({
                 parent: async () =>
                   await Promise.resolve({
@@ -1274,6 +1274,8 @@ describe("identity and access boundaries", () => {
                 url: input.url,
               })
             );
+
+            return { account: loaded.account, ...(await loaded.deferred) };
           }
 
           case "adviser": {
@@ -1317,7 +1319,7 @@ describe("identity and access boundaries", () => {
           }
 
           case "company_representative": {
-            return await representativeProfileRoute.load(
+            const loaded = await representativeProfileRoute.load(
               serverLoadEvent({
                 parent: async () =>
                   await Promise.resolve({
@@ -1335,6 +1337,8 @@ describe("identity and access boundaries", () => {
                 url: input.url,
               })
             );
+
+            return { account: loaded.account, ...(await loaded.deferred) };
           }
 
           case "student": {

@@ -14,9 +14,14 @@ export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
   const search = url.searchParams.get("q");
   const date = url.searchParams.get("date");
-  const journal = await readJournalPage({ actor, date, search });
 
-  return { journal, query: (search ?? "").trim() };
+  const deferred = (async () => {
+    const journal = await readJournalPage({ actor, date, search });
+
+    return { journal, query: (search ?? "").trim() };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

@@ -407,8 +407,14 @@ export const load: ServerLoad = async ({ locals, url }) => {
     }
   }
 
+  const deferred = (async () => {
+    const devLogin = await devLoginData();
+
+    return { devLogin };
+  })();
+
   return {
-    devLogin: await devLoginData(),
+    deferred,
     reset: url.searchParams.get("reset") === "1",
     verify:
       url.searchParams.get("verify") === "1" ||

@@ -13,13 +13,15 @@ import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ locals }) => {
   const actor = await requireStudent(locals);
+  const currentSessionToken = locals.session?.session.token ?? "";
 
-  const security = await readSecurityPage({
-    actor,
-    currentSessionToken: locals.session?.session.token ?? "",
+  const resolveDeferred = async () => ({
+    security: await readSecurityPage({ actor, currentSessionToken }),
   });
 
-  return { security };
+  const deferred = resolveDeferred();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

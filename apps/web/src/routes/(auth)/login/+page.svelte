@@ -24,10 +24,12 @@
 
 	let { data, form }: Props = $props();
 
+	const loaded = $derived(await data.deferred);
+
 	let submitting = $state(false);
 	let verifying = $state(false);
 	let devSubmitting = $state(false);
-	const initialDevLogin = untrack(() => data.devLogin);
+	const initialDevLogin = untrack(() => loaded.devLogin);
 	const initialDevRole = initialDevLogin?.roles[0]?.value ?? "";
 	let devRole = $state(initialDevRole);
 
@@ -42,10 +44,10 @@
 
 	const enrollment = $derived(form?.enrollment);
 	const enrollmentError = $derived(form?.errors?.code);
-	const devRoles = $derived(data.devLogin?.roles ?? []);
+	const devRoles = $derived(loaded.devLogin?.roles ?? []);
 
 	const devAccounts = $derived(
-		(data.devLogin?.accounts ?? []).filter((account) => account.role === devRole)
+		(loaded.devLogin?.accounts ?? []).filter((account) => account.role === devRole)
 	);
 
 	const devAccountItems = $derived(
@@ -57,7 +59,7 @@
 
 	const handleDevRoleChange = (nextRole: string) => {
 		devAccount =
-			(data.devLogin?.accounts ?? []).find((account) => account.role === nextRole)?.slug ?? "";
+			(loaded.devLogin?.accounts ?? []).find((account) => account.role === nextRole)?.slug ?? "";
 	};
 
 	const currentValues: Record<string, string> = $derived({ email: emailValue, password: passwordValue });
@@ -195,7 +197,7 @@
 			</a>
 		</div>
 	{:else}
-		{#if data.devLogin && devRoles.length > 0}
+		{#if loaded.devLogin && devRoles.length > 0}
 			<div class="rounded-lg border border-border bg-muted/40 p-4">
 				<div class="mb-4">
 					<p class="text-sm font-medium">Development quick sign-in</p>

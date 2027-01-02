@@ -75,20 +75,24 @@ const failWithPasswordErrors = (cause: unknown, values: PasswordValues) => {
 export const load = (async ({ locals, parent }) => {
   const { actor, user } = await parent();
 
-  const [mfa, security] = await Promise.all([
-    readMfaOverview({
-      database: db,
-      role: actor.role,
-      twoFactorEnabled: false,
-      userId: actor.userId,
-    }),
-    readSecurityPage({
-      actor,
-      currentSessionToken: locals.session?.session.token ?? "",
-    }),
-  ]);
+  const deferred = (async () => {
+    const [mfa, security] = await Promise.all([
+      readMfaOverview({
+        database: db,
+        role: actor.role,
+        twoFactorEnabled: false,
+        userId: actor.userId,
+      }),
+      readSecurityPage({
+        actor,
+        currentSessionToken: locals.session?.session.token ?? "",
+      }),
+    ]);
 
-  return { mfa, role: actor.role, security, user };
+    return { mfa, security };
+  })();
+
+  return { role: actor.role, user, deferred };
 }) satisfies PageServerLoad;
 
 const mapReauthFields = (

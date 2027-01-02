@@ -18,7 +18,9 @@
 
 	let { data, form }: Props = $props();
 
-	const view = $derived(studentDetailView(data));
+	const loaded = $derived(await data.deferred);
+
+	const view = $derived(studentDetailView(loaded));
 </script>
 
 <svelte:head>
@@ -54,8 +56,8 @@
 						programs={view.form.programs}
 						sectionCourses={view.form.sectionCourses}
 						values={view.form.values}
-						graduationDate={data.student.ok ? data.student.value.graduationDate : null}
-						status={data.student.ok ? data.student.value.enrollmentStatus : "enrolled"}
+						graduationDate={loaded.student.ok ? loaded.student.value.graduationDate : null}
+						status={loaded.student.ok ? loaded.student.value.enrollmentStatus : "enrolled"}
 						submitLabel="Save changes"
 						fieldErrors={form?.fieldErrors}
 						error={form?.error}

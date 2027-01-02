@@ -28,6 +28,7 @@ import EmailOptions from "#lib/features/broadcast-email.svelte"
 	}
 
 	let { data,form }: Props = $props();
+	const loaded = $derived(await data.deferred);
 
 	const kindLabel = (kind: string) => {
 		switch (kind) {
@@ -51,7 +52,7 @@ import EmailOptions from "#lib/features/broadcast-email.svelte"
 </svelte:head>
 
 <RoleHomeShell account={data.account} icon={ShieldCheckIcon}>
-<StaffBroadcasts posts={data.notices}/><EmailOptions/>{#if form?.message}<p role="status">{form.message}</p>{:else if form?.problem}<p role="alert">{form.problem}</p>{/if}
+<StaffBroadcasts posts={loaded.notices}/><EmailOptions/>{#if form?.message}<p role="status">{form.message}</p>{:else if form?.problem}<p role="alert">{form.problem}</p>{/if}
 	<div class="flex flex-wrap gap-2">
 		<Button href={resolve('auditor/queue')}>Verification queue</Button>
 		<Button href={resolve('auditor/evidence')}>
@@ -65,16 +66,16 @@ import EmailOptions from "#lib/features/broadcast-email.svelte"
 			Company directory
 		</Button>
 	</div>
- {#if data.summary.kind === "error"}
-		<HomeError message={data.summary.message} />
-	{:else if data.summary.kind === "empty"}
+ {#if loaded.summary.kind === "error"}
+		<HomeError message={loaded.summary.message} />
+	{:else if loaded.summary.kind === "empty"}
 		<HomeEmpty
 			icon={ClipboardListIcon}
 			title="No open reviews"
 			text="No review requests are open for you at the moment. New requests assigned to you will appear here. Contact the school office if you expected a request."
 		/>
 	{:else}
-		{@const reviews = data.summary.value}
+		{@const reviews = loaded.summary.value}
 		<Card>
 			<CardHeader>
 				<div class="flex flex-wrap items-center justify-between gap-3">

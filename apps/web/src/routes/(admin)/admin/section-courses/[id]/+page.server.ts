@@ -57,27 +57,31 @@ const adviserOptionsOf = (advisers: readonly AdviserOption[]) =>
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
 
-  const [result, advisersResult] = await Promise.all([
-    runServerEffect(getSectionCourse({ actor, id: params.id })),
-    runServerEffect(listAdvisers({ actor })),
-  ]);
+  const deferred = (async () => {
+    const [result, advisersResult] = await Promise.all([
+      runServerEffect(getSectionCourse({ actor, id: params.id })),
+      runServerEffect(listAdvisers({ actor })),
+    ]);
 
-  let sectionCourse: ReadResult<SectionCourseFact>;
+    let sectionCourse: ReadResult<SectionCourseFact>;
 
-  if (!result.ok) {
-    sectionCourse = readOf(result);
-  } else if (result.value === null) {
-    sectionCourse = { message: "Section course not found.", ok: false };
-  } else {
-    sectionCourse = { ok: true, value: courseFactOf(result.value) };
-  }
+    if (!result.ok) {
+      sectionCourse = readOf(result);
+    } else if (result.value === null) {
+      sectionCourse = { message: "Section course not found.", ok: false };
+    } else {
+      sectionCourse = { ok: true, value: courseFactOf(result.value) };
+    }
 
-  return {
-    adviserOptions: advisersResult.ok
-      ? adviserOptionsOf(advisersResult.value)
-      : [],
-    sectionCourse,
-  };
+    return {
+      adviserOptions: advisersResult.ok
+        ? adviserOptionsOf(advisersResult.value)
+        : [],
+      sectionCourse,
+    };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

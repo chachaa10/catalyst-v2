@@ -1,5 +1,5 @@
 import type { SubmitFunction } from "$app/forms";
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, screen } from "@testing-library/svelte";
 import {
   afterEach,
   beforeEach,
@@ -8,6 +8,8 @@ import {
   it,
   vi,
 } from "vite-plus/test";
+
+import { renderAsync } from "./render-async.ts";
 
 type Submit = (options: { update: () => Promise<void> }) => Promise<void>;
 
@@ -105,10 +107,10 @@ interface ActorInput {
 
 interface PageDataInput {
   actor: ActorInput;
+  deferred: Promise<{ termRanges: TermRange[] }>;
   failedNotices: number;
   flash: null;
   term: null;
-  termRanges: TermRange[];
   unreadNotices: number;
   user: { email: string; name: string };
 }
@@ -128,17 +130,17 @@ const pageData: (termRanges: TermRange[]) => PageDataInput = (termRanges) => ({
   },
   failedNotices: 0,
   flash: null,
+  deferred: Promise.resolve({ termRanges }),
   term: null,
-  termRanges,
   unreadNotices: 0,
   user: { email: "admin@example.com", name: "Admin" },
 });
 
-const renderPage = (
+const renderPage = async (
   termRanges: TermRange[] = [],
   fieldErrors: Record<string, string> = errors
 ) =>
-  render(Page, {
+  await renderAsync(Page, {
     props: {
       data: pageData(termRanges),
       form: { fieldErrors },
@@ -165,7 +167,7 @@ describe("New term server field errors", () => {
   });
 
   it("clears a corrected field error while keeping other server errors visible", async () => {
-    renderPage();
+    await renderPage();
 
     await setDate("Start date", "2025-01-01");
     await setDate("End date", "2025-06-01");
@@ -187,7 +189,7 @@ describe("New term server field errors", () => {
   });
 
   it("refreshes the submitted snapshot on every submit", async () => {
-    renderPage([], { startsAt: "Enter a start date." });
+    await renderPage([], { startsAt: "Enter a start date." });
 
     await setDate("Start date", "2025-01-01");
     await setDate("End date", "2025-06-01");
@@ -210,7 +212,7 @@ describe("New term server field errors", () => {
   });
 
   it("keeps client-side range and overlap errors working and submit enabled on overlap", async () => {
-    renderPage(
+    await renderPage(
       [{ id: "term-1", startsAt: "2025-01-01", endsAt: "2025-12-31" }],
       {}
     );

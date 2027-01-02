@@ -46,17 +46,21 @@ const adviserOptionsOf = (advisers: readonly AdviserOption[]) =>
 export const load = (async ({ parent }) => {
   const { actor } = await parent();
 
-  const [programsResult, termsResult, advisersResult] = await Promise.all([
-    runServerEffect(listPrograms({ actor })),
-    runServerEffect(listTerms({ actor, search: "", state: "all" })),
-    runServerEffect(listAdvisers({ actor })),
-  ]);
+  const deferred = (async () => {
+    const [programsResult, termsResult, advisersResult] = await Promise.all([
+      runServerEffect(listPrograms({ actor })),
+      runServerEffect(listTerms({ actor, search: "", state: "all" })),
+      runServerEffect(listAdvisers({ actor })),
+    ]);
 
-  return {
-    advisers: advisersResult.ok ? adviserOptionsOf(advisersResult.value) : [],
-    programs: programsResult.ok ? programOptionsOf(programsResult.value) : [],
-    terms: termsResult.ok ? termOptionsOf(termsResult.value) : [],
-  };
+    return {
+      advisers: advisersResult.ok ? adviserOptionsOf(advisersResult.value) : [],
+      programs: programsResult.ok ? programOptionsOf(programsResult.value) : [],
+      terms: termsResult.ok ? termOptionsOf(termsResult.value) : [],
+    };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

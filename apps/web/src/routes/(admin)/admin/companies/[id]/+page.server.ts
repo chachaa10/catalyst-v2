@@ -11,17 +11,21 @@ import type { Actions, PageServerLoad } from "./$types";
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
 
-  const [companyResult, auditResult] = await Promise.all([
-    runServerEffect(getCompany({ actor, companyId: params.id })),
-    runServerEffect(
-      auditForTarget({ actor, targetId: params.id, targetType: "company" })
-    ),
-  ]);
+  const deferred = (async () => {
+    const [companyResult, auditResult] = await Promise.all([
+      runServerEffect(getCompany({ actor, companyId: params.id })),
+      runServerEffect(
+        auditForTarget({ actor, targetId: params.id, targetType: "company" })
+      ),
+    ]);
 
-  return {
-    audit: readOf(auditResult),
-    company: readOf(companyResult),
-  };
+    return {
+      audit: readOf(auditResult),
+      company: readOf(companyResult),
+    };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

@@ -50,33 +50,37 @@ const termFactOf = (term: TermDetail | null) => {
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
 
-  const [homeResult, termResult] = await Promise.all([
-    runServerEffect(
-      readAdminHome({
-        actor,
-        now: new Date(),
-        queue: url.searchParams.get("queue"),
-      })
-    ),
-    runServerEffect(getActiveTerm({ actor })),
-  ]);
+  const deferred = (async () => {
+    const [homeResult, termResult] = await Promise.all([
+      runServerEffect(
+        readAdminHome({
+          actor,
+          now: new Date(),
+          queue: url.searchParams.get("queue"),
+        })
+      ),
+      runServerEffect(getActiveTerm({ actor })),
+    ]);
 
-  const term = termFactOf(termResult.ok ? termResult.value : null);
-  const setup = await readAdminSetup({ actor, term });
+    const term = termFactOf(termResult.ok ? termResult.value : null);
+    const setup = await readAdminSetup({ actor, term });
 
-  const facts: AdminSetupFacts | undefined = setup.ok
-    ? setup.value?.facts
-    : undefined;
+    const facts: AdminSetupFacts | undefined = setup.ok
+      ? setup.value?.facts
+      : undefined;
 
-  const setupFacts: ReadResult<AdminSetupFacts> = facts
-    ? { ok: true, value: facts }
-    : { message: "The setup status did not load.", ok: false };
+    const setupFacts: ReadResult<AdminSetupFacts> = facts
+      ? { ok: true, value: facts }
+      : { message: "The setup status did not load.", ok: false };
 
-  return {
-    home: readOf(homeResult),
-    setupFacts,
-    term,
-  };
+    return {
+      home: readOf(homeResult),
+      setupFacts,
+      term,
+    };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

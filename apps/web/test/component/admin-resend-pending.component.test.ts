@@ -5,7 +5,7 @@ import type {
   AdminQueueCounts,
   AdminTerm,
 } from "@catalyst-v2/core/reporting";
-import { render, screen } from "@testing-library/svelte";
+import { screen } from "@testing-library/svelte";
 import { SvelteComponent, tick } from "svelte";
 import type { ComponentInternals } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -15,6 +15,8 @@ import type {
   AdminSetupFacts,
   AdminTermFact,
 } from "#lib/features/admin/home.ts";
+
+import { renderAsync } from "./render-async.ts";
 
 interface ReadFailure {
   message: string;
@@ -46,14 +48,17 @@ interface AdminLayoutData {
   };
   failedNotices: number;
   flash: null;
+  term: { name: string; state: string } | null;
   unreadNotices: number;
   user: { email: string; name: string };
 }
 
 interface AdminPageDataFixture extends AdminLayoutData {
-  home: ReadFailure | ReadSuccess<AdminHomeFixture>;
-  setupFacts: ReadFailure | ReadSuccess<AdminSetupFacts>;
-  term: AdminTermFact | null;
+  deferred: Promise<{
+    home: ReadFailure | ReadSuccess<AdminHomeFixture>;
+    setupFacts: ReadFailure | ReadSuccess<AdminSetupFacts>;
+    term: AdminTermFact | null;
+  }>;
 }
 
 type FailedNoticeRow = NotificationRow;
@@ -232,28 +237,31 @@ const data: AdminPageDataFixture = {
   },
   failedNotices: 2,
   flash: null,
+  term: null,
   unreadNotices: 2,
   user: { email: "admin@example.com", name: "Admin" },
-  setupFacts: { ok: false, message: "The setup status did not load." },
-  term: null,
-  home: {
-    ok: true,
-    value: {
-      cards: [],
-      work: null,
-      cohort: null,
-      counts: {
-        failedNotices: 2,
-        openOverrides: 0,
-        pendingCompanies: 0,
-        placementsNearEnd: 0,
-        verificationCases: 0,
+  deferred: Promise.resolve({
+    setupFacts: { ok: false, message: "The setup status did not load." },
+    term: null,
+    home: {
+      ok: true,
+      value: {
+        cards: [],
+        work: null,
+        cohort: null,
+        counts: {
+          failedNotices: 2,
+          openOverrides: 0,
+          pendingCompanies: 0,
+          placementsNearEnd: 0,
+          verificationCases: 0,
+        },
+        term: null,
+        unreadNotices: 2,
+        failedNotices: [notice("notice-1"), notice("notice-2")],
       },
-      term: null,
-      unreadNotices: 2,
-      failedNotices: [notice("notice-1"), notice("notice-2")],
     },
-  },
+  }),
 };
 
 const resendEntry = (id: string) =>
@@ -323,9 +331,9 @@ describe("admin failed notice resend pending feedback", () => {
     return { failure, pending };
   };
 
-  beforeEach(() => {
+  beforeEach(async () => {
     harness.forms.length = 0;
-    render(AdminPage, { props: { data, form: null } });
+    await renderAsync(AdminPage, { props: { data, form: null } });
     buttons = screen
       .getAllByRole("button", {
         name: "Resend",
@@ -384,8 +392,20 @@ describe("admin failed notice resend pending feedback", () => {
   it("clears the busy state after a failing update", async () => {
     const { failure, pending } = startPendingFailure();
 
+    const watch = async () => {
+      try {
+        await pending;
+
+        return null;
+      } catch (error) {
+        return error;
+      }
+    };
+
+    const settled = watch();
+
     await tick();
-    await expect(pending).rejects.toBe(failure);
+    await expect(settled).resolves.toBe(failure);
     await tick();
 
     expect(buttonState(buttonAt(buttons, 0))).toStrictEqual([

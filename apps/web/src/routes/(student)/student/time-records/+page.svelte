@@ -17,7 +17,9 @@
 
 	let { data, form }: Props = $props();
 
-	const ready = $derived(data.time.kind === "ready" ? data.time : null);
+	const loaded = $derived(await data.deferred);
+
+	const ready = $derived(loaded.time.kind === "ready" ? loaded.time : null);
 
 	const actionForm: TimeActionData | undefined = $derived(form ?? undefined);
 </script>
@@ -32,19 +34,19 @@
 		description="Record attendance manually for each day. Use one session or up to six intervals. Your adviser reviews submitted records."
 	/>
 
-	{#if data.time.kind === "error"}
+	{#if loaded.time.kind === "error"}
 		<FeedbackState
 			kind="error"
 			title="We could not load your time records"
-			description={data.time.message}
+			description={loaded.time.message}
 			href="/student/time-records"
 			actionLabel="Try again"
 		/>
-	{:else if data.time.kind === "blocked"}
+	{:else if loaded.time.kind === "blocked"}
 		<FeedbackState
 			kind="empty"
 			title="Time records need an active placement"
-			description={data.time.blockedReason}
+			description={loaded.time.blockedReason}
 			href="/student/placement"
 			actionLabel="Open My placement"
 		/>

@@ -77,25 +77,31 @@ export const load = (async ({ parent, url }) => {
   const page = pageOf(url.searchParams.get("page"));
   const size = sizeOf(url.searchParams.get("size"));
 
-  const result = await runServerEffect(listStaffAccounts({ actor }));
+  const deferred = (async () => {
+    const result = await runServerEffect(listStaffAccounts({ actor }));
 
-  const facts = result.ok ? result.value.map(factOf) : [];
+    const facts = result.ok ? result.value.map(factOf) : [];
 
-  const exceptions = facts.filter(isException);
+    const exceptions = facts.filter(isException);
 
-  const filtered = facts.filter((row) => matchesSearch(row, search));
+    const filtered = facts.filter((row) => matchesSearch(row, search));
 
-  const sliced = pageSlice(filtered, page, size);
+    const sliced = pageSlice(filtered, page, size);
 
-  const mapped: ServerEffectResult<StaffPage> = result.ok
-    ? { ok: true, value: { ...sliced, search } }
-    : result;
+    const mapped: ServerEffectResult<StaffPage> = result.ok
+      ? { ok: true, value: { ...sliced, search } }
+      : result;
+
+    return {
+      exceptions,
+      staff: readOf(mapped),
+    };
+  })();
 
   return {
     currentUserId: actor.userId,
-    exceptions,
     search,
-    staff: readOf(mapped),
+    deferred,
   };
 }) satisfies PageServerLoad;
 

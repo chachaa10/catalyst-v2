@@ -36,8 +36,10 @@
 
 	let { data, form }: Props = $props();
 
+	const loaded = $derived(await data.deferred);
+
 	const view = $derived(
-		adminDashboardModel({ setupFacts: data.setupFacts, term: data.term })
+		adminDashboardModel({ setupFacts: loaded.setupFacts, term: loaded.term })
 	);
 
 	let jobsPending = $state(false);
@@ -175,7 +177,7 @@
 		</section>
 	{/snippet}
 
-	{#if data.home.ok}
+	{#if loaded.home.ok}
 		<div class="grid gap-4 lg:grid-cols-[6fr_5fr]">
 			{@render banner()}
 
@@ -240,8 +242,8 @@
 			</aside>
 		</div>
 
-		{#if data.home.value.cohort}
-			{@const cohort = data.home.value.cohort}
+		{#if loaded.home.value.cohort}
+			{@const cohort = loaded.home.value.cohort}
 			<section aria-labelledby="cohort-title">
 				<h2 id="cohort-title" class="text-lg font-semibold">Active term OJT cohort</h2>
 				<dl class="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-4">
@@ -265,7 +267,7 @@
 			<ul
 				class="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-border bg-border min-[768px]:grid-cols-3 min-[1280px]:grid-cols-4"
 			>
-				{#each data.home.value.cards as card (card.key)}
+				{#each loaded.home.value.cards as card (card.key)}
 					{@const queue = queueVisual(card.key, card.value)}
 					<li class="bg-card">
 						<a
@@ -297,8 +299,8 @@
 			</ul>
 		</section>
 
-		{#if data.home.value.work}
-			{@const work = data.home.value.work}
+		{#if loaded.home.value.work}
+			{@const work = loaded.home.value.work}
 			<section id="work-items" class="scroll-mt-24 space-y-3" aria-labelledby="work-title">
 				<h2 id="work-title" class="text-lg font-semibold">{work.title}</h2>
 				{#if work.items.length}
@@ -318,15 +320,15 @@
 			<h2 id="notices-title" class="flex flex-wrap items-center gap-2 text-lg leading-6 font-semibold">
 				<HugeiconsIcon
 					icon={MailXIcon}
-					class={`size-[18px] shrink-0 ${data.home.value.counts.failedNotices > 0 ? "text-state-danger-ink" : "text-muted-foreground"}`}
+					class={`size-[18px] shrink-0 ${loaded.home.value.counts.failedNotices > 0 ? "text-state-danger-ink" : "text-muted-foreground"}`}
 					aria-hidden="true"
 				/>
 				Failed notices
 				<span class="text-sm font-normal text-muted-foreground tabular-nums">
-					{data.home.value.unreadNotices} unread · {data.home.value.counts.failedNotices} failed
+					{loaded.home.value.unreadNotices} unread · {loaded.home.value.counts.failedNotices} failed
 				</span>
 			</h2>
-			{#if data.home.value.failedNotices.length === 0}
+			{#if loaded.home.value.failedNotices.length === 0}
 				<p class="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
 					<HugeiconsIcon icon={CheckmarkCircle02Icon} class="size-4 shrink-0 text-state-success-ink" aria-hidden="true" />
 					No failed notices
@@ -371,7 +373,7 @@
 
 				<div class="mt-3">
 					<DataTable
-						rows={data.home.value.failedNotices}
+						rows={loaded.home.value.failedNotices}
 						columns={failedNoticeColumns}
 						rowKey={(notice: FailedNoticeRow) => notice.id}
 						cell={noticeCell}
@@ -385,7 +387,7 @@
 		<FeedbackState
 			kind="error"
 			title="The home queues did not load"
-			description={data.home.message}
+			description={loaded.home.message}
 			href="/admin"
 			actionLabel="Retry"
 		/>

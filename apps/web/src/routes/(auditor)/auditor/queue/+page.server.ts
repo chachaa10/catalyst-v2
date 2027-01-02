@@ -18,13 +18,17 @@ export const load = (async ({ locals, url }) => {
     [...url.searchParams].filter(([, value]) => value !== "")
   );
 
-  const result = await runServerEffect(verificationQueue(actor, filters));
+  const page = (async () => {
+    const result = await runServerEffect(verificationQueue(actor, filters));
 
-  if (!result.ok) {
-    console.error(result.error);
-  }
+    if (!result.ok) {
+      console.error(result.error);
+    }
 
-  return { account, filters, queue: result.ok ? result.value : null };
+    return { filters, queue: result.ok ? result.value : null };
+  })();
+
+  return { account, page };
 }) satisfies PageServerLoad;
 
 export const actions = {

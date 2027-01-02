@@ -4,12 +4,14 @@ import type { PageServerLoad } from "./$types";
 
 export const load = (async ({ parent, params }) => {
   const { actor } = await parent();
+  const { week } = params;
 
-  const war = await readWarDetail({
-    actor,
-    copyJournal: null,
-    week: params.week,
+  const resolveDeferred = async () => ({
+    war: await readWarDetail({ actor, copyJournal: null, week }),
+    week,
   });
 
-  return { war, week: params.week };
+  const deferred = resolveDeferred();
+
+  return { deferred };
 }) satisfies PageServerLoad;

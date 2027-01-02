@@ -29,6 +29,7 @@
 	import type { ActionData, PageData } from "./$types";
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
+	const loaded = $derived(await data.deferred);
 
 	let selectedIds = $state<string[]>([]);
 	let printedTotals = $state<Record<string, string>>({});
@@ -112,14 +113,14 @@
 		<Button href="/adviser/reviews" variant="outline">Review hub</Button>
 	</PageHeader>
 
-	{#if data.error}
+	{#if loaded.error}
 		<FeedbackState
 			kind="error"
-			title={data.error}
+			title={loaded.error}
 			href="/adviser/war"
 			actionLabel="Try again"
 		/>
-	{:else if data.rows.length === 0}
+	{:else if loaded.rows.length === 0}
 		<Card.Root>
 			<Card.Content class="py-6 text-sm text-muted-foreground">
 				No weekly reports are waiting for review.
@@ -242,7 +243,7 @@
 		</Card.Root>
 
 		<div class="flex flex-col gap-4">
-			{#each data.rows as row (row.id)}
+			{#each loaded.rows as row (row.id)}
 				<div data-report-id={row.id}>
 				<Card.Root>
 					<Card.Content class="flex flex-col gap-4 p-4">

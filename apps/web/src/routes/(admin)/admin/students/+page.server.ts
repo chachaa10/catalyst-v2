@@ -48,25 +48,28 @@ export const load = (async ({ parent, url }) => {
   const page = pageOf(url.searchParams.get("page"));
   const size = sizeOf(url.searchParams.get("size"));
 
-  const result = await runServerEffect(listStudents({ actor }));
+  const deferred = (async () => {
+    const result = await runServerEffect(listStudents({ actor }));
 
-  const filtered = result.ok
-    ? result.value.filter((row) => matchesSearch(row, search))
-    : [];
+    const filtered = result.ok
+      ? result.value.filter((row) => matchesSearch(row, search))
+      : [];
 
-  const sliced = pageSlice(filtered, page, size);
+    const sliced = pageSlice(filtered, page, size);
 
-  const mapped: ServerEffectResult<StudentsPage> = result.ok
-    ? { ok: true, value: { ...sliced, search } }
-    : result;
+    const mapped: ServerEffectResult<StudentsPage> = result.ok
+      ? { ok: true, value: { ...sliced, search } }
+      : result;
 
-  const dates = await runServerEffect(missingGraduationDates(actor));
+    const dates = await runServerEffect(missingGraduationDates(actor));
 
-  return {
-    missing: dates.ok ? dates.value : null,
-    search,
-    students: readOf(mapped),
-  };
+    return {
+      missing: dates.ok ? dates.value : null,
+      students: readOf(mapped),
+    };
+  })();
+
+  return { search, deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

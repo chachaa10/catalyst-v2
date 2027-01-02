@@ -18,9 +18,13 @@ import type { Actions, PageServerLoad } from "./$types";
 export const load = (async ({ parent }) => {
   const { actor } = await parent();
 
-  const result = await runServerEffect(listStudentOptions({ actor }));
+  const deferred = (async () => {
+    const result = await runServerEffect(listStudentOptions({ actor }));
 
-  return { options: readOf(result) };
+    return { options: readOf(result) };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

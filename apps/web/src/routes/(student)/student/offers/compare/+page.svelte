@@ -8,10 +8,11 @@
 	}
 
 	let { data }: Props = $props();
+	const loaded = $derived(await data.deferred);
 </script>
 
 <svelte:head>
 	<title>Compare offers · Student · Catalyst</title>
 </svelte:head>
 
-<OfferComparePage {data} />
+<OfferComparePage data={loaded} />

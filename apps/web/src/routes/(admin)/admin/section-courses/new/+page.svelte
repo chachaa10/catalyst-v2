@@ -25,7 +25,9 @@
 
 	let { data, form }: Props = $props();
 
-	const initialValues = untrack(() => initialProgramAdviserCreateValues(data));
+	const loaded = $derived(await data.deferred);
+
+	const initialValues = untrack(() => initialProgramAdviserCreateValues(loaded));
 
 	let selectedProgramCode = $state(initialValues.programCode);
 	let selectedTermCode = $state(initialValues.termCode);
@@ -77,7 +79,7 @@
 		>
 			<FormField id="programCode" label="Program">
 				{#snippet children({ ariaInvalid, describedBy, id })}
-					<Select.Root type="single" name="programCode" bind:value={selectedProgramCode} items={data.programs}>
+					<Select.Root type="single" name="programCode" bind:value={selectedProgramCode} items={loaded.programs}>
 						<Select.Trigger
 							{id}
 							aria-label="Program"
@@ -87,7 +89,7 @@
 							<Select.Value />
 						</Select.Trigger>
 						<Select.Content>
-							{#each data.programs as option (option.value)}
+							{#each loaded.programs as option (option.value)}
 								<Select.Item value={option.value}>{option.label}</Select.Item>
 							{/each}
 						</Select.Content>
@@ -97,7 +99,7 @@
 
 			<FormField id="termCode" label="Term">
 				{#snippet children({ ariaInvalid, describedBy, id })}
-					<Select.Root type="single" name="termCode" bind:value={selectedTermCode} items={data.terms}>
+					<Select.Root type="single" name="termCode" bind:value={selectedTermCode} items={loaded.terms}>
 						<Select.Trigger
 							{id}
 							aria-label="Term"
@@ -107,7 +109,7 @@
 							<Select.Value />
 						</Select.Trigger>
 						<Select.Content>
-							{#each data.terms as option (option.value)}
+							{#each loaded.terms as option (option.value)}
 								<Select.Item value={option.value}>{option.label}</Select.Item>
 							{/each}
 						</Select.Content>
@@ -117,7 +119,7 @@
 
 			<FormField id="adviserId" label="Adviser">
 				{#snippet children({ ariaInvalid, describedBy, id })}
-					<Select.Root type="single" name="adviserId" bind:value={selectedAdviserId} items={data.advisers}>
+					<Select.Root type="single" name="adviserId" bind:value={selectedAdviserId} items={loaded.advisers}>
 						<Select.Trigger
 							{id}
 							aria-label="Adviser"
@@ -127,7 +129,7 @@
 							<Select.Value />
 						</Select.Trigger>
 						<Select.Content>
-							{#each data.advisers as option (option.value)}
+							{#each loaded.advisers as option (option.value)}
 								<Select.Item value={option.value}>{option.label}</Select.Item>
 							{/each}
 						</Select.Content>

@@ -19,40 +19,43 @@ const registration = createExternalRegistrationService();
 export const load = (async ({ locals }) => {
   const { account, actor } = await loadRoleHome(locals.session, "adviser");
 
-  const result = await runServerEffect(readAdviserQueue({ actor }));
+  const deferred = (async () => {
+    const result = await runServerEffect(readAdviserQueue({ actor }));
 
-  const summary = summaryOf(
-    result.ok
-      ? {
-          ok: true as const,
-          value: {
-            counts: result.value.counts,
-            narratives: result.value.narratives.slice(0, 5).map((row) => ({
-              companyName: row.companyName,
-              studentName: row.studentName,
-              submittedAt: row.submittedAt,
-            })),
-            war: result.value.war.slice(0, 5).map((row) => ({
-              studentName: row.studentName,
-              weekNumber: row.weekNumber,
-              weekStart: row.weekStart,
-            })),
-          },
-        }
-      : result,
-    (queue) => queue.counts.war === 0 && queue.counts.narratives === 0
-  );
+    const summary = summaryOf(
+      result.ok
+        ? {
+            ok: true as const,
+            value: {
+              counts: result.value.counts,
+              narratives: result.value.narratives.slice(0, 5).map((row) => ({
+                companyName: row.companyName,
+                studentName: row.studentName,
+                submittedAt: row.submittedAt,
+              })),
+              war: result.value.war.slice(0, 5).map((row) => ({
+                studentName: row.studentName,
+                weekNumber: row.weekNumber,
+                weekStart: row.weekStart,
+              })),
+            },
+          }
+        : result,
+      (queue) => queue.counts.war === 0 && queue.counts.narratives === 0
+    );
 
-  const reviews = await runServerEffect(registration.reviews(actor));
+    const reviews = await runServerEffect(registration.reviews(actor));
 
-  const notices = await runServerEffect(staffBroadcasts(actor));
+    const notices = await runServerEffect(staffBroadcasts(actor));
 
-  return {
-    notices: notices.ok ? notices.value : null,
-    account,
-    summary,
-    reviews: reviews.ok ? reviews.value : null,
-  };
+    return {
+      notices: notices.ok ? notices.value : null,
+      summary,
+      reviews: reviews.ok ? reviews.value : null,
+    };
+  })();
+
+  return { account, deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {

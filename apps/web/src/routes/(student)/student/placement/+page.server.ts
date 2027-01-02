@@ -4,7 +4,12 @@ import type { PageServerLoad } from "./$types";
 
 export const load = (async ({ parent }) => {
   const { actor } = await parent();
-  const placement = await loadStudentPlacement(actor);
 
-  return { placement };
+  const resolveDeferred = async () => ({
+    placement: await loadStudentPlacement(actor),
+  });
+
+  const deferred = resolveDeferred();
+
+  return { deferred };
 }) satisfies PageServerLoad;

@@ -31,20 +31,23 @@ export const load = (async ({ parent, url }) => {
     input.status = statusValue;
   }
 
-  const result = await runServerEffect(listCompanies(input));
+  const deferred = (async () => {
+    const result = await runServerEffect(listCompanies(input));
 
-  const rows = result.ok ? result.value : [];
+    const rows = result.ok ? result.value : [];
 
-  const sliced = pageSlice(
-    rows,
-    pageOf(url.searchParams.get("page")),
-    sizeOf(url.searchParams.get("size"))
-  );
+    const sliced = pageSlice(
+      rows,
+      pageOf(url.searchParams.get("page")),
+      sizeOf(url.searchParams.get("size"))
+    );
+
+    return { companies: readOf(result), page: sliced };
+  })();
 
   return {
-    companies: readOf(result),
-    page: sliced,
     search,
     status,
+    deferred,
   };
 }) satisfies PageServerLoad;

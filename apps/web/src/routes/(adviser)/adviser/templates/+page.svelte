@@ -22,10 +22,11 @@
 	import type { ActionData, PageData } from "./$types";
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
+	const loaded = $derived(await data.deferred);
 
 	let busy = $state(false);
 	let fileInput = $state<HTMLInputElement | null>(null);
-	let selectedKind = $state(untrack(() => data.kinds[0]?.value ?? ""));
+	let selectedKind = $state(untrack(() => loaded.kinds[0]?.value ?? ""));
 
 	const formRecord = $derived(isActionRecord(form) ? form : undefined);
 
@@ -61,10 +62,10 @@
 		<Button href="/adviser" variant="outline">Back to home</Button>
 	</PageHeader>
 
-	{#if data.error}
+	{#if loaded.error}
 		<FeedbackState
 			kind="error"
-			title={data.error}
+			title={loaded.error}
 			href="/adviser/templates"
 			actionLabel="Try again"
 		/>
@@ -77,11 +78,11 @@
 				</Card.Description>
 			</Card.Header>
 			<Card.Content>
-				{#if data.templates.length === 0}
+				{#if loaded.templates.length === 0}
 					<p class="text-sm text-muted-foreground">No templates are published yet.</p>
 				{:else}
 					<ul class="flex flex-col divide-y divide-border text-sm">
-						{#each data.templates as template (`${template.kind}:${template.variant ?? ""}:${template.publishedAt}:${template.fileName}`)}
+						{#each loaded.templates as template (`${template.kind}:${template.variant ?? ""}:${template.publishedAt}:${template.fileName}`)}
 							<li class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
 								<div class="min-w-0">
 									<p class="font-medium">{template.label} · version {template.version}</p>
@@ -155,10 +156,10 @@
 						<NativeSelect.Root
 							id="template-section"
 							name="sectionCourseId"
-							value={data.sections[0]?.value ?? ""}
+							value={loaded.sections[0]?.value ?? ""}
 							class="w-full"
 						>
-							{#each data.sections as section (section.value)}
+							{#each loaded.sections as section (section.value)}
 								<NativeSelect.Option value={section.value}>
 									{section.label} · {section.studentCount} students
 								</NativeSelect.Option>
@@ -177,7 +178,7 @@
 							class="w-full"
 							bind:value={selectedKind}
 						>
-							{#each data.kinds as kind (kind.value)}
+							{#each loaded.kinds as kind (kind.value)}
 								<NativeSelect.Option value={kind.value}>{kind.label}</NativeSelect.Option>
 							{/each}
 						</NativeSelect.Root>
@@ -195,7 +196,7 @@
 								class="w-full"
 								value={selectedVariant.length > 0 ? selectedVariant : "general"}
 							>
-								{#each data.variants as variant (variant.value)}
+								{#each loaded.variants as variant (variant.value)}
 									<NativeSelect.Option value={variant.value}>
 										{variant.label}
 									</NativeSelect.Option>
@@ -232,7 +233,7 @@
 					<div class="sm:col-span-2">
 						<Button
 							type="submit"
-							disabled={busy || data.sections.length === 0}
+							disabled={busy || loaded.sections.length === 0}
 							aria-busy={busy}
 						>
 							{busy ? "Publishing template…" : "Publish template"}

@@ -30,6 +30,8 @@
 
 	let { data, form }: Props = $props();
 
+	const loaded = $derived(await data.deferred);
+
 	let formValues = $state(initialTermCreateValues());
 	let busy = $state(false);
 	let submittedValues: Record<string, string> = $state({});
@@ -41,7 +43,7 @@
 			fieldErrors: form?.fieldErrors,
 			mode: "create",
 			submittedValues,
-			termRanges: data.termRanges,
+			termRanges: loaded.termRanges,
 			values: sanitizedValues,
 		})
 	);

@@ -13,12 +13,14 @@
 
 	let { data, form }: Props = $props();
 
+	const loaded = $derived(await data.deferred);
+
 	const actionForm: WarActionData | undefined = $derived(form ?? undefined);
 
 	const blockedHref = $derived(
-		data.war.kind === "blocked" &&
-			(data.war.blockedCode === "no_placement" ||
-				data.war.blockedCode === "placement_inactive")
+		loaded.war.kind === "blocked" &&
+			(loaded.war.blockedCode === "no_placement" ||
+				loaded.war.blockedCode === "placement_inactive")
 			? "/student/placement"
 			: "/student/war"
 	);
@@ -30,8 +32,8 @@
 	);
 
 	const pageTitle = $derived(
-		data.war.kind === "ready"
-			? `Week ${data.war.weekNumber} · Weekly report`
+		loaded.war.kind === "ready"
+			? `Week ${loaded.war.weekNumber} · Weekly report`
 			: "Weekly report"
 	);
 </script>
@@ -41,7 +43,7 @@
 </svelte:head>
 
 <div class="flex flex-col gap-6">
-	{#if data.war.kind === "error"}
+	{#if loaded.war.kind === "error"}
 		<PageHeader
 			title="Weekly report"
 			description="Prepare, print, and submit a signed weekly accomplishment report."
@@ -49,11 +51,11 @@
 		<FeedbackState
 			kind="error"
 			title="We could not load this weekly report"
-			description={data.war.message}
+			description={loaded.war.message}
 			href="/student/war"
 			actionLabel="Back to weekly reports"
 		/>
-	{:else if data.war.kind === "blocked"}
+	{:else if loaded.war.kind === "blocked"}
 		<PageHeader
 			title="Weekly report"
 			description="Prepare, print, and submit a signed weekly accomplishment report."
@@ -61,11 +63,11 @@
 		<FeedbackState
 			kind="empty"
 			title="This week is not open for a report"
-			description={data.war.blockedReason}
+			description={loaded.war.blockedReason}
 			href={blockedHref}
 			actionLabel={blockedAction}
 		/>
 	{:else}
-		<WarDetail form={actionForm} week={data.war} />
+		<WarDetail form={actionForm} week={loaded.war} />
 	{/if}
 </div>

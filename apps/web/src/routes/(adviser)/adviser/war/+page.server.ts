@@ -36,11 +36,12 @@ const weekLabelOf = (value: string) => {
 
 export const load = (async ({ locals }) => {
   const { account, actor } = await loadRoleHome(locals.session, "adviser");
-  const queue = await loadAdviserWarQueue(actor);
+
+  const deferred = (async () => await loadAdviserWarQueue(actor))();
 
   return {
     account,
-    ...queue,
+    deferred,
   };
 }) satisfies PageServerLoad;
 

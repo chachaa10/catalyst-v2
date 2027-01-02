@@ -1,11 +1,30 @@
 import type { ServerLoad } from "@sveltejs/kit";
 
-import {
-  loadRoleSecurity,
-  roleSecurityActions,
-} from "#lib/server/security/role-security.server.ts";
+import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
+import { readMfaOverview } from "#lib/server/mfa.server.ts";
+import { readSecurityPage } from "#lib/server/security/account-security.server.ts";
+import { roleSecurityActions } from "#lib/server/security/role-security.server.ts";
+import { db } from "@/services";
 
-export const load: ServerLoad = async ({ locals }) =>
-  await loadRoleSecurity(locals, "auditor");
+export const load: ServerLoad = async ({ locals }) => {
+  const { account, actor } = await loadRoleHome(locals.session, "auditor");
+  const currentSessionToken = locals.session?.session.token ?? "";
+
+  const deferred = (async () => {
+    const security = await readSecurityPage({ actor, currentSessionToken });
+
+    const mfa = await readMfaOverview({
+      database: db,
+      role: "auditor",
+      twoFactorEnabled:
+        security.kind === "ready" ? security.value.twoFactorEnabled : false,
+      userId: actor.userId,
+    });
+
+    return { mfa, role: "auditor" as const, security };
+  })();
+
+  return { account, deferred };
+};
 
 export const actions = roleSecurityActions("auditor");

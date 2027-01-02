@@ -39,15 +39,17 @@
 
 	let { data, form }: Props = $props();
 
+	const loaded = $derived(await data.deferred);
+
 	let selectedAdviser = $state(
-		untrack(() => initialBulkReassignValues(data.adviserOptions).adviserId)
+		untrack(() => initialBulkReassignValues(loaded.adviserOptions).adviserId)
 	);
 
 	let busy = $state(false);
 
 	const bulkErrors = $derived(sectionCourseBulkErrors(form));
 
-	type SectionCourseRow = (typeof data.page.rows)[number];
+	type SectionCourseRow = (typeof loaded.page.rows)[number];
 </script>
 
 <svelte:head>
@@ -78,8 +80,8 @@
 		searchPlaceholder="Search section courses…"
 	/>
 
-	{#if data.sectionCourses.ok}
-		{#if data.page.rows.length === 0}
+	{#if loaded.sectionCourses.ok}
+		{#if loaded.page.rows.length === 0}
 			<FeedbackState kind="empty" title="No section courses match" description="Try a different search, or create a new section course." />
 		{:else}
 			<form
@@ -105,12 +107,12 @@
 				{/if}
 
 				<DataTable
-					rows={data.page.rows}
+					rows={loaded.page.rows}
 					columns={sectionCourseListColumns}
 					rowKey={(course: SectionCourseRow) => course.id}
 					{cell}
 					label="Section courses"
-					resultLabel={sectionCourseListResultLabel(data.page.total)}
+					resultLabel={sectionCourseListResultLabel(loaded.page.total)}
 					manual
 					statusColumn="status"
 					selectionName="sectionCourseId"
@@ -149,7 +151,7 @@
 						<div class="grid gap-4 lg:grid-cols-2">
 							<FormField error={bulkErrors.adviserId} id="adviserId" label="Adviser">
 								{#snippet children({ ariaInvalid, describedBy, id })}
-									<Select.Root type="single" name="adviserId" bind:value={selectedAdviser} items={data.adviserOptions}>
+									<Select.Root type="single" name="adviserId" bind:value={selectedAdviser} items={loaded.adviserOptions}>
 										<Select.Trigger
 											{id}
 											aria-label="Adviser"
@@ -159,7 +161,7 @@
 											<Select.Value />
 										</Select.Trigger>
 										<Select.Content>
-											{#each data.adviserOptions as option (option.value)}
+											{#each loaded.adviserOptions as option (option.value)}
 												<Select.Item value={option.value}>{option.label}</Select.Item>
 											{/each}
 										</Select.Content>
@@ -192,8 +194,8 @@
 			</form>
 		{/if}
 
-		<Pager basePath="/admin/section-courses" search={data.search} page={data.page.page} pageCount={data.page.pageCount} size={data.page.size} />
+		<Pager basePath="/admin/section-courses" search={data.search} page={loaded.page.page} pageCount={loaded.page.pageCount} size={loaded.page.size} />
 	{:else}
-		<FeedbackState kind="error" title="Section courses did not load" description={data.sectionCourses.message} href="/admin/section-courses" actionLabel="Retry" />
+		<FeedbackState kind="error" title="Section courses did not load" description={loaded.sectionCourses.message} href="/admin/section-courses" actionLabel="Retry" />
 	{/if}
 </div>

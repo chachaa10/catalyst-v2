@@ -33,7 +33,8 @@
 	let { data, form }: Props = $props();
 	let busy = $state(false);
 
-	const view = $derived(archiveListView(data));
+	const loaded = $derived(await data.deferred);
+	const view = $derived(archiveListView({ ...data, ...loaded }));
 
 	let selectedFilters = $state(untrack(() => archiveFilterValues(data)));
 
@@ -108,8 +109,8 @@
 					{/each}
 				</div>
 			{/if}
-			{#if data.record.ok && data.record.value}
-				{@const record = data.record.value}
+			{#if loaded.record.ok && loaded.record.value}
+				{@const record = loaded.record.value}
 				<form method="POST" action="?/restore" use:enhance={() => {
 					busy = true;
 					return async ({ update }) => {

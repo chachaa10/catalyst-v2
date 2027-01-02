@@ -63,17 +63,21 @@ const uploadOf = async (formData: FormData) => {
 export const load = (async ({ parent }) => {
   const { actor } = await parent();
 
-  const result = await runServerEffect(
-    listTerms({ actor, search: "", state: "" })
-  );
+  const deferred = (async () => {
+    const result = await runServerEffect(
+      listTerms({ actor, search: "", state: "" })
+    );
 
-  const terms = readOf(result);
+    const terms = readOf(result);
 
-  const options = terms.ok
-    ? terms.value.map((term) => ({ code: term.code, label: term.name }))
-    : [];
+    const options = terms.ok
+      ? terms.value.map((term) => ({ code: term.code, label: term.name }))
+      : [];
 
-  return options.length > 0 ? { terms: options } : {};
+    return { terms: options.length > 0 ? options : undefined };
+  })();
+
+  return { deferred };
 }) satisfies PageServerLoad;
 
 export const actions = {
