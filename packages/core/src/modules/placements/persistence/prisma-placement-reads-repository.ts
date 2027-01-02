@@ -1271,15 +1271,19 @@ const recordsInputToNarrative = (
 
 const listAdviserQueueFor: (
   db: Database,
-  adviserId: string
+  input: { adviserId: string; limit?: number }
 ) => Promise<Result.Result<AdviserQueueRead, RowDecodeError>> = async (
   db: Database,
-  adviserId: string
+  input: { adviserId: string; limit?: number }
 ) => {
-  const parsed = toBigIntId(adviserId);
+  const parsed = toBigIntId(input.adviserId);
 
   if (parsed === null) {
-    return Result.succeed({ narratives: [], war: [] });
+    return Result.succeed({
+      counts: { narratives: 0, war: 0 },
+      narratives: [],
+      war: [],
+    });
   }
 
   const placementWhereResult = await adviserPlacementWhere(db, parsed);
@@ -1289,26 +1293,45 @@ const listAdviserQueueFor: (
   }
 
   const placementWhere = placementWhereResult.success;
+  const limit = input.limit;
 
-  const reports = await weeklyQuery(db)
-    .where((report) =>
-      and(report.placement.some(placementWhere), report.status.eq("submitted"))
-    )
-    .orderBy((report) => report.weekStartDate.asc())
-    .all();
+  const warWhere = (
+    report: ModelAccessor<Contract, "WeeklyReport", "public">
+  ) =>
+    and(report.placement.some(placementWhere), report.status.eq("submitted"));
 
-  const narrativeRows = await narrativeQuery(db)
+  const narrativeWhere = (
+    submission: ModelAccessor<Contract, "DocumentSubmission", "public">
+  ) =>
+    and(
+      submission.requirement.some((requirement) =>
+        requirement.slug.like("narrative-report%")
+      ),
+      submission.placement.some(placementWhere),
+      submission.status.in(["submitted", "under_review"])
+    );
+
+  const reportsQuery = weeklyQuery(db).where(warWhere);
+  const narrativeRowsQuery = narrativeQuery(db)
     .orderBy((row) => row.submittedAt.asc({ nulls: "last" }))
-    .where((submission) =>
-      and(
-        submission.requirement.some((requirement) =>
-          requirement.slug.like("narrative-report%")
-        ),
-        submission.placement.some(placementWhere),
-        submission.status.in(["submitted", "under_review"])
-      )
-    )
-    .all();
+    .where(narrativeWhere);
+
+  const [warCountRow, reports, narrativeCountRow, narrativeRows] =
+    await Promise.all([
+      db.orm.public.WeeklyReport.where(warWhere).aggregate((aggregate) => ({
+        total: aggregate.count(),
+      })),
+      (limit === undefined ? reportsQuery : reportsQuery.limit(limit)).all(),
+      db.orm.public.DocumentSubmission.where(narrativeWhere).aggregate(
+        (aggregate) => ({
+          total: aggregate.count(),
+        })
+      ),
+      (limit === undefined
+        ? narrativeRowsQuery
+        : narrativeRowsQuery.limit(limit)
+      ).all(),
+    ]);
 
   const narrativesResult = Result.all(
     narrativeRows.map((row) =>
@@ -1340,6 +1363,10 @@ const listAdviserQueueFor: (
   const approvedByPlacement = approvedResult.success;
 
   return Result.succeed({
+    counts: {
+      narratives: narrativeCountRow.total,
+      war: warCountRow.total,
+    },
     narratives: narrativeRecords.map((record) => {
       const [latest] = record.documentSubmissionVersions;
 
@@ -1381,7 +1408,7 @@ const buildPrismaPlacementReadsRepository = (db: Database) =>
     listAdviserQueue: (input) =>
       dbResultCall(
         "read_adviser_queue",
-        async () => await listAdviserQueueFor(db, input.adviserId)
+        async () => await listAdviserQueueFor(db, input)
       ),
 
     listNarrativeHistory: (input) =>

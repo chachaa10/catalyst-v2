@@ -1,6 +1,7 @@
 import type { PlacementError } from "@core/modules/placements/application/placement-errors";
 import type {
   AdviserPlacementRow,
+  AdviserQueueCounts,
   NarrativeHistoryRow,
   NarrativeQueueRow,
   SectionCourseContext,
@@ -16,6 +17,7 @@ export interface AdviserScopedRead {
 }
 
 export interface AdviserQueueRead {
+  counts: AdviserQueueCounts;
   narratives: NarrativeQueueRow[];
   war: WarWeekView[];
 }
@@ -27,9 +29,10 @@ export interface PlacementReadsRepositoryContract {
   readonly listAdviserSectionContexts: (input: {
     userId: string;
   }) => Effect.Effect<SectionCourseContext[], PlacementError>;
-  readonly listAdviserQueue: (
-    input: AdviserScopedRead
-  ) => Effect.Effect<AdviserQueueRead, PlacementError>;
+  readonly listAdviserQueue: (input: {
+    adviserId: string;
+    limit?: number;
+  }) => Effect.Effect<AdviserQueueRead, PlacementError>;
   readonly listNarrativeHistory: (input: {
     adviserId: string | null;
     placementId: string;

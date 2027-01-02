@@ -233,7 +233,7 @@ const pendingClearances = async (actor: Actor) => {
 
 export const readAdviserDashboard = async (input: ActorInput) => {
   const [queue, clearances] = await Promise.all([
-    runOjt(readAdviserQueue({ actor: input.actor })),
+    runOjt(readAdviserQueue({ actor: input.actor, limit: 5 })),
     pendingClearances(input.actor),
   ]);
 

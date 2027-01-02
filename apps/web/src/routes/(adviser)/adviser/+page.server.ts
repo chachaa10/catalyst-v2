@@ -20,7 +20,7 @@ export const load = (async ({ locals }) => {
   const { account, actor } = await loadRoleHome(locals.session, "adviser");
 
   const deferred = (async () => {
-    const result = await runServerEffect(readAdviserQueue({ actor }));
+    const result = await runServerEffect(readAdviserQueue({ actor, limit: 5 }));
 
     const summary = summaryOf(
       result.ok
