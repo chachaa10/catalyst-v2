@@ -23,11 +23,13 @@ import type {
   IdentityRepository,
 } from "@core/modules/identity/application/ports/identity-repository";
 import type { RoleAssignment } from "@core/modules/identity/domain/role-assignment";
+import { staffRoles } from "@core/modules/identity/domain/staff";
 import type {
   StaffAccount,
   StaffInvitation,
 } from "@core/modules/identity/domain/staff";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
+import { pageResultOf, pageWindowOf } from "@core/shared/page";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import type { Role, ScopeType } from "@core/shared/roles";
@@ -159,6 +161,49 @@ const findUser: (
   return decodeRowResult(identityUserSchema, row);
 };
 
+const escapeLikeValue = (value: string) =>
+  value.replaceAll(/[\\%_]/gu, (character) => `\\${character}`);
+
+const searchPatternOf = (search: string) =>
+  `%${escapeLikeValue(search.trim())}%`;
+
+const staffListWhere =
+  (search: string) => (x: ModelAccessor<Contract, "User", "public">) => {
+    const query = search.trim().toLowerCase();
+    const base = x.role.in(staffRoleValues);
+
+    if (query.length === 0) {
+      return base;
+    }
+
+    const pattern = searchPatternOf(query);
+    const roleMatches = staffRoles
+      .filter((role) => role.includes(query))
+      .map((role) => x.role.eq(roleToDatabase[role]));
+    const stateMatches = [
+      ...("active".includes(query) ? [x.status.eq("active")] : []),
+      ...("deactivated".includes(query)
+        ? [x.status.in(["deactivated", "archived"])]
+        : []),
+      ...("invited".includes(query) ? [x.status.eq("pending_activation")] : []),
+    ];
+
+    return and(
+      base,
+      or(
+        x.name.ilike(pattern),
+        x.email.ilike(pattern),
+        ...roleMatches,
+        ...stateMatches
+      )
+    );
+  };
+
+const staffExceptionWhere = (x: ModelAccessor<Contract, "User", "public">) =>
+  and(
+    x.role.in([roleToDatabase.adviser, roleToDatabase.auditor]),
+    x.status.in(["deactivated", "archived"])
+  );
 const isActiveUser = (user: IdentityUser) =>
   !user.banned &&
   (user.status === "active" || user.status === "pending_activation");
@@ -567,6 +612,38 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
           .all();
 
         return Result.all(users.map(toStaffAccount));
+      }),
+
+    listStaffPage: (filter) =>
+      dbResultCall("could_not_read_the_staff_accounts", async () => {
+        const base = db.orm.public.User.where(staffListWhere(filter.search));
+        const [counted, exceptionRows] = await Promise.all([
+          base.aggregate((aggregate) => ({ total: aggregate.count() })),
+          db.orm.public.User.where(staffExceptionWhere)
+            .with(userSelect)
+            .orderBy([(x) => x.name.asc(), (x) => x.id.asc()])
+            .all(),
+        ]);
+        const window = pageWindowOf(filter, counted.total);
+        const users =
+          counted.total === 0
+            ? []
+            : await base
+                .with(userSelect)
+                .orderBy([(x) => x.name.asc(), (x) => x.id.asc()])
+                .offset(window.offset)
+                .limit(window.limit)
+                .all();
+
+        return Result.all({
+          exceptions: Result.all(exceptionRows.map(toStaffAccount)),
+          rows: Result.all(users.map(toStaffAccount)),
+        }).pipe(
+          Result.map((decoded) => ({
+            ...pageResultOf(decoded.rows, filter, counted.total, window),
+            exceptions: decoded.exceptions,
+          }))
+        );
       }),
 
     getStaffAccount: (userId) =>
@@ -1391,6 +1468,8 @@ const createActiveIdentityRepository = () => {
       runOnRepository((repo) => repo.findActiveGrant(key)),
     userExists: (userId) => runOnRepository((repo) => repo.userExists(userId)),
     listStaff: (role) => runOnRepository((repo) => repo.listStaff(role)),
+    listStaffPage: (filter) =>
+      runOnRepository((repo) => repo.listStaffPage(filter)),
     getStaffAccount: (userId) =>
       runOnRepository((repo) => repo.getStaffAccount(userId)),
     countActiveAdmins: runOnRepository((repo) => repo.countActiveAdmins),

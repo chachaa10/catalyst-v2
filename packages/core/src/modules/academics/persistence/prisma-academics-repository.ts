@@ -41,6 +41,8 @@ import {
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import { toAuditRow } from "@core/modules/audit/audit.public";
 import { isNumericId, slugify, toBigIntId } from "@core/shared/keys";
+import { pageResultOf, pageWindowOf } from "@core/shared/page";
+import type { PageInput, PageResult } from "@core/shared/page";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import {
   decodeRowEffect,
@@ -964,6 +966,85 @@ const termArchiveWhere = (archive: string | undefined) => (x: TermAccessor) => {
 };
 
 const inactiveProgramWhere = { archivedAt: null } as const;
+
+const escapeLikeValue = (value: string) =>
+  value.replaceAll(/[\\%_]/gu, (character) => `\\${character}`);
+
+const searchPatternOf = (search: string) =>
+  `%${escapeLikeValue(search.trim())}%`;
+
+const sectionListWhere =
+  (filter: {
+    archive?: string | undefined;
+    programCode: string;
+    search: string;
+    termCode: string;
+  }) =>
+  (x: SectionAccessor) => {
+    const search = filter.search.trim();
+    const pattern = `%${search}%`;
+    const code = filter.programCode.trim();
+    const termCode = filter.termCode.trim();
+
+    return and(
+      sectionArchiveWhere(filter.archive)(x),
+      ...(search.length > 0
+        ? [
+            or(
+              x.generatedName.ilike(pattern),
+              x.program.some((p) =>
+                or(
+                  p.name.ilike(pattern),
+                  p.slug.ilike(pattern),
+                  p.abbreviation.ilike(pattern)
+                )
+              ),
+              x.term.some((t) =>
+                or(t.slug.ilike(pattern), t.academicYear.ilike(pattern))
+              )
+            ),
+          ]
+        : []),
+      ...(code.length > 0
+        ? [
+            x.program.some((p) =>
+              or(p.slug.eq(code.toLowerCase()), p.abbreviation.ilike(code))
+            ),
+          ]
+        : []),
+      ...(termCode.length > 0
+        ? [
+            x.term.some((t) =>
+              or(t.slug.eq(termCode), t.academicYear.eq(termCode))
+            ),
+          ]
+        : [])
+    );
+  };
+
+const termListWhere =
+  (filter: { archive?: string | undefined; search: string; state: string }) =>
+  (x: TermAccessor) => {
+    const search = filter.search.trim();
+    const pattern = `%${search}%`;
+
+    return and(
+      termArchiveWhere(filter.archive)(x),
+      ...(search.length > 0
+        ? [
+            or(
+              x.name.ilike(pattern),
+              x.code.ilike(pattern),
+              x.slug.ilike(pattern),
+              x.academicYear.ilike(pattern)
+            ),
+          ]
+        : []),
+      ...(filter.state.length > 0 && filter.state !== "all"
+        ? [x.status.eq(termStatusToDb(filter.state))]
+        : [])
+    );
+  };
 
 const createTermInTransaction = async (
   tx: Tx,
@@ -2698,6 +2779,91 @@ const readSectionCourseList = async (db: DatabaseClient, rawSearch: string) => {
   );
 };
 
+const readSectionCourseListPage = async (
+  db: DatabaseClient,
+  rawSearch: string,
+  pageInput: PageInput
+): Promise<Result.Result<PageResult<SectionCourseListRow>, RowDecodeError>> => {
+  const search = rawSearch.trim();
+
+  const matchingRows =
+    search.length === 0
+      ? []
+      : await db.orm.public.User.where((x) => x.name.ilike(`%${search}%`))
+          .select("id")
+          .all();
+
+  const matchingIdsResult = Result.map(
+    Result.all(matchingRows.map((row) => decodeRowResult(idRowSchema, row))),
+    (decoded) => decoded.map((row) => row.id)
+  );
+
+  if (Result.isFailure(matchingIdsResult)) {
+    return Result.fail(matchingIdsResult.failure);
+  }
+
+  const base = db.orm.public.AdviserAssignment.where(
+    sectionCourseListWhere(search, matchingIdsResult.success)
+  );
+  const counted = await base.aggregate((aggregate) => ({
+    total: aggregate.count(),
+  }));
+  const window = pageWindowOf(pageInput, counted.total);
+  const rows =
+    counted.total === 0
+      ? []
+      : await base
+          .with(assignmentSelect)
+          .orderBy([
+            (x) => x.termId.desc(),
+            (x) => x.programId.asc(),
+            (x) => x.id.asc(),
+          ])
+          .offset(window.offset)
+          .limit(window.limit)
+          .all();
+
+  const sectionIds = rows.flatMap((row) =>
+    row.sectionId === null ? [] : [row.sectionId]
+  );
+
+  const [countsResult, programCounts] = await Promise.all([
+    enrollmentCountsFor(db, sectionIds),
+    enrollmentCountsForProgramTerms(
+      db,
+      rows.flatMap((row) =>
+        row.sectionId === null && row.programId !== null
+          ? [{ programId: row.programId, termId: row.termId }]
+          : []
+      )
+    ),
+  ]);
+
+  return countsResult.pipe(
+    Result.flatMap((counts) =>
+      Result.all(
+        rows.map((row) => {
+          let studentCount = 0;
+
+          if (row.sectionId !== null) {
+            studentCount = counts.get(row.sectionId) ?? 0;
+          } else if (row.programId !== null) {
+            studentCount =
+              programCounts.get(programTermKey(row.programId, row.termId)) ?? 0;
+          }
+
+          return Result.map(
+            coursePartsFor(row, studentCount),
+            toSectionCourseListRow
+          );
+        })
+      )
+    ),
+    Result.map((mapped) =>
+      pageResultOf(mapped, pageInput, counted.total, window)
+    )
+  );
+};
 const readProgramAdviserList = async (db: DatabaseClient) =>
   await db.orm.public.AdviserAssignment.where((x) =>
     and(x.programId.neq(null), x.sectionId.eq(null), x.status.eq("active"))
@@ -2885,6 +3051,169 @@ const setProgramOjtStartSlugInTransaction = async (
   );
 };
 
+const operationalEnrollmentWhere = (term: string, search: string) => {
+  const query = search.trim();
+  const pattern = searchPatternOf(query);
+  const yearLevels = [1, 2, 3, 4].filter((level) =>
+    String(level).includes(query)
+  );
+
+  return (x: EnrollmentAccessor) =>
+    and(
+      x.term.some((t) => and(t.slug.eq(term), t.archivedAt.eq(null))),
+      x.status.eq(EnrollmentStatus.enrolled),
+      x.student.some((r) => and(r.role.eq("student"), r.archivedAt.eq(null))),
+      ...(query.length > 0
+        ? [
+            or(
+              x.student.some((student) =>
+                and(
+                  student.role.eq("student"),
+                  student.archivedAt.eq(null),
+                  or(
+                    student.name.ilike(pattern),
+                    student.studentProfile.some((profile) =>
+                      profile.studentId.ilike(pattern)
+                    )
+                  )
+                )
+              ),
+              x.program.some((program) => program.name.ilike(pattern)),
+              x.section.some((section) => section.generatedName.ilike(pattern)),
+              ...(yearLevels.length > 0 ? [x.yearLevel.in(yearLevels)] : [])
+            ),
+          ]
+        : [])
+    );
+};
+const readOperationalRowsPage = async (
+  db: DatabaseClient,
+  term: string,
+  kind: "enrollments" | "assignments",
+  search: string,
+  pageInput: PageInput
+) => {
+  if (kind === "enrollments") {
+    const base = db.orm.public.Enrollment.where(
+      operationalEnrollmentWhere(term, search)
+    );
+    const counted = await base.aggregate((aggregate) => ({
+      total: aggregate.count(),
+    }));
+    const window = pageWindowOf(pageInput, counted.total);
+    const rows =
+      counted.total === 0
+        ? []
+        : await base
+            .select("yearLevel")
+            .include("student", (student) =>
+              student
+                .select("name")
+                .include("studentProfile", (profile) =>
+                  profile.select("studentId")
+                )
+            )
+            .include("program", (r) => r.select("name"))
+            .include("section", (r) => r.select("generatedName"))
+            .orderBy([(x) => x.student.name.asc(), (x) => x.id.asc()])
+            .offset(window.offset)
+            .limit(window.limit)
+            .all();
+    const mapped = rows.map((row) => {
+      const student = requireRelation(row.student, "list_enrollments");
+      const program = requireRelation(row.program, "list_enrollments");
+
+      return [
+        student.studentProfile?.studentId ?? "",
+        student.name,
+        program.name,
+        String(row.yearLevel),
+        row.section?.generatedName ?? "",
+      ];
+    });
+
+    return Result.succeed(
+      pageResultOf(mapped, pageInput, counted.total, window)
+    );
+  }
+
+  const query = search.trim();
+  const pattern = searchPatternOf(query);
+  const searchFilter =
+    query.length === 0
+      ? db.raw.sql`TRUE`.returns("pg/bool@1")
+      : db.raw
+          .sql`(p."abbreviation" ILIKE ${pattern} OR p."name" ILIKE ${pattern} OR u."name" ILIKE ${pattern})`.returns(
+          "pg/bool@1"
+        );
+  const baseFrom = db.raw.sql`
+    FROM "public"."adviser_assignments" AS aa
+    JOIN "public"."academic_terms" AS t ON t."id" = aa."term_id"
+    JOIN "public"."programs" AS p ON p."id" = aa."program_id"
+    JOIN "public"."users" AS u ON u."id" = aa."adviser_id"
+    WHERE t."slug" = ${term}
+      AND t."archived_at" IS NULL
+      AND aa."status" = 'active'::"AdviserAssignmentStatus"
+      AND aa."revoked_at" IS NULL
+      AND aa."program_id" IS NOT NULL
+      AND u."role" = 'adviser'::"UserRole"
+      AND u."archived_at" IS NULL
+      AND ${searchFilter}
+  `.returns("pg/bool@1");
+
+  const counted = await db.query(
+    db.raw.sql`
+      SELECT COUNT(*)::int AS "total"
+      FROM (
+        SELECT DISTINCT ON (aa."program_id", aa."adviser_id")
+          aa."id" AS "id"
+        ${baseFrom}
+        ORDER BY aa."program_id" ASC, aa."adviser_id" ASC, aa."id" ASC
+      ) AS deduped
+    `
+      .returnsRow({ total: "pg/int4@1" })
+      .build()
+  );
+  const total = counted[0]?.total ?? 0;
+  const window = pageWindowOf(pageInput, total);
+  const rows =
+    total === 0
+      ? []
+      : await db.query(
+          db.raw.sql`
+            SELECT
+              deduped."programCode",
+              deduped."programName",
+              deduped."adviserName"
+            FROM (
+              SELECT DISTINCT ON (aa."program_id", aa."adviser_id")
+                aa."id" AS "id",
+                p."abbreviation" AS "programCode",
+                p."name" AS "programName",
+                u."name" AS "adviserName"
+              ${baseFrom}
+              ORDER BY aa."program_id" ASC, aa."adviser_id" ASC, aa."id" ASC
+            ) AS deduped
+            ORDER BY deduped."programName" ASC, deduped."id" ASC
+            LIMIT ${window.limit} OFFSET ${window.offset}
+          `
+            .returnsRow({
+              adviserName: "pg/text@1",
+              programCode: "pg/text@1",
+              programName: "pg/text@1",
+            })
+            .build()
+        );
+
+  return Result.succeed(
+    pageResultOf(
+      rows.map((row) => [row.programCode, row.programName, row.adviserName]),
+      pageInput,
+      total,
+      window
+    )
+  );
+};
 const createAcademicsRepositoryFor = (db: DatabaseClient) =>
   ({
     archiveSection: (input) =>
@@ -3126,6 +3455,12 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
           );
         }
       ),
+    operationalRowsPage: (term, kind, search, pageInput) =>
+      dbResultCall(
+        kind === "enrollments" ? "list_enrollments" : "list_program_advisers",
+        async () =>
+          await readOperationalRowsPage(db, term, kind, search, pageInput)
+      ),
     listProgramAdvisers: dbResultCall("list_program_advisers", async () => {
       const rows = await readProgramAdviserList(db);
 
@@ -3270,62 +3605,44 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
         async () => await readSectionCourseList(db, filter.search)
       ),
 
+    listSectionCoursesPage: (filter, page) =>
+      dbResultCall(
+        "list_section_courses",
+        async () => await readSectionCourseListPage(db, filter.search, page)
+      ),
+
     listSections: (filter) =>
       dbResultCall("list_sections", async () => {
-        const search = filter.search.trim();
-
-        const pattern = `%${search}%`;
-        const code = filter.programCode.trim();
-        const termCode = filter.termCode.trim();
-
-        const where = (x: SectionAccessor) =>
-          and(
-            sectionArchiveWhere(filter.archive)(x),
-            ...(search.length > 0
-              ? [
-                  or(
-                    x.generatedName.ilike(pattern),
-                    x.program.some((p) =>
-                      or(
-                        p.name.ilike(pattern),
-                        p.slug.ilike(pattern),
-                        p.abbreviation.ilike(pattern)
-                      )
-                    ),
-                    x.term.some((t) =>
-                      or(t.slug.ilike(pattern), t.academicYear.ilike(pattern))
-                    )
-                  ),
-                ]
-              : []),
-            ...(code.length > 0
-              ? [
-                  x.program.some((p) =>
-                    or(
-                      p.slug.eq(code.toLowerCase()),
-                      p.abbreviation.ilike(code)
-                    )
-                  ),
-                ]
-              : []),
-            ...(termCode.length > 0
-              ? [
-                  x.term.some((t) =>
-                    or(t.slug.eq(termCode), t.academicYear.eq(termCode))
-                  ),
-                ]
-              : [])
-          );
-
-        const rows = await db.orm.public.Section.where(where)
+        const rows = await db.orm.public.Section.where(sectionListWhere(filter))
           .with(sectionSelect)
-          .orderBy([(x) => x.generatedName.asc()])
+          .orderBy([(x) => x.generatedName.asc(), (x) => x.id.asc()])
           .limit(100)
           .all();
 
         return Result.all(rows.map(toSectionRow));
       }),
 
+    listSectionsPage: (filter, pageInput) =>
+      dbResultCall("list_sections", async () => {
+        const base = db.orm.public.Section.where(sectionListWhere(filter));
+        const counted = await base.aggregate((aggregate) => ({
+          total: aggregate.count(),
+        }));
+        const window = pageWindowOf(pageInput, counted.total);
+        const rows =
+          counted.total === 0
+            ? []
+            : await base
+                .with(sectionSelect)
+                .orderBy([(x) => x.generatedName.asc(), (x) => x.id.asc()])
+                .offset(window.offset)
+                .limit(window.limit)
+                .all();
+
+        return Result.map(Result.all(rows.map(toSectionRow)), (mapped) =>
+          pageResultOf(mapped, pageInput, counted.total, window)
+        );
+      }),
     listTermRanges: dbResultCall("list_term_ranges", async () => {
       const institutionResult = await ensureInstitution(db);
 
@@ -3361,37 +3678,38 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
 
     listTerms: (filter) =>
       dbResultCall("list_terms", async () => {
-        const search = filter.search.trim();
-
-        const pattern = `%${search}%`;
-
-        const where = (x: TermAccessor) =>
-          and(
-            termArchiveWhere(filter.archive)(x),
-            ...(search.length > 0
-              ? [
-                  or(
-                    x.name.ilike(pattern),
-                    x.code.ilike(pattern),
-                    x.slug.ilike(pattern),
-                    x.academicYear.ilike(pattern)
-                  ),
-                ]
-              : []),
-            ...(filter.state.length > 0 && filter.state !== "all"
-              ? [x.status.eq(termStatusToDb(filter.state))]
-              : [])
-          );
-
-        const rows = await db.orm.public.AcademicTerm.where(where)
+        const rows = await db.orm.public.AcademicTerm.where(
+          termListWhere(filter)
+        )
           .with(termSelect)
-          .orderBy([(x) => x.startDate.desc()])
+          .orderBy([(x) => x.startDate.desc(), (x) => x.id.desc()])
           .limit(100)
           .all();
 
         return Result.all(rows.map(toTermRow));
       }),
 
+    listTermsPage: (filter, pageInput) =>
+      dbResultCall("list_terms", async () => {
+        const base = db.orm.public.AcademicTerm.where(termListWhere(filter));
+        const counted = await base.aggregate((aggregate) => ({
+          total: aggregate.count(),
+        }));
+        const window = pageWindowOf(pageInput, counted.total);
+        const rows =
+          counted.total === 0
+            ? []
+            : await base
+                .with(termSelect)
+                .orderBy([(x) => x.startDate.desc(), (x) => x.id.desc()])
+                .offset(window.offset)
+                .limit(window.limit)
+                .all();
+
+        return Result.map(Result.all(rows.map(toTermRow)), (mapped) =>
+          pageResultOf(mapped, pageInput, counted.total, window)
+        );
+      }),
     readSchoolCalendar: dbResultCall("read_school_calendar", async () => {
       const terms = await db.orm.public.AcademicTerm.where((x) =>
         x.archivedAt.eq(null)
@@ -3650,14 +3968,24 @@ export const createPrismaAcademicsRepository = () => {
     listCourses: runOnRepository((repo) => repo.listCourses),
     operationalRows: (term, kind) =>
       runOnRepository((repo) => repo.operationalRows(term, kind)),
+    operationalRowsPage: (term, kind, search, page) =>
+      runOnRepository((repo) =>
+        repo.operationalRowsPage(term, kind, search, page)
+      ),
     listProgramAdvisers: runOnRepository((repo) => repo.listProgramAdvisers),
     listPrograms: runOnRepository((repo) => repo.listPrograms),
     listSectionCourses: (filter) =>
       runOnRepository((repo) => repo.listSectionCourses(filter)),
+    listSectionCoursesPage: (filter, page) =>
+      runOnRepository((repo) => repo.listSectionCoursesPage(filter, page)),
     listSections: (filter) =>
       runOnRepository((repo) => repo.listSections(filter)),
+    listSectionsPage: (filter, page) =>
+      runOnRepository((repo) => repo.listSectionsPage(filter, page)),
     listTermRanges: runOnRepository((repo) => repo.listTermRanges),
     listTerms: (filter) => runOnRepository((repo) => repo.listTerms(filter)),
+    listTermsPage: (filter, page) =>
+      runOnRepository((repo) => repo.listTermsPage(filter, page)),
     readSchoolCalendar: runOnRepository((repo) => repo.readSchoolCalendar),
     reassignAdviser: (input) =>
       runOnRepository((repo) => repo.reassignAdviser(input)),

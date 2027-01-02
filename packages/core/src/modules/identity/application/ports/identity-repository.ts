@@ -18,6 +18,7 @@ import type {
   StaffInvitation,
   StaffRole,
 } from "@core/modules/identity/domain/staff";
+import type { PageResult } from "@core/shared/page";
 import type { Role } from "@core/shared/roles";
 import { Context } from "effect";
 import type { Effect } from "effect";
@@ -99,6 +100,14 @@ export interface IdentityRepositoryContract {
   readonly listStaff: (
     role: StaffRole | null
   ) => Effect.Effect<StaffAccount[], IdentityError>;
+  readonly listStaffPage: (filter: {
+    page: number;
+    search: string;
+    size: number;
+  }) => Effect.Effect<
+    PageResult<StaffAccount> & { exceptions: StaffAccount[] },
+    IdentityError
+  >;
   readonly getStaffAccount: (
     userId: string
   ) => Effect.Effect<StaffAccountDetail | null, IdentityError>;

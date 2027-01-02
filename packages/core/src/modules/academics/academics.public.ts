@@ -68,6 +68,7 @@ export {
   getTerm,
   listTermRanges,
   listTerms,
+  listTermsPage,
   restoreTerm,
   setTermState,
   updateTerm,
@@ -78,6 +79,7 @@ export {
   createSection,
   getSection,
   listSections,
+  listSectionsPage,
   restoreSection,
   updateSection,
 } from "./application/sections";
@@ -92,6 +94,7 @@ export {
   listAssignedCohorts,
   listProgramAdvisers,
   listSectionCourses,
+  listSectionCoursesPage,
   reassignAdviser,
   reassignAdvisers,
   restoreSectionCourse,
@@ -195,5 +198,6 @@ export type {
 
 export {
   readOperationalList,
+  readOperationalListPage,
   exportOperationalList,
 } from "./application/operational-lists";

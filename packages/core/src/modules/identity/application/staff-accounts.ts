@@ -181,6 +181,36 @@ export const listStaffAccounts = Effect.fn("identity.listStaffAccounts")(
   }
 );
 
+export interface ListStaffAccountsPageInput {
+  actor: Actor;
+  page: number;
+  search: string;
+  size: number;
+}
+
+export const listStaffAccountsPage = Effect.fn(
+  "identity.listStaffAccountsPage"
+)(function* listStaffAccountsPage(input: ListStaffAccountsPageInput) {
+  yield* authorize({
+    action: "read",
+    actor: input.actor,
+    resource: "account",
+    targetType: "account",
+  });
+
+  if (input.actor.role !== "admin") {
+    return yield* identityForbiddenError("action_not_allowed");
+  }
+
+  const repository = yield* IdentityRepository;
+
+  return yield* repository.listStaffPage({
+    page: input.page,
+    search: input.search,
+    size: input.size,
+  });
+});
+
 export interface AccountTargetInput {
   actor: Actor;
   userId: string;

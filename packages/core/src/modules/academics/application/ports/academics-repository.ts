@@ -21,6 +21,7 @@ import type {
 } from "@core/modules/academics/domain/academics";
 import type { SchoolCalendar } from "@core/modules/academics/domain/school-days";
 import type { AuditOutcome } from "@core/shared/audit-outcome";
+import type { PageInput, PageResult } from "@core/shared/page";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -63,6 +64,14 @@ export interface AcademicsRepositoryContract {
     search: string;
     state: string;
   }) => RepositoryEffect<TermRow[]>;
+  readonly listTermsPage: (
+    filter: {
+      archive?: string;
+      search: string;
+      state: string;
+    },
+    page: PageInput
+  ) => RepositoryEffect<PageResult<TermRow>>;
   readonly listTermRanges: RepositoryEffect<TermDateRange[]>;
   readonly getTerm: (id: string) => RepositoryEffect<TermDetail | null>;
   readonly findActiveTerm: RepositoryEffect<TermDetail | null>;
@@ -95,6 +104,15 @@ export interface AcademicsRepositoryContract {
     search: string;
     termCode: string;
   }) => RepositoryEffect<SectionRow[]>;
+  readonly listSectionsPage: (
+    filter: {
+      archive?: string;
+      programCode: string;
+      search: string;
+      termCode: string;
+    },
+    page: PageInput
+  ) => RepositoryEffect<PageResult<SectionRow>>;
   readonly getSection: (id: string) => RepositoryEffect<SectionDetail | null>;
   readonly createSection: (
     input: CreateSectionInput & { actorId: string }
@@ -117,6 +135,10 @@ export interface AcademicsRepositoryContract {
   readonly listSectionCourses: (filter: {
     search: string;
   }) => RepositoryEffect<SectionCourseListRow[]>;
+  readonly listSectionCoursesPage: (
+    filter: { search: string },
+    page: PageInput
+  ) => RepositoryEffect<PageResult<SectionCourseListRow>>;
   readonly createSectionCourse: (
     input: CreateSectionCourseInput & { actorId: string }
   ) => RepositoryEffect<AuditOutcome<SectionCourseDetail>>;
@@ -127,6 +149,12 @@ export interface AcademicsRepositoryContract {
     term: string,
     kind: "enrollments" | "assignments"
   ) => RepositoryEffect<string[][]>;
+  readonly operationalRowsPage: (
+    term: string,
+    kind: "enrollments" | "assignments",
+    search: string,
+    page: PageInput
+  ) => RepositoryEffect<PageResult<string[][]>>;
   readonly listProgramAdvisers: RepositoryEffect<ProgramAdviserAssignment[]>;
   readonly adviserScopeFor: (
     adviserId: string
