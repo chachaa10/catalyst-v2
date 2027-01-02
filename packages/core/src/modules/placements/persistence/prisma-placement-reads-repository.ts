@@ -43,7 +43,7 @@ import {
   journalAggregateRowSchema,
   narrativeRecordSchema,
   placementAdviserScopeAssignmentSchema,
-  placementMinutesRowSchema,
+  placementApprovedMinutesRowSchema,
   sectionAssignmentRowSchema,
   sectionContextRowSchema,
   studentEnrollmentContextRowSchema,
@@ -482,28 +482,36 @@ const toNarrative: (
     }
   );
 
-const approvedMinutesForPlacement: (
+const approvedMinutesByPlacement: (
   client: Client,
-  placementId: bigint,
-  carryOverMinutes: number
-) => Promise<Result.Result<number, RowDecodeError>> = async (
+  placementIds: bigint[]
+) => Promise<Result.Result<Map<bigint, number>, RowDecodeError>> = async (
   client: Client,
-  placementId: bigint,
-  carryOverMinutes: number
+  placementIds: bigint[]
 ) => {
-  const timeRows = await client.orm.public.TimeRecord.select("renderedMinutes")
-    .where({ placementId, status: "approved" })
-    .all();
-
-  const rowsResult = Result.all(
-    timeRows.map((row) => decodeRowResult(placementMinutesRowSchema, row))
-  );
-
-  if (Result.isFailure(rowsResult)) {
-    return Result.fail(rowsResult.failure);
+  if (placementIds.length === 0) {
+    return Result.succeed(new Map<bigint, number>());
   }
 
-  return Result.succeed(carryOverMinutes + approvedSum(rowsResult.success));
+  const groupedRows = await client.orm.public.TimeRecord.where((row) =>
+    and(row.placementId.in(placementIds), row.status.eq("approved"))
+  )
+    .groupBy("placementId")
+    .aggregate((aggregate) => ({
+      renderedMinutes: aggregate.sum("renderedMinutes"),
+    }));
+
+  return Result.map(
+    Result.all(
+      groupedRows.map((row) =>
+        decodeRowResult(placementApprovedMinutesRowSchema, row)
+      )
+    ),
+    (rows) =>
+      new Map(
+        rows.map((row) => [row.placementId, row.renderedMinutes ?? 0] as const)
+      )
+  );
 };
 
 const resultMap = Result.map;
@@ -1231,10 +1239,11 @@ const listNarrativeHistoryFor: (
   const minutesResult =
     first === undefined
       ? Result.succeed(0)
-      : await approvedMinutesForPlacement(
-          db,
-          first.placement.id,
-          first.placement.carryOverMinutes
+      : Result.map(
+          await approvedMinutesByPlacement(db, [first.placement.id]),
+          (byPlacement) =>
+            first.placement.carryOverMinutes +
+            (byPlacement.get(first.placement.id) ?? 0)
         );
 
   if (Result.isFailure(minutesResult)) {
@@ -1313,52 +1322,36 @@ const listAdviserQueueFor: (
     ...new Set(narrativeRecords.map((row) => row.placement.id)),
   ];
 
-  const recordedEntries = await Promise.all(
-    placementIds.map(async (placementId) => {
-      const record = narrativeRecords.find(
-        (row) => row.placement.id === placementId
-      );
+  const approvedResult = await approvedMinutesByPlacement(db, placementIds);
 
-      if (record === undefined) {
-        return Result.succeed([placementId, 0] as const);
-      }
+  if (Result.isFailure(approvedResult)) {
+    return Result.fail(approvedResult.failure);
+  }
 
-      const minutesResult = await approvedMinutesForPlacement(
-        db,
-        placementId,
-        record.placement.carryOverMinutes
-      );
+  const approvedByPlacement = approvedResult.success;
 
-      return minutesResult.pipe(
-        Result.map((minutes) => [placementId, minutes] as const)
-      );
-    })
-  );
+  return Result.succeed({
+    narratives: narrativeRecords.map((record) => {
+      const [latest] = record.documentSubmissionVersions;
 
-  return Result.flatMap(Result.all(recordedEntries), (entries) => {
-    const recordedByPlacement = new Map(entries);
-
-    return Result.succeed({
-      narratives: narrativeRecords.map((record) => {
-        const [latest] = record.documentSubmissionVersions;
-
-        return {
-          decidedAt: record.reviewedAt?.toISOString() ?? null,
-          id: record.slug,
-          recordedMinutes: recordedByPlacement.get(record.placement.id) ?? 0,
-          returnReason: record.reviewFeedback,
-          revision: latest?.versionNo ?? 0,
-          signedFile: fileOf(latest?.file) ?? emptyFile,
-          status: narrativeStatusToDomain(record.status),
-          submittedAt: (record.submittedAt ?? record.createdAt).toISOString(),
-          targetMinutes: record.placement.requiredHoursSnapshot * 60,
-          companyName: record.placement.company.registeredName,
-          placementId: record.placement.slug,
-          studentName: record.placement.student.name,
-        } satisfies NarrativeQueueRow;
-      }),
-      war: warResult.success,
-    });
+      return {
+        decidedAt: record.reviewedAt?.toISOString() ?? null,
+        id: record.slug,
+        recordedMinutes:
+          record.placement.carryOverMinutes +
+          (approvedByPlacement.get(record.placement.id) ?? 0),
+        returnReason: record.reviewFeedback,
+        revision: latest?.versionNo ?? 0,
+        signedFile: fileOf(latest?.file) ?? emptyFile,
+        status: narrativeStatusToDomain(record.status),
+        submittedAt: (record.submittedAt ?? record.createdAt).toISOString(),
+        targetMinutes: record.placement.requiredHoursSnapshot * 60,
+        companyName: record.placement.company.registeredName,
+        placementId: record.placement.slug,
+        studentName: record.placement.student.name,
+      } satisfies NarrativeQueueRow;
+    }),
+    war: warResult.success,
   });
 };
 

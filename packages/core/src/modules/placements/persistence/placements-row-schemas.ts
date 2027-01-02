@@ -127,6 +127,11 @@ export const placementMinutesRowSchema = Schema.Struct({
   renderedMinutes: Schema.NullOr(Schema.Finite),
 });
 
+export const placementApprovedMinutesRowSchema = Schema.Struct({
+  placementId: Schema.BigInt,
+  renderedMinutes: Schema.NullOr(Schema.Finite),
+});
+
 export const placementListingRecordSchema = Schema.Struct({
   adviserId: Schema.NullOr(Schema.BigInt),
   company: Schema.Struct({
