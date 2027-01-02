@@ -1465,4 +1465,163 @@ describe("application review, resolution and scoped history", () => {
       );
     });
   });
+
+  it("numbers application attempts across students and postings in one employer list", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+
+      assert.deepEqual(
+        await run(
+          listApplications({
+            actor: world.otherRepresentativeActor,
+            search: "",
+          })
+        ),
+        []
+      );
+
+      const postingA = await createPublishedPosting(run, world, {
+        slugSuffix: "attempts-a",
+      });
+
+      const postingB = await createPublishedPosting(run, world, {
+        slugSuffix: "attempts-b",
+      });
+
+      const branchA = branchIdOf(postingA, "Manila");
+      const branchB = branchIdOf(postingB, "Manila");
+      const student = itemAt(world.studentActors, 0);
+      const otherStudent = itemAt(world.studentActors, 1);
+
+      const first = await applyAs(run, world, {
+        actor: student,
+        branchId: branchA,
+        postingId: postingA.id,
+        studentIndex: 0,
+      });
+
+      await run(
+        withdrawApplication({
+          actor: student,
+          applicationId: first.applicationId,
+          reason: "First attempt withdrawn.",
+        })
+      );
+
+      const second = await applyAs(run, world, {
+        actor: student,
+        branchId: branchA,
+        postingId: postingA.id,
+        studentIndex: 0,
+      });
+
+      await run(
+        withdrawApplication({
+          actor: student,
+          applicationId: second.applicationId,
+          reason: "Second attempt withdrawn.",
+        })
+      );
+
+      const third = await applyAs(run, world, {
+        actor: student,
+        branchId: branchA,
+        postingId: postingA.id,
+        studentIndex: 0,
+      });
+
+      const otherFirst = await applyAs(run, world, {
+        actor: otherStudent,
+        branchId: branchA,
+        postingId: postingA.id,
+        studentIndex: 1,
+      });
+
+      const otherPosting = await applyAs(run, world, {
+        actor: student,
+        branchId: branchB,
+        postingId: postingB.id,
+        studentIndex: 0,
+      });
+
+      const listed = await run(
+        listApplications({
+          actor: world.representativeActor,
+          search: "",
+        })
+      );
+
+      const byId = new Map(
+        listed.map((item) => [item.applicationId, item] as const)
+      );
+
+      assert.equal(listed.length, 5);
+      assert.equal(byId.get(first.applicationId)?.attemptNumber, 1);
+      assert.equal(byId.get(second.applicationId)?.attemptNumber, 2);
+      assert.equal(byId.get(third.applicationId)?.attemptNumber, 3);
+      assert.equal(byId.get(otherFirst.applicationId)?.attemptNumber, 1);
+      assert.equal(byId.get(otherPosting.applicationId)?.attemptNumber, 1);
+
+      const details = await Promise.all(
+        listed.map(async (item) => ({
+          detail: await run(
+            getApplication({
+              actor: world.representativeActor,
+              applicationId: item.applicationId,
+            })
+          ),
+          item,
+        }))
+      );
+
+      for (const { detail, item } of details) {
+        assert.equal(item.attemptNumber, detail.attemptNumber);
+      }
+
+      const thirdDetail = await run(
+        getApplication({
+          actor: world.representativeActor,
+          applicationId: third.applicationId,
+        })
+      );
+
+      assert.equal(thirdDetail.attemptNumber, 3);
+      assert.deepEqual(
+        thirdDetail.previousAttempts.map((item) => item.applicationId),
+        [first.applicationId, second.applicationId]
+      );
+      assert.deepEqual(
+        thirdDetail.previousAttempts.map((item) => item.attemptNumber),
+        [1, 2]
+      );
+      assert.deepEqual(
+        thirdDetail.previousAttempts.map((item) => item.outcome),
+        ["withdrawn", "withdrawn"]
+      );
+      assert.deepEqual(
+        thirdDetail.previousAttempts.map((item) => item.withdrawalReason),
+        ["First attempt withdrawn.", "Second attempt withdrawn."]
+      );
+
+      const submittedOnly = await run(
+        listApplications({
+          actor: world.representativeActor,
+          postingId: postingA.id,
+          search: "",
+          status: "submitted",
+        })
+      );
+
+      const submittedById = new Map(
+        submittedOnly.map((item) => [item.applicationId, item] as const)
+      );
+
+      assert.equal(submittedOnly.length, 2);
+      assert.equal(submittedById.get(third.applicationId)?.attemptNumber, 3);
+      assert.equal(
+        submittedById.get(otherFirst.applicationId)?.attemptNumber,
+        1
+      );
+    });
+  });
 });
