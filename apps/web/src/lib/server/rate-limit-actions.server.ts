@@ -9,6 +9,7 @@ export const consumeEmailResendLimits = (input: {
 }) =>
   Effect.gen(function* consumeEmailResendLimitsEffect() {
     const account = input.recipientEmail.trim().toLowerCase();
+
     const recipient = yield* Effect.tryPromise(
       async () =>
         await consumeRateLimit(

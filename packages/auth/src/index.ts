@@ -1,7 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
-import type { RateLimitState } from "@catalyst-v2/db";
 import {
   clearRateLimit,
   consumeRateLimit,
@@ -287,7 +286,7 @@ export const createAuth = (env: AuthConfig, database: Database) => {
   const consumeAuthLimit = async (
     key: string,
     rule: { readonly max: number; readonly window: number }
-  ): Promise<RateLimitState | null> =>
+  ) =>
     await Effect.runPromise(
       Effect.matchCause(
         Effect.tryPromise({
@@ -308,7 +307,7 @@ export const createAuth = (env: AuthConfig, database: Database) => {
   const readAuthLimit = async (
     key: string,
     rule: { readonly max: number; readonly window: number }
-  ): Promise<RateLimitState | null> =>
+  ) =>
     await Effect.runPromise(
       Effect.matchCause(
         Effect.tryPromise({
@@ -326,23 +325,26 @@ export const createAuth = (env: AuthConfig, database: Database) => {
       )
     );
 
-  const clearAuthLimit = async (key: string) =>
+  const clearAuthLimit = async (key: string) => {
     await Effect.runPromise(
       Effect.matchCause(
         Effect.tryPromise({
           catch: (error) => new RateLimitStorageFailure({ cause: error }),
-          try: async () => await clearRateLimit(database, key),
+          try: async () => {
+            await clearRateLimit(database, key);
+          },
         }),
         {
           onFailure: (cause) => {
             console.error("Rate limit storage failed", Cause.squash(cause));
 
-            return undefined;
+            return false;
           },
-          onSuccess: () => undefined,
+          onSuccess: () => true,
         }
       )
     );
+  };
 
   const enforceEmailSendLimit = async (ctx: AuthHookContext) => {
     if (!authEmailPaths.has(ctx.path)) {
@@ -356,6 +358,7 @@ export const createAuth = (env: AuthConfig, database: Database) => {
     }
 
     const [minuteKey, hourKey] = authEmailKeys(body.value.email);
+
     const minute = await consumeAuthLimit(
       minuteKey,
       RATE_LIMITS.emailPerRecipientMinute
@@ -472,6 +475,7 @@ export const createAuth = (env: AuthConfig, database: Database) => {
         }
 
         const email = body.value.email.toLowerCase();
+
         const failure = await readAuthLimit(
           failedSignInKey(email),
           RATE_LIMITS.signInFailure

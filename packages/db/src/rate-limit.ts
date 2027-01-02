@@ -57,20 +57,21 @@ export const CONCURRENCY_LIMITS = {
 
 const CLEANUP_MS = 24 * 60 * 60 * 1000;
 
-const emptyState = (rule: RateLimitRule, now: number): RateLimitState => ({
-  allowed: true,
-  count: 0,
-  limit: rule.max,
-  remaining: rule.max,
-  resetAt: now + rule.window * 1000,
-  retryAfter: 0,
-});
+const emptyState = (rule: RateLimitRule, now: number) =>
+  ({
+    allowed: true,
+    count: 0,
+    limit: rule.max,
+    remaining: rule.max,
+    resetAt: now + rule.window * 1000,
+    retryAfter: 0,
+  }) satisfies RateLimitState;
 
 const stateFromRow = (
   row: { count: number; lastRequest: bigint | number },
   rule: RateLimitRule,
   now: number
-): RateLimitState => {
+) => {
   const windowStart = Number(row.lastRequest);
   const resetAt = windowStart + rule.window * 1000;
   const expired = windowStart <= now - rule.window * 1000;
@@ -79,7 +80,7 @@ const stateFromRow = (
     return emptyState(rule, now);
   }
 
-  const count = Number(row.count);
+  const { count } = row;
   const allowed = count < rule.max;
 
   return {
@@ -89,7 +90,7 @@ const stateFromRow = (
     remaining: Math.max(0, rule.max - count),
     resetAt,
     retryAfter: allowed ? 0 : Math.max(1, Math.ceil((resetAt - now) / 1000)),
-  };
+  } satisfies RateLimitState;
 };
 
 export const readRateLimit = async (
@@ -98,6 +99,7 @@ export const readRateLimit = async (
   rule: RateLimitRule
 ) => {
   const now = Date.now();
+
   const plan = database.raw.sql`
     SELECT "count", "last_request" AS "lastRequest"
     FROM "rate_limits"
@@ -133,9 +135,16 @@ export const acquireConcurrencySlot = async (
 ) => {
   const now = Date.now();
 
-  for (let slot = 1; slot <= limit.max; slot += 1) {
+  const trySlot: (slot: number) => Promise<ConcurrencyLease | null> = async (
+    slot
+  ) => {
+    if (slot > limit.max) {
+      return null;
+    }
+
     const slotKey = `${key}:${slot}`;
     const expiresAt = now + limit.leaseMs;
+
     const plan = database.raw.sql`
       INSERT INTO "rate_limits" ("rate_key", "count", "last_request")
       VALUES (${slotKey}, 1, ${expiresAt})
@@ -153,9 +162,11 @@ export const acquireConcurrencySlot = async (
     if (row !== undefined) {
       return { expiresAt, key: slotKey } satisfies ConcurrencyLease;
     }
-  }
 
-  return null;
+    return await trySlot(slot + 1);
+  };
+
+  return await trySlot(1);
 };
 
 export const releaseConcurrencySlot = async (

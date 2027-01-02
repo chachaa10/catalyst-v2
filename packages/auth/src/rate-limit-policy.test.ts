@@ -11,28 +11,25 @@ import {
 
 describe("Better Auth rate limit policy", () => {
   it("uses the agreed per-IP rules", () => {
-    expect(betterAuthRateLimitRules["/sign-in/*"]).toStrictEqual(
-      RATE_LIMITS.signIn
-    );
-    expect(betterAuthRateLimitRules["/sign-up/*"]).toStrictEqual(
-      RATE_LIMITS.signUp
-    );
-    expect(betterAuthRateLimitRules["/change-password"]).toStrictEqual(
-      RATE_LIMITS.changeCredentials
-    );
-    expect(betterAuthRateLimitRules["/change-email"]).toStrictEqual(
-      RATE_LIMITS.changeCredentials
-    );
-    expect(betterAuthRateLimitRules["/two-factor/*"]).toStrictEqual(
-      RATE_LIMITS.twoFactor
-    );
-    expect(betterAuthRateLimitRules["/request-password-reset"]).toStrictEqual(
-      RATE_LIMITS.emailRequest
-    );
+    expect({
+      changeCredentials: betterAuthRateLimitRules["/change-password"],
+      changeEmail: betterAuthRateLimitRules["/change-email"],
+      emailRequest: betterAuthRateLimitRules["/request-password-reset"],
+      signIn: betterAuthRateLimitRules["/sign-in/*"],
+      signUp: betterAuthRateLimitRules["/sign-up/*"],
+      twoFactor: betterAuthRateLimitRules["/two-factor/*"],
+    }).toStrictEqual({
+      changeCredentials: RATE_LIMITS.changeCredentials,
+      changeEmail: RATE_LIMITS.changeCredentials,
+      emailRequest: RATE_LIMITS.emailRequest,
+      signIn: RATE_LIMITS.signIn,
+      signUp: RATE_LIMITS.signUp,
+      twoFactor: RATE_LIMITS.twoFactor,
+    });
   });
 
   it("lists the email-sending paths that need per-address limits", () => {
-    expect([...authEmailPaths].sort()).toStrictEqual([
+    expect([...authEmailPaths].toSorted()).toStrictEqual([
       "/email-otp/request-password-reset",
       "/email-otp/send-verification-otp",
       "/forget-password/email-otp",

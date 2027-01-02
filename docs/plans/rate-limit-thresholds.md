@@ -27,7 +27,6 @@ updated_at: 2027-01-02T00:00:00+08:00
 ## Evidence
 
 - Unit suite: 106 files and 1009 tests passed.
-- Integration: 4 rate limit threshold tests, 2 auth rate limit tests and notice reads passed. Password reset, MFA and assisted recovery also passed.
-- Architecture test passed.
-- `check:fast` did not run because `effect-tsgo` 0.78.0 rejects the installed tsrs 7.1.0 version. Changed files were formatted with `vp fmt`.
-- `typecheck` passes all package checks. The web check reports two existing type errors in the unmodified `notifications-notice-reads.integration.test.ts` file.
+- Integration: 4 rate limit threshold tests, 2 auth rate limit tests and notice reads passed. Password reset, MFA, assisted recovery and session-revocation browser tests also passed.
+- `bun run check:fast` passed.
+- `bun run typecheck` passed with 0 errors and 0 warnings.

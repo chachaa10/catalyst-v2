@@ -34,10 +34,11 @@ const failedCountImpl = (db: DatabaseClient) =>
   dbCall("count_failed_notices", async () => await failedNotificationCount(db));
 
 const readNotificationRecipientImpl = (db: DatabaseClient, id: string) =>
-  dbCall(
-    "read_notices",
-    async () => (await findNotification(db, id))?.recipient.email ?? null
-  );
+  dbCall("read_notices", async () => {
+    const notification = await findNotification(db, id);
+
+    return notification?.recipient.email ?? null;
+  });
 
 const listNotificationsImpl = (
   db: DatabaseClient,

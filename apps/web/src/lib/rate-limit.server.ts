@@ -29,64 +29,83 @@ const authActionPaths = new Set([
 
 const exportPathPattern =
   /^\/(?:admin\/audit\/export|admin\/terms\/[^/]+\/[^/]+\/export|adviser\/placements\/export\/[^/]+|auditor\/reports\/export|student\/records\/[^/]+\/export)$/u;
+
 const inboxThreadPattern =
   /^\/(?:student|company-representative)\/inbox\/[^/]+$/u;
 
-const isUploadRequest = (
-  request: Required<Pick<RateLimitRequest, "method">> & RateLimitRequest
-) =>
-  request.method === "POST" &&
+const isApiAuthRoute = (pathname: string) =>
+  pathname === "/api/auth" || pathname.startsWith("/api/auth/");
+
+const hasApiPrefix = (pathname: string, prefix: string) =>
+  pathname === prefix || pathname.startsWith(`${prefix}/`);
+
+const isMessageRequest = (pathname: string, method: string) =>
+  method === "POST" &&
+  (inboxThreadPattern.test(pathname) || pathname === "/adviser/questions");
+
+const isBulkEmailRequest = (request: RateLimitRequest, method: string) =>
+  method === "POST" &&
+  (request.pathname === "/admin/staff/invite" ||
+    request.pathname === "/admin/announcements" ||
+    (request.pathname === "/admin" && request.action === "resend") ||
+    (request.pathname === "/admin/students/import" &&
+      request.action === "save"));
+
+const isUploadRequest = (request: RateLimitRequest, method: string) =>
+  method === "POST" &&
   (request.contentType ?? "").toLowerCase().startsWith("multipart/form-data");
 
-export const rateLimitKindFor = (
-  request: RateLimitRequest
-): RateLimitKind | null => {
+const ruleEntries = [
+  {
+    kind: "auth",
+    matches: (request: RateLimitRequest, method: string) =>
+      method === "POST" && authActionPaths.has(request.pathname),
+  },
+  {
+    kind: "message",
+    matches: (request: RateLimitRequest, method: string) =>
+      isMessageRequest(request.pathname, method),
+  },
+  {
+    kind: "bulkEmail",
+    matches: (request: RateLimitRequest, method: string) =>
+      isBulkEmailRequest(request, method),
+  },
+  {
+    kind: "export",
+    matches: (request: RateLimitRequest) =>
+      exportPathPattern.test(request.pathname),
+  },
+  {
+    kind: "upload",
+    matches: (request: RateLimitRequest, method: string) =>
+      isUploadRequest(request, method),
+  },
+  {
+    kind: "ai",
+    matches: (request: RateLimitRequest) =>
+      hasApiPrefix(request.pathname, "/api/ai"),
+  },
+  {
+    kind: "api",
+    matches: (request: RateLimitRequest) =>
+      hasApiPrefix(request.pathname, "/api"),
+  },
+] satisfies readonly {
+  readonly kind: RateLimitKind;
+  readonly matches: (request: RateLimitRequest, method: string) => boolean;
+}[];
+
+export const rateLimitKindFor = (request: RateLimitRequest) => {
   const method = request.method ?? "GET";
-  const { pathname } = request;
 
-  if (method === "POST" && authActionPaths.has(pathname)) {
-    return "auth";
-  }
-
-  if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) {
+  if (isApiAuthRoute(request.pathname)) {
     return null;
   }
 
-  if (method === "POST" && inboxThreadPattern.test(pathname)) {
-    return "message";
-  }
-
-  if (method === "POST" && pathname === "/adviser/questions") {
-    return "message";
-  }
-
-  if (
-    method === "POST" &&
-    (pathname === "/admin/staff/invite" ||
-      pathname === "/admin/announcements" ||
-      (pathname === "/admin" && request.action === "resend") ||
-      (pathname === "/admin/students/import" && request.action === "save"))
-  ) {
-    return "bulkEmail";
-  }
-
-  if (exportPathPattern.test(pathname)) {
-    return "export";
-  }
-
-  if (isUploadRequest({ ...request, method })) {
-    return "upload";
-  }
-
-  if (pathname === "/api/ai" || pathname.startsWith("/api/ai/")) {
-    return "ai";
-  }
-
-  if (pathname === "/api" || pathname.startsWith("/api/")) {
-    return "api";
-  }
-
-  return null;
+  return (
+    ruleEntries.find((rule) => rule.matches(request, method))?.kind ?? null
+  );
 };
 
 export const rateLimitKey = (

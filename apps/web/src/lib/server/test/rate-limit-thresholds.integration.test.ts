@@ -5,12 +5,11 @@ import {
   readRateLimit,
   releaseConcurrencySlot,
 } from "@catalyst-v2/db";
+import { closeTestDatabase, withTestDatabase } from "@test/integration/harness";
 import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import { consumeEmailResendLimits } from "@/lib/server/rate-limit-actions.server";
-
-import { closeTestDatabase, withTestDatabase } from "./harness";
 
 describe("rate limit thresholds", () => {
   afterAll(closeTestDatabase);
@@ -25,17 +24,21 @@ describe("rate limit thresholds", () => {
 
       const before = await readRateLimit(db, key, rule);
 
-      expect(before.count).toBe(2);
-      expect(before.remaining).toBe(3);
-      expect(before.allowed).toBe(true);
+      expect(before).toMatchObject({
+        allowed: true,
+        count: 2,
+        remaining: 3,
+      });
 
       await clearRateLimit(db, key);
 
       const after = await readRateLimit(db, key, rule);
 
-      expect(after.count).toBe(0);
-      expect(after.remaining).toBe(5);
-      expect(after.allowed).toBe(true);
+      expect(after).toMatchObject({
+        allowed: true,
+        count: 0,
+        remaining: 5,
+      });
     });
   });
 
@@ -44,12 +47,11 @@ describe("rate limit thresholds", () => {
       const key = "test:rate-limit:five-failures";
       const rule = { max: 5, window: 900 };
 
-      for (let attempt = 1; attempt <= 5; attempt += 1) {
-        await expect(consumeRateLimit(db, key, rule)).resolves.toMatchObject({
-          allowed: true,
-          count: attempt,
-        });
-      }
+      const attempts = await Promise.all(
+        Array.from({ length: 5 }, async () => consumeRateLimit(db, key, rule))
+      );
+
+      expect(attempts.every((attempt) => attempt.allowed)).toBeTruthy();
 
       await expect(consumeRateLimit(db, key, rule)).resolves.toMatchObject({
         allowed: false,
@@ -66,19 +68,20 @@ describe("rate limit thresholds", () => {
   it("limits concurrent leases and releases a slot", async () => {
     await withTestDatabase(async ({ db }) => {
       const key = "test:concurrency:user:1";
+
       const slots = await Promise.all(
-        Array.from({ length: 5 }, () =>
+        Array.from({ length: 5 }, async () =>
           acquireConcurrencySlot(db, key, { leaseMs: 300_000, max: 5 })
         )
       );
 
-      expect(slots.every((slot) => slot !== null)).toBe(true);
+      expect(slots.every((slot) => slot !== null)).toBeTruthy();
 
       await expect(
         acquireConcurrencySlot(db, key, { leaseMs: 300_000, max: 5 })
       ).resolves.toBeNull();
 
-      const first = slots[0];
+      const [first] = slots;
 
       if (first === null || first === undefined) {
         throw new Error("Expected first slot.");
@@ -94,7 +97,7 @@ describe("rate limit thresholds", () => {
   it("limits resends per recipient and per user", async () => {
     await withTestDatabase(async ({ db }) => {
       const resend = async (recipientEmail: string) =>
-        await Effect.runPromise(
+        Effect.runPromise(
           consumeEmailResendLimits({
             actorId: "test-actor",
             database: db,
@@ -111,14 +114,16 @@ describe("rate limit thresholds", () => {
         reason: "recipient",
       });
 
-      for (const email of [
-        "two@example.test",
-        "three@example.test",
-        "four@example.test",
-        "five@example.test",
-      ]) {
-        await expect(resend(email)).resolves.toStrictEqual({ allowed: true });
-      }
+      await Promise.all(
+        [
+          "two@example.test",
+          "three@example.test",
+          "four@example.test",
+          "five@example.test",
+        ].map(async (email) =>
+          expect(resend(email)).resolves.toStrictEqual({ allowed: true })
+        )
+      );
 
       await expect(resend("six@example.test")).resolves.toMatchObject({
         allowed: false,

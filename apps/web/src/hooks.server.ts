@@ -145,6 +145,7 @@ const rateLimitHandle: Handle = async ({ event, resolve }) => {
     [...event.url.searchParams.keys()]
       .find((key) => key.startsWith("/"))
       ?.slice(1) ?? null;
+
   const kind = rateLimitKindFor({
     action,
     contentType: event.request.headers.get("content-type"),

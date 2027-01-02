@@ -28,6 +28,33 @@ export const load = (async ({ parent }) => {
   return { roles: roleItems };
 }) satisfies PageServerLoad;
 
+const resendLimitFailure = async (actorId: string, recipientEmail: string) => {
+  const limited = await runServerEffect(
+    consumeEmailResendLimits({
+      actorId,
+      database: db,
+      recipientEmail,
+    })
+  );
+
+  if (!limited.ok) {
+    return fail(503, {
+      error: "Could not check the resend limit. Try again later.",
+    });
+  }
+
+  if (!limited.value.allowed) {
+    return fail(429, {
+      error:
+        limited.value.reason === "recipient"
+          ? "Wait a minute before resending to this address."
+          : "You reached the hourly resend limit. Try again later.",
+    });
+  }
+
+  return null;
+};
+
 export const actions = {
   default: async ({ request }) => {
     const { actor } = await requireAdmin(request.headers);
@@ -39,27 +66,14 @@ export const actions = {
 
       const correctedEmail =
         textOf(formData, "correctedEmail").trim().toLowerCase() || email;
-      const limited = await runServerEffect(
-        consumeEmailResendLimits({
-          actorId: actor.userId,
-          database: db,
-          recipientEmail: correctedEmail,
-        })
+
+      const limitFailure = await resendLimitFailure(
+        actor.userId,
+        correctedEmail
       );
 
-      if (!limited.ok) {
-        return fail(503, {
-          error: "Could not check the resend limit. Try again later.",
-        });
-      }
-
-      if (!limited.value.allowed) {
-        return fail(429, {
-          error:
-            limited.value.reason === "recipient"
-              ? "Wait a minute before resending to this address."
-              : "You reached the hourly resend limit. Try again later.",
-        });
+      if (limitFailure !== null) {
+        return limitFailure;
       }
 
       const reissued = await runServerEffect(

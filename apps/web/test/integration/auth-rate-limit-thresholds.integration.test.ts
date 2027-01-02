@@ -13,21 +13,6 @@ const account = {
   password: "First!Password1",
 };
 
-const errorMessage = (error: unknown) => {
-  if (typeof error !== "object" || error === null || !("body" in error)) {
-    return "";
-  }
-
-  const body = error.body;
-
-  return typeof body === "object" &&
-    body !== null &&
-    "message" in body &&
-    typeof body.message === "string"
-    ? body.message
-    : "";
-};
-
 describe("authentication rate limit thresholds", () => {
   afterAll(closeTestDatabase);
 
@@ -39,23 +24,25 @@ describe("authentication rate limit thresholds", () => {
         body: { ...account, name: "Rate Limit Test" },
       });
 
-      for (let attempt = 1; attempt <= 5; attempt += 1) {
-        await expect(
-          auth.api.signInEmail({
-            body: { email: account.email, password: "Wrong!Password1" },
-          })
-        ).rejects.toBeDefined();
-      }
+      await Promise.all(
+        Array.from({ length: 5 }, async () =>
+          expect(
+            auth.api.signInEmail({
+              body: { email: account.email, password: "Wrong!Password1" },
+            })
+          ).rejects.toBeDefined()
+        )
+      );
 
       await expect(
         auth.api.signInEmail({
           body: { email: account.email, password: account.password },
         })
-      ).rejects.toSatisfy(
-        (error: unknown) =>
-          errorMessage(error) ===
-          "Too many sign-in attempts. Wait a moment and try again."
-      );
+      ).rejects.toMatchObject({
+        body: {
+          message: "Too many sign-in attempts. Wait a moment and try again.",
+        },
+      });
     });
   });
 
@@ -87,11 +74,11 @@ describe("authentication rate limit thresholds", () => {
         auth.api.requestPasswordReset({
           body: { email: account.email, redirectTo: "/reset-password" },
         })
-      ).rejects.toSatisfy(
-        (error: unknown) =>
-          errorMessage(error) ===
-          "Too many email requests. Wait a moment and try again."
-      );
+      ).rejects.toMatchObject({
+        body: {
+          message: "Too many email requests. Wait a moment and try again.",
+        },
+      });
     });
   });
 });
